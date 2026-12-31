@@ -28,7 +28,8 @@ import {
 
 /**
  * Backgrounds run on, and a slide can show the next one's (ADR 0042), from the editor to the screen:
- * - "Same as next slide" is chosen in the Slide panel and saved with the deck;
+ * - the Slide panel's Background is a switch of three (same as before, same as next, its own), and "Same as next" is
+ *   saved with the deck;
  * - in a service that slide shows the background of the first slide of the next item, before that item comes, and the
  *   background is not started again when it does;
  * - a deck without a background after it shows the same one still: entering an item clears nothing.
@@ -88,20 +89,35 @@ test('a lead-in set to Same as next slide brings the next background up early, a
     const song = await deck('Song', [words('s1', 'Amazing grace')], { backgroundMediaId: sea.id });
     const notices = await deck('Notices', [words('n1', 'Coffee after the service')]);
 
-    // The editor: the lead-in's last slide, its Slide panel, "Same as next slide".
+    // The editor: the lead-in's last slide, its Slide panel, the switch of where its background comes from.
     await openEditor(page, PORT, lead.id);
     await openSlide(page, 2);
     await openPanel(page, 'Slide');
     const section = page.locator('[data-slide-background]');
-    const choice = section.getByRole('checkbox', { name: 'Same as next slide' });
-    await expect(choice).not.toBeChecked();
-    await choice.check();
+    const choice = (name: string) => section.getByRole('radio', { name, exact: true });
+    // Said now, where it was silent: a slide with no background shows the one before it.
+    await expect(choice('Same as before')).toHaveAttribute('aria-checked', 'true');
+    await expect(section).toContainText('It shows the background that is running when it comes up');
+    await choice('Same as next').click();
+    await expect(choice('Same as next')).toHaveAttribute('aria-checked', 'true');
     await expect
       .poll(async () => slidesOf((await editorState(page)).draft!)[1]!.backgroundFromNext)
       .toBe(true);
     await expect(section).toContainText(
       'After the last slide of the deck, that is the next item of the playlist.',
     );
+    // Back and forth is the switch alone.
+    await choice('Same as before').click();
+    await expect
+      .poll(async () => slidesOf((await editorState(page)).draft!)[1]!.backgroundFromNext)
+      .toBeUndefined();
+    await choice('Same as next').click();
+    // Its own is a picture to choose: the picker opens, and closing it leaves the slide as it was.
+    await choice('Its own').click();
+    await expect(page.getByRole('dialog')).toContainText('Slide background');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(choice('Same as next')).toHaveAttribute('aria-checked', 'true');
     await save(page);
     const stored = await apiJson<PresentationRec>(a, `presentations/${lead.id}`);
     expect(slidesOf(stored).map((s) => s.backgroundFromNext)).toEqual([undefined, true]);

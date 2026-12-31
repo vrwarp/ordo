@@ -711,15 +711,18 @@ cells in place of the shape fields).
   hidden flag, a scripture reference or the PowerPoint picture; the new slide opens) and a 'Hidden' toggle
   (`aria-pressed`). The Slide panel's Background shows the picture the slide shows and where it comes from
   (from PowerPoint, this slide only, the next slide's, the presentation's default), 'Replace…' (images and
-  videos) with a scope radio group, 'This slide' or 'All N slides using it', 'None' or 'Use the default' for a
-  background of its own, and 'Same as next slide' (`Slide.backgroundFromNext`, ADR 0042; `sameAsNextSlide`,
-  one undo step): on, the slide gives up its own picture, an unlocked PowerPoint background picture and page
-  colour and a ProPresenter clear, and the section says what it shows and that after the deck's last slide it
-  is the next item of the playlist; a picture, a colour or a countdown chosen for the slide turns it off, and
-  'All N slides without a background image' leaves the other slides that have it on as they are. Every picture
-  of a slide in its deck alone (the slide list, the canvas, look previews, cards, print, exports, a link) asks
-  `shownBackground`; a playlist item has no "keep the previous background" any more, since every item does. The
-  Presentation panel has 'Replace on all slides…' for the deck's background (its
+  videos) with a scope radio group, 'This slide' or 'All N slides using it'. Over them is the switch of where
+  the background comes from (ADR 0042; `backgroundFrom`, a radio group drawn as one bar): 'Same as before' (the
+  slide has none of its own; it reads 'Default' where the presentation has a background, which then shows),
+  'Same as next' (`Slide.backgroundFromNext`) and 'Its own'. The first two are `slideBackgroundFrom` (one undo
+  step): the slide gives up its own picture or countdown, an unlocked PowerPoint background picture and page
+  colour and a ProPresenter clear, and the section says what it then shows. 'Its own' opens the picker for this
+  slide alone, and nothing changes until a picture is chosen; a picture, a colour or a countdown chosen for the
+  slide makes it its own, and 'All N slides without a background image' leaves the other slides that show the
+  next slide's as they are. It takes the place of 'None' and 'Use the default'. Every picture of a slide in its
+  deck alone (the slide list, the canvas, look previews, cards, print, exports, a link) asks `shownBackground`;
+  a playlist item has no "keep the previous background" any more, since every item does. The Presentation panel
+  has 'Replace on all slides…' for the deck's background (its
   default, else the picture most slides show). A replace rewrites every use of the picture: slides' and the
   presentation's `backgroundMediaId` (drawn cover-fit) and `role: 'bg'` pictures, re-cropped by the picture
   replace rule so a picture of another aspect is never distorted; a slide with a solid PowerPoint background

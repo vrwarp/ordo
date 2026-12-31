@@ -98,7 +98,7 @@ and MIDI keep working meanwhile.
   ProPresenter (ADR 0042): a slide or an item without one shows the one that ran before it. It changes when a
   slide, an item or a presentation brings another, and ends where a slide, a section (Announcements, Sermon) or
   a trigger clears it, or the operator does.
-- A slide set to "Same as next slide" shows the background of the slide that follows it, in the next item
+- A slide set to "Same as next" (prd/03) shows the background of the slide that follows it, in the next item
   too, so a lead-in brings a song's background up a step early. It shows the same whichever way it is reached.
 
 ## Layers

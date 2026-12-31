@@ -7,21 +7,23 @@ import { toast } from '../../state/toasts.ts';
 import {
   colorSlideBackground,
   hasLockedBackground,
-  removeSlideBackground,
   replaceBackgroundWith,
-  sameAsNextSlide,
+  slideBackgroundFrom,
   replaceDeckBackground,
   unlockBackground,
 } from './actions.ts';
 import { ColorPill } from '../../components/ColorPicker.tsx';
 import { rgbaCssString } from '../../components/colorMath.ts';
 import { Icon } from '../../components/Icons.tsx';
+import { Radios } from '../../components/Radios.tsx';
 import { pickCountdown, useSlideCountdown } from './countdownPick.ts';
 import { selectObject } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import {
+  type BackgroundFrom,
   type BackgroundScope,
+  backgroundFrom,
   deckBackground,
   hasOwnBackgrounds,
   type SlideBackground,
@@ -34,7 +36,8 @@ import {
  * 'Replace background' (design/27 §11 item 7; M4 item E): the Slide panel's background with its scope,
  * this slide or every slide using the same picture, and the Presentation panel's 'Replace on all slides'.
  * Both go through `replaceBackground` (one undo step): `role: 'bg'` pictures are re-cropped, never
- * distorted; a video becomes a motion background.
+ * distorted; a video becomes a motion background. Over it, the switch of where the slide's background comes
+ * from (ADR 0042): the one before it, the next slide's, or its own.
  */
 
 /** Where the picture comes from, as the panel says it. */
@@ -77,62 +80,71 @@ export type BackgroundReplaceViewProps = {
   scope: BackgroundScope;
   /** Slides that show the same background (`slidesUsingBackground`), this one included. */
   count: number;
-  /** Whether the slide has a background of its own to remove; `hasDefault`: the presentation has one. */
-  ownBackground: boolean;
+  /** The presentation has a background: a slide with none of its own shows that one, not the one before it. */
   hasDefault: boolean;
   readOnly: boolean;
   onScope: (s: BackgroundScope) => void;
   onReplace: () => void;
-  onRemove: () => void;
-  /** 'Same as next slide' (`Slide.backgroundFromNext`): whether it is on. Without `onFromNext` it is not offered. */
-  fromNext?: boolean;
-  onFromNext?: (on: boolean) => void;
+  /** Where the slide's background comes from (`backgroundFrom`), and the switch's choice of another. */
+  choice: BackgroundFrom;
+  onChoice: (c: BackgroundFrom) => void;
+  /** The slide clears the background that runs (a ProPresenter clear), which is its own too. */
+  clears?: boolean;
 };
 
+/** What the switch's choice means for the slide, where its picture does not say it. */
+export function backgroundSays(choice: BackgroundFrom, hasDefault: boolean): string {
+  if (choice === 'next')
+    return 'It shows the background of the slide after it. After the last slide of the deck, that is the next item of the playlist.';
+  if (choice === 'before' && !hasDefault)
+    return 'It shows the background that is running when it comes up: that of the slide or the item before it.';
+  return '';
+}
+
 /**
- * The Slide panel's background, props only: the picture the slide shows and where it comes from,
- * 'Replace…', the scope as a radio group ('This slide', 'All N slides using it') when other slides show it
- * too, and 'None' (or 'Use the default') for a background of the slide's own. Without a picture, its colour.
- * 'Same as next slide' is a choice beside them: a picture or a colour chosen here ends it.
+ * The Slide panel's background, props only. First the switch of where it comes from: 'Same as before' (the slide has
+ * none of its own; 'Default' where the presentation has one, which then shows), 'Same as next' and 'Its own', which
+ * asks for a picture. Then the picture the slide shows and where it comes from, 'Replace…', and the scope as a radio
+ * group ('This slide', 'All N slides using it') when other slides show it too. Without a picture, its colour.
  */
 export function BackgroundReplaceView(props: BackgroundReplaceViewProps) {
   const id = useId();
   const none = !props.from;
+  const says = backgroundSays(props.choice, props.hasDefault);
   return (
     <div className="col" style={{ gap: 6 }} role="group" aria-labelledby={`${id}-head`} data-slide-background>
       <span id={`${id}-head`} className="small" style={{ color: 'var(--fg2)' }}>
         Background
       </span>
+      <div data-background-from={props.choice}>
+        <Radios
+          label="Where the background comes from"
+          bar
+          value={props.choice}
+          disabled={props.readOnly}
+          options={[
+            { value: 'before', label: props.hasDefault ? 'Default' : 'Same as before' },
+            { value: 'next', label: 'Same as next' },
+            { value: 'own', label: 'Its own' },
+          ]}
+          onChange={props.onChoice}
+        />
+      </div>
       <div className="row">
         <Preview name={props.name} thumb={props.thumb} color={props.color} />
         <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
           {!none && <span className="ellipsis small">{props.name}</span>}
-          <span className="muted small">{backgroundSource(props.from)}</span>
+          <span className="muted small">
+            {none && props.clears ? 'None: it clears the background' : backgroundSource(props.from)}
+          </span>
         </span>
         <button type="button" className="small" disabled={props.readOnly} onClick={props.onReplace}>
           {none ? 'Choose…' : 'Replace…'}
         </button>
-        {props.ownBackground && (
-          <button type="button" className="small" disabled={props.readOnly} onClick={props.onRemove}>
-            {props.hasDefault ? 'Use the default' : 'None'}
-          </button>
-        )}
       </div>
-      {props.onFromNext && (
-        <label className="check" data-background-from-next>
-          <input
-            type="checkbox"
-            checked={props.fromNext === true}
-            disabled={props.readOnly}
-            onChange={(e) => props.onFromNext?.(e.target.checked)}
-          />
-          Same as next slide
-        </label>
-      )}
-      {props.fromNext && (
-        <span className="muted small" data-background-from-next-says>
-          It shows the background of the slide after it. After the last slide of the deck, that is the next
-          item of the playlist.
+      {says && (
+        <span className="muted small" data-background-says>
+          {says}
         </span>
       )}
       {props.color && (
@@ -237,13 +249,15 @@ export function SlideBackgroundSection({
   onOpenCountdown?: () => void;
 }) {
   const [chosen, setScope] = useState<BackgroundScope>('slide');
-  const [picking, setPicking] = useState(false);
+  /** The picker is open: for the scope chosen below, or ('own') for this slide alone, from the switch. */
+  const [picking, setPicking] = useState<false | 'scope' | 'own'>(false);
   const objectLock = useEditorTools().objectLock;
   const cur = slideBackground(p, slide);
   const countdown = useSlideCountdown(slide);
   const info = useMediaInfo(cur?.mediaId);
   const count = slidesUsingBackground(p, cur?.mediaId).length;
-  const scope = count > 1 ? chosen : 'slide';
+  const scope = count > 1 && picking !== 'own' ? chosen : 'slide';
+  const choice = backgroundFrom(slide);
   if (countdown)
     return (
       <div className="col" style={{ gap: 6 }} role="group" aria-label="Background" data-slide-background>
@@ -263,14 +277,18 @@ export function SlideBackgroundSection({
         from={cur?.from}
         scope={scope}
         count={count}
-        ownBackground={!!slide.backgroundMediaId}
         hasDefault={!!p.backgroundMediaId}
         readOnly={readOnly}
         onScope={setScope}
-        onReplace={() => setPicking(true)}
-        onRemove={() => !readOnly && removeSlideBackground(slide.id)}
-        fromNext={!!slide.backgroundFromNext && !slide.backgroundMediaId}
-        onFromNext={(on) => !readOnly && sameAsNextSlide(slide.id, on)}
+        onReplace={() => setPicking('scope')}
+        choice={choice}
+        clears={!!slide.clearBackground}
+        onChoice={(c) => {
+          if (readOnly || c === choice) return;
+          // Its own is a picture to choose: nothing changes until one is.
+          if (c === 'own') setPicking('own');
+          else slideBackgroundFrom(slide.id, c);
+        }}
       />
       {/* Follow-up 0.17.0 item 1 (with OBJECT_LOCK_ON): a locked imported background is freed here too. */}
       {objectLock && hasLockedBackground(slide, { objectLock }) && (

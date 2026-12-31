@@ -46,6 +46,7 @@ import { getSlide } from '../src/views/editor/ops.ts';
 import { fixedBackground, LOCK_REFUSAL, lockGuard } from '../src/views/editor/ops/userLock.ts';
 import {
   applyStyleToSimilar,
+  backgroundFrom,
   clearSlideBackground,
   changedPart,
   coversSlide,
@@ -63,7 +64,7 @@ import {
   replaceBackgroundOf,
   replacePicture,
   similarObjects,
-  setBackgroundFromNext,
+  setBackgroundFrom,
   setSlideColor,
   slideBackground,
   slideColor,
@@ -1383,7 +1384,7 @@ describe('the background colour', () => {
   });
 });
 
-describe("'Same as next slide' (Slide.backgroundFromNext)", () => {
+describe('where a slide’s background comes from: before, next, its own (ADR 0042)', () => {
   const NEXT = { backgroundFromNext: true as const };
   const p = () =>
     deck(
@@ -1399,45 +1400,72 @@ describe("'Same as next slide' (Slide.backgroundFromNext)", () => {
       { backgroundMediaId: 'default' },
     );
 
-  it('on, the slide gives up its own background and shows the next slide’s; off, the deck’s again', () => {
-    const on = setBackgroundFromNext(p(), 's1', true);
+  it('says which of the three a slide is', () => {
+    expect(backgroundFrom(slide('s'))).toBe('before');
+    expect(backgroundFrom(slide('s', [text('t', 'Hi')], NEXT))).toBe('next');
+    // Its own: a picture, a picture or page colour an import drew, or a ProPresenter clear.
+    expect(backgroundFrom(slide('s', [], { backgroundMediaId: 'm' }))).toBe('own');
+    expect(backgroundFrom(slide('s', [image('b', 'art', { origin: bg })]))).toBe('own');
+    expect(backgroundFrom(slide('s', [shape('w', { origin: bg })]))).toBe('own');
+    expect(backgroundFrom(slide('s', [], { clearBackground: true }))).toBe('own');
+    // Its own goes before the next slide's, should a slide have both.
+    expect(backgroundFrom(slide('s', [], { ...NEXT, backgroundMediaId: 'm' }))).toBe('own');
+    expect(['s1', 's2', 's3'].map((id) => backgroundFrom(sl(p(), id)))).toEqual(['own', 'own', 'before']);
+  });
+
+  it('same as next: the slide gives up its own background and shows the next slide’s', () => {
+    const on = setBackgroundFrom(p(), 's1', 'next');
     // Its picture, the import's picture and page colour and the clear are gone; what is on the slide stays.
     expect(sl(on, 's1')).toEqual({ id: 's1', objects: [text('t', 'Welcome')], ...NEXT });
+    expect(backgroundFrom(sl(on, 's1'))).toBe('next');
     expect(slideBackground(on, sl(on, 's1'))).toEqual({ mediaId: 'sea', from: 'next' });
     expect(slidesUsingBackground(on, 'sea')).toEqual(['s1', 's2']);
-    expect(setBackgroundFromNext(on, 's1', true)).toBe(on);
-    const off = setBackgroundFromNext(on, 's1', false);
-    expect(sl(off, 's1')).toEqual({ id: 's1', objects: [text('t', 'Welcome')] });
-    expect(slideBackground(off, sl(off, 's1'))).toEqual({ mediaId: 'default', from: 'presentation' });
-    expect(setBackgroundFromNext(off, 's1', false)).toBe(off);
-    expect(setBackgroundFromNext(p(), 'nobody', true)).toEqual(p());
+    expect(setBackgroundFrom(on, 's1', 'next')).toBe(on);
+    expect(setBackgroundFrom(p(), 'nobody', 'next')).toEqual(p());
+  });
+
+  it('same as before: it gives up the same, and shows the presentation’s where that has one', () => {
+    const plain = setBackgroundFrom(p(), 's1', 'before');
+    expect(sl(plain, 's1')).toEqual({ id: 's1', objects: [text('t', 'Welcome')] });
+    expect(backgroundFrom(sl(plain, 's1'))).toBe('before');
+    expect(slideBackground(plain, sl(plain, 's1'))).toEqual({ mediaId: 'default', from: 'presentation' });
+    expect(setBackgroundFrom(plain, 's1', 'before')).toBe(plain);
+    // From the next slide's and back, nothing else of the slide changes.
+    const next = setBackgroundFrom(plain, 's1', 'next');
+    expect(setBackgroundFrom(next, 's1', 'before')).toEqual(plain);
+    // Without a presentation background it shows none here: the one that runs, in a service.
+    const bare = deck([slide('s1', [], { backgroundMediaId: 'm' }), slide('s2')]);
+    const before = setBackgroundFrom(bare, 's1', 'before');
+    expect(slideBackground(before, sl(before, 's1'))).toBeUndefined();
   });
 
   it('the last slide has none after it in its deck, and a fixed background stays where it is', () => {
-    const on = setBackgroundFromNext(p(), 's4', true);
+    const on = setBackgroundFrom(p(), 's4', 'next');
     expect(sl(on, 's4').objects).toEqual(sl(p(), 's4').objects);
     expect(slideBackground(on, sl(on, 's4'))).toEqual({ mediaId: 'default', from: 'presentation' });
-    const alone = setBackgroundFromNext(deck([slide('s1'), slide('s2')]), 's2', true);
+    const alone = setBackgroundFrom(deck([slide('s1'), slide('s2')]), 's2', 'next');
     expect(slideBackground(alone, sl(alone, 's2'))).toBeUndefined();
     expect(slideColor(alone, sl(alone, 's2'))).toEqual({ r: 0, g: 0, b: 0, a: 1 });
   });
 
-  it('a picture, a colour or a countdown chosen for the slide ends it', () => {
-    const on = setBackgroundFromNext(p(), 's3', true);
+  it('a picture, a colour or a countdown chosen for the slide makes it its own', () => {
+    const on = setBackgroundFrom(p(), 's3', 'next');
     expect(slideBackground(on, sl(on, 's3'))).toEqual({ mediaId: 'default', from: 'presentation' });
     const picture = replaceBackground(on, 's3', { id: 'hills', width: 1920, height: 1080 }, 'slide');
     expect(sl(picture, 's3')).toEqual({ ...sl(p(), 's3'), backgroundMediaId: 'hills' });
+    expect(backgroundFrom(sl(picture, 's3'))).toBe('own');
     const counted = putCountdown(on, 's3', 'clock', () => true);
     expect(sl(counted, 's3')).toEqual({ ...sl(p(), 's3'), backgroundMediaId: 'clock' });
     // A colour is offered where the slide shows no picture: in a deck without a default, before a plain slide.
-    const bare = setBackgroundFromNext(
+    const bare = setBackgroundFrom(
       deck([slide('s1'), slide('s2'), slide('s3', [], NEXT), slide('s4', [], NEXT)]),
       's1',
-      true,
+      'next',
     );
     const red = setSlideColor(bare, 's1', RED, 'slide');
     expect(sl(red, 's1')).not.toHaveProperty('backgroundFromNext');
     expect(sl(red, 's1').objects[0]).toMatchObject({ type: 'shape', fill: RED });
+    expect(backgroundFrom(sl(red, 's1'))).toBe('own');
     // On every slide without a picture: the others that show the next slide's are left as they are.
     const all = setSlideColor(bare, 's1', RED, 'all');
     expect(['s1', 's2', 's3', 's4'].map((id) => sl(all, id).objects.length)).toEqual([1, 1, 0, 0]);
@@ -1445,49 +1473,24 @@ describe("'Same as next slide' (Slide.backgroundFromNext)", () => {
   });
 
   it('replacing the picture on every slide using it reaches the slide through the next one', () => {
-    const on = setBackgroundFromNext(p(), 's1', true);
+    const on = setBackgroundFrom(p(), 's1', 'next');
     const q = replaceBackground(on, 's2', { id: 'hills', width: 1920, height: 1080 }, 'all');
     expect(sl(q, 's1')).toEqual(sl(on, 's1'));
     expect(slideBackground(q, sl(q, 's1'))).toEqual({ mediaId: 'hills', from: 'next' });
   });
 
-  it('the action is one undo step', () => {
+  it('the action is one undo step, either way', () => {
     openPresentation(p());
     selectSlide('s1');
-    actions.sameAsNextSlide('s1', true);
+    actions.slideBackgroundFrom('s1', 'next');
     expect(sl(useEditor.getState().draft!, 's1')).toMatchObject(NEXT);
     expect(useEditor.getState()).toMatchObject({ dirty: true, canUndo: true });
     undo();
     expect(useEditor.getState().draft).toEqual(p());
-  });
-
-  it('the section offers it as a choice beside the picture, and says what it does when it is on', () => {
-    const props = {
-      name: 'Sea',
-      from: 'next' as const,
-      scope: 'slide' as const,
-      count: 1,
-      ownBackground: false,
-      hasDefault: false,
-      readOnly: false,
-      onScope: noop,
-      onReplace: noop,
-      onRemove: noop,
-      onFromNext: noop,
-    };
-    const off = html(createElement(BackgroundReplaceView, { ...props, from: undefined, name: 'None' }));
-    expect(off).toMatch(/<label class="check" data-background-from-next[^>]*><input type="checkbox"\/>/);
-    expect(textOf(off)).toContain('Same as next slide');
-    expect(off).not.toContain('data-background-from-next-says');
-    const on = html(createElement(BackgroundReplaceView, { ...props, fromNext: true }));
-    expect(on).toMatch(/<input type="checkbox" checked=""\/>/);
-    expect(textOf(on)).toContain('Background Sea The next slide’s Replace…');
-    expect(textOf(on)).toContain('It shows the background of the slide after it.');
-    const locked = html(createElement(BackgroundReplaceView, { ...props, fromNext: true, readOnly: true }));
-    expect(locked).toMatch(/<input type="checkbox" disabled="" checked=""\/>/);
-    // Where it is not offered (no `onFromNext`), nothing of it is drawn.
-    const { onFromNext: _o, ...without } = props;
-    expect(html(createElement(BackgroundReplaceView, without))).not.toContain('Same as next slide');
+    actions.slideBackgroundFrom('s1', 'before');
+    expect(sl(useEditor.getState().draft!, 's1')).toEqual({ id: 's1', objects: [text('t', 'Welcome')] });
+    undo();
+    expect(useEditor.getState().draft).toEqual(p());
   });
 });
 
@@ -1497,17 +1500,22 @@ describe('the background sections', () => {
     from: 'object' as const,
     scope: 'slide' as const,
     count: 3,
-    ownBackground: false,
     hasDefault: false,
     readOnly: false,
     onScope: noop,
     onReplace: noop,
-    onRemove: noop,
+    choice: 'own' as const,
+    onChoice: noop,
   };
+  /** The switch's three choices as drawn: [label, checked]. */
+  const choices = (out: string) =>
+    [...out.matchAll(/<button[^>]*role="radio"[^>]*aria-checked="(true|false)"[^>]*>([^<]*)<\/button>/g)].map(
+      (m) => [m[2], m[1] === 'true'],
+    );
 
   it('shows the picture, where it comes from, Replace and the scope as a radio group', () => {
     const out = html(createElement(BackgroundReplaceView, props));
-    expect(textOf(out)).toContain('Background Series art From PowerPoint Replace…');
+    expect(textOf(out)).toContain('Series art From PowerPoint Replace…');
     expect(out).toMatch(/<fieldset[^>]*><legend[^>]*>Replace on<\/legend>/);
     const radios = out.match(/<input type="radio"[^>]*>/g) ?? [];
     expect(radios).toHaveLength(2);
@@ -1516,29 +1524,57 @@ describe('the background sections', () => {
     expect(textOf(out)).toContain('This slide');
     expect(textOf(out)).toContain('All 3 slides using it');
     expect(out.match(/<label class="check">/g)).toHaveLength(2);
-    expect(out).not.toContain('None');
   });
 
-  it("offers 'None' or 'Use the default' for the slide's own background, and locks with the presentation", () => {
-    const own = html(
-      createElement(BackgroundReplaceView, { ...props, from: 'slide', ownBackground: true, scope: 'all' }),
+  it('first the switch of where it comes from: same as before, same as next, its own', () => {
+    const own = html(createElement(BackgroundReplaceView, props));
+    expect(own).toMatch(/role="radiogroup" aria-label="Where the background comes from"/);
+    expect(choices(own)).toEqual([
+      ['Same as before', false],
+      ['Same as next', false],
+      ['Its own', true],
+    ]);
+    expect(own).not.toContain('data-background-says');
+    // Nothing of its own: it is the one before it, and the section says so.
+    const before = html(
+      createElement(BackgroundReplaceView, { ...props, name: 'None', from: undefined, choice: 'before' }),
     );
-    expect(textOf(own)).toContain('This slide only');
-    expect(own).toContain('>None</button>');
-    expect((own.match(/<input type="radio"[^>]*>/g) ?? [])[1]).toContain('checked');
+    expect(choices(before).map(([, on]) => on)).toEqual([true, false, false]);
+    expect(textOf(before)).toContain('No background image');
+    expect(textOf(before)).toContain('It shows the background that is running when it comes up');
+    // Where the presentation has a background, that is what a slide without one shows.
     const dflt = html(
       createElement(BackgroundReplaceView, {
         ...props,
-        from: 'slide',
-        ownBackground: true,
+        from: 'presentation',
+        choice: 'before',
         hasDefault: true,
       }),
     );
-    expect(dflt).toContain('>Use the default</button>');
+    expect(choices(dflt)[0]).toEqual(['Default', true]);
+    expect(textOf(dflt)).toContain('The presentation’s default');
+    expect(dflt).not.toContain('data-background-says');
+    const next = html(
+      createElement(BackgroundReplaceView, { ...props, name: 'Sea', from: 'next', choice: 'next' }),
+    );
+    expect(choices(next).map(([, on]) => on)).toEqual([false, true, false]);
+    expect(textOf(next)).toContain('Sea The next slide’s Replace…');
+    expect(textOf(next)).toContain(
+      'After the last slide of the deck, that is the next item of the playlist.',
+    );
+    // A ProPresenter clear is the slide's own: it says that nothing shows.
+    const clears = html(
+      createElement(BackgroundReplaceView, { ...props, name: 'None', from: undefined, clears: true }),
+    );
+    expect(textOf(clears)).toContain('None: it clears the background');
+  });
+
+  it('offers the colour without a picture, no scope for one slide, and locks with the presentation', () => {
     const none = html(
       createElement(BackgroundReplaceView, { ...props, name: 'None', from: undefined, count: 1 }),
     );
     expect(textOf(none)).toContain('No background image');
+    expect(none).toContain('>Choose…</button>');
     expect(none).not.toContain('Background color');
     const plain = html(
       createElement(BackgroundReplaceView, { ...props, name: 'None', from: undefined, color: WHITE }),
@@ -1549,6 +1585,7 @@ describe('the background sections', () => {
     const locked = html(createElement(BackgroundReplaceView, { ...props, readOnly: true }));
     expect(locked).toMatch(/<button type="button" class="small" disabled="">Replace…/);
     expect(locked).toMatch(/<fieldset[^>]*disabled=""/);
+    expect(locked.match(/role="radio"[^>]*disabled=""/g)).toHaveLength(3);
   });
 
   it("'Replace on all slides' says what it replaces", () => {

@@ -577,24 +577,41 @@ export function clearSlideBackground(p: Presentation, slideId: string): Presenta
 }
 
 /**
- * "Same as next slide" for a slide's background, on or off (`Slide.backgroundFromNext`). On, the slide gives up what it
- * had for one: its own picture or countdown, the unlocked background picture and the page colour an import drew, and
- * a ProPresenter clear, so nothing of its own lies over the background it takes. Off, it shows what it would by
- * itself again: the presentation's, or the one that runs. `p` itself when nothing changes.
+ * What a slide says of its background, the three choices of the Slide panel's switch: nothing, so it shows the one that
+ * runs before it (or the presentation's, where that has one); the next slide's (`Slide.backgroundFromNext`); or one of
+ * its own: a picture, a countdown, a page colour or picture an import drew, or a ProPresenter clear.
  */
-export function setBackgroundFromNext(p: Presentation, slideId: string, on: boolean): Presentation {
+export type BackgroundFrom = 'before' | 'next' | 'own';
+
+export function backgroundFrom(s: Slide): BackgroundFrom {
+  const own =
+    s.backgroundMediaId !== undefined ||
+    s.clearBackground === true ||
+    s.objects.some(isBgPicture) ||
+    withoutBackdropObjects(s.objects) !== s.objects;
+  return own ? 'own' : s.backgroundFromNext ? 'next' : 'before';
+}
+
+/**
+ * 'Same as before' or 'Same as next' for a slide's background (`backgroundFrom`). Either way the slide gives up what it
+ * had of its own: its picture or countdown, the unlocked background picture and the page colour an import drew, and a
+ * ProPresenter clear, so nothing of its own lies over the background it shows. `p` itself when nothing changes.
+ */
+export function setBackgroundFrom(p: Presentation, slideId: string, from: 'before' | 'next'): Presentation {
   return withSlide(p, slideId, (s) => {
-    if (!on) {
-      if (!s.backgroundFromNext) return s;
-      const { backgroundFromNext: _next, ...rest } = s;
-      return rest;
-    }
+    const next = from === 'next';
     const kept = withoutBgShapes(s.objects.filter((o) => !isBgPicture(o)));
     const objects = kept.length === s.objects.length ? s.objects : kept;
     const own = s.backgroundMediaId !== undefined || s.backgroundBefore !== undefined || s.clearBackground;
-    if (s.backgroundFromNext && !own && objects === s.objects) return s;
-    const { backgroundMediaId: _bg, backgroundBefore: _before, clearBackground: _clear, ...rest } = s;
-    return { ...rest, objects, backgroundFromNext: true };
+    if (!!s.backgroundFromNext === next && !own && objects === s.objects) return s;
+    const {
+      backgroundMediaId: _bg,
+      backgroundBefore: _before,
+      clearBackground: _clear,
+      backgroundFromNext: _next,
+      ...rest
+    } = s;
+    return next ? { ...rest, objects, backgroundFromNext: true } : { ...rest, objects };
   });
 }
 

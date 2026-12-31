@@ -29,8 +29,10 @@ song should bring the song's background up a step early. ProPresenter does that 
    - a section or a trigger that clears the background, and the Clear background action;
    - a slide without one in a deck that contains songs, so a song's background ends with the song ([ADR 0024](0024-songs-copied-into-decks.md));
    - the end of the slide or item a drawn countdown is on ([ADR 0033](0033-drawn-countdowns.md)).
-4. **A slide can show the next slide's background** ("Same as next slide", `Slide.backgroundFromNext`), a choice in the editor's Slide panel beside the
-   picture and the colour. Choosing a picture, a colour or a countdown ends it; turning it on removes the slide's own background.
+4. **A slide can show the next slide's background** (`Slide.backgroundFromNext`), and the editor says all three things a slide's background can be,
+   as one switch in the Slide panel: **Same as before** (it has none of its own, which was the silent state), **Same as next**, and **Its own** (a
+   picture, a colour, a countdown). The first two remove what the slide had of its own; choosing a picture, a colour or a countdown makes it its own.
+   Where the presentation has a background the first choice reads **Default**, since that is what such a slide shows.
 5. **"Next" is what Next goes to**: the next slide in the order the service plays, past hidden slides, skipped items, headings, trigger rows and
    sounds, and from the last slide of an item the first of the next. A loop plays round, so its last slide looks at its first.
 6. **It takes what that slide ends up showing**: its background, its clear, or what a slide after it gives it in turn. Where the next slide brings
@@ -50,4 +52,5 @@ song should bring the song's background up a step early. ProPresenter does that 
   next item.
 - The slide's own choice goes before the item's Background and the deck's. Those show where the next slide brings nothing.
 - A tab left open on 0.48.0 would clear on entering an item and drop `backgroundFromNext` when it saves: APP_VERSION 0.49.0.
-- Not built: the same choice for a whole item of a playlist, and the control on a phone.
+- A slide in a presentation that has a background cannot be "same as before": without one of its own it shows the presentation's.
+- Not built: the same choice for a whole item of a playlist, and the switch on a phone.

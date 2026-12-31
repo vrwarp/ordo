@@ -85,9 +85,13 @@ handle, and a turn stored in an imported table is kept and drawn):
 - The Background button in the top bar replaces the slide's background as the Slide panel's Replace…
   does: on a slide imported from PowerPoint the picked picture or video shows (the slide's own PowerPoint
   background is replaced), one undo step.
-- The Slide panel's Background has "Same as next slide": the slide shows the background of the slide after it,
-  and after the last slide of the deck that of the next item of the playlist. Turning it on removes the slide's
-  own background; choosing a picture, a colour or a countdown turns it off. One undo step.
+- The Slide panel's Background begins with a switch of three, so what a slide shows is always said:
+  - **Same as before**: the slide has no background of its own and shows the one that is running. Where the
+    presentation has a background this reads **Default**, and that one shows.
+  - **Same as next**: it shows the background of the slide after it, and after the last slide of the deck that
+    of the next item of the playlist.
+  - **Its own**: a picture, a video, a colour or a countdown chosen for the slide.
+  The first two remove what the slide had of its own, in one undo step. "Its own" asks for a picture.
 - Contrast choices on a song's lyrics (Clean, Soft shadow, Outline, Outline + shadow), from the bar over the
   text or the side panel, stay as chosen when the song's theme changes.
 - Songs open in the Lyric Script on a desktop: each slide's words in a field, by section. Typing there

@@ -277,8 +277,9 @@ test('Next item past a hidden first slide starts the countdown, and the song bac
   // The welcome deck has no background: the song's stays behind it (ADR 0042).
   expect(s.layers.background.content).toMatchObject({ mediaId: bg.id });
   expect(s.props.countdownTimerId).toBe('i-welcome-timer');
+  // The screen has left the song's slide (the welcome slide is empty, so it holds none) and still shows its background.
   await out.bringToFront();
-  await expect.poll(() => shownSlideCue(out), { timeout: 20_000 }).toBe(4);
+  await expect.poll(() => shownSlideCue(out), { timeout: 20_000 }).toBeNull();
   expect(await backgroundOn(out)).toContain(bg.id);
   await out.close();
 });
