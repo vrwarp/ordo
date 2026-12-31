@@ -110,6 +110,8 @@
 - For PPTX the hub also extracts each slide's text runs and their bounding boxes from the
   package XML. Converting an image slide to an editable slide uses these to create text
   boxes over the rendered image. Fonts will not match PowerPoint exactly; the editor says so.
+- On a hub where it is set up, the same files and Google Slides decks can be chosen from Google Drive, in Google's own picker
+  ([design/48](../design/48-google-drive.md)). Without it, a Google Slides deck is downloaded as PowerPoint first.
 - `PptxGenJS` is a PPTX writer, not a reader, and is not used for import. Export to
   PPTX is not in scope here; Decks exports PowerPoint files with picture slides (prd/11 J12).
 

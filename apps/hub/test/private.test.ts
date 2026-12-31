@@ -393,6 +393,7 @@ const ASKS: Record<string, Asks> = {
     { body: file('file', 'x.pdf', () => Buffer.from('%PDF-1.4 x'), { folderId: t.folder }) },
   ],
   'GET /capabilities': nothing,
+  'POST /drive/slides': () => [{ json: { id: 'none', token: 'x' } }],
   'GET /jobs': nothing,
   'GET /jobs/:id': on((t) => `/jobs/${t.job}`),
   'GET /bible': nothing,

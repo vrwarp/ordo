@@ -11,11 +11,11 @@ This page is made from `tools/worship/check.txt` and the tests themselves by `to
 
 | Result           | How many | What it means                                          |
 | ---------------- | -------- | ------------------------------------------------------ |
-| Covered          | 212      | A requirement already said it                          |
+| Covered          | 213      | A requirement already said it                          |
 | **Gap, closed**  | 83       | It was missing, in whole or in part. prd/16 has it now |
 | Works today      | 3        | ordo did it already                                    |
 | Later            | 16       | Left for later on purpose                              |
-| Nothing to build | 3        | People solve it. ordo only has to stay out of the way  |
+| Nothing to build | 2        | People solve it. ordo only has to stay out of the way  |
 
 The gaps that would have hurt most:
 
@@ -32,7 +32,7 @@ The gaps that would have hurt most:
 
 | No.   | Step, or what goes wrong                                                         | Why                                                                                                   |
 | ----- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| W11.4 | Marks it "I know this". Only Sam sees that.                                      | Taken out again: the band page has no “I know this” any more (pull request 211)                       |
+| W11.4 | Marks it "I know this". Only Sam sees that.                                      | Taken out again: "I know this" went from the band's page on 2026-12-30                                |
 | W12.g | ✗ Record myself and listen                                                       | Later: a web app's microphone and sound are not reliable enough                                       |
 | W12.h | ✗ The church's own recording, in our key, slower without going lower             | Later: it needs a licence for the recordings                                                          |
 | W12.i | ✗ A mix without my instrument                                                    | Not in ordo: another service has the mixes                                                            |
@@ -212,17 +212,17 @@ The gaps that would have hurt most:
 
 ### W11. Learn the songs
 
-| No.   | Step, or what goes wrong                                                                                                                             | Requirement | Release | Result           | What was missing, or a remark                  | Test                   |
-| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------- | ---------------- | ---------------------------------------------- | ---------------------- |
-| W11.1 | Opens the set. New and changed songs come first; "Not played since March" is marked too.                                                             | PRAC-3      | B       | **Gap, closed**  | No requirement said it                         | `worship-set.spec.ts`  |
-| W11.2 | Opens a song: the chart, in Sunday's key and order, and the recording Grace chose, which opens in YouTube or Spotify.                                | PRAC-1      | B       | Covered          |                                                | `worship-set.spec.ts`  |
-| W11.3 | Plays along, by hand, with the pedal, or with the chart scrolling. The scrolling goes by the bars of each section where they are known, and by the … | PRAC-5      | B       | **Gap, closed**  | No requirement said it                         | `worship-set.spec.ts`  |
-| W11.4 | Marks it "I know this". Only Sam sees that.                                                                                                          | PRAC-2      | B       | Nothing to build | Taken out again                                | —                      |
-| W11.a | ✗ The recording is in another key                                                                                                                    | PRAC-1      | B       | Covered          |                                                | `worship-set.spec.ts`  |
-| W11.b | ✗ The recording has another order                                                                                                                    | PRAC-1      | B       | **Gap, closed**  | The song's own order for practice was not said | `worship-set.spec.ts`  |
-| W11.c | ✗ The link is dead, or blocked in this country                                                                                                       | PRAC-4      | B       | **Gap, closed**  | No requirement said it                         | `worship-set.spec.ts`  |
-| W11.d | ✗ Opening the recording leaves ordo, or the sound stops on coming back                                                                               | TURN-6      | B       | Covered          |                                                | `worship-rest.spec.ts` |
-| W11.e | ✗ Sam practised in the wrong key all evening                                                                                                         | PRAC-1      | B       | **Gap, closed**  | The colour was not said                        | `worship-set.spec.ts`  |
+| No.   | Step, or what goes wrong                                                                                                                             | Requirement | Release | Result          | What was missing, or a remark                  | Test                   |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------- | --------------- | ---------------------------------------------- | ---------------------- |
+| W11.1 | Opens the set. New and changed songs come first; "Not played since March" is marked too.                                                             | PRAC-3      | B       | **Gap, closed** | No requirement said it                         | `worship-set.spec.ts`  |
+| W11.2 | Opens a song: the chart, in Sunday's key and order, and the recording Grace chose, which opens in YouTube or Spotify.                                | PRAC-1      | B       | Covered         |                                                | `worship-set.spec.ts`  |
+| W11.3 | Plays along, by hand, with the pedal, or with the chart scrolling. The scrolling goes by the bars of each section where they are known, and by the … | PRAC-5      | B       | **Gap, closed** | No requirement said it                         | `worship-set.spec.ts`  |
+| W11.4 | Marks it "I know this". Only Sam sees that.                                                                                                          | PRAC-2      | B       | Covered         | It was built, and taken out again              | —                      |
+| W11.a | ✗ The recording is in another key                                                                                                                    | PRAC-1      | B       | Covered         |                                                | `worship-set.spec.ts`  |
+| W11.b | ✗ The recording has another order                                                                                                                    | PRAC-1      | B       | **Gap, closed** | The song's own order for practice was not said | `worship-set.spec.ts`  |
+| W11.c | ✗ The link is dead, or blocked in this country                                                                                                       | PRAC-4      | B       | **Gap, closed** | No requirement said it                         | `worship-set.spec.ts`  |
+| W11.d | ✗ Opening the recording leaves ordo, or the sound stops on coming back                                                                               | TURN-6      | B       | Covered         |                                                | `worship-rest.spec.ts` |
+| W11.e | ✗ Sam practised in the wrong key all evening                                                                                                         | PRAC-1      | B       | **Gap, closed** | The colour was not said                        | `worship-set.spec.ts`  |
 
 ### W12. Work on the hard part
 

@@ -76,7 +76,20 @@ export type AuthMeRes = {
   guestDecks?: boolean;
   /** The Google Cast application that shows a deck on a TV (design/46); absent: this hub has none. */
   cast?: string;
+  /** Google Drive's file picker (design/48), for who is signed in; absent: this hub has none. */
+  drive?: MeDrive;
 };
+/** What the page needs for Google's picker. None of it is a secret: the key works only on the hub's own addresses. */
+export type MeDrive = {
+  /** The OAuth client that asks for access to the chosen files. */
+  clientId: string;
+  /** The Picker API's key. */
+  key: string;
+  /** The Google Cloud project's number: the app the chosen files are opened to. */
+  appId: string;
+};
+/** POST /drive/slides: a Google Slides deck as PowerPoint that is too large for the page to fetch itself. */
+export type DriveSlidesReq = { id: string; token: string; resourceKey?: string };
 export type SetupReq = { operatePin: string; editPin: string };
 
 /**

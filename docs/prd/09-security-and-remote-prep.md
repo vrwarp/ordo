@@ -88,6 +88,8 @@ A hub has PINs. When the church sets up Google (`deploy/README.md`, section 6), 
 
 - No analytics or external calls from the booth computer. The hub itself asks Google for a font when one is added, and who somebody
   is when they sign in. ordo asks Google for a person's address, name and nothing else.
+  With Google Drive set up ([design/48](../design/48-google-drive.md)), a page that can import asks Google for its picker, and for the files somebody
+  chooses in it; in Booth not while a service runs.
 - Backups stay on the NAS; offsite copies are the venue's Hyper Backup configuration.
 
 ## Acceptance

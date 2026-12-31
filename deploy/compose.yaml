@@ -21,6 +21,8 @@ services:
       # ORDO_GOOGLE_CLIENT_ID: "….apps.googleusercontent.com"
       # ORDO_GOOGLE_CLIENT_SECRET: "…"
       # ORDO_ADMIN_EMAILS: name@example.org
+      # Files from Google Drive (deploy/README.md), with the client ID above; the secret is not needed for it.
+      # ORDO_GOOGLE_PICKER_KEY: "…"
     volumes:
       - /volume1/docker/ordo/data:/data
       # Optional: a read-only ProPresenter library folder for POST /import/pro7 { path: "/import/..." }
