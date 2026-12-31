@@ -246,3 +246,59 @@ test('present on a TV (Google Cast) from a phone', async ({ browser }) => {
     hub.kill();
   }
 });
+
+test('present on this screen in full-screen landscape from a phone', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const port = portOf('phone-present', 4 + phoneSlot());
+  const decks = `http://decks.localhost:${port}`;
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  try {
+    const p = await phone(browser);
+    await p.goto(decks);
+    await p.locator('input.pin').fill(EDIT_PIN);
+    await p.getByRole('button', { name: 'OK', exact: true }).tap();
+    await expect(p.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+
+    const deck = await makeDeck(p, 'Phone Slideshow');
+    await p.goto(`${decks}/#/edit/${deck.id}`);
+    await expect(p.locator('[data-phone-editor]')).toBeVisible();
+
+    // Open Present sheet and start full-screen landscape slideshow on this phone
+    await p.getByRole('button', { name: 'Present', exact: true }).tap();
+    const sheet = p.getByRole('dialog', { name: 'Present' });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: 'Present on this screen', exact: true }).tap();
+
+    // Full-screen overlay with phone landscape class and rotated landscape iframe in portrait viewport
+    const overlay = p.locator('.show-here.show-here-phone');
+    await expect(overlay).toBeVisible();
+    const frameEl = overlay.locator('iframe');
+    await expect(frameEl).toBeVisible();
+    const dims = await frameEl.evaluate((el: HTMLIFrameElement) => ({
+      w: el.clientWidth,
+      h: el.clientHeight,
+    }));
+    expect(dims.w).toBeGreaterThan(dims.h);
+
+    const box = (await frameEl.boundingBox())!;
+    expect(Math.round(box.width)).toBe(p.viewportSize()!.width);
+    expect(Math.round(box.height)).toBe(p.viewportSize()!.height);
+
+    // Output iframe renders canvas; tapping advances to slide 2 and reveals touch controls
+    const frame = p.frameLocator('.show-here iframe');
+    await expect(frame.locator('canvas#out')).toBeVisible();
+    await frame.locator('canvas#out').tap();
+    const endBtn = frame.getByRole('button', { name: 'End show' });
+    await expect(endBtn).toBeVisible();
+    // Playwright's hit-test compares unrotated iframe coordinates against the portrait viewport; dispatch click directly.
+    await endBtn.evaluate((b: HTMLButtonElement) => b.click());
+
+    // Returns to PhoneEditor on slide 2 (the slide shown last)
+    await expect(overlay).toHaveCount(0);
+    await expect(p.locator('[data-phone-editor]')).toBeVisible();
+    await expect(p.locator('[data-slide-position]')).toContainText('Slide 2 of 3');
+  } finally {
+    hub.kill();
+  }
+});

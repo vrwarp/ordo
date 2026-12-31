@@ -75,13 +75,17 @@ export function presentItems(
   ];
 }
 
-/** The remote places a phone can send slides to: a TV over Google Cast, or another computer by code. */
+/** The places a phone can present to: this screen (full-screen landscape), a TV over Google Cast, or another computer by code. */
 export function phonePresentItems(
   id: string,
   slideId?: string,
   onPair?: (id: string, slideId?: string) => void,
 ): MenuItem[] {
   return [
+    {
+      label: 'Present on this screen',
+      onSelect: () => void begin(id, slideId, 'here', false),
+    },
     ...(castOffered()
       ? [
           {
