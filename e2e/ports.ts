@@ -636,6 +636,12 @@ export const PORT_TABLE = {
     spec: 'decks-away.spec.ts',
     what: '3k the network, 3k+1 hub, 3k+2 the pretend Google',
   },
+  'phone-present': {
+    offset: 970,
+    count: 6,
+    spec: 'phone/present.spec.ts',
+    what: 'test k: 2k webkit-iphone, 2k+1 chromium-android',
+  },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

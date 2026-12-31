@@ -18,6 +18,10 @@ export type AppMode = {
   present?: (id: string, slideId?: string) => void;
   /** Every place the deck can be presented, for a menu. Absent in Booth. */
   presentItems?: (id: string, slideId?: string) => MenuItem[];
+  /** Remote places a phone can send slides to (TV over Google Cast, another computer by code). Absent in Booth. */
+  phonePresentItems?: (id: string, slideId?: string) => MenuItem[];
+  /** Open the pairing modal to present this deck on another computer. Absent in Booth and for guests. */
+  pair?: (id: string, slideId?: string) => void;
   /** "Keep on this computer" (design/43), for a menu. Absent in Booth and for guests. */
   keep?: (id: string) => MenuItem[];
   /** The ways to hand the deck out: print, PowerPoint, a deck file. Absent in Booth. */

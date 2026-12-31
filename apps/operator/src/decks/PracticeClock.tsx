@@ -5,7 +5,7 @@ import { slideTime, totalTime } from './practiceTimes.ts';
 
 type Sentinel = { release: () => Promise<void> };
 /** The screen stays on, where the browser allows it. It lets go by itself when the page is hidden. */
-function useScreenOn(): void {
+export function useScreenOn(): void {
   useEffect(() => {
     let held: Sentinel | undefined;
     let left = false;

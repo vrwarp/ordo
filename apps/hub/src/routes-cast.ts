@@ -28,7 +28,7 @@ export function registerCastRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     'POST',
     '/presentations/:id/cast',
     'decks',
-    'full',
+    'light',
     { of: 'presentation', need: 'view' },
     async (req, reply) => {
       const { rev } = validate(z.object({ rev: z.number().int().min(0).optional() }).strict(), req.body);
@@ -45,7 +45,7 @@ export function registerCastRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     'PUT',
     '/casting/:id/pictures/:name',
     'decks',
-    'full',
+    'light',
     'none',
     async (req, reply) => {
       const { id, name } = params(req) as { id: string; name: string };
@@ -56,7 +56,7 @@ export function registerCastRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     },
     { bodyLimit: CAST_PICTURE_MAX },
   );
-  route('GET', '/casting/:id/loops/:name', 'decks', 'full', 'none', async (req) => {
+  route('GET', '/casting/:id/loops/:name', 'decks', 'light', 'none', async (req) => {
     const { id, name } = params(req) as { id: string; name: string };
     return { have: casting.hasLoop(id, castKey(req), name) };
   });
@@ -64,7 +64,7 @@ export function registerCastRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     'PUT',
     '/casting/:id/loops/:name',
     'decks',
-    'full',
+    'light',
     'none',
     async (req, reply) => {
       const { id, name } = params(req) as { id: string; name: string };
@@ -75,7 +75,7 @@ export function registerCastRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     },
     { bodyLimit: CAST_LOOP_MAX },
   );
-  route('DELETE', '/casting/:id', 'decks', 'full', 'none', async (req, reply) => {
+  route('DELETE', '/casting/:id', 'decks', 'light', 'none', async (req, reply) => {
     casting.end(params(req).id!, castKey(req));
     return reply.code(204).send();
   });
