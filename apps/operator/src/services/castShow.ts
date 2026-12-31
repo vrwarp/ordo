@@ -1,6 +1,7 @@
 import { api, ApiFailure, fileUrl, hubNow } from '@ordo/client';
 import type { Media, Slide } from '@ordo/domain';
 import {
+  CAST_GLIMPSE,
   CAST_NAMESPACE,
   type CastPass,
   type CastPicture,
@@ -41,6 +42,8 @@ const SILENT_MS = 15_000;
 const LOADING_MS = 45_000;
 /** How long a TV gets to close the last show before another begins: the click that chose it counts for 5 s. */
 const CLOSING_MS = 4000;
+/** A slide is not kept back longer than this for a glimpse of it. */
+const GLIMPSE_MS = 120;
 /** After this many answers that something is missing in a row the TV is left as it is. */
 const TRIES = 4;
 
@@ -55,6 +58,9 @@ let heardUntil = 0;
 let fonts = Date.now();
 let n = 0;
 let shownKey = '';
+/** The countdown that the TV was last told of. */
+let counting: string | undefined;
+let glimpsed: { key: string; got: Promise<string | undefined> } | undefined;
 let tries = 0;
 let told = 0;
 let stop: (() => void) | undefined;
@@ -237,6 +243,7 @@ function push(again = false): void {
       const now = planOf();
       if (now?.key === plan.key && now.clip) shot.clip = now.clip;
       if (now?.key === plan.key && now.timer) shot.timer = now.timer;
+      counting = shot.timer?.key;
       await say({ t: 'show', n: mine, pass: { id: p.id, secret: p.secret }, shot });
     } catch (e) {
       if (mine !== n) return;
@@ -288,6 +295,11 @@ async function shotOf(p: CastPass, plan: CastPlan): Promise<CastShot> {
         }
       }),
     );
+  }
+  if (counting !== undefined && counting !== plan.timer?.key) {
+    const late = new Promise<undefined>((r) => setTimeout(r, GLIMPSE_MS));
+    const glimpse = await Promise.race([glimpseOf(plan), late]);
+    if (glimpse) shot.glimpse = glimpse;
   }
   // Counted from when it is sent: the two clocks have nothing to do with each other.
   if (step)
@@ -474,13 +486,12 @@ function leave(
 const photo = (p: CastPass, hash: string, { w, h }: { w: number; h: number }): Promise<CastPicture> =>
   leave(p, `${hash}|${w}x${h}`, async () => ({ blob: await screenPhoto(fileUrl(hash), w, h), w, h }));
 
-/** A slide as this page draws it, for a TV that cannot. */
-function drawing(p: CastPass, deckId: string, of: CastDrawing): Promise<CastPicture> {
+/** What this page draws a slide from. */
+function jobOf(deckId: string, of: CastDrawing, width: number, height: number) {
   const bg = of.bg ? groundHash(of.bg) : undefined;
   const fontScope = thumbs.scopeOf(deckId);
-  const [width, height] = [1920, 1080];
   const slide: Slide = of.slide;
-  const job = {
+  return {
     slide,
     isSong: false,
     images: slideImages(slide, media),
@@ -490,6 +501,33 @@ function drawing(p: CastPass, deckId: string, of: CastDrawing): Promise<CastPict
     ...(of.clear ? { clear: { r: 0, g: 0, b: 0, a: 0 } } : {}),
     ...(fontScope ? { fontScope } : {}),
   };
+}
+
+/** The colours of a slide, a few dots of them: made with the slide before it, and sent when it is shown. */
+function glimpseOf(plan: CastPlan): Promise<string | undefined> {
+  const job = jobOf(plan.deckId, castDrawings(plan).under, 320, 180);
+  const key = JSON.stringify([thumbs.keyOf(job), job.images]);
+  if (glimpsed?.key === key) return glimpsed.got;
+  const got = (async () => {
+    const blob = await thumbs.draw(job);
+    if (!blob) return undefined;
+    const { w, h } = CAST_GLIMPSE;
+    const small = await createImageBitmap(blob, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' });
+    const c = new OffscreenCanvas(w, h).getContext('2d')!;
+    c.fillRect(0, 0, w, h);
+    c.drawImage(small, 0, 0);
+    small.close();
+    const rgb = c.getImageData(0, 0, w, h).data.filter((_, i) => i % 4 !== 3);
+    return btoa(String.fromCharCode(...rgb));
+  })().catch(() => undefined);
+  glimpsed = { key, got };
+  return got;
+}
+
+/** A slide as this page draws it, for a TV that cannot. */
+function drawing(p: CastPass, deckId: string, of: CastDrawing): Promise<CastPicture> {
+  const [width, height] = [1920, 1080];
+  const job = jobOf(deckId, of, width, height);
   return leave(p, JSON.stringify([thumbs.keyOf(job), job.images]), async () => {
     const blob = await thumbs.draw(job);
     if (!blob) throw new Error('A slide could not be drawn.');

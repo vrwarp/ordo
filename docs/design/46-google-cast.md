@@ -69,7 +69,10 @@ between the background and the words. The laptop says once which it is and what 
 - **As often as the TV keeps up**: 15 times a second, else 4, else once a second at full size. Drawing on a canvas only asks the graphics chip,
   which can fall behind unseen, so after every four pictures the page waits for it, and that time counts.
 - **Memory.** Some of the timers keep pictures of their own, up to 45 MB (Full bloom). While a countdown is up the next slide is therefore not made
-  ahead; the first slide after it takes the time it takes. What the timer kept is given back at once.
+  ahead. What the timer kept is given back at once.
+- **The first slide after it** took about a second on the Ultra to come. So the laptop sends 32 x 18 dots of it along (`glimpse`, 2 kB): the TV
+  fades to those colours at once (`veil.ts`), stops the countdown under them, draws the slide and fades to it. If the slide does not come within 4 s
+  of a failure the countdown is there again.
 - **Two of them** (First light, the stars) have a generated sky under them, which needs WebGL 2. The TV shows them on their plain dark ground.
 - **Where a video plays on the slide** the countdown is not shown: only its picture without numerals is.
 
@@ -77,11 +80,11 @@ All 20 draw in a desktop Chrome 90. How often the Ultra draws them is not measur
 
 ## 6. Movement
 
-| On the slide                                    | A change of slide          | A step of a build   |
-| ----------------------------------------------- | -------------------------- | ------------------- |
-| No video on either slide                        | As the deck says           | As the deck says    |
-| A video on either slide, or a moving background | At once                    | It is there at once |
-| A drawn countdown on either slide               | A cut, or a fade of 150 ms | It is there at once |
+| On the slide                                    | A change of slide                                                        | A step of a build   |
+| ----------------------------------------------- | ------------------------------------------------------------------------ | ------------------- |
+| No video on either slide                        | As the deck says                                                         | As the deck says    |
+| A video on either slide, or a moving background | At once                                                                  | It is there at once |
+| A drawn countdown on either slide               | A cut, or a fade of 150 ms; from one, by way of the next slide's colours | It is there at once |
 
 **Beside a video nothing moves.** A fade of 150 ms was tried on the Ultra and stuttered. A new video comes over its still once the player says
 that a picture of it has been on the screen: having loaded is not enough on an Ultra, which was filmed showing white in its place for about 0.1 s. Whether this

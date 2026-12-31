@@ -11,6 +11,8 @@ export const HEADER_CAST = 'x-ordo-cast';
 export const CAST_PHOTOS_BYTES = 24 * 1024 * 1024;
 /** Over a video a TV fades from slide to slide this long, and does no more (design/46 §6). */
 export const CAST_PLAIN_MS = 150;
+/** The dots of a glimpse (`CastShot.glimpse`). */
+export const CAST_GLIMPSE = { w: 32, h: 18 } as const;
 /** The TV says this often that it is there. */
 export const CAST_ALIVE_MS = 5000;
 /** The largest picture the hub takes for a TV. */
@@ -75,6 +77,11 @@ export type CastShot = {
   /** The object of the slide that the clip plays in; absent: a clip with a box lies under all of the slide. */
   clipOf?: string;
   timer?: CastTimer;
+  /**
+   * All of this slide in a few dots (`CAST_GLIMPSE`), three bytes each, as base64: what a TV that has a countdown up shows
+   * until it has drawn the slide.
+   */
+  glimpse?: string;
   black: boolean;
   /** How this slide comes in. */
   move: Transition;

@@ -34,6 +34,11 @@ body {
   height: 100%;
   display: block;
 }
+#veil {
+  display: none;
+  opacity: 0;
+  will-change: opacity;
+}
 #black {
   background: #000;
   opacity: 0;
