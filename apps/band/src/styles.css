@@ -1077,46 +1077,47 @@ label {
 }
 .preview-flow {
   height: auto;
-  min-height: 240px;
-  max-height: 440px;
+  min-height: 300px;
+  max-height: 480px;
   margin: 0;
-  padding: 12px;
+  padding: 14px;
   overflow: auto;
   pointer-events: none;
   user-select: none;
-  font-size: calc(0.95rem * var(--size));
-  column-gap: 16px;
+  font-size: calc(1.05rem * var(--size));
+  column-gap: 18px;
 }
 .preview-flow[style*="--cols: 2"] {
-  font-size: calc(0.62rem * var(--size));
-  column-gap: 8px;
+  font-size: calc(0.76rem * var(--size));
+  column-gap: 12px;
 }
 .preview-flow.pages {
   margin: 0;
-  padding: 10px;
+  padding: 14px;
   overflow: auto;
   column-fill: balance;
 }
 .preview-flow.scroll {
-  padding: 10px;
+  padding: 14px;
 }
 .preview-flow section {
-  padding: 5px 6px 8px;
-  border-left-width: 4px;
+  padding: 6px 10px 10px;
+  border-left-width: 5px;
   break-inside: avoid;
   -webkit-column-break-inside: avoid;
 }
 .preview-flow .h {
-  font-size: 0.82rem;
-  min-height: 26px;
+  font-size: 0.9rem;
+  min-height: 28px;
 }
 .preview-flow .note {
-  font-size: 0.78rem;
-  padding: 1px 8px;
+  font-size: 0.84rem;
+  padding: 2px 9px;
 }
 @media (min-width: 720px) {
   .chart-visual {
-    grid-template-columns: minmax(0, 1fr) minmax(360px, 1.25fr);
+    grid-template-columns: minmax(250px, 278px) minmax(0, 1fr);
+    gap: 20px;
   }
 }
 @media (max-width: 719px) {

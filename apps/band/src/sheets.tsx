@@ -748,23 +748,21 @@ export function MyChart(p: { inSheet?: boolean } = {}) {
     <div className="my-chart">
       <section className="chart-cat">
         <Heading className="chart-cat-h">How the chart looks</Heading>
+        <Pick
+          label="Show"
+          value={me.brief ? 'brief' : (me.show ?? 'letters')}
+          of={[
+            ['letters', 'Chords'],
+            ['numbers', 'Numbers'],
+            ['words', 'Words only'],
+            ['brief', 'Order and notes'],
+          ]}
+          onPick={(x) =>
+            b.setMe(x === 'brief' ? { brief: true, show: 'letters' } : { brief: false, show: x as 'letters' })
+          }
+        />
         <div className="chart-visual">
           <div className="chart-opts">
-            <Pick
-              label="Show"
-              value={me.brief ? 'brief' : (me.show ?? 'letters')}
-              of={[
-                ['letters', 'Chords'],
-                ['numbers', 'Numbers'],
-                ['words', 'Words only'],
-                ['brief', 'Order and notes'],
-              ]}
-              onPick={(x) =>
-                b.setMe(
-                  x === 'brief' ? { brief: true, show: 'letters' } : { brief: false, show: x as 'letters' },
-                )
-              }
-            />
             <fieldset className="pick">
               <legend>Size</legend>
               <div className="size-row">
@@ -827,19 +825,19 @@ export function MyChart(p: { inSheet?: boolean } = {}) {
               ]}
               onPick={(folded) => b.setMe({ folded })}
             />
-            <Instruments
-              value={me.instrument}
-              onPick={(i) =>
-                b.write('me', 'me', {
-                  ...startsWith[i],
-                  ...(me.theme ? { theme: me.theme } : {}),
-                  ...(me.turns ? { turns: me.turns } : {}),
-                })
-              }
-            />
           </div>
           <ChartPreview />
         </div>
+        <Instruments
+          value={me.instrument}
+          onPick={(i) =>
+            b.write('me', 'me', {
+              ...startsWith[i],
+              ...(me.theme ? { theme: me.theme } : {}),
+              ...(me.turns ? { turns: me.turns } : {}),
+            })
+          }
+        />
       </section>
       <section className="chart-cat">
         <Heading className="chart-cat-h">Turning pages and pedal</Heading>
