@@ -1293,6 +1293,8 @@ function Flow(p: {
         }
         if (by > 0 ? here + size >= all - 4 : here <= 4) return 'end';
         move(here + by * (pages ? step() * p.cols : size * 0.82));
+        // Where the hand went is where it is now: a resize keeps to it.
+        cur.current = seen();
         return 'ok';
       },
     };
@@ -1305,12 +1307,17 @@ function Flow(p: {
   useLayoutEffect(() => {
     show(el(cur.current), 'hand');
   }, [p.print]);
-  useEffect(() => {
-    const again = () => show(el(cur.current), 'hand');
-    addEventListener('resize', again);
-    void document.fonts?.ready.then(again);
-    return () => removeEventListener('resize', again);
+  // Only when the size or the letters change, never because something was drawn anew: that would undo a turn.
+  const again = useRef(() => {});
+  useLayoutEffect(() => {
+    again.current = () => show(el(cur.current), 'hand');
   });
+  useEffect(() => {
+    const now = () => again.current();
+    addEventListener('resize', now);
+    void document.fonts?.ready.then(now);
+    return () => removeEventListener('resize', now);
+  }, []);
   return (
     <div
       ref={box}
