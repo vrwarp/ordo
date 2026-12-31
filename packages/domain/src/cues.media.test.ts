@@ -437,7 +437,7 @@ describe('media slides play are referenced and optional at goLive', () => {
     ).toThrow(/still processing/);
   });
 
-  it('scopes backgrounds to playlist items by clearing background when an item has none', () => {
+  it('an item without a background says nothing of it: the one that runs stays behind its slides', () => {
     const p1 = deck('p1', [[slide('s1')]], { backgroundMediaId: 'bg1' });
     const p2 = deck('p2', [[slide('s2'), slide('s3')]]);
     const pl = {
@@ -457,20 +457,15 @@ describe('media slides play are referenced and optional at goLive', () => {
     const cues = expandCues(resolved);
     expect(cues[0]?.backgroundMediaId).toBe('bg1');
     expect(cues[0]?.clearBackground).toBeUndefined();
-    expect(cues[0]?.clearOnEntry).toBeUndefined();
-    // Every cue of p2 (which has no background) clears the running background from p1 when the GO that
-    // enters the item lands on it (the reducer applies it only on entry), not only its first one.
+    // No cue of p2 (which has no background) starts or clears one, so p1's runs on (the reducer leaves the layer).
     for (const c of [cues[1], cues[2]]) {
       expect(c?.backgroundMediaId).toBeUndefined();
       expect(c?.clearBackground).toBeUndefined();
-      expect(c?.clearOnEntry).toBe(true);
     }
-    // An item that keeps the running background never clears it.
-    const kept = expandCues({
-      ...resolved,
-      playlist: { ...pl, items: [pl.items[0]!, { ...pl.items[1]!, keepBackground: true }] },
-    });
-    expect(kept.map((c) => c.clearOnEntry)).toEqual([undefined, undefined, undefined]);
+    // Only a slide that says so clears it.
+    const clears = deck('p2', [[slide('s2'), { ...slide('s3'), clearBackground: true }]]);
+    const cleared = expandCues({ ...resolved, presentations: { p1, p2: clears } });
+    expect(cleared.map((c) => c.clearBackground)).toEqual([undefined, undefined, true]);
   });
 
   it('attaches item-level background audio and countdown timer to cues', () => {

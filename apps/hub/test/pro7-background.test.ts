@@ -1,13 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  type Cue,
-  expandCues,
-  type LiveState,
-  type Playlist,
-  type PlaylistItem,
-  type ResolvedPlaylist,
-} from '@ordo/domain';
+import { type Cue, expandCues, type LiveState, type Playlist, type ResolvedPlaylist } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import { initialState, reduceAll } from '@ordo/live-state';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -21,8 +14,8 @@ import { type Client, login, OPERATE_PIN, startHub, type TestHub, tempDir } from
 import { makePng } from './prerender-helpers.ts';
 
 /**
- * ProPresenter plays media on a layer of its own: a slide without a background leaves the running one on. What an
- * imported playlist shows behind each of its slides, from the file to the live state (design/20).
+ * ProPresenter plays media on a layer of its own: a slide without a background leaves the running one on, as ordo
+ * does. What an imported playlist shows behind each of its slides, from the file to the live state (design/20).
  */
 
 const SONG: Pro7Doc = {
@@ -79,8 +72,6 @@ async function bringFile(name: string, bytes: Uint8Array): Promise<void> {
 const bring = async (...items: Pro7List['items']) =>
   bringFile('.proPlaylist', await proPlaylist([{ id: 'PL', name: 'Sunday', items }], FILES));
 const sunday = (): Playlist => hub.lib.playlists.list().find((p) => p.name === 'Sunday')!;
-type Deck = Extract<PlaylistItem, { kind: 'presentation' }>;
-const keeps = () => sunday().items.map((it) => (it as Deck).keepBackground);
 
 /** The name of the background on the screens after a GO to each slide, in order (or to those given). */
 function backgrounds(only?: number[]): (string | undefined)[] {
@@ -104,8 +95,6 @@ it('a slide without a background keeps the running one, until a slide clears it 
   // The page of the offering is see-through: its words alone are drawn.
   const give = hub.lib.presentations.list().find((p) => p.title === 'Offering')!;
   expect(give.sections[0]!.slides.map((s) => s.objects.map((o) => o.type))).toEqual([['text'], ['text']]);
-  // Only where it can matter: the songs have a background on every slide.
-  expect(keeps()).toEqual([undefined, true, true, true, undefined]);
   expect(backgrounds()).toEqual([
     'sea',
     'sea',
@@ -127,16 +116,9 @@ it('a macro that clears the background still does', async () => {
   expect(backgrounds()).toEqual(['sea', 'sea', undefined, undefined, undefined]);
 });
 
-it('imported again: what was set in ordo stays, and the rest is as in ProPresenter', async () => {
+it('imported again with more in it, the same runs behind what was there', async () => {
   await bring(SONG, LIGHTS, OFFERING);
-  const p = sunday();
-  const items = p.items.map((it, i) => {
-    const { keepBackground: _k, ...rest } = it as Deck;
-    // Off for the lights, and on for the song, which did not have it.
-    return i === 1 ? rest : i === 0 ? { ...rest, keepBackground: true } : it;
-  });
-  await c.json(`/playlists/${p.id}`, { method: 'PUT', json: { ...p, items } });
-  expect(keeps()).toEqual([true, undefined, true]);
+  expect(backgrounds()).toEqual(Array(5).fill('sea'));
   await bring(SONG, LIGHTS, OFFERING, PRAYER);
-  expect(keeps()).toEqual([true, undefined, true, true]);
+  expect(backgrounds()).toEqual([...Array(5).fill('sea'), undefined, undefined]);
 });

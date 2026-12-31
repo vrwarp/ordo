@@ -144,8 +144,8 @@ export function extractPlaylistTiles(
 const records = new WeakMap<ReadonlyMap<string, Media>, Record<string, Media>>();
 
 /**
- * The tiles with what really is behind each slide, where a deck of the playlist keeps the background that runs before it.
- * Such a playlist is laid out as for a service; for any other the tiles are right as they are.
+ * The tiles with what really is behind each slide when the playlist is played in order: a slide without a background
+ * shows the one that runs before it.
  */
 export function tilesOverRunning(
   tiles: PreviewTile[],
@@ -154,7 +154,7 @@ export function tilesOverRunning(
   mediaMap: ReadonlyMap<string, Media>,
 ): PreviewTile[] {
   const decks = playlist.items.flatMap(decksOf);
-  if (!decks.some((d) => d.keepBackground)) return tiles;
+  if (!decks.length) return tiles;
   const presentations: Record<string, Presentation> = {};
   for (const { presentationId: id } of decks) {
     const p = presMap.get(id);

@@ -26,7 +26,6 @@ export function loopedItem(item: PlaylistItem, former: FormerLoops): PlaylistIte
     sections,
     hiddenSlides,
     backgroundMediaId,
-    keepBackground,
     // Music, countdown, lighting, transition, showMedia and skipped are the loop's.
     ...own
   } = item;
@@ -44,7 +43,6 @@ export function loopedItem(item: PlaylistItem, former: FormerLoops): PlaylistIte
         ...(sections === undefined ? {} : { sections }),
         ...(hiddenSlides === undefined ? {} : { hiddenSlides }),
         ...(backgroundMediaId === undefined ? {} : { backgroundMediaId }),
-        ...(keepBackground === undefined ? {} : { keepBackground }),
       },
     ],
   };

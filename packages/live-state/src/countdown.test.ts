@@ -64,11 +64,11 @@ function service(): ResolvedPlaylist {
       rev: 1,
       name: 'Sunday',
       items: [
-        // Kept backgrounds run on into the next deck; a countdown never does.
-        { id: 'i0', kind: 'presentation', presentationId: 'a', keepBackground: true },
+        // Backgrounds run on into the next deck; a countdown never does.
+        { id: 'i0', kind: 'presentation', presentationId: 'a' },
         { id: 'i1', kind: 'media', mediaId: 'photo' },
         { id: 'i2', kind: 'timer', timer: { kind: 'countdownFor', lengthMs: 300_000 }, mediaId: 'ten' },
-        { id: 'i3', kind: 'presentation', presentationId: 'b', keepBackground: true },
+        { id: 'i3', kind: 'presentation', presentationId: 'b' },
         { id: 'i4', kind: 'timer', timer: { kind: 'countdownFor', lengthMs: 60_000 } },
       ],
     },

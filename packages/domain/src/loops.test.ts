@@ -202,7 +202,6 @@ describe('moving over from library loops', () => {
             clicks: fc.boolean(),
             skipped: fc.boolean(),
             showMedia: fc.boolean(),
-            keepBackground: fc.boolean(),
             backgroundMediaId: fc.constant('pic'),
             sections: fc.constant(['w-s', 'w-s']),
             transition: fc.constant({ kind: 'cut' as const, ms: 0 }),

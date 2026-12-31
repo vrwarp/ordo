@@ -236,7 +236,7 @@ function ItemSheet({
   const presentation = usePresentationLookup();
   const p = it.kind === 'presentation' ? presentation(it.presentationId) : undefined;
   const n = itemNumbers(plan.items)[plan.items.indexOf(item)];
-  const music = it.kind === 'presentation' && (it.audioMediaId || it.countdownTimer || it.keepBackground);
+  const music = it.kind === 'presentation' && (it.audioMediaId || it.countdownTimer);
   return (
     <Dialog title={title(it)} onClose={() => onSheet(undefined)}>
       <div className="plan-sheet" data-plan-item-sheet>
@@ -275,8 +275,7 @@ function ItemSheet({
         )}
         {music && (
           <p className="muted small">
-            Item {n} also has music, a countdown or a background that goes on. Those are changed on a
-            computer.
+            Item {n} also has music or a countdown. Those are changed on a computer.
           </p>
         )}
       </div>

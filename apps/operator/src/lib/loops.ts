@@ -57,7 +57,6 @@ function asEntry(it: PlaylistItem): LoopEntry | undefined {
   if (it.sections !== undefined) out.sections = it.sections;
   if (it.hiddenSlides !== undefined) out.hiddenSlides = it.hiddenSlides;
   if (it.backgroundMediaId !== undefined) out.backgroundMediaId = it.backgroundMediaId;
-  if (it.keepBackground !== undefined) out.keepBackground = it.keepBackground;
   return out;
 }
 

@@ -19,7 +19,6 @@ export const LoopDeck = z.object({
   sections: z.array(Id).max(500).optional(),
   hiddenSlides: z.array(Id).max(2000).optional(),
   backgroundMediaId: Id.optional(),
-  keepBackground: z.boolean().optional(),
 });
 export type LoopDeck = z.infer<typeof LoopDeck>;
 
@@ -83,7 +82,6 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     /** Play the clicks and timings within its slides (design/36); absent: every slide comes up complete. */
     clicks: z.boolean().optional().catch(undefined),
     backgroundMediaId: Id.optional(),
-    keepBackground: z.boolean().optional(),
     audioMediaId: Id.optional(),
     countdownTimer: TimerSpec.optional(),
     trigger: ItemTrigger,

@@ -158,13 +158,13 @@ it('J2: a song added in ProPresenter comes in, and what was done to the playlist
   await put(`/playlists/${p.id}`, {
     ...p,
     serviceTime: '09:30',
-    items: [timer, { ...song, keepBackground: true }, { ...sermon, ...hide }],
+    items: [timer, { ...song, clicks: true }, { ...sermon, ...hide }],
   });
   await bring([list('Sunday', GRACE, NEW, SERMON)]);
   const now = playlist('Sunday');
   expect(now).toMatchObject({ id: p.id, serviceTime: '09:30' });
   expect(now.items.map((i) => i.kind)).toEqual(['timer', ...Array(3).fill('presentation')]);
-  expect(now.items[1]).toMatchObject({ id: song.id, keepBackground: true });
+  expect(now.items[1]).toMatchObject({ id: song.id, clicks: true });
   expect(shows('Sunday', 2)).toEqual(NEW.sections['Verse 1']);
   expect(shows('Sunday', 3)).toEqual(['The Lord is my shepard']);
 });

@@ -217,9 +217,6 @@ function deckCues(
     // or gradient under its objects, `withoutBackdrops`) are not drawn over it.
     const backgroundOverride = !own && !!use.backgroundMediaId;
     const clearBackground = (slide.clearBackground && !slide.backgroundMediaId) || (hasSongs && !bgId);
-    // Entering the item (by any of its cues: a hidden first slide, a click further in, Prev back into
-    // it) clears the running background when this slide has none, unless the item keeps it.
-    const clearOnEntry = !bgId && !use.keepBackground;
     const { slideAudio: ownSound, ...mediaCues } = slideCueMedia(
       slide,
       resolved.media,
@@ -256,7 +253,6 @@ function deckCues(
       backgroundMediaId: bgId,
       ...(backgroundOverride ? { backgroundOverride: true } : {}),
       ...(clearBackground ? { clearBackground: true } : {}),
-      ...(clearOnEntry ? { clearOnEntry: true } : {}),
       transition: item.transition ?? slide.transition ?? p.transition,
       autoAdvanceMs: loops ? loopDelay(slide.durationMs, defaultMs) : undefined,
       ...(o.clicks && !loops ? slideSteps(slide) : {}),

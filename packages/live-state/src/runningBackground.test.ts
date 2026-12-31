@@ -43,7 +43,6 @@ const deck = fc.record({
   slides: fc.array(slide, { minLength: 1, maxLength: 3 }),
   shared: bg,
   backgroundMediaId: bg,
-  keepBackground: on,
   skipped: on,
 });
 const clip = fc.record({

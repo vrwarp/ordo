@@ -992,9 +992,7 @@ export function PlaylistEditor(props: {
                 Background:{' '}
                 {selected.backgroundMediaId
                   ? (op.media(selected.backgroundMediaId)?.name ?? 'Custom')
-                  : selected.keepBackground
-                    ? 'Keep previous'
-                    : 'None'}
+                  : 'None'}
               </span>
             </>
           )}

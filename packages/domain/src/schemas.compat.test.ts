@@ -105,16 +105,24 @@ describe('the previous release (main 0.5.0) and an M9 slide', () => {
     expect(Slide.parse(old)).toMatchObject({ bottomThirdText: 'Amazing grace' });
   });
 
-  it("keeps a playlist item's keepBackground, audioMediaId and countdownTimer", () => {
+  it("keeps a playlist item's audioMediaId and countdownTimer", () => {
     const item = PlaylistItem.parse({
       id: 'i',
       kind: 'presentation',
       presentationId: 'p',
-      keepBackground: true,
       audioMediaId: 'music',
       countdownTimer: { kind: 'countdownTo', timeOfDay: '10:30', label: 'Service starts' },
     });
     expect(prev.PlaylistItem.parse(item)).toEqual(item);
+  });
+
+  it('reads an item saved when keeping the background was a choice, without the choice', () => {
+    const deck = { id: 'i', kind: 'presentation', presentationId: 'p' };
+    expect(PlaylistItem.parse({ ...deck, keepBackground: true })).toEqual(deck);
+    const loop = { id: 'l', kind: 'loop', defaultSlideMs: 5000 };
+    expect(PlaylistItem.parse({ ...loop, entries: [{ ...deck, keepBackground: false }] })).toMatchObject({
+      entries: [deck],
+    });
   });
 });
 

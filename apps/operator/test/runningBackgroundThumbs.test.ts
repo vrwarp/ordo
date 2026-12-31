@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-/** The slides of an item that keeps the background are drawn over the one that runs before it in the playlist. */
+/** The slides of an item without a background are drawn over the one that runs before it in the playlist. */
 const asked: (string | undefined)[] = [];
 vi.mock('../src/services/thumbs.ts', async (orig) => {
   const real = await orig<typeof import('../src/services/thumbs.ts')>();
@@ -43,14 +43,14 @@ const playlist = Playlist.parse({
   items: [
     { id: 'a', kind: 'presentation', presentationId: 'song' },
     { id: 'h', kind: 'header', title: 'Then' },
-    { id: 'b', kind: 'presentation', presentationId: 'offering', keepBackground: true },
+    { id: 'b', kind: 'presentation', presentationId: 'offering' },
     {
       id: 'l',
       kind: 'loop',
       defaultSlideMs: 5000,
       entries: [
         { id: 'e1', kind: 'presentation', presentationId: 'song' },
-        { id: 'e2', kind: 'presentation', presentationId: 'offering', keepBackground: true },
+        { id: 'e2', kind: 'presentation', presentationId: 'offering' },
       ],
     },
   ],
