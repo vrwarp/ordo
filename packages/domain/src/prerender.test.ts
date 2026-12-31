@@ -202,7 +202,6 @@ describe('prerenderKey and standbyId (design/29 §1.2)', () => {
     );
     s.notes = 'other notes';
     s.durationMs = 1234;
-    s.midiCues = [{ id: 'm', channel: 1, type: 'noteOn', number: 1, value: 1 }];
     expect(keyOf(s)).toBe(base);
     expect(standbyOf(s)).toBe(standbyOf(detailed()));
     // What the picture draws does change it.
@@ -384,7 +383,6 @@ describe('standInOf (design/29 §1.2)', () => {
     const s = detailed();
     (s.objects[4] as TextObject).runs = [{ start: 0, end: 7, fontWeight: 900 }];
     (s.objects[2] as TextObject).runs = [{ start: 0, end: 3, fontWeight: 300 }];
-    s.midiCues = [{ id: 'm', channel: 1, type: 'noteOn', number: 1, value: 1 }];
     s.durationMs = 5000;
     const live = liveSet(s);
     const out = standInOf(s, live);
@@ -395,7 +393,6 @@ describe('standInOf (design/29 §1.2)', () => {
     // The background is its colour alone (`minimalSlide`).
     expect((out.objects[0] as ShapeObject).gradient).toBeUndefined();
     expect(out.notes).toBe('notes');
-    expect(out.midiCues).toEqual(s.midiCues);
     expect(out.durationMs).toBe(5000);
     expect(out.lyricObjectId).toBe('lyric');
     expect(out.prerender?.live).toEqual(live);

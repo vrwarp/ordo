@@ -1,10 +1,11 @@
-import { decksOf, type LoopItem } from './playlistDecks.ts';
-import type { MusicPlaylist, OnShow, Playlist, Presentation } from './schemas.ts';
+import type { LoopItem } from './playlistDecks.ts';
+import type { MusicPlaylist, Playlist } from './schemas.ts';
+import { actionsOf } from './triggers.ts';
 
 /**
  * A stored playlist with the songs of its loops in it (design/41): what a service runs from is a copy, and a music
  * playlist changed on Sunday morning changes the next one. A music playlist that is gone leaves its loop without music.
- * `music` has all of them: which ones the slides start is known once the decks are read (`musicStarted`).
+ * `music` has all of them: which ones are started, its triggers say (`musicStarts`).
  * Never throws: the playlist may be as it was stored, not yet validated.
  */
 export function withMusic<T>(playlist: T, lists: readonly MusicPlaylist[] | undefined): T {
@@ -24,24 +25,13 @@ export function withMusic<T>(playlist: T, lists: readonly MusicPlaylist[] | unde
   return (any ? { ...own, items: out } : own) as T;
 }
 
-/** What the items of a playlist and their slides do to the music, with where. */
-export function musicActs(
-  playlist: Pick<Playlist, 'items'>,
-  presentation: (id: string) => Presentation | undefined,
-): { act: NonNullable<OnShow['music']>; itemId: string; presentationId?: string; slideId?: string }[] {
-  return playlist.items.flatMap((it) => {
-    const own = 'onShow' in it ? it.onShow : undefined;
-    return [
-      ...(own?.music ? [{ act: own.music, itemId: it.id }] : []),
-      ...decksOf(it).flatMap(({ presentationId }) =>
-        (presentation(presentationId)?.sections ?? []).flatMap((sec) =>
-          sec.slides.flatMap((sl) =>
-            sl.onShow?.music ? [{ act: sl.onShow.music, itemId: it.id, presentationId, slideId: sl.id }] : [],
-          ),
-        ),
-      ),
-    ];
-  });
+/** The music playlists that the triggers of a playlist start, with where; a header's once its actions are in (`withParts`). */
+export function musicStarts(playlist: Pick<Playlist, 'items'>): { play: string; itemId: string }[] {
+  return playlist.items.flatMap((it) =>
+    actionsOf(it).flatMap((a) =>
+      a.do === 'music' && a.play !== undefined ? [{ play: a.play, itemId: it.id }] : [],
+    ),
+  );
 }
 
 /** Numbers from 0 to 1, the same ones for the same seed (mulberry32). */

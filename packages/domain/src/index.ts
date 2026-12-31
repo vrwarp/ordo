@@ -65,3 +65,4 @@ export * from './bandLive.ts';
 export * from './bandName.ts';
 export * from './bandRoom.ts';
 export * from './bandDocs.ts';
+export * from './triggers.ts';

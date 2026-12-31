@@ -94,7 +94,7 @@ export function stageTimerLike(t: TimerSpec): StageTimerSpec | undefined {
 
 /** The item with a stage timer like the countdown it shows the audience, where it has none. */
 export function withStageTimerLike<T extends PlaylistItem>(it: T): T {
-  if (it.kind === 'header' || it.kind === 'action' || it.stageTimer) return it;
+  if (it.kind === 'header' || it.kind === 'trigger' || it.stageTimer) return it;
   const t = it.kind === 'timer' ? it.timer : 'countdownTimer' in it ? it.countdownTimer : undefined;
   const like = t && stageTimerLike(t);
   return like ? { ...it, stageTimer: like } : it;

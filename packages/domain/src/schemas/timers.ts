@@ -1,7 +1,6 @@
 /** Timers and countdowns on screens. */
 import { z } from 'zod';
 import { CountdownLength, TimeOfDay } from './media.ts';
-import { Id } from './primitives.ts';
 
 export const CountdownPreset = z.enum(['cornerCircle', 'cornerPill', 'centerHero']);
 export type CountdownPreset = z.infer<typeof CountdownPreset>;
@@ -40,8 +39,6 @@ export const StageTimerSpec = z
     /** For a length from its start, or else to a time of day. */
     lengthMs: CountdownLength.optional(),
     timeOfDay: TimeOfDay.optional(),
-    /** A length: the slide of the deck that starts it. Absent, or gone: the first one. */
-    startSlideId: Id.optional(),
     /** Absent: it counts on past zero. */
     pastZero: z.literal(false).optional(),
     /** Amber near the end. */

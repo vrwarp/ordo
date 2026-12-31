@@ -51,11 +51,23 @@ const clip = fc.record({
   mediaId: fc.constantFrom('clip', 'song', 'a'),
   skipped: on,
 });
-const action = fc.record({
-  kind: fc.constant('action'),
-  action: fc.constantFrom('clearAll', 'clearBackground', 'clearProps', 'logo'),
-  skipped: on,
-});
+const clears = fc.constantFrom(
+  [],
+  [{ do: 'clear', what: 'background' }],
+  [
+    { do: 'clear', what: 'messages' },
+    { do: 'stageLook', lookId: 'x' },
+  ],
+);
+const action = fc.oneof(
+  fc.record({
+    kind: fc.constant('trigger'),
+    title: fc.constant('T'),
+    actions: fc.oneof(clears, fc.constant([{ do: 'clear', what: 'all' }])),
+    skipped: on,
+  }),
+  fc.record({ kind: fc.constant('header'), title: fc.constant('H'), actions: clears }),
+);
 const timer = fc.record({
   kind: fc.constant('timer'),
   timer: fc.constant({ kind: 'countdownFor', lengthMs: 60_000 }),
@@ -121,7 +133,7 @@ it('any playlist: each cue is over the background a GO to it in order gives', ()
         }
         return s.layers.background.content?.mediaId;
       });
-      expect(runningBackgrounds(cues, (id) => media[id])).toEqual(seen);
+      expect(runningBackgrounds(cues, (id) => media[id], start.resolved!.playlist.items)).toEqual(seen);
     }),
     { numRuns: 1000 },
   );

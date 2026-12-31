@@ -61,7 +61,6 @@ function standIn(): Record<string, unknown> {
     lyricObjectId: 'lyric',
     notes: 'speaker notes stay in the stand-in',
     durationMs: 8000,
-    midiCues: [{ id: 'm1', channel: 1, type: 'noteOn', number: 60, value: 127 }],
     prerender: {
       why: ['bytes', 'count'],
       file: { ref: HEAD, bytes: 300_000 },

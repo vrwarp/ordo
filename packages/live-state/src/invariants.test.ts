@@ -60,7 +60,7 @@ function resolved(): ResolvedPlaylist {
         { id: 'i1', kind: 'media', mediaId: 'vid', onEnd: 'advance' },
         { id: 'i2', kind: 'timer', timer: { kind: 'countdownTo', timeOfDay: '10:00' } },
         { id: 'i3', kind: 'media', mediaId: 'aud' },
-        { id: 'i4', kind: 'action', action: 'clearAll' },
+        { id: 'i4', kind: 'trigger', title: 'Clear', actions: [{ do: 'clear', what: 'all' }] },
         { id: 'i5', kind: 'presentation', presentationId: deck.id },
       ],
     },

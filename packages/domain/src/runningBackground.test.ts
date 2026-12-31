@@ -42,13 +42,16 @@ const show = (presentationId: string, over: object = {}) => ({
 });
 const keep = (presentationId: string, over: object = {}) =>
   show(presentationId, { keepBackground: true, ...over });
+const playlistOf = (items: object[]) =>
+  Playlist.parse({ id: 'p', name: 'P', items: items.map((it, i) => ({ id: `i${i}`, ...it })) });
 const cuesOf = (...items: object[]): Cue[] =>
   expandCues({
-    playlist: Playlist.parse({ id: 'p', name: 'P', items: items.map((it, i) => ({ id: `i${i}`, ...it })) }),
+    playlist: playlistOf(items),
     presentations: decks,
     media,
   });
-const run = (...items: object[]) => runningBackgrounds(cuesOf(...items), (id) => media[id]);
+const run = (...items: object[]) =>
+  runningBackgrounds(cuesOf(...items), (id) => media[id], playlistOf(items).items);
 const loop = (...entries: object[]): object => ({
   kind: 'loop',
   defaultSlideMs: 5000,
@@ -106,15 +109,20 @@ describe('runningBackgrounds', () => {
       undefined,
     ]);
   });
-  it('stays under a video, ends with an action that clears it, and a drawn countdown ends with its item', () => {
+  it('stays under a video, ends with a trigger that clears it, and a drawn countdown ends with its item', () => {
     const clip = { kind: 'media', mediaId: 'clip' };
     expect(run(show('song'), clip, keep('empty'))).toEqual(['sea', 'sea', 'sea', 'sea']);
-    for (const action of ['clearAll', 'clearBackground'])
-      expect(run(show('song'), { kind: 'action', action }, keep('empty')).slice(2)).toEqual([
-        undefined,
-        undefined,
-      ]);
-    expect(run(show('song'), { kind: 'action', action: 'clearProps' }, keep('empty'))[3]).toBe('sea');
+    const clear = (what: string) => ({ do: 'clear', what });
+    const row = (what: string) => ({ kind: 'trigger', title: 'T', actions: [clear(what)] });
+    for (const what of ['all', 'background'])
+      expect(run(show('song'), row(what), keep('empty')).slice(2)).toEqual([undefined, undefined]);
+    expect(run(show('song'), row('messages'), keep('empty'))[3]).toBe('sea');
+    // A section that clears it does so as it begins, and one of its items as that begins.
+    const header = { kind: 'header', title: 'H', actions: [clear('background')] };
+    expect(run(show('song'), header, keep('empty'), show('last'), keep('empty'))).toEqual([
+      ...['sea', 'sea', undefined, 'hills', 'hills'],
+    ]);
+    expect(run(show('song'), keep('two', { trigger: [clear('background')] }))[2]).toBeUndefined();
     const clock = { kind: 'timer', timer: { kind: 'countdownFor', lengthMs: 60_000 }, mediaId: 'clock' };
     expect(run(show('song'), clock, keep('empty'))).toEqual(['sea', 'sea', 'clock', undefined]);
   });
@@ -122,7 +130,11 @@ describe('runningBackgrounds', () => {
     const [cue] = cuesOf(keep('empty'));
     const cues = Array.from({ length: 20_000 }, (_, index) => ({ ...cue!, index }));
     let asked = 0;
-    runningBackgrounds([{ ...cues[0]!, backgroundMediaId: 'sea' }, ...cues], () => void asked++ as undefined);
+    runningBackgrounds(
+      [{ ...cues[0]!, backgroundMediaId: 'sea' }, ...cues],
+      () => void asked++ as undefined,
+      [],
+    );
     expect(asked).toBe(20_000);
   });
 });

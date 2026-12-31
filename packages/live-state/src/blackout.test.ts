@@ -58,7 +58,7 @@ const resolved = {
       { id: 'i1', kind: 'presentation', presentationId: 'a' },
       { id: 'i2', kind: 'media', mediaId: 'clip', onEnd: 'advance' },
       { id: 'i3', kind: 'presentation', presentationId: 'b' },
-      { id: 'i4', kind: 'action', action: 'toggleBlack' },
+      { id: 'i4', kind: 'trigger', title: 'Black', actions: [{ do: 'screen', what: 'black' }] },
     ],
   },
   presentations: { loop: deck('loop', 'loop', 2), a: deck('a', 'slides', 2), b: deck('b', 'slides', 1) },

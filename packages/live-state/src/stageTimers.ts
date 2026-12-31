@@ -1,15 +1,18 @@
 import {
+  actionsOf,
+  headerIndexOf,
   type LiveState,
   type PlaylistItem,
   type StageTimer,
   type StageTimerSpec,
   stageTimerOf,
   stageTimerWaits,
+  type TriggerAction,
 } from '@ordo/domain';
 
 /*
- * The stage timers that come with playlist items (design/16 "Stage timer"). One is on the stage at a time. It starts on
- * its slide and leaves at the next header, or when another one starts; it counts on underneath, so that whoever goes
+ * The stage timers that come with playlist items (design/16 "Stage timer"). One is on the stage at a time. It starts with
+ * its item, a section's with the first of its items (design/47), and leaves at the next header, or when another one starts; it counts on underneath, so that whoever goes
  * back there finds the right time.
  */
 
@@ -17,13 +20,17 @@ type Timers = Pick<LiveState, 'stageTimer' | 'stageTimers'>;
 
 const itemsOf = (s: LiveState): readonly PlaylistItem[] => s.resolved?.playlist.items ?? [];
 const specOf = (it: PlaylistItem | undefined): StageTimerSpec | undefined =>
-  it && 'stageTimer' in it ? it.stageTimer : undefined;
+  it && 'stageTimer' in it ? it.stageTimer : triggerTimer(it);
 
-/** The header an item is under, by its place; -1: none. */
-function group(items: readonly PlaylistItem[], index: number): number {
-  for (let i = index; i >= 0; i--) if (items[i]?.kind === 'header') return i;
-  return -1;
-}
+type TimerAction = Extract<TriggerAction, { do: 'stageTimer' }>;
+/** That of a section (design/47), by its header, or of a trigger row. */
+const triggerTimer = (it: PlaylistItem | undefined): StageTimerSpec | undefined => {
+  const a = actionsOf(it).find((x) => x.do === 'stageTimer');
+  return a && specOfAction(a);
+};
+const specOfAction = ({ do: _d, ...spec }: TimerAction): StageTimerSpec => spec;
+
+const group = headerIndexOf;
 const groupOf = (s: LiveState, itemId: string): number | undefined => {
   const items = itemsOf(s);
   const i = items.findIndex((it) => it.id === itemId);
@@ -54,24 +61,18 @@ export function withoutGroup(s: LiveState, itemId: string): LiveState {
   return { ...s, stageTimers: Object.fromEntries(left) };
 }
 
-/** The first cue at which the timer of the item of cue `index` runs. */
-function startCue(s: LiveState, index: number, spec: StageTimerSpec): number {
-  const { itemId } = s.cues[index]!;
-  const own = s.cues.filter((c) => c.itemId === itemId);
-  const start = spec.lengthMs !== undefined && spec.startSlideId;
-  const at = start ? own.find((c) => c.slideId === start) : undefined;
-  return (at ?? own[0])!.index;
-}
-
 /** The timers as cue `index` goes live after cue `from`. */
 export function stageTimerAt(s: LiveState, from: number | undefined, index: number, at: number): LiveState {
   const cue = s.cues[index]!;
   const items = itemsOf(s);
   const spec = specOf(items[cue.itemIndex]);
-  if (!spec && !s.stageTimer && !s.stageTimers) return s;
   const prev = from === undefined ? undefined : s.cues[from];
   const entering = prev?.itemId !== cue.itemId;
   const here = group(items, cue.itemIndex);
+  const header = items[here];
+  const before = prev ? groupOf(s, prev.itemId) : undefined;
+  const ofSection = header && before !== here && !s.ran?.by[header.id] ? specOf(header) : undefined;
+  if (!spec && !ofSection && !s.stageTimer && !s.stageTimers) return s;
   let t: Timers = stageTimersOf(s);
 
   if (entering && t.stageTimer?.itemId !== undefined && t.stageTimer.itemId !== cue.itemId) {
@@ -80,17 +81,17 @@ export function stageTimerAt(s: LiveState, from: number | undefined, index: numb
     const only = was.timeOfDay !== undefined && items.find((it) => it.id === was.itemId)?.kind !== 'timer';
     if (only || stageTimerWaits(was) || groupOf(s, was.itemId!) !== here) t = stageTimerAside(t);
   }
+  // The section begins here, the first time; an item with a timer of its own takes over from it.
+  if (ofSection) t = put(t, { ...stageTimerOf(ofSection, header!.id), running: true, startedAt: at });
   if (spec) {
     const shown = t.stageTimer?.itemId === cue.itemId;
     const own = shown ? t.stageTimer : t.stageTimers?.[cue.itemId];
-    const start = startCue(s, index, spec);
-    const starts = index >= start && (entering || from! < start);
-    if (starts && (!own || stageTimerWaits(own))) {
+    if (entering && (!own || stageTimerWaits(own))) {
       t = put(t, { ...stageTimerOf(spec, cue.itemId), running: true, startedAt: at });
     } else if (own && !stageTimerWaits(own)) {
       // One that somebody started by hand stays.
       if (!shown && entering && (!t.stageTimer || t.stageTimer.itemId !== undefined)) t = put(t, own);
-    } else if (!own && index < start && !t.stageTimer) t = put(t, stageTimerOf(spec, cue.itemId));
+    }
   }
   if (entering && !t.stageTimer && t.stageTimers) {
     // Back among the items it was for: the one that began last.
@@ -101,6 +102,13 @@ export function stageTimerAt(s: LiveState, from: number | undefined, index: numb
   }
   return tidy({ ...s, ...t });
 }
+
+/** The timer of a section or a trigger row from its whole length: somebody had it run. */
+export const startTriggerTimer = (s: LiveState, id: string, a: TimerAction, at: number): LiveState =>
+  tidy({
+    ...s,
+    ...put(stageTimersOf(s), { ...stageTimerOf(specOfAction(a), id), running: true, startedAt: at }),
+  });
 
 /** With `next` on the stage. */
 function put(t: Timers, next: StageTimer): Timers {
@@ -149,6 +157,12 @@ export function retimed(was: LiveState, now: LiveState, at: number): LiveState {
   });
   const out = tidy({ ...now, stageTimer: shown, stageTimers: Object.fromEntries(hidden) });
   const cue = out.live === undefined ? undefined : out.cues[out.live];
+  const header = cue && itemsOf(now)[group(itemsOf(now), cue.itemIndex)];
+  // So has its section, which ran without one. One that is new here waits until somebody runs it, or comes back to it.
+  if (header && now.ran?.by[header.id] && after.get(header.id) && !before.get(header.id) && !out.stageTimer) {
+    const a = actionsOf(header).find((x) => x.do === 'stageTimer');
+    if (a) return startTriggerTimer(out, header.id, a, at);
+  }
   // The item on the screens has one now, and had none.
   return cue && after.get(cue.itemId) && !before.get(cue.itemId) && !out.held?.gone
     ? stageTimerAt(out, undefined, out.live!, at)

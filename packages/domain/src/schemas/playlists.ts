@@ -1,12 +1,10 @@
 /** Playlists, loops and music. */
 import { z } from 'zod';
-import { ActionId } from './actions.ts';
-import { MidiTrigger } from './midi.ts';
 import { Transition } from './motion.ts';
 import { Id, MAX, MediaOnEnd, Rgba, name } from './primitives.ts';
-import { OnShow } from './slides.ts';
 import { ItemBand, PlaylistBand } from './songs.ts';
 import { StageTimerSpec, TimerSpec } from './timers.ts';
+import { HeaderPart, ItemAction, TRIGGER_ACTIONS_MAX, TriggerAction, TriggerTitle } from './triggers.ts';
 
 /** Entries a loop holds at most (design/37). */
 export const LOOP_ENTRIES_MAX = 50;
@@ -42,7 +40,7 @@ export type LoopEntry = z.infer<typeof LoopEntry>;
 /** The most songs a music playlist holds, and the most playlists there are. */
 export const MUSIC_SONGS_MAX = 300;
 export const MUSIC_PLAYLISTS_MAX = 100;
-/** Songs in order, for a loop, or for a slide or item to start (design/41). They start over after the last one. */
+/** Songs in order, for a loop, or for a trigger to start (design/41). They start over after the last one. */
 export const MusicPlaylist = z.object({
   id: Id,
   name: z.string().trim().min(1).max(200),
@@ -65,6 +63,9 @@ export type MusicPlaylist = z.infer<typeof MusicPlaylist>;
 /** The settings document `music`: the church's music playlists. */
 export const MusicPlaylists = z.array(MusicPlaylist).max(MUSIC_PLAYLISTS_MAX);
 
+/** What happens once as the item begins (design/47); a section's comes before it. */
+const ItemTrigger = z.array(ItemAction).max(TRIGGER_ACTIONS_MAX).optional().catch(undefined);
+
 export const PlaylistItem = z.discriminatedUnion('kind', [
   z.object({
     id: Id,
@@ -85,10 +86,7 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     keepBackground: z.boolean().optional(),
     audioMediaId: Id.optional(),
     countdownTimer: TimerSpec.optional(),
-    /** Optional MIDI trigger fired once when entering this playlist item. */
-    midi: MidiTrigger.optional().catch(undefined),
-    /** The same for what else it starts: once, as the item is entered. A slide's own goes before it. */
-    onShow: OnShow.optional().catch(undefined),
+    trigger: ItemTrigger,
     /** 0.16.0 SO-2: show this item's media on looks whose media layer is hidden but allow it (`itemMedia`). */
     showMedia: z.boolean().optional().catch(undefined),
     /** For the band, when it is a song (prd/16). */
@@ -103,10 +101,7 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     loop: z.boolean().optional(),
     onEnd: MediaOnEnd.optional(),
     audio: z.object({ pairId: Id.optional(), gainDb: z.number().min(-100).max(100).optional() }).optional(),
-    /** Optional MIDI trigger fired once when entering this playlist item. */
-    midi: MidiTrigger.optional().catch(undefined),
-    /** The same for what else it starts: once, as the item is entered. A slide's own goes before it. */
-    onShow: OnShow.optional().catch(undefined),
+    trigger: ItemTrigger,
     /** 0.16.0 SO-2: show this item's media on looks whose media layer is hidden but allow it (`itemMedia`). */
     showMedia: z.boolean().optional().catch(undefined),
   }),
@@ -121,12 +116,16 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     mediaId: Id.optional().catch(undefined),
     skipped: z.boolean().optional(),
     stageTimer: StageTimerSpec.optional().catch(undefined),
-    /** Optional MIDI trigger fired once when entering this playlist item. */
-    midi: MidiTrigger.optional().catch(undefined),
-    /** The same for what else it starts: once, as the item is entered. A slide's own goes before it. */
-    onShow: OnShow.optional().catch(undefined),
+    trigger: ItemTrigger,
   }),
-  z.object({ id: Id, kind: z.literal('action'), action: ActionId, skipped: z.boolean().optional() }),
+  /** design/47: a row that only does something. Next stops on it, and it leaves the screens as they are. */
+  z.object({
+    id: Id,
+    kind: z.literal('trigger'),
+    title: TriggerTitle,
+    actions: z.array(TriggerAction).max(TRIGGER_ACTIONS_MAX).default([]),
+    skipped: z.boolean().optional(),
+  }),
   /**
    * design/37: decks, videos and pictures that play one after the other and start over. A build from before leaves the
    * item out of the service (its validatePlaylist skips it with one line).
@@ -150,7 +149,7 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     /** Before or after the service. After it, the Stage does not say that the service starts soon. */
     part: z.enum(['before', 'after']).optional().catch(undefined),
     countdownTimer: TimerSpec.optional(),
-    midi: MidiTrigger.optional().catch(undefined),
+    trigger: ItemTrigger,
     transition: Transition.optional(),
     showMedia: z.boolean().optional().catch(undefined),
     skipped: z.boolean().optional(),
@@ -168,7 +167,10 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     note: z.string().max(500).optional(),
     /** Never set on a header (no cue to skip, nothing to trigger): typed absent so item readers need no narrowing. */
     skipped: z.undefined().optional().catch(undefined),
-    midi: z.undefined().optional().catch(undefined),
+    /** The section that begins here, up to the next header (design/47). Absent: only a divider. */
+    part: HeaderPart.optional().catch(undefined),
+    /** What it does as it begins (`withParts`): only in the copy a service runs from. */
+    actions: z.array(TriggerAction).max(TRIGGER_ACTIONS_MAX).optional().catch(undefined),
   }),
 ]);
 export type PlaylistItem = z.infer<typeof PlaylistItem>;
@@ -185,10 +187,14 @@ export const Playlist = z.object({
     .optional(),
   /** The folder it is filed in (design/40 §7), as the hub says; a save does not change it. */
   folderId: Id.optional(),
-  items: z.array(PlaylistItem).max(5000).default([]),
+  /** `action` rows from before design/47 are left out. */
+  items: z.preprocess(
+    (v) => (Array.isArray(v) ? v.filter((x) => (x as { kind?: unknown } | null)?.kind !== 'action') : v),
+    z.array(PlaylistItem).max(5000).default([]),
+  ),
   /** For the band (prd/16). */
   band: PlaylistBand.optional().catch(undefined),
-  /** The music playlists its slides and items start (`withMusic`): only in the copy a service runs from. */
+  /** The music playlists its triggers start (`withMusic`): only in the copy a service runs from. */
   music: MusicPlaylists.optional().catch(undefined),
   createdAt: z.string().max(100).optional(),
   updatedAt: z.string().max(100).optional(),

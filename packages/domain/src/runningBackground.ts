@@ -1,6 +1,7 @@
 import { isHiddenCue, isSkippedCue } from './cues.ts';
 import type { Cue } from './live.ts';
-import type { Media } from './schemas.ts';
+import type { Media, PlaylistItem } from './schemas.ts';
+import { actionsOf, headerIndexOf } from './triggers.ts';
 
 /** The background on the screens, and the cue that was shown last. */
 type Shown = { id?: string; cue?: Cue };
@@ -19,9 +20,19 @@ function behind(c: Cue, was: Shown, media: (id: string) => Media | undefined): s
       return c.mediaKind === 'audio' ? was.id : running;
     case 'timer':
       return c.backgroundMediaId ?? was.id;
-    case 'action':
-      return c.action === 'clearAll' || c.action === 'clearBackground' ? undefined : was.id;
+    case 'trigger':
+      return was.id;
   }
+}
+
+/** Whether what begins with cue `c`, its section or its item, clears the background that ran before (design/47). */
+function cleared(items: readonly PlaylistItem[], was: Cue | undefined, c: Cue): boolean {
+  if (was?.itemIndex === c.itemIndex) return false;
+  const clears = (it: PlaylistItem | undefined) =>
+    actionsOf(it).some((a) => a.do === 'clear' && (a.what === 'background' || a.what === 'all'));
+  const here = headerIndexOf(items, c.itemIndex);
+  const before = was ? headerIndexOf(items, was.itemIndex) : -1;
+  return clears(items[c.itemIndex]) || (here !== before && clears(items[here]));
 }
 
 /**
@@ -32,6 +43,7 @@ function behind(c: Cue, was: Shown, media: (id: string) => Media | undefined): s
 export function runningBackgrounds(
   cues: readonly Cue[],
   media: (id: string) => Media | undefined,
+  items: readonly PlaylistItem[],
 ): (string | undefined)[] {
   let shown: Shown = {};
   /** Within a skipped item: what its own slides leave. */
@@ -39,7 +51,9 @@ export function runningBackgrounds(
   return cues.map((c, i) => {
     if (!isSkippedCue(c)) aside = undefined;
     else if (!aside || cues[i - 1]?.itemId !== c.itemId) aside = shown;
-    const id = behind(c, aside ?? shown, media);
+    let was = aside ?? shown;
+    if (cleared(items, was.cue, c)) was = { cue: was.cue };
+    const id = behind(c, was, media);
     if (isHiddenCue(c)) return id;
     if (aside) aside = { id, cue: c };
     else shown = { id, cue: c };

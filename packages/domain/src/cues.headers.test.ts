@@ -37,7 +37,7 @@ const pres: PlaylistItem = { id: 'p1', kind: 'presentation', presentationId: 'P'
 const vid: PlaylistItem = { id: 'm1', kind: 'media', mediaId: 'M' };
 const pl = (items: PlaylistItem[]): Playlist => ({ id: 'pl', rev: 1, name: 'x', items });
 const expand = (items: PlaylistItem[]) =>
-  expandCues({ playlist: pl(items), presentations: { P: song }, media: { M: media }, midiPresets: [] });
+  expandCues({ playlist: pl(items), presentations: { P: song }, media: { M: media } });
 
 describe('expandCues with header items', () => {
   it('[header, song, header, media, header] = the same cues as without headers but itemIndex', () => {

@@ -1,4 +1,4 @@
-import type { ActionId, Cue, LayerState, LiveState, MediaContent } from '@ordo/domain';
+import type { Cue, LayerState, LiveState, MediaContent } from '@ordo/domain';
 import { cueAudio, mediaPlayTarget, startSlideSound } from './sound.ts';
 import { fadeOut, isMusic } from './music.ts';
 
@@ -42,31 +42,6 @@ export function slideMediaLayer(
   return media.content.objectId
     ? { content: null, at, seq, transition: cue.transition }
     : { content: null, at, seq };
-}
-
-export function applyAction(s: LiveState, action: ActionId, at: number): LiveState {
-  switch (action) {
-    case 'clearSlide':
-      return clear(s, 'slide', at);
-    case 'toggleBlankText':
-      return setBlankText(s, !s.blankText, at);
-    case 'toggleBlack':
-      return setBlackout(s, true);
-    case 'clearAll':
-      return clear(s, 'all', at);
-    case 'clearLowerThird':
-      return clear(s, 'lowerThird', at);
-    case 'clearProps':
-      return clear(s, 'props', at);
-    case 'clearMedia':
-      return clear(s, 'media', at);
-    case 'clearBackground':
-      return clear(s, 'background', at);
-    case 'logo':
-      return { ...s, props: { ...s.props, logo: true, at, seq: s.seq } };
-    default:
-      return s;
-  }
 }
 
 /** Covers the screens, or uncovers them. */

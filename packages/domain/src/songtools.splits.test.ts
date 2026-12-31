@@ -55,9 +55,7 @@ const shown = (p: Presentation, sections: string[]) => {
     name: 'Sunday',
     items: [{ id: 'i', kind: 'presentation', presentationId: p.id, sections }],
   } as unknown as Playlist;
-  return expandCues({ playlist, presentations: { [p.id]: p }, media: {}, midiPresets: [] } as never).map(
-    (c) => c.slideId,
-  );
+  return expandCues({ playlist, presentations: { [p.id]: p }, media: {} } as never).map((c) => c.slideId);
 };
 
 describe('sectionSplits', () => {

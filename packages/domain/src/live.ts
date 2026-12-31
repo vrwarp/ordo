@@ -1,7 +1,5 @@
 import { z } from 'zod';
 import {
-  type OnShow,
-  type ActionId,
   ContentHash,
   FileRef,
   Font,
@@ -125,7 +123,8 @@ export const ResolvedPlaylist = z.object({
 });
 export type ResolvedPlaylist = z.infer<typeof ResolvedPlaylist>;
 
-export type CueKind = 'slide' | 'media' | 'timer' | 'action';
+/** `trigger`: a row that only does something (design/47); what it does is in its item. */
+export type CueKind = 'slide' | 'media' | 'timer' | 'trigger';
 
 /** A flat, ordered position the operator can go to. Produced by expandCues. */
 export type Cue = {
@@ -177,7 +176,6 @@ export type Cue = {
    */
   timerId?: Id;
   timer?: TimerSpec;
-  action?: ActionId;
   /**
    * The cue is in a loop (design/37), and moves on after this many ms: a slide or picture after its time, a video at the
    * latest then (it moves on when it ends). Set on every cue of a loop and on no other: "in a loop" is asked by it.
@@ -220,20 +218,8 @@ export type Cue = {
     /** The songs of the loop's music playlist (`LoopItem.music`), one after the other; `mediaId` is the first. */
     list?: true;
   };
-  /** What this cue does to the music each time it goes live (`Slide.onShow`). */
-  music?: NonNullable<OnShow['music']>;
-  /** The same, once, as its item is entered (`PlaylistItem.onShow`), unless the cue has its own. */
-  itemMusic?: NonNullable<OnShow['music']>;
   /** A video with sound: music waits while it is on. */
   holdsMusic?: true;
-  /** Outgoing MIDI cues fired when this slide's background media becomes active (e.g. stage color). */
-  backgroundMidi?: ResolvedMidiCue[];
-  /** Outgoing MIDI cues fired once when entering this playlist item. */
-  itemMidi?: ResolvedMidiCue[];
-  /** Outgoing MIDI cues fired once when entering this section occurrence (repeats included). */
-  sectionMidi?: ResolvedMidiCue[];
-  /** Outgoing MIDI cues fired when landing on this specific slide cue. */
-  midiCues?: ResolvedMidiCue[];
 };
 
 /**
@@ -279,7 +265,7 @@ export type AudioContent = {
   untilCue?: number;
   /** A loop's music (`Cue.slideAudio.fromCue`): its range begins here, not at `cueIndex`. */
   fromCue?: number;
-  /** The music playlist (`Playlist.music`) that a slide or an item started: it goes on, whatever is shown. */
+  /** The music playlist (`Playlist.music`) that a trigger started: it goes on, whatever is shown. */
   list?: Id;
   /** Paused by a video with sound, not by the operator: it goes on with what comes next. */
   waits?: true;
@@ -339,6 +325,29 @@ export function shownPresentations(
   return s.held && cueIndex === s.live ? { [s.held.deck.id]: s.held.deck } : s.resolved?.presentations;
 }
 
+/** One run of a trigger. `n` counts every run of the service, so that whoever sends the lights sends each run's once. */
+export type TriggerRun = {
+  n: number;
+  /** When it ran whole; coming back to it later does not change that. */
+  at: number;
+  /** The lighting presets this run sends, in order: on the way back only those that name a look. */
+  presets: Id[];
+};
+
+/** What the triggers of a service did (design/47). */
+export type TriggersRan = {
+  /** The `seq` of the Go live: which service these are of. */
+  since: number;
+  n: number;
+  /** How many scenes the lights were moved on, less those they were moved back. */
+  steps: number;
+  /** By header, trigger row or item. */
+  by: Record<Id, TriggerRun>;
+};
+
+/** `TriggersRan.by` of a scene somebody moved the lights to by hand. */
+export const LIGHT_STEP_ID = 'light-step';
+
 export type LiveState = {
   seq: number;
   mode: 'idle' | 'live';
@@ -364,6 +373,10 @@ export type LiveState = {
   /** Those that began and are not shown, by their item: they count on, for when somebody goes back there. */
   stageTimers?: Record<Id, StageTimer>;
   messages: StageMessage[];
+  /** Absent only without a service. */
+  ran?: TriggersRan;
+  /** The look the stage screens show in place of their own. */
+  stageLook?: Id;
   /**
    * Which drawing the drawn countdown that came up last has (design/38): one more for each, so every showing is drawn
    * differently and the next one's drawing is known before its GO. It goes on from service to service. Absent until
@@ -487,6 +500,12 @@ const CLIENT_EVENTS = [
   z.object({ k: z.literal('music.next'), at }).strict(),
   /** The live loop's music, that somebody faded out, is on again. */
   z.object({ k: z.literal('music.play'), at }).strict(),
+  /** Somebody runs the trigger of this header, row or item, whole, whether it ran or not (design/47). */
+  z.object({ k: z.literal('trigger.run'), itemId: Id, at }).strict(),
+  /** The lights one scene on or back; 0: they are right as they are. */
+  z
+    .object({ k: z.literal('lights.step'), by: z.union([z.literal(-1), z.literal(0), z.literal(1)]), at })
+    .strict(),
   z.object({ k: z.literal('timer.start'), timerId: Id, spec: TimerSpec.optional(), at }).strict(),
   z.object({ k: z.literal('timer.stop'), timerId: Id, at }).strict(),
   z.object({ k: z.literal('timer.reset'), timerId: Id, at }).strict(),

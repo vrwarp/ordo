@@ -1,8 +1,9 @@
 import { newId } from './ids.ts';
 import { changeDeck, type DeckUse, decksOf, entriesOf, findDeck, mapDecks } from './playlistDecks.ts';
-import { musicActs, withMusic } from './music.ts';
-import type { Media, MusicPlaylist, Playlist, PlaylistItem, Presentation } from './schemas.ts';
+import { musicStarts, withMusic } from './music.ts';
+import type { Media, MusicPlaylist, Playlist, PlaylistItem, Presentation, ServicePart } from './schemas.ts';
 import { zonedToMs } from './time.ts';
+import { actionsOf, withParts } from './triggers.ts';
 
 /** One change of a playlist, as a phone makes it (design/28 §3.7). `after`: the item it goes behind; null: to the top. */
 export type PlaylistOp =
@@ -150,12 +151,15 @@ export type PlanFinding = {
   | { what: 'loop_empty' }
   | { what: 'music_gone' }
   | { what: 'music_empty' }
+  | { what: 'preset_gone' }
+  | { what: 'stage_look_gone' }
+  | { what: 'no_service_time' }
   | { what: 'fonts_missing'; families: string[] }
   | { what: 'slides_hidden'; n: number }
 );
 
 export function planReadiness(
-  playlist: Pick<Playlist, 'items'>,
+  playlist: Pick<Playlist, 'items' | 'serviceTime'>,
   from: {
     presentation: (id: string) => Presentation | undefined;
     media: (id: string) => Media | undefined;
@@ -163,6 +167,10 @@ export function planReadiness(
     missingFonts?: (p: Presentation) => string[];
     /** The library's music playlists; absent: the music of loops that have one is not looked at. */
     music?: readonly MusicPlaylist[];
+    /** The church's sections, lighting presets and looks; absent: what triggers do is not looked at. */
+    parts?: readonly ServicePart[];
+    presets?: readonly { id: string }[];
+    looks?: readonly { id: string }[];
   },
 ): PlanFinding[] {
   const out: PlanFinding[] = [];
@@ -184,7 +192,21 @@ export function planReadiness(
       use,
     });
   };
-  for (const it of (from.music ? withMusic(playlist, from.music) : playlist).items) {
+  const parts = from.parts;
+  const planned = parts ? withParts(playlist, parts) : playlist;
+  for (const it of (from.music ? withMusic(planned, from.music) : planned).items) {
+    const acts = actionsOf(it);
+    if (
+      from.presets &&
+      acts.some((a) => a.do === 'lights' && !from.presets!.some((p) => p.id === a.presetId))
+    )
+      out.push({ level: 'check', itemId: it.id, what: 'preset_gone' });
+    if (from.looks && acts.some((a) => a.do === 'stageLook' && !from.looks!.some((l) => l.id === a.lookId)))
+      out.push({ level: 'check', itemId: it.id, what: 'stage_look_gone' });
+    if (it.kind === 'header' && it.part && parts && !playlist.serviceTime) {
+      const kind = parts.find((p) => p.id === it.part!.typeId)?.kind;
+      if (kind === 'before') out.push({ level: 'check', itemId: it.id, what: 'no_service_time' });
+    }
     if (it.kind === 'media') looked(it.id, it.mediaId, 'item');
     // A loop goes on without a file that is not ready.
     for (const e of entriesOf(it)) if (e.kind === 'media') looked(it.id, e.mediaId, 'entry');
@@ -212,9 +234,8 @@ export function planReadiness(
       if (!it.entries.length) out.push({ level: 'check', itemId: it.id, what: 'loop_empty' });
     }
     if (from.music)
-      for (const { act } of musicActs({ items: [it] }, from.presentation)) {
-        if (!('play' in act)) continue;
-        const list = from.music.find((l) => l.id === act.play);
+      for (const { play } of musicStarts({ items: [it] })) {
+        const list = from.music.find((l) => l.id === play);
         for (const s of list?.songs ?? []) looked(it.id, s.mediaId, 'song');
         const what = !list ? 'music_gone' : list.songs.length ? undefined : 'music_empty';
         if (what && !out.some((f) => f.itemId === it.id && f.what === what))

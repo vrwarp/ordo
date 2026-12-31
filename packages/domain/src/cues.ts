@@ -1,6 +1,6 @@
 import { timerTitle } from './countdown.ts';
 import { buildOf, buildTimeline } from './build.ts';
-import type { Cue, ResolvedMidiCue, ResolvedPlaylist } from './live.ts';
+import type { Cue, ResolvedPlaylist } from './live.ts';
 import { withSongTitleSlide } from './lyrics.ts';
 import { extraText } from './m9-readers.ts';
 import { decksOf } from './playlistDecks.ts';
@@ -10,9 +10,6 @@ import type {
   Arrangement,
   LoopDeck,
   Media,
-  MidiPreset,
-  MidiTrigger,
-  OnShow,
   PlaylistItem,
   Presentation,
   Section,
@@ -21,20 +18,6 @@ import type {
   TextObject,
 } from './schemas.ts';
 import { isUnread, sameDeck } from './unreadDecks.ts';
-
-/** Resolve a MidiTrigger against the venue's snapshotted MidiPresets. Missing presets degrade silently to undefined. */
-export function resolveMidiTrigger(
-  trigger: MidiTrigger | undefined,
-  presets: readonly MidiPreset[] | undefined,
-): ResolvedMidiCue[] | undefined {
-  if (!trigger) return undefined;
-  if (trigger.kind === 'cues') {
-    return trigger.cues.length ? trigger.cues.map((c) => ({ ...c })) : undefined;
-  }
-  const preset = presets?.find((p) => p.id === trigger.presetId);
-  if (!preset || preset.cues.length === 0) return undefined;
-  return preset.cues.map((c) => ({ ...c, presetName: preset.name }));
-}
 
 /** The arrangement used by a playlist item: the named one, else the first, else authoring order. */
 export function arrangementFor(p: Presentation, arrangementId?: string): Arrangement {
@@ -67,7 +50,6 @@ export function arrangedSections(
 export function expandCues(resolved: Resolved, was?: { resolved: Resolved; cues: readonly Cue[] }): Cue[] {
   const cues: Cue[] = [];
   const kept = was && unreadCues(resolved, was);
-  const presets = resolved.midiPresets;
   resolved.playlist.items.forEach((item, itemIndex) => {
     // 0.16.0 SO-1: a header is a divider, never a cue (schema-level safety, whatever PLAYLIST_HEADERS_ON).
     if (item.kind === 'header') return;
@@ -85,8 +67,6 @@ export function expandCues(resolved: Resolved, was?: { resolved: Resolved; cues:
     } else if (item.kind === 'media') {
       const m = resolved.media[item.mediaId];
       if (!m) return;
-      const itemMusic = musicAct(item.onShow, resolved);
-      const itemMidi = resolveMidiTrigger(item.midi, presets);
       cues.push({
         index: cues.length,
         itemId: item.id,
@@ -99,15 +79,10 @@ export function expandCues(resolved: Resolved, was?: { resolved: Resolved; cues:
         onEnd: item.onEnd ?? 'hold',
         audio: item.audio ?? (m.audio ? { pairId: m.audio.pairId, gainDb: m.audio.gainDb } : undefined),
         ...(videoSounds(m, item.audio?.gainDb) ? { holdsMusic: true as const } : {}),
-        // A sound file is what plays then.
-        ...(itemMusic && m.kind !== 'audio' ? { itemMusic } : {}),
         ...(item.showMedia ? { showMedia: true as const } : {}),
         ...(itemSkipped ? { skipped: true as const } : {}),
-        ...(itemMidi?.length ? { itemMidi } : {}),
       });
     } else if (item.kind === 'timer') {
-      const itemMidi = resolveMidiTrigger(item.midi, presets);
-      const itemMusic = musicAct(item.onShow, resolved);
       cues.push({
         index: cues.length,
         itemId: item.id,
@@ -119,18 +94,15 @@ export function expandCues(resolved: Resolved, was?: { resolved: Resolved; cues:
         ...(item.mediaId && resolved.media[item.mediaId]?.countdown
           ? { backgroundMediaId: item.mediaId }
           : {}),
-        ...(itemMusic ? { itemMusic } : {}),
         ...(itemSkipped ? { skipped: true as const } : {}),
-        ...(itemMidi?.length ? { itemMidi } : {}),
       });
-    } else if (item.kind === 'action') {
+    } else if (item.kind === 'trigger') {
       cues.push({
         index: cues.length,
         itemId: item.id,
         itemIndex,
-        kind: 'action',
-        label: truncate(item.action, 80),
-        action: item.action,
+        kind: 'trigger',
+        label: truncate(item.title.trim() || 'Trigger', 80),
         ...(itemSkipped ? { skipped: true as const } : {}),
       });
     } else {
@@ -142,16 +114,8 @@ export function expandCues(resolved: Resolved, was?: { resolved: Resolved; cues:
   return cues;
 }
 
-type Resolved = Pick<ResolvedPlaylist, 'playlist' | 'presentations' | 'media' | 'midiPresets'>;
+type Resolved = Pick<ResolvedPlaylist, 'playlist' | 'presentations' | 'media'>;
 type LoopItem = Extract<PlaylistItem, { kind: 'loop' }>;
-
-/** What a slide or an item does to the music, unless the playlist it starts is gone or has no song to play. */
-function musicAct(on: OnShow | undefined, resolved: Resolved): OnShow['music'] {
-  const act = on?.music;
-  if (!act || 'fade' in act) return act;
-  const list = resolved.playlist.music?.find((l) => l.id === act.play);
-  return list?.songs.some((s) => resolved.media[s.mediaId]) ? act : undefined;
-}
 
 /** Whether a video is heard. */
 const videoSounds = (m: Media | undefined, gainDb: number | undefined): boolean =>
@@ -163,7 +127,7 @@ function unreadCues(
   was: { resolved: Resolved; cues: readonly Cue[] },
 ): Map<number, Cue[]> | undefined {
   const old = was.resolved;
-  if (now.media !== old.media || now.midiPresets !== old.midiPresets) return undefined;
+  if (now.media !== old.media) return undefined;
   if (now.playlist.music !== old.playlist.music) return undefined;
   const as = new Set<number>();
   now.playlist.items.forEach((item, i) => {
@@ -221,7 +185,6 @@ function deckCues(
   },
 ): number {
   const { item, itemIndex, use, loop } = o;
-  const presets = resolved.midiPresets;
   const itemSkipped = item.skipped === true;
   const rawP = resolved.presentations[use.presentationId];
   if (!rawP) return 0;
@@ -229,8 +192,6 @@ function deckCues(
   // `kind: 'loop'` is the form from before design/37: a running service, an offline copy, a library not yet moved over.
   const loops = loop !== undefined || p.kind === 'loop';
   const defaultMs = loop?.defaultMs ?? p.loop?.defaultSlideMs;
-  const itemMidi = resolveMidiTrigger(item.midi, presets);
-  const itemMusic = item.kind === 'presentation' ? musicAct(item.onShow, resolved) : undefined;
   const sections = arrangedSections(p, use.arrangementId, use.sections);
   const hiddenSlideSet = use.hiddenSlides?.length ? new Set(use.hiddenSlides) : undefined;
   const slides = sections.flatMap((section, pos) =>
@@ -275,16 +236,6 @@ function deckCues(
         untilCue: first + slides.length - 1,
       };
     }
-    // A loop with music of its own keeps to it.
-    const act = musicAct(slide.onShow, resolved);
-    const music = act && 'play' in act && loop?.music ? undefined : act;
-    // One thing is heard at a time.
-    if (music && 'play' in music) itemSlideAudio = undefined;
-    const backgroundMidi = bgId ? resolveMidiTrigger(resolved.media[bgId]?.midi, presets) : undefined;
-    const sectionMidi = resolveMidiTrigger(section.midi, presets);
-    const slideTrigger: MidiTrigger | undefined =
-      slide.midi ?? (slide.midiCues?.length ? { kind: 'cues', cues: slide.midiCues } : undefined);
-    const slideMidi = resolveMidiTrigger(slideTrigger, presets);
     const hidden = slide.hidden === true || hiddenSlideSet?.has(slide.id) === true;
     cues.push({
       index: cues.length,
@@ -315,12 +266,6 @@ function deckCues(
       // sequential navigation skips its cue (`nextShownCue`), a GO with its index shows it.
       ...(hidden ? { hidden: true } : {}),
       ...(itemSkipped ? { skipped: true as const } : {}),
-      ...(backgroundMidi?.length ? { backgroundMidi } : {}),
-      ...(itemMidi?.length ? { itemMidi } : {}),
-      ...(sectionMidi?.length ? { sectionMidi } : {}),
-      ...(slideMidi?.length ? { midiCues: slideMidi } : {}),
-      ...(music ? { music } : {}),
-      ...(itemMusic ? { itemMusic } : {}),
       ...mediaCues,
       ...(slideVideoSounds(mediaCues, resolved.media) ? { holdsMusic: true as const } : {}),
       ...(itemSlideAudio ? { slideAudio: itemSlideAudio } : {}),
@@ -345,7 +290,6 @@ function loopCues(cues: Cue[], resolved: Resolved, item: LoopItem, itemIndex: nu
         ...(songs.length > 1 ? { list: true as const } : {}),
       }
     : undefined;
-  const itemMidi = resolveMidiTrigger(item.midi, resolved.midiPresets);
   let posBase = 0;
   for (const e of item.entries) {
     if (e.kind === 'presentation') {
@@ -381,7 +325,6 @@ function loopCues(cues: Cue[], resolved: Resolved, item: LoopItem, itemIndex: nu
       ...(sounds ? { holdsMusic: true as const } : music ? { slideAudio: music } : {}),
       ...(item.showMedia ? { showMedia: true as const } : {}),
       ...(item.skipped === true ? { skipped: true as const } : {}),
-      ...(itemMidi?.length ? { itemMidi } : {}),
     });
   }
   // The music is heard to the end of the loop, which is known only now.
@@ -396,13 +339,14 @@ function slideVideoSounds(c: Partial<Cue>, media: Resolved['media']): boolean {
 
 /**
  * Music that a loop carries on (`LoopItem.musicCarries`) is heard to the end of the next item that is not skipped.
+ * A trigger row (design/47) is not one: it shows nothing.
  */
 function carryMusic(cues: Cue[], resolved: Resolved): void {
   const { items } = resolved.playlist;
   items.forEach((item, i) => {
     if (item.kind !== 'loop' || !item.musicCarries) return;
     const own = cues.filter((c) => c.itemIndex === i);
-    const next = cues.find((c) => c.itemIndex > i && !c.skipped)?.itemIndex;
+    const next = cues.find((c) => c.itemIndex > i && !c.skipped && c.kind !== 'trigger')?.itemIndex;
     const music = own.find((c) => c.slideAudio?.fromCue !== undefined)?.slideAudio;
     if (!music || next === undefined) return;
     const until = cues.filter((c) => c.itemIndex === next).at(-1)!.index;

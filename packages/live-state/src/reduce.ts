@@ -32,6 +32,7 @@ import { goTo } from './goTo.ts';
 import { clear, mediaTransport, setBlackout, setBlankText } from './screen.ts';
 import { playMusic } from './sound.ts';
 import { stageTimerAside, withoutGroup } from './stageTimers.ts';
+import { nothingRan, ranAfterRehearsal, runTrigger, stepLights } from './triggers.ts';
 import { applyItemArrange, applyItemBand, applyItemHideSlides, applyItemSkip, showLooks } from './items.ts';
 
 const MAX_MESSAGES = 10;
@@ -65,6 +66,7 @@ export function startedWith(prev: LiveState, resolved: ResolvedPlaylist, cues: C
     resolved,
     cues,
     armed: nextShownCue(cues, -1),
+    ran: nothingRan(prev.seq + 1),
   };
 }
 
@@ -230,6 +232,10 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       if (a.song !== undefined) return a.state === 'playing' ? { ...s, audio: nextSong(s, a, e.at) } : s;
       return { ...s, audio: { content: null, at: e.at, seq } };
     }
+    case 'trigger.run':
+      return runTrigger(s, e.itemId, e.at);
+    case 'lights.step':
+      return stepLights(s, e.by, e.at);
     case 'timer.start': {
       const existing = s.timers[e.timerId];
       const spec = e.spec ?? existing?.spec ?? { kind: 'elapsed' as const };
@@ -343,7 +349,7 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       if (s.mode !== 'live') return s;
       const { rehearsal: _r, ...rest } = s;
       // From here on it is the service: what is up now is played, and what was before is not.
-      if (!e.on) return s.rehearsal ? playedNow({ ...rest, played: undefined }, e.at) : s;
+      if (!e.on) return s.rehearsal ? playedNow(ranAfterRehearsal({ ...rest, played: undefined }), e.at) : s;
       return { ...rest, rehearsal: {}, played: undefined };
     }
     case 'rehearse.audience':

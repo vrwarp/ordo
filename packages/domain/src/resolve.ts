@@ -2,9 +2,9 @@ import { slideContent } from './content.ts';
 import { SCRIPT_FALLBACK_FONTS } from './defaults.ts';
 import type { ManifestFile } from './live.ts';
 import { extraFontFamilies, extraText } from './m9-readers.ts';
+import { musicStarts } from './music.ts';
 import { decksOf, entriesOf } from './playlistDecks.ts';
 import type {
-  OnShow,
   FileRef,
   Font,
   ImageObject,
@@ -83,12 +83,11 @@ function visitPlaylistMedia(
   presentations: Record<string, Presentation>,
   visit: (id: string | undefined, play?: SlidePlay) => void,
 ): void {
-  /** The songs of a music playlist that is started here. */
-  const started = (on: OnShow | undefined, at: Pick<SlidePlay, 'presentationId'>) => {
-    const act = on?.music;
-    const list = act && 'play' in act ? playlist.music?.find((l) => l.id === act.play) : undefined;
-    for (const s of list?.songs ?? []) visit(s.mediaId, { ...at, role: 'song', of: list!.name });
-  };
+  // The songs of the music playlists that its triggers start.
+  for (const { play } of musicStarts(playlist)) {
+    const list = playlist.music?.find((l) => l.id === play);
+    for (const s of list?.songs ?? []) visit(s.mediaId, { presentationId: '', role: 'song', of: list!.name });
+  }
   for (const item of playlist.items) {
     if (item.kind === 'media' || item.kind === 'timer') visit(item.mediaId);
     for (const e of entriesOf(item)) if (e.kind === 'media') visit(e.mediaId);
@@ -99,7 +98,6 @@ function visitPlaylistMedia(
           role: item.musicId ? 'song' : 'music',
           ...((item.music?.name ?? item.title) ? { of: item.music?.name ?? item.title } : {}),
         });
-    if ('onShow' in item) started(item.onShow, { presentationId: decksOf(item)[0]?.presentationId ?? '' });
     for (const use of decksOf(item)) {
       visit(use.backgroundMediaId);
       if (item.kind === 'presentation')
@@ -118,7 +116,6 @@ function visitPlaylistMedia(
               visit(o.mediaId, o.play?.mediaId === o.mediaId ? at('poster') : undefined);
           visit(playingObject(sl)?.play.mediaId, at('video'));
           visit(sl.audio?.mediaId, at('sound'));
-          started(sl.onShow, { presentationId: p.id });
         }
     }
   }

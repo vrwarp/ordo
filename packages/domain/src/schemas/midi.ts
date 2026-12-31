@@ -22,12 +22,7 @@ export const MidiPreset = z.object({
   name: name(),
   color: z.string().max(32).optional(),
   cues: z.array(MidiCue).min(1).max(8),
+  /** The lights go one scene on or back, from wherever they are: twice is one too many (design/47 §5). Absent: it names a look. */
+  step: z.enum(['next', 'prev']).optional().catch(undefined),
 });
 export type MidiPreset = z.infer<typeof MidiPreset>;
-
-/** Uniform MIDI trigger attached to a PlaylistItem, Section, or Slide. */
-export const MidiTrigger = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('preset'), presetId: Id }),
-  z.object({ kind: z.literal('cues'), cues: z.array(MidiCue).min(1).max(8) }),
-]);
-export type MidiTrigger = z.infer<typeof MidiTrigger>;
