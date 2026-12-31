@@ -34,6 +34,8 @@ const deck = (id: string, slides: object[], over: object = {}) =>
 const decks = {
   song: deck('song', [{}], { backgroundMediaId: 'sea' }),
   offering: deck('offering', [{}, { clearBackground: true }]),
+  // Its one slide shows the background of the slide after it (`Slide.backgroundFromNext`).
+  lead: deck('lead', [{ backgroundFromNext: true }]),
 };
 const file = { hash: 'sea-file', bytes: 1, mime: 'image/png', path: 'p' };
 const sea = { id: 'sea', name: 'sea', kind: 'image', original: file, delivery: file } as Media;
@@ -95,4 +97,47 @@ it("in the playlist's preview of an item", async () => {
   expect(at(0)).toEqual(['sea-file']);
   expect(at(2)).toEqual(['sea-file', undefined]);
   expect(at(3)).toEqual(['sea-file', 'sea-file', undefined]);
+});
+
+it('a slide that shows the next slide’s background is drawn over what follows its item', async () => {
+  const { SelectedItemSlidePreview } = await import('../src/views/playlists/PlaylistEditor.tsx');
+  const lead = Playlist.parse({
+    id: 'q',
+    name: 'Sunday',
+    items: [
+      { id: 'x', kind: 'presentation', presentationId: 'lead' },
+      { id: 'y', kind: 'header', title: 'Worship' },
+      { id: 'z', kind: 'presentation', presentationId: 'song' },
+    ],
+  });
+  const drawn = (after: number) => {
+    asked.length = 0;
+    renderToStaticMarkup(
+      createElement(SelectedItemSlidePreview, {
+        item: lead.items[0]!,
+        after: lead.items.slice(1, after),
+        playlistId: 'q',
+        playlistName: lead.name,
+        op: {
+          media,
+          presentation: (id: string) => decks[id as 'song'],
+          presentationsMap: decks,
+          mediaMap: { sea },
+        },
+        onChangeSections: () => undefined,
+        onSkipSlides: () => undefined,
+        onPromoteToSong: () => undefined,
+      }),
+    );
+    return [...asked];
+  };
+  expect(drawn(3)).toEqual(['sea-file']);
+  expect(drawn(1)).toEqual([undefined]);
+  // And in the live grid, which has the whole service.
+  const { SlideGrid } = await import('../src/views/live/SlideGrid.tsx');
+  const cues = expandCues({ playlist: lead, presentations: decks, media: { sea } });
+  const op = { playlist: lead, live: false, cues, media, presentation: (id: 'song') => decks[id] };
+  asked.length = 0;
+  renderToStaticMarkup(createElement(SlideGrid, { op, viewItem: 0 } as never));
+  expect(asked).toEqual(['sea-file', 'sea-file']);
 });

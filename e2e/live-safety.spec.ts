@@ -7,6 +7,7 @@ import {
   openRoleWindow,
   operatorApi,
   outputs,
+  shownSlideCue,
   SONG,
   uploadMedia,
   waitCacheReady,
@@ -213,7 +214,7 @@ test('the End service confirmation holds the focus: Shift+Tab past Cancel wraps 
   expect((await json<{ seq: number }>(api.get('live'))).seq).toBe(before.seq + 1);
 });
 
-test('Next item past a hidden first slide clears the song background and starts the countdown', async ({
+test('Next item past a hidden first slide starts the countdown, and the song background runs on', async ({
   context,
   page,
 }) => {
@@ -273,9 +274,12 @@ test('Next item past a hidden first slide clears the song background and starts 
   // The song has three slides (cues 0-2), the welcome deck's hidden title is cue 3.
   await expect.poll(async () => (await liveState(api)).live).toBe(4);
   const s = await liveState(api);
-  expect(s.layers.background.content).toBeNull();
+  // The welcome deck has no background: the song's stays behind it (ADR 0042).
+  expect(s.layers.background.content).toMatchObject({ mediaId: bg.id });
   expect(s.props.countdownTimerId).toBe('i-welcome-timer');
-  await expect.poll(() => backgroundOn(out), { timeout: 20_000 }).toBe('');
+  await out.bringToFront();
+  await expect.poll(() => shownSlideCue(out), { timeout: 20_000 }).toBe(4);
+  expect(await backgroundOn(out)).toContain(bg.id);
   await out.close();
 });
 

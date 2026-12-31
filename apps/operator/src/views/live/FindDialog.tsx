@@ -5,6 +5,7 @@ import {
   typedRefText,
   WEB_PROTESTANT,
 } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { useEffect, useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -204,7 +205,7 @@ function Slides({ p }: { p: Presentation }) {
             slide={s}
             presentationId={p.id}
             isSong={p.kind === 'song'}
-            bgMediaId={s.backgroundMediaId ?? p.backgroundMediaId}
+            bgMediaId={shownBackground(p, s)}
             media={media}
             label={sec.label}
             number={i + 1}

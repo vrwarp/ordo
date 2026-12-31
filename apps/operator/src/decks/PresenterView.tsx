@@ -1,4 +1,5 @@
 import { formatDuration, type Media, type Presentation, type Slide, slideAtStep } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { videoRemainingText } from '@ordo/renderer';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { NoteText } from '../components/NoteText.tsx';
@@ -42,7 +43,7 @@ export function ShownSlide({
   width?: number;
   visible?: boolean;
 }) {
-  const bg = slide.backgroundMediaId ?? deck.backgroundMediaId;
+  const bg = shownBackground(deck, slide);
   const url = useThumb(
     slide,
     {

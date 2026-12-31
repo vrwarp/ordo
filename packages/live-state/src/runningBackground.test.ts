@@ -3,6 +3,7 @@ import {
   isSkippedCue,
   type LiveState,
   type Media,
+  nextShownCue,
   Playlist,
   Presentation,
   type ResolvedPlaylist,
@@ -12,7 +13,10 @@ import fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { initialState, reduce } from './index.ts';
 
-/** The previews' backgrounds (`runningBackgrounds`) are those a service played in order has. */
+/**
+ * The previews' backgrounds (`runningBackgrounds`) are those a service played in order has, and a slide that shows the
+ * next one's background (`Slide.backgroundFromNext`) has it up before that slide comes.
+ */
 
 const NAMES = ['a', 'b', 'clock'];
 const f = { hash: 'h', bytes: 1, mime: 'x', path: 'p' };
@@ -37,7 +41,7 @@ const media = Object.fromEntries(
 const maybe = { nil: undefined, freq: 2 };
 const bg = fc.option(fc.constantFrom(...NAMES), maybe);
 const on = fc.option(fc.constant(true), maybe);
-const slide = fc.record({ backgroundMediaId: bg, clearBackground: on, hidden: on });
+const slide = fc.record({ backgroundMediaId: bg, clearBackground: on, hidden: on, backgroundFromNext: on });
 const deck = fc.record({
   kind: fc.constant('presentation'),
   slides: fc.array(slide, { minLength: 1, maxLength: 3 }),
@@ -136,4 +140,31 @@ it('any playlist: each cue is over the background a GO to it in order gives', ()
     }),
     { numRuns: 1000 },
   );
+});
+
+it('any playlist: a slide that shows the next one’s background shows what a GO to that slide then does', () => {
+  let tried = 0;
+  fc.assert(
+    fc.property(items, (specs) => {
+      const start = reduce(initialState(), { k: 'goLive', resolved: show(specs as Spec[]), at: 0 });
+      const { cues } = start;
+      cues.forEach((c, i) => {
+        // A loop plays round, and a GO into a skipped item takes it back in: Next alone says neither.
+        if (!c.backgroundFromNext || c.autoAdvanceMs !== undefined || c.skipped) return;
+        let j = nextShownCue(cues, i);
+        while (j !== undefined && cues[j]!.kind === 'trigger') j = nextShownCue(cues, j);
+        const next = j === undefined ? undefined : cues[j]!;
+        if (next?.kind !== 'slide') return;
+        const brings = next.backgroundMediaId && !media[next.backgroundMediaId]!.countdown;
+        if (!next.clearBackground && !brings) return;
+        tried++;
+        const here = reduce(start, { k: 'go', cueIndex: i, at: 1 });
+        const there = reduce(here, { k: 'go', cueIndex: j!, at: 2 });
+        expect(here.layers.background.content?.mediaId).toBe(there.layers.background.content?.mediaId);
+      });
+    }),
+    { numRuns: 2000 },
+  );
+  // Not an empty claim: such a slide before one that brings or clears a background comes up often enough.
+  expect(tried).toBeGreaterThan(20);
 });

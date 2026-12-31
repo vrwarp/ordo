@@ -161,6 +161,12 @@ export type Cue = {
    * background leaves the running one on, whichever item started it.
    */
   clearBackground?: boolean;
+  /**
+   * The slide shows the background of the slide after it (`Slide.backgroundFromNext`, and none of its own). The three
+   * fields above are then what that gives (`withNextBackgrounds`): the next slide's background as an override, its
+   * clear, or what the slide would show by itself where the next one brings nothing.
+   */
+  backgroundFromNext?: true;
   transition?: Transition;
   mediaId?: Id;
   mediaKind?: 'video' | 'image' | 'audio';

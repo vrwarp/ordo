@@ -7,6 +7,7 @@ import {
   type ResolvedPlaylist,
   decksOf,
 } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import type { PastService, PlaylistRestoreRes } from '@ordo/protocol';
 import { useEffect, useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -210,7 +211,10 @@ function ItemAsItWas({
                 slide={s}
                 presentationId={use.presentationId}
                 isSong={p?.kind === 'song'}
-                bgMediaId={s.backgroundMediaId ?? use.backgroundMediaId ?? p?.backgroundMediaId}
+                bgMediaId={shownBackground(
+                  { sections: p?.sections, backgroundMediaId: use.backgroundMediaId ?? p?.backgroundMediaId },
+                  s,
+                )}
                 media={media}
                 label={sec.label}
                 number={i + 1}

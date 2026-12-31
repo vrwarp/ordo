@@ -17,6 +17,7 @@ import {
   withoutNoteLinks,
   scriptureOf,
 } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import {
   type CSSProperties,
   Fragment,
@@ -177,7 +178,7 @@ function ManuscriptSlideRow(props: {
   const [editing, setEditing] = useState(false);
   const [overflows, setOverflows] = useState(false);
 
-  const bgId = slide.backgroundMediaId ?? p.backgroundMediaId;
+  const bgId = shownBackground(p, slide);
   const thumbUrl = useThumb(
     dressedSlide(p, slide),
     {

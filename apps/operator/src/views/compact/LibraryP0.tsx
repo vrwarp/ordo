@@ -1,5 +1,6 @@
 import { fileUrl } from '@ordo/client';
 import type { Presentation } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { lazy, memo, Suspense, useMemo, useState } from 'react';
 import { Icon } from '../../components/Icons.tsx';
 import { useLiveIds, useMediaLookup } from '../../hooks.ts';
@@ -46,7 +47,7 @@ function rowMeta(p: Presentation, owner: string | undefined): string {
 const LibThumb = memo(function LibThumb({ p }: { p: Presentation }) {
   const media = useMediaLookup();
   const slide = p.sections.flatMap((s) => s.slides)[0];
-  const bg = slide?.backgroundMediaId ?? p.backgroundMediaId;
+  const bg = slide ? shownBackground(p, slide) : p.backgroundMediaId;
   const still = bg ? tileHash(media(bg)) : undefined;
   return (
     <span

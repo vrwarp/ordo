@@ -1,4 +1,5 @@
 import { dressedSlide, type Presentation, type Slide } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FileSlides } from '../../components/appMode.ts';
 import { DriveButton } from '../../components/DriveButton.tsx';
@@ -48,7 +49,7 @@ export function SlidePic({
 }) {
   const media = useMediaLookup();
   const [ref, visible] = useVisible<HTMLSpanElement>();
-  const bg = slide.backgroundMediaId ?? deck?.backgroundMediaId;
+  const bg = shownBackground(deck ?? {}, slide);
   const url = useThumb(
     slide,
     {

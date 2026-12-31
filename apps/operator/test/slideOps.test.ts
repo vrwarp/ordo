@@ -58,10 +58,12 @@ import {
   MAX_TEXT,
   matchesIn,
   newSlideLike,
+  putCountdown,
   replaceBackground,
   replaceBackgroundOf,
   replacePicture,
   similarObjects,
+  setBackgroundFromNext,
   setSlideColor,
   slideBackground,
   slideColor,
@@ -1378,6 +1380,114 @@ describe('the background colour', () => {
     const q = setSlideColor(p, 's1', WHITE, 'all');
     expect(sl(q, 's1').objects).toEqual([shape('w', { origin: bg })]);
     expect(sl(q, 's2').objects[0]!.box).toEqual(small);
+  });
+});
+
+describe("'Same as next slide' (Slide.backgroundFromNext)", () => {
+  const NEXT = { backgroundFromNext: true as const };
+  const p = () =>
+    deck(
+      [
+        slide('s1', [shape('w', { origin: bg }), image('b', 'art', { origin: bg }), text('t', 'Welcome')], {
+          backgroundMediaId: 'own',
+          clearBackground: true,
+        }),
+        slide('s2', [text('t2', 'Verse')], { backgroundMediaId: 'sea' }),
+        slide('s3', [text('t3', 'Please stand')]),
+        slide('s4', [image('b4', 'art', { origin: bg, locked: true })]),
+      ],
+      { backgroundMediaId: 'default' },
+    );
+
+  it('on, the slide gives up its own background and shows the next slide’s; off, the deck’s again', () => {
+    const on = setBackgroundFromNext(p(), 's1', true);
+    // Its picture, the import's picture and page colour and the clear are gone; what is on the slide stays.
+    expect(sl(on, 's1')).toEqual({ id: 's1', objects: [text('t', 'Welcome')], ...NEXT });
+    expect(slideBackground(on, sl(on, 's1'))).toEqual({ mediaId: 'sea', from: 'next' });
+    expect(slidesUsingBackground(on, 'sea')).toEqual(['s1', 's2']);
+    expect(setBackgroundFromNext(on, 's1', true)).toBe(on);
+    const off = setBackgroundFromNext(on, 's1', false);
+    expect(sl(off, 's1')).toEqual({ id: 's1', objects: [text('t', 'Welcome')] });
+    expect(slideBackground(off, sl(off, 's1'))).toEqual({ mediaId: 'default', from: 'presentation' });
+    expect(setBackgroundFromNext(off, 's1', false)).toBe(off);
+    expect(setBackgroundFromNext(p(), 'nobody', true)).toEqual(p());
+  });
+
+  it('the last slide has none after it in its deck, and a fixed background stays where it is', () => {
+    const on = setBackgroundFromNext(p(), 's4', true);
+    expect(sl(on, 's4').objects).toEqual(sl(p(), 's4').objects);
+    expect(slideBackground(on, sl(on, 's4'))).toEqual({ mediaId: 'default', from: 'presentation' });
+    const alone = setBackgroundFromNext(deck([slide('s1'), slide('s2')]), 's2', true);
+    expect(slideBackground(alone, sl(alone, 's2'))).toBeUndefined();
+    expect(slideColor(alone, sl(alone, 's2'))).toEqual({ r: 0, g: 0, b: 0, a: 1 });
+  });
+
+  it('a picture, a colour or a countdown chosen for the slide ends it', () => {
+    const on = setBackgroundFromNext(p(), 's3', true);
+    expect(slideBackground(on, sl(on, 's3'))).toEqual({ mediaId: 'default', from: 'presentation' });
+    const picture = replaceBackground(on, 's3', { id: 'hills', width: 1920, height: 1080 }, 'slide');
+    expect(sl(picture, 's3')).toEqual({ ...sl(p(), 's3'), backgroundMediaId: 'hills' });
+    const counted = putCountdown(on, 's3', 'clock', () => true);
+    expect(sl(counted, 's3')).toEqual({ ...sl(p(), 's3'), backgroundMediaId: 'clock' });
+    // A colour is offered where the slide shows no picture: in a deck without a default, before a plain slide.
+    const bare = setBackgroundFromNext(
+      deck([slide('s1'), slide('s2'), slide('s3', [], NEXT), slide('s4', [], NEXT)]),
+      's1',
+      true,
+    );
+    const red = setSlideColor(bare, 's1', RED, 'slide');
+    expect(sl(red, 's1')).not.toHaveProperty('backgroundFromNext');
+    expect(sl(red, 's1').objects[0]).toMatchObject({ type: 'shape', fill: RED });
+    // On every slide without a picture: the others that show the next slide's are left as they are.
+    const all = setSlideColor(bare, 's1', RED, 'all');
+    expect(['s1', 's2', 's3', 's4'].map((id) => sl(all, id).objects.length)).toEqual([1, 1, 0, 0]);
+    expect(['s1', 's3', 's4'].map((id) => !!sl(all, id).backgroundFromNext)).toEqual([false, true, true]);
+  });
+
+  it('replacing the picture on every slide using it reaches the slide through the next one', () => {
+    const on = setBackgroundFromNext(p(), 's1', true);
+    const q = replaceBackground(on, 's2', { id: 'hills', width: 1920, height: 1080 }, 'all');
+    expect(sl(q, 's1')).toEqual(sl(on, 's1'));
+    expect(slideBackground(q, sl(q, 's1'))).toEqual({ mediaId: 'hills', from: 'next' });
+  });
+
+  it('the action is one undo step', () => {
+    openPresentation(p());
+    selectSlide('s1');
+    actions.sameAsNextSlide('s1', true);
+    expect(sl(useEditor.getState().draft!, 's1')).toMatchObject(NEXT);
+    expect(useEditor.getState()).toMatchObject({ dirty: true, canUndo: true });
+    undo();
+    expect(useEditor.getState().draft).toEqual(p());
+  });
+
+  it('the section offers it as a choice beside the picture, and says what it does when it is on', () => {
+    const props = {
+      name: 'Sea',
+      from: 'next' as const,
+      scope: 'slide' as const,
+      count: 1,
+      ownBackground: false,
+      hasDefault: false,
+      readOnly: false,
+      onScope: noop,
+      onReplace: noop,
+      onRemove: noop,
+      onFromNext: noop,
+    };
+    const off = html(createElement(BackgroundReplaceView, { ...props, from: undefined, name: 'None' }));
+    expect(off).toMatch(/<label class="check" data-background-from-next[^>]*><input type="checkbox"\/>/);
+    expect(textOf(off)).toContain('Same as next slide');
+    expect(off).not.toContain('data-background-from-next-says');
+    const on = html(createElement(BackgroundReplaceView, { ...props, fromNext: true }));
+    expect(on).toMatch(/<input type="checkbox" checked=""\/>/);
+    expect(textOf(on)).toContain('Background Sea The next slide’s Replace…');
+    expect(textOf(on)).toContain('It shows the background of the slide after it.');
+    const locked = html(createElement(BackgroundReplaceView, { ...props, fromNext: true, readOnly: true }));
+    expect(locked).toMatch(/<input type="checkbox" disabled="" checked=""\/>/);
+    // Where it is not offered (no `onFromNext`), nothing of it is drawn.
+    const { onFromNext: _o, ...without } = props;
+    expect(html(createElement(BackgroundReplaceView, without))).not.toContain('Same as next slide');
   });
 });
 

@@ -101,6 +101,7 @@ const NONE_BEFORE: readonly PlaylistItem[] = [];
 export function SelectedItemSlidePreview({
   item,
   before = NONE_BEFORE,
+  after = NONE_BEFORE,
   playlistId,
   playlistName,
   presentation,
@@ -112,8 +113,10 @@ export function SelectedItemSlidePreview({
   onPromoteToSong,
 }: {
   item: PlaylistItem;
-  /** What is played before it: the background it leaves shows behind slides that keep it. */
+  /** What is played before it: the background it leaves shows behind slides that have none. */
   before?: readonly PlaylistItem[];
+  /** What is played after it: a slide that shows the next slide's background looks there from the item's end. */
+  after?: readonly PlaylistItem[];
   playlistId: string;
   playlistName: string;
   presentation?: Presentation;
@@ -138,7 +141,7 @@ export function SelectedItemSlidePreview({
   const showArrange = arrange ?? hasCustomOrder;
   const previewScrollRef = useResetScroll<HTMLDivElement>(item.id);
   const { cues, first, behind } = useMemo(() => {
-    const items = [...before, item];
+    const items = [...before, item, ...after];
     const mini: Playlist = { id: '__preview', rev: 1, name: playlistName, items };
     const all = expandCues({
       playlist: mini,
@@ -151,7 +154,7 @@ export function SelectedItemSlidePreview({
       first: cues[0]?.index ?? 0,
       behind: runningBackgrounds(all, (id) => op.mediaMap[id], items),
     };
-  }, [item, before, playlistName, op.presentationsMap, op.mediaMap]);
+  }, [item, before, after, playlistName, op.presentationsMap, op.mediaMap]);
 
   const groups = useMemo(() => groupCues(cues), [cues]);
   const isSong = presentation?.kind === 'song';
@@ -448,6 +451,14 @@ export function PlaylistEditor(props: {
     const items = draft.items.slice(0, chosen.index);
     if (chosen.k !== 'entry') return items;
     return [...items, { ...chosen.loop, entries: chosen.loop.entries.slice(0, chosen.at) }];
+  }, [draft.items, chosen]);
+  // Of a deck in a loop: the rest of the loop, then what follows it. (Shown by itself, the loop's last deck does not
+  // look round to its first as it does in the service.)
+  const after = useMemo(() => {
+    if (!chosen) return NONE_BEFORE;
+    const items = draft.items.slice(chosen.index + 1);
+    if (chosen.k !== 'entry') return items;
+    return [{ ...chosen.loop, entries: chosen.loop.entries.slice(chosen.at + 1) }, ...items];
   }, [draft.items, chosen]);
   const viewOnly = !!selectedPres && deckLink(lib, selectedPres.id) === 'view';
   const why =
@@ -1020,6 +1031,7 @@ export function PlaylistEditor(props: {
       key={selected.id}
       item={selected}
       before={before}
+      after={after}
       playlistId={props.playlist.id}
       playlistName={draft.name}
       presentation={selectedPres}

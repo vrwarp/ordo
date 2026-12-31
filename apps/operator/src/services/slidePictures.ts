@@ -1,5 +1,6 @@
 import { fileUrl } from '@ordo/client';
 import type { Media, Presentation, Slide } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { SlideFileHead, SlideFilePage, slideFromFile } from '@ordo/domain/slidefile.ts';
 import { slideImages, stillHash, thumbs } from './thumbs.ts';
 
@@ -34,14 +35,14 @@ export async function wholeSlide(slide: Slide, readFile?: (hash: string) => Prom
 /** A slide drawn at full size, as the audience sees it (a JPEG): for print and the exports (design/31 W6, W11). */
 export async function drawSlide(
   stored: Slide,
-  deck: Pick<Presentation, 'id' | 'backgroundMediaId'>,
+  deck: Pick<Presentation, 'id' | 'backgroundMediaId'> & { sections?: { slides: Slide[] }[] },
   media: (id: string) => Media | undefined,
   width = 1920,
   opts?: SlideDrawOpts,
 ): Promise<Blob> {
   const slide = await wholeSlide(stored, opts?.readFile);
-  const bgId = slide.backgroundMediaId ?? deck.backgroundMediaId;
-  const bg = bgId && !slide.clearBackground ? stillHash(media(bgId)) : undefined;
+  const bgId = shownBackground(deck, slide);
+  const bg = bgId ? stillHash(media(bgId)) : undefined;
   const fontScope = thumbs.scopeOf(deck.id);
   const picture = await thumbs.draw({
     slide,

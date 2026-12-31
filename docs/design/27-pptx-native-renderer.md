@@ -447,7 +447,7 @@ SlidePptx  += { missing: string[] ≤ 16 of ≤ 40 }                   // '<kind
   design/29 §1.2, and these cases keep 0.5.0). It strips every M9 field (`table`, `chart`, `decor`, `look3d`,
   `warp`, `writing`, `centerBlock`, `vectorFonts`, `adjWide`,
   `SlidePptx.missing`) and keeps what 0.5.0 already had: geometry and its files, rich text, provenance,
-  `bottomThirdText`, a playlist item's `keepBackground`, `audioMediaId` and `countdownTimer`, a
+  `bottomThirdText`, a playlist item's `audioMediaId` and `countdownTimer`, a
   text box's `lineMask` and a picture's `shadow` and `softEdge` (`schemas.compat.test.ts`). The M9 fixture slide
   (`domain/src/m9.test-util.ts`, 10.8 KB) still parses and draws its legacy shapes and text
   (`schemas.m9.test.ts`, `clamp.m9.test.ts`), and so does every presentation the hub test imports

@@ -9,6 +9,7 @@ import {
   hasLockedBackground,
   removeSlideBackground,
   replaceBackgroundWith,
+  sameAsNextSlide,
   replaceDeckBackground,
   unlockBackground,
 } from './actions.ts';
@@ -40,6 +41,7 @@ import {
 export function backgroundSource(from: SlideBackground['from'] | undefined): string {
   if (from === 'object') return 'From PowerPoint';
   if (from === 'slide') return 'This slide only';
+  if (from === 'next') return 'The next slide’s';
   if (from === 'presentation') return 'The presentation’s default';
   return 'No background image';
 }
@@ -82,12 +84,16 @@ export type BackgroundReplaceViewProps = {
   onScope: (s: BackgroundScope) => void;
   onReplace: () => void;
   onRemove: () => void;
+  /** 'Same as next slide' (`Slide.backgroundFromNext`): whether it is on. Without `onFromNext` it is not offered. */
+  fromNext?: boolean;
+  onFromNext?: (on: boolean) => void;
 };
 
 /**
  * The Slide panel's background, props only: the picture the slide shows and where it comes from,
  * 'Replace…', the scope as a radio group ('This slide', 'All N slides using it') when other slides show it
  * too, and 'None' (or 'Use the default') for a background of the slide's own. Without a picture, its colour.
+ * 'Same as next slide' is a choice beside them: a picture or a colour chosen here ends it.
  */
 export function BackgroundReplaceView(props: BackgroundReplaceViewProps) {
   const id = useId();
@@ -112,6 +118,23 @@ export function BackgroundReplaceView(props: BackgroundReplaceViewProps) {
           </button>
         )}
       </div>
+      {props.onFromNext && (
+        <label className="check" data-background-from-next>
+          <input
+            type="checkbox"
+            checked={props.fromNext === true}
+            disabled={props.readOnly}
+            onChange={(e) => props.onFromNext?.(e.target.checked)}
+          />
+          Same as next slide
+        </label>
+      )}
+      {props.fromNext && (
+        <span className="muted small" data-background-from-next-says>
+          It shows the background of the slide after it. After the last slide of the deck, that is the next
+          item of the playlist.
+        </span>
+      )}
       {props.color && (
         <div className="row" data-slide-color>
           <span className="grow small">Color</span>
@@ -246,6 +269,8 @@ export function SlideBackgroundSection({
         onScope={setScope}
         onReplace={() => setPicking(true)}
         onRemove={() => !readOnly && removeSlideBackground(slide.id)}
+        fromNext={!!slide.backgroundFromNext && !slide.backgroundMediaId}
+        onFromNext={(on) => !readOnly && sameAsNextSlide(slide.id, on)}
       />
       {/* Follow-up 0.17.0 item 1 (with OBJECT_LOCK_ON): a locked imported background is freed here too. */}
       {objectLock && hasLockedBackground(slide, { objectLock }) && (

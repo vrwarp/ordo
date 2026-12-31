@@ -642,7 +642,7 @@ Symbol carry `inverted` (§4.5). Geometry carries `relief` from 0 to 1, and Symb
 `'none'`, `'ground'` or `'air'` (§4.7). A value outside the list falls back to the layer's first one.
 
 With this, every place that points at a background keeps working: the presentation default, the
-per-slide override, the playlist item override, `keepBackground`, `clearBackground`, and
+per-slide override, the playlist item override, `clearBackground`, and
 "backgrounds crossfade only when the background asset changes".
 
 What has to be checked before committing to it: `Media.original` is a required file reference

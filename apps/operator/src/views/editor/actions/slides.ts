@@ -7,6 +7,7 @@ import {
   type BackgroundMedia,
   type BackgroundScope,
   clearSlideBackground,
+  setBackgroundFromNext,
   type FindOptions,
   findReplace,
   hideSlide,
@@ -83,6 +84,11 @@ export function colorSlideBackground(
     lockExempt: 'background',
     tools,
   });
+}
+
+/** "Same as next slide" for the slide's background, on or off; on, what it had of its own goes (one undo step). */
+export function sameAsNextSlide(slideId: string, on: boolean, tools: LockTools = tools018Of()): void {
+  change((p) => setBackgroundFromNext(p, slideId, on), { lockExempt: 'background', tools });
 }
 
 /** The slide's own background removed ('None', or 'Use the default' when the presentation has one). */

@@ -1,4 +1,5 @@
 import { draftChanges, dressedSlide, type Presentation, type Slide } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { useMemo } from 'react';
 import { useMediaLookup } from '../hooks.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
@@ -9,7 +10,7 @@ const SHOWN = 40;
 
 function Picture({ p, slide, label }: { p: Presentation; slide: Slide; label: string }) {
   const media = useMediaLookup();
-  const bg = slide.backgroundMediaId ?? p.backgroundMediaId;
+  const bg = shownBackground(p, slide);
   const url = useThumb(
     dressedSlide(p, slide),
     {

@@ -710,9 +710,16 @@ cells in place of the shape fields).
   first paragraph's style and the formatting of a run over its whole first paragraph, without notes, the
   hidden flag, a scripture reference or the PowerPoint picture; the new slide opens) and a 'Hidden' toggle
   (`aria-pressed`). The Slide panel's Background shows the picture the slide shows and where it comes from
-  (from PowerPoint, this slide only, the presentation's default), 'Replace…' (images and videos) with a
-  scope radio group, 'This slide' or 'All N slides using it', and 'None' or 'Use the default' for a
-  background of its own; the Presentation panel has 'Replace on all slides…' for the deck's background (its
+  (from PowerPoint, this slide only, the next slide's, the presentation's default), 'Replace…' (images and
+  videos) with a scope radio group, 'This slide' or 'All N slides using it', 'None' or 'Use the default' for a
+  background of its own, and 'Same as next slide' (`Slide.backgroundFromNext`, ADR 0042; `sameAsNextSlide`,
+  one undo step): on, the slide gives up its own picture, an unlocked PowerPoint background picture and page
+  colour and a ProPresenter clear, and the section says what it shows and that after the deck's last slide it
+  is the next item of the playlist; a picture, a colour or a countdown chosen for the slide turns it off, and
+  'All N slides without a background image' leaves the other slides that have it on as they are. Every picture
+  of a slide in its deck alone (the slide list, the canvas, look previews, cards, print, exports, a link) asks
+  `shownBackground`; a playlist item has no "keep the previous background" any more, since every item does. The
+  Presentation panel has 'Replace on all slides…' for the deck's background (its
   default, else the picture most slides show). A replace rewrites every use of the picture: slides' and the
   presentation's `backgroundMediaId` (drawn cover-fit) and `role: 'bg'` pictures, re-cropped by the picture
   replace rule so a picture of another aspect is never distorted; a slide with a solid PowerPoint background

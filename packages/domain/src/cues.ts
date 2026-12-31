@@ -3,6 +3,7 @@ import { buildOf, buildTimeline } from './build.ts';
 import type { Cue, ResolvedPlaylist } from './live.ts';
 import { withSongTitleSlide } from './lyrics.ts';
 import { extraText } from './m9-readers.ts';
+import { withNextBackgrounds } from './nextBackground.ts';
 import { decksOf } from './playlistDecks.ts';
 import { readableText } from './readable.ts';
 import { playingObject } from './resolve.ts';
@@ -54,7 +55,8 @@ export function expandCues(resolved: Resolved, was?: { resolved: Resolved; cues:
     // 0.16.0 SO-1: a header is a divider, never a cue (schema-level safety, whatever PLAYLIST_HEADERS_ON).
     if (item.kind === 'header') return;
     const same = kept?.get(itemIndex);
-    if (same) {
+    // A slide that shows the next one's background is worked out again: what follows it may have changed.
+    if (same && !same.some((c) => c.backgroundFromNext)) {
       const by = cues.length - same[0]!.index;
       for (const c of same) cues.push(by ? movedCue(c, by) : c);
       return;
@@ -111,7 +113,7 @@ export function expandCues(resolved: Resolved, was?: { resolved: Resolved; cues:
     }
   });
   carryMusic(cues, resolved);
-  return cues;
+  return withNextBackgrounds(cues, (id) => resolved.media[id]);
 }
 
 type Resolved = Pick<ResolvedPlaylist, 'playlist' | 'presentations' | 'media'>;
@@ -253,6 +255,8 @@ function deckCues(
       backgroundMediaId: bgId,
       ...(backgroundOverride ? { backgroundOverride: true } : {}),
       ...(clearBackground ? { clearBackground: true } : {}),
+      // Its own choice, so it goes before the item's and the presentation's: those show where the next slide brings none.
+      ...(slide.backgroundFromNext && !own ? { backgroundFromNext: true as const } : {}),
       transition: item.transition ?? slide.transition ?? p.transition,
       autoAdvanceMs: loops ? loopDelay(slide.durationMs, defaultMs) : undefined,
       ...(o.clicks && !loops ? slideSteps(slide) : {}),

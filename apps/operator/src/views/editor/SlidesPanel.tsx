@@ -10,6 +10,7 @@ import {
   withoutNoteLinks,
   withSongTitleSlide,
 } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import {
   Fragment,
   type PointerEvent as ReactPointerEvent,
@@ -87,7 +88,7 @@ function SlideItem(props: {
   const media = useMediaLookup();
   const holder = useLocks((s) => heldBy(props.slide.id, s));
   const [ref, visible] = useVisible<HTMLDivElement>();
-  const bgId = props.slide.backgroundMediaId ?? props.p.backgroundMediaId;
+  const bgId = shownBackground(props.p, props.slide);
   const url = useThumb(
     props.shown,
     {
