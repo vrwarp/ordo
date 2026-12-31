@@ -15,7 +15,7 @@ import {
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { type ContextMenuEntry, openContextMenu } from '../../components/ContextMenu.tsx';
 import { DateField } from '../../components/fields.tsx';
-import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
+import { Icon } from '../../components/Icons.tsx';
 import { InlineArrangementStrip } from '../../components/InlineArrangementStrip.tsx';
 import { Menu } from '../../components/Menu.tsx';
 import { PlaylistItemRowContent } from '../../components/PlaylistItemRow.tsx';
@@ -50,7 +50,6 @@ import {
   itemNumbers,
   itemSubtitle,
   itemTitle,
-  itemsUnderHeader,
   renamedHeader,
 } from '../../lib/playlistItems.ts';
 import { sectionTone } from '../../lib/sectionColors.ts';
@@ -65,6 +64,7 @@ import { setUi } from '../../state/ui.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
 import { LoopEntryHead } from '../../components/LoopEntryHead.tsx';
+import { ThumbSizeSlider } from '../live/SlideGrid.tsx';
 import { HiddenSlideTag, SlideThumb } from '../live/SlideThumb.tsx';
 import { AddItemsPopover } from './AddItemsPopover.tsx';
 import {
@@ -78,6 +78,7 @@ import {
 import { BandCard } from '../band/BandCard.tsx';
 import { reordered } from '../band/SongForBand.tsx';
 import { CopyLoopDialog } from './CopyLoopDialog.tsx';
+import { HeaderItems } from './HeaderItems.tsx';
 import { ItemSettings } from './ItemSettings.tsx';
 import { loopMenu, sayRefused } from './loopActions.ts';
 import { LoopMediaSettings } from './LoopSettings.tsx';
@@ -85,167 +86,6 @@ import { MissingDeckNote, RefusedItems } from './MissingDecks.tsx';
 import { OfflineControl } from './OfflineControl.tsx';
 
 const PlanHistory = lazy(() => import('../../components/PlanHistory.tsx'));
-
-type PreviewOp = {
-  missing?: (deck: string) => MissingDeck | undefined;
-  presentation: (id: string) => Presentation | undefined;
-  media: (id: string) => import('@ordo/domain').Media | undefined;
-  presentationsMap: Record<string, Presentation>;
-  mediaMap: Record<string, import('@ordo/domain').Media>;
-};
-
-/** The cues of one item as if it were the whole playlist. */
-function useItemCues(item: PlaylistItem, playlistName: string, op: PreviewOp): Cue[] {
-  return useMemo(() => {
-    const mini: Playlist = { id: '__preview', rev: 1, name: playlistName, items: [item] };
-    return expandCues({
-      playlist: mini,
-      presentations: op.presentationsMap,
-      media: op.mediaMap,
-    });
-  }, [item, playlistName, op.presentationsMap, op.mediaMap]);
-}
-
-/** The tiles of one item's cues, for the grid of the selected item and the strips under a header. */
-function CueTiles({
-  item,
-  cues,
-  isSong,
-  op,
-  onSkipSlides,
-  onOpen,
-}: {
-  item: PlaylistItem;
-  cues: Cue[];
-  isSong: boolean;
-  op: PreviewOp;
-  /** `id`: the item's, or in a loop the entry's. */
-  onSkipSlides: (id: string, slideIds: string[]) => void;
-  /** A click on a tile. */
-  onOpen?: () => void;
-}) {
-  const groups = useMemo(() => groupCues(cues), [cues]);
-
-  const slideOf = (c: Cue): Slide | undefined => {
-    if (!c.presentationId || !c.slideId) return undefined;
-    for (const s of op.presentation(c.presentationId)?.sections ?? [])
-      for (const sl of s.slides) if (sl.id === c.slideId) return sl;
-    return undefined;
-  };
-
-  return groups.flatMap((g, groupIdx) => {
-    const entry = entriesOf(item).find((e) => e.id === g.entryId);
-    const row = entry ? entryItem(entry) : item;
-    const deck = row.kind === 'presentation' ? op.presentation(row.presentationId) : undefined;
-    const head = entry && groups[groupIdx - 1]?.entryId !== g.entryId && (
-      <LoopEntryHead key={`head-${entry.id}`} item={row} op={op} />
-    );
-    const tone = g.pos >= 0 ? sectionTone(g.label, g.short) : undefined;
-    const tiles = g.cues.map((c, idxInGroup) => {
-      const band =
-        tone && g.pos >= 0 ? { label: g.label, short: g.short, tone, isFirst: idxInGroup === 0 } : undefined;
-      if (c.kind === 'slide') {
-        const own = slideOf(c);
-        const slide = c.backgroundOverride && own ? withoutBackdrops(own) : own;
-        const hidden = isHiddenCue(c);
-        return (
-          <SlideThumb
-            key={c.index}
-            slide={slide}
-            {...(c.presentationId ? { presentationId: c.presentationId } : {})}
-            isSong={isSong}
-            bgMediaId={c.backgroundMediaId}
-            media={op.media}
-            label={c.label}
-            number={(c.slideIndexInSection ?? 0) + 1}
-            marks={{ live: false, armed: false }}
-            width={168}
-            onClick={onOpen}
-            hidden={hidden}
-            sectionBand={band}
-            onContextMenu={(e) =>
-              openContextMenu(
-                e,
-                slideMenu({
-                  item: row,
-                  slide: own,
-                  presentation: deck,
-                  locked: false,
-                  onSkipSlides: (ids: string[]) => onSkipSlides(row.id, ids),
-                }),
-                { ariaLabel: `Slide ${c.label} actions` },
-              )
-            }
-            footer={hidden ? <HiddenSlideTag skipped={skippedHere(row, own)} /> : undefined}
-          />
-        );
-      }
-      return (
-        <SlideThumb
-          key={c.index}
-          bgMediaId={c.mediaId ?? c.backgroundMediaId}
-          media={op.media}
-          isSong={false}
-          label={c.label}
-          marks={{ live: false, armed: false }}
-          width={168}
-          onClick={onOpen}
-          footer={<span className="tag">{cueKindLabel(c)}</span>}
-        />
-      );
-    });
-    return head ? [head, ...tiles] : tiles;
-  });
-}
-
-/** One item under a header: its name, which opens it, over its slides side by side. */
-function HeaderItemStrip({
-  item,
-  number,
-  playlistName,
-  op,
-  onSkipSlides,
-  onOpen,
-}: {
-  item: PlaylistItem;
-  number?: number;
-  playlistName: string;
-  op: PreviewOp;
-  onSkipSlides: (id: string, slideIds: string[]) => void;
-  onOpen: () => void;
-}) {
-  const cues = useItemCues(item, playlistName, op);
-  const deck = item.kind === 'presentation' ? op.presentation(item.presentationId) : undefined;
-  // A drawn countdown and an action have no picture: their name says it all.
-  const pictures = item.kind !== 'action' && (item.kind !== 'timer' || Boolean(item.mediaId));
-  const sub = itemSubtitle(item, op);
-  return (
-    <section className="pl-strip-item" data-header-strip={item.id}>
-      <button type="button" className="ghost pl-strip-head" onClick={onOpen}>
-        <span className="muted">{number}</span>
-        <Icon name={playlistItemIconName(item.kind, deck?.kind)} size={12} />
-        <span className="bold ellipsis">{itemTitle(item, op)}</span>
-        <span className="muted small ellipsis">
-          {item.kind === 'presentation' && deck
-            ? `${cues.length} ${cues.length === 1 ? 'slide' : 'slides'}${sub ? ` · ${sub}` : ''}`
-            : sub || itemKindLabel(item.kind)}
-        </span>
-      </button>
-      {pictures && cues.length > 0 && (
-        <div className="pl-strip">
-          <CueTiles
-            item={item}
-            cues={cues}
-            isSong={deck?.kind === 'song'}
-            op={op}
-            onSkipSlides={onSkipSlides}
-            onOpen={onOpen}
-          />
-        </div>
-      )}
-    </section>
-  );
-}
 
 /**
  * Flush slide preview pane for the selected playlist item.
@@ -268,7 +108,13 @@ export function SelectedItemSlidePreview({
   presentation?: Presentation;
   /** Booth may use this deck and not change it (design/34 §4.2). */
   viewOnly?: boolean;
-  op: PreviewOp;
+  op: {
+    missing?: (deck: string) => MissingDeck | undefined;
+    presentation: (id: string) => Presentation | undefined;
+    media: (id: string) => import('@ordo/domain').Media | undefined;
+    presentationsMap: Record<string, Presentation>;
+    mediaMap: Record<string, import('@ordo/domain').Media>;
+  };
   overrideStrip?: React.ReactNode;
   onChangeSections: (sections: string[] | null) => void;
   /** `id`: the item's, or in a loop the entry's. */
@@ -280,8 +126,24 @@ export function SelectedItemSlidePreview({
   const [arrange, setArrange] = useState<boolean>();
   const showArrange = arrange ?? hasCustomOrder;
   const previewScrollRef = useResetScroll<HTMLDivElement>(item.id);
-  const cues = useItemCues(item, playlistName, op);
+  const cues: Cue[] = useMemo(() => {
+    const mini: Playlist = { id: '__preview', rev: 1, name: playlistName, items: [item] };
+    return expandCues({
+      playlist: mini,
+      presentations: op.presentationsMap,
+      media: op.mediaMap,
+    });
+  }, [item, playlistName, op.presentationsMap, op.mediaMap]);
+
+  const groups = useMemo(() => groupCues(cues), [cues]);
   const isSong = presentation?.kind === 'song';
+
+  const slideOf = (c: Cue): Slide | undefined => {
+    if (!c.presentationId || !c.slideId) return undefined;
+    for (const s of op.presentation(c.presentationId)?.sections ?? [])
+      for (const sl of s.slides) if (sl.id === c.slideId) return sl;
+    return undefined;
+  };
 
   // A drawn countdown is a picture on the screens, and is shown as one below.
   if ((item.kind === 'timer' && !item.mediaId) || item.kind === 'action') {
@@ -338,7 +200,69 @@ export function SelectedItemSlidePreview({
           className="slide-grid"
           style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(168px, 1fr))' }}
         >
-          <CueTiles item={item} cues={cues} isSong={Boolean(isSong)} op={op} onSkipSlides={onSkipSlides} />
+          {groups.flatMap((g, groupIdx) => {
+            const entry = entriesOf(item).find((e) => e.id === g.entryId);
+            const row = entry ? entryItem(entry) : item;
+            const deck = row.kind === 'presentation' ? op.presentation(row.presentationId) : undefined;
+            const head = entry && groups[groupIdx - 1]?.entryId !== g.entryId && (
+              <LoopEntryHead key={`head-${entry.id}`} item={row} op={op} />
+            );
+            const tone = g.pos >= 0 ? sectionTone(g.label, g.short) : undefined;
+            const tiles = g.cues.map((c, idxInGroup) => {
+              const band =
+                tone && g.pos >= 0
+                  ? { label: g.label, short: g.short, tone, isFirst: idxInGroup === 0 }
+                  : undefined;
+              if (c.kind === 'slide') {
+                const own = slideOf(c);
+                const slide = c.backgroundOverride && own ? withoutBackdrops(own) : own;
+                const hidden = isHiddenCue(c);
+                return (
+                  <SlideThumb
+                    key={c.index}
+                    slide={slide}
+                    {...(c.presentationId ? { presentationId: c.presentationId } : {})}
+                    isSong={Boolean(isSong)}
+                    bgMediaId={c.backgroundMediaId}
+                    media={op.media}
+                    label={c.label}
+                    number={(c.slideIndexInSection ?? 0) + 1}
+                    marks={{ live: false, armed: false }}
+                    width={168}
+                    hidden={hidden}
+                    sectionBand={band}
+                    onContextMenu={(e) =>
+                      openContextMenu(
+                        e,
+                        slideMenu({
+                          item: row,
+                          slide: own,
+                          presentation: deck,
+                          locked: false,
+                          onSkipSlides: (ids: string[]) => onSkipSlides(row.id, ids),
+                        }),
+                        { ariaLabel: `Slide ${c.label} actions` },
+                      )
+                    }
+                    footer={hidden ? <HiddenSlideTag skipped={skippedHere(row, own)} /> : undefined}
+                  />
+                );
+              }
+              return (
+                <SlideThumb
+                  key={c.index}
+                  bgMediaId={c.mediaId ?? c.backgroundMediaId}
+                  media={op.media}
+                  isSong={false}
+                  label={c.label}
+                  marks={{ live: false, armed: false }}
+                  width={168}
+                  footer={<span className="tag">{cueKindLabel(c)}</span>}
+                />
+              );
+            });
+            return head ? [head, ...tiles] : tiles;
+          })}
         </div>
         {cues.length === 0 && (
           <div className="muted small">
@@ -1077,21 +1001,14 @@ export function PlaylistEditor(props: {
         onSaveArrangement={saveArrangement}
       />
     ));
-  /** What a header is over: its items' slides fill the room below its settings. */
-  const headerStrips = selected?.kind === 'header' && (
-    <div className="pl-strips" data-header-strips>
-      {itemsUnderHeader(draft.items, selected.id).map(({ item, index }) => (
-        <HeaderItemStrip
-          key={item.id}
-          item={item}
-          number={numbers[index]}
-          playlistName={draft.name}
-          op={op}
-          onSkipSlides={(id, ids) => setItem(id, (it) => withSkippedSlides(it, ids))}
-          onOpen={() => setSel(item.id)}
-        />
-      ))}
-    </div>
+  const headerItems = selected?.kind === 'header' && (
+    <HeaderItems
+      playlist={draft}
+      headerId={selected.id}
+      missing={missing}
+      onChange={setItem}
+      onOpen={setSel}
+    />
   );
   const emptyPlaylistCard = (
     <div className="pl-pane center" data-empty-playlist-card>
@@ -1142,8 +1059,14 @@ export function PlaylistEditor(props: {
           {(selected.kind === 'loop' || (selected.kind === 'timer' && Boolean(selected.mediaId))) && (
             <div style={{ marginTop: 14 }}>{slidePreview}</div>
           )}
-          {headerStrips}
+          {headerItems && <div style={{ marginTop: 14 }}>{headerItems}</div>}
         </div>
+        {headerItems && (
+          <div className="slides-util-bar">
+            <span className="spacer" />
+            <ThumbSizeSlider />
+          </div>
+        )}
       </div>
     );
 
@@ -1237,7 +1160,7 @@ export function PlaylistEditor(props: {
               {itemSettings}
             </div>
           )}
-          {headerStrips}
+          {headerItems}
         </div>
         {addPopover}
       </div>

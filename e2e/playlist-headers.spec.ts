@@ -110,19 +110,21 @@ test('header items: dividers in the grid, never live, skipped by Next and Next i
     // A stored header shows as a divider in the editor list whatever the switch.
     await expect(page.locator('.pl-item[data-kind="header"]')).toHaveCount(3);
 
-    // A header's own pane shows the slides of what is under it, up to the next header; a click opens the item.
+    // A header's own pane shows what is under it as Live does, up to the next header; an item's name opens it.
     await page.locator('.pl-item[data-kind="header"]').first().click();
-    const strips = page.locator('[data-header-strip]');
-    await expect(strips).toHaveCount(1);
-    await expect(strips).toHaveAttribute('data-header-strip', 'it-s1');
-    await expect(strips.locator('.thumb .img').first()).toBeVisible();
-    expect(await strips.locator('.thumb').count()).toBeGreaterThan(2);
-    await strips.locator('.thumb').first().click();
-    await expect(page.locator('[data-playlist-slide-preview]')).toBeVisible();
-    await expect(strips).toHaveCount(0);
+    const under = page.locator('[data-header-items] .playlist-item-section');
+    await expect(under).toHaveCount(1);
+    await expect(under).toHaveAttribute('data-playlist-item-index', '1');
+    await expect(under.locator('.thumb .img').first()).toBeVisible();
+    // It is edited in place: a slide skipped here is skipped in the playlist.
+    await under.locator('.thumb').first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /skip/i }).first().click();
+    await expect(under.locator('[data-hidden-slide]')).toHaveCount(1);
+    await under.locator('.item-open-btn').click();
+    await expect(page.locator('[data-playlist-slide-preview] [data-hidden-slide]')).toHaveCount(1);
+    await expect(under).toHaveCount(0);
     await page.locator('.pl-item[data-kind="header"]').last().click();
-    await expect(page.locator('[data-playlist-inline-settings]')).toBeVisible();
-    await expect(strips).toHaveCount(0);
+    await expect(page.getByText('Nothing under this header yet.')).toBeVisible();
 
     // Go live is whole at the list's default width and at both ends of its divider, with and without a date.
     const list = page.locator('.split-cell').filter({ has: page.getByLabel('Playlist name') });
