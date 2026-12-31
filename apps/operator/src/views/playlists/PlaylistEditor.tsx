@@ -52,6 +52,7 @@ import {
   itemTitle,
   renamedHeader,
 } from '../../lib/playlistItems.ts';
+import { PlaylistUndo, undoKey } from '../../lib/playlistUndo.ts';
 import { sectionTone } from '../../lib/sectionColors.ts';
 import { groupCues } from '../../lib/sections.ts';
 import { startService } from '../../lib/startService.ts';
@@ -66,6 +67,7 @@ import { navigate } from '../../useRoute.ts';
 import { LoopEntryHead } from '../../components/LoopEntryHead.tsx';
 import { ThumbSizeSlider } from '../live/SlideGrid.tsx';
 import { HiddenSlideTag, SlideThumb } from '../live/SlideThumb.tsx';
+import { keyPlace } from '../editor/editorKeys.ts';
 import { AddItemsPopover } from './AddItemsPopover.tsx';
 import {
   saveArrangement,
@@ -314,9 +316,27 @@ export function PlaylistEditor(props: {
   // Flush any debounced playlist save immediately when switching away from this playlist.
   useEffect(() => () => void flushPlaylist(props.playlist.id), [props.playlist.id]);
 
-  const update = (fn: (p: Playlist) => Playlist) => {
-    updatePlaylistDraft(props.playlist, fn);
-  };
+  const [undo] = useState(() => new PlaylistUndo());
+  /** `field`: what is typed or stepped in, which is one step to undo and not one for each key. */
+  const update = (fn: (p: Playlist) => Playlist, field?: string) =>
+    updatePlaylistDraft(props.playlist, (p) => {
+      const next = fn(p);
+      undo.push(p, next, field);
+      return next;
+    });
+  const { playlist } = props;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = undoKey(e);
+      const place = keyPlace(e.target);
+      // A field undoes its own typing.
+      if (!k || e.defaultPrevented || place === 'field' || place === 'dialog') return;
+      e.preventDefault();
+      updatePlaylistDraft(playlist, (p) => undo[k](p) ?? p);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [playlist, undo]);
   const [history, setHistory] = useState(false);
   const sort = useSortable({
     group: 'playlist-items',
@@ -335,7 +355,7 @@ export function PlaylistEditor(props: {
   };
   /** `id`: an item's, or an entry's of a loop. */
   const setItem = (id: string, fn: (it: PlaylistItem) => PlaylistItem) =>
-    update((p) => ({ ...p, items: changeRow(p.items, id, fn) }));
+    update((p) => ({ ...p, items: changeRow(p.items, id, fn) }), `item:${id}`);
   const remove = (id: string) => update((p) => ({ ...p, items: removeRow(p.items, id) }));
   const addItems = (items: PlaylistItem[], explicitLoopId?: string) => {
     const row = rows.find((r) => r.id === sel);
@@ -585,7 +605,7 @@ export function PlaylistEditor(props: {
             style={{ fontWeight: 600, fontSize: 14, minWidth: 0 }}
             value={draft.name}
             aria-label="Playlist name"
-            onChange={(e) => update((p) => ({ ...p, name: e.target.value }))}
+            onChange={(e) => update((p) => ({ ...p, name: e.target.value }), 'name')}
           />
           <Menu
             label="Playlist actions"
@@ -782,9 +802,52 @@ export function PlaylistEditor(props: {
                         setItem(it.id, (x) => (x.kind === 'header' ? (renamedHeader(x, title) ?? x) : x)),
                     }
                   : {})}
-                leading={
+                leading={<DragHandle label="Drag to reorder" {...sort.handle(i)} />}
+                trailing={
                   <>
-                    <DragHandle label="Drag to reorder" {...sort.handle(i)} />
+                    <span className="row row-hover-actions pl-edit-actions" style={{ gap: 1, flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        className="ghost icon-btn"
+                        disabled={i === 0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          step(row, i, -1);
+                        }}
+                        aria-label="Move up"
+                        title="Move up"
+                      >
+                        <Icon name="arrowUp" size={11} />
+                        <span className="touch-label">Up</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost icon-btn"
+                        disabled={row.k === 'item' && row.index === draft.items.length - 1}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          step(row, i, 1);
+                        }}
+                        aria-label="Move down"
+                        title="Move down"
+                      >
+                        <Icon name="arrowDown" size={11} />
+                        <span className="touch-label">Down</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost icon-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          remove(it.id);
+                        }}
+                        title={row.k === 'entry' ? 'Remove from the loop' : 'Remove'}
+                        aria-label="Remove"
+                      >
+                        <Icon name="close" size={11} />
+                        <span className="touch-label">Remove</span>
+                      </button>
+                    </span>
                     {it.kind === 'loop' && (
                       <button
                         type="button"
@@ -800,55 +863,10 @@ export function PlaylistEditor(props: {
                           });
                         }}
                       >
-                        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={11} />
+                        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={13} />
                       </button>
                     )}
                   </>
-                }
-                trailing={
-                  <span className="row row-hover-actions" style={{ gap: 1, flexShrink: 0 }}>
-                    <button
-                      type="button"
-                      className="ghost icon-btn"
-                      disabled={i === 0}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        step(row, i, -1);
-                      }}
-                      aria-label="Move up"
-                      title="Move up"
-                    >
-                      <Icon name="arrowUp" size={11} />
-                      <span className="touch-label">Up</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="ghost icon-btn"
-                      disabled={row.k === 'item' && row.index === draft.items.length - 1}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        step(row, i, 1);
-                      }}
-                      aria-label="Move down"
-                      title="Move down"
-                    >
-                      <Icon name="arrowDown" size={11} />
-                      <span className="touch-label">Down</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="ghost icon-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        remove(it.id);
-                      }}
-                      title={row.k === 'entry' ? 'Remove from the loop' : 'Remove'}
-                      aria-label="Remove"
-                    >
-                      <Icon name="close" size={11} />
-                      <span className="touch-label">Remove</span>
-                    </button>
-                  </span>
                 }
               />
             </div>
@@ -887,7 +905,7 @@ export function PlaylistEditor(props: {
         plan={draft}
         saved={saving === 'idle'}
         deck={op.presentation}
-        onChange={update}
+        onChange={(fn) => update(fn, 'band')}
         onPick={(id) => {
           setSel(id);
           setInspectorOpen(true);
