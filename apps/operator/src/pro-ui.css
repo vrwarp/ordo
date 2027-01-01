@@ -2902,7 +2902,7 @@ button.font-match[aria-disabled="true"] {
     justify-content: flex-end;
   }
 
-  /* Two rows, none of it off the side: Blank slide and Clear all have the lower one. */
+  /* Two rows, none of it off the side: Bible, Blank slide and Clear all have the lower one. */
   .layerbar-console {
     flex-wrap: wrap;
     overflow-x: visible;
@@ -2911,7 +2911,8 @@ button.font-match[aria-disabled="true"] {
     display: none;
   }
   .layerbar-console > .tactical-btn {
-    flex: 1 1 40%;
+    flex: 1 1 28%;
+    min-width: 0;
   }
 }
 /* Half an iPad's screen. */
