@@ -485,10 +485,16 @@ export function addLayout(
   // A longer list would not be read again at all.
   if (layouts.length >= DECK_LAYOUTS_MAX) return { p };
   const from = layouts.find((l) => l.id === id && id !== EVERY_LAYOUT);
+  const theme = from ? from.theme : themed(p, group);
+  const every = layouts.find((l) => l.id === EVERY_LAYOUT);
+  const blank = () => {
+    const s = layoutSlide('blank', lookIn(p, group));
+    // One of a theme of the file begins in that theme.
+    return every && !theme ? onBackgroundOf(s, every.slide) : s;
+  };
   const slide = from
     ? { ...from.slide, id: newId(), objects: from.slide.objects.map((o) => ({ ...o, id: newId() })) }
-    : layoutSlide('blank', lookIn(p, group));
-  const theme = from ? from.theme : themed(p, group);
+    : blank();
   const made: DeckLayout = {
     id: newId(),
     name: from ? `${from.name} copy`.slice(0, 200) : 'New layout',
@@ -599,26 +605,27 @@ function onBackgroundOf(s: Slide, from: Slide): Slide {
 }
 
 /**
+ * `own` on the background `now` has, where it still had that of `was`; one of its own stays. A user lock does not hold
+ * it, as it does not hold it from the Background controls.
+ */
+function followBackground(own: Slide, was: Slide, now: Slide): Slide {
+  if (sameBackground(was, now) || !sameBackground(own, was)) return own;
+  const [back, to] = [plainBackdrop(own), plainBackdrop(now)];
+  // A plain colour changes in the slide's own object; a gradient, a picture or several objects change whole.
+  const plain = back && to && backgroundOf(own).length === 1 && backgroundOf(now).length === 1;
+  if (!plain || own.backgroundMediaId !== now.backgroundMediaId) return onBackgroundOf(own, now);
+  return { ...own, objects: [{ ...back, fill: to.fill }, ...own.objects.slice(1)] };
+}
+
+/**
  * `s` with what changed between two versions of its layout, wherever it still had the earlier value. A user-locked
  * placeholder or picture place (follow-up 0.17.0, OBJECT_LOCK_ON) is skipped, as a `locked` one is: it stays as it
- * is. The background is the slide's and follows the layout's, as the Background controls change it.
+ * is. The background is the slide's and follows the layout's (`followBackground`).
  */
 function follow(own: Slide, was: Slide, now: Slide, tools: LockTools): Slide {
-  // A gradient or picture is changed whole; a plain colour below, in the slide's own object.
-  const whole =
-    !(plainBackdrop(was) && plainBackdrop(now)) && !sameBackground(was, now) && sameBackground(own, was);
-  const s = whole ? onBackgroundOf(own, now) : own;
-  let changed = whole;
-  const objects = s.objects.map((o, i) => {
-    if (i === 0) {
-      const own = plainBackdrop(s);
-      const a = plainBackdrop(was);
-      const b = plainBackdrop(now);
-      if (own && a && b && !equal(a.fill, b.fill) && equal(own.fill, a.fill)) {
-        changed = true;
-        return { ...own, fill: b.fill };
-      }
-    }
+  const s = followBackground(own, was, now);
+  let changed = false;
+  const objects = s.objects.map((o) => {
     if (isPictureFrame(o) && !o.locked && !userLockOf(o, tools)) {
       const a = was.objects.find((x) => isPictureFrame(x) && equal(x.box, o.box));
       const b = a && now.objects.find((x) => x.id === a.id && isPictureFrame(x));
@@ -660,17 +667,22 @@ function follow(own: Slide, was: Slide, now: Slide, tools: LockTools): Slide {
     changed = true;
     return next;
   });
-  const bg = was.backgroundMediaId !== now.backgroundMediaId && s.backgroundMediaId === was.backgroundMediaId;
-  if (!changed && !bg) return s;
-  const out: Slide = { ...s, objects };
-  if (bg && now.backgroundMediaId) out.backgroundMediaId = now.backgroundMediaId;
-  else if (bg) delete out.backgroundMediaId;
-  return out;
+  return changed ? { ...s, objects } : s;
+}
+
+/** The background of "Every slide" before and after an edit of it; undefined when it is as it was. */
+function newBackground(prev: Presentation, next: Presentation): [Slide, Slide] | undefined {
+  // A theme puts every slide and layout on its background itself, and leaves those it means to leave.
+  if (prev.meta.look !== next.meta.look) return undefined;
+  const [was, now] = [prev, next].map((p) => p.meta.layouts?.find((l) => l.id === EVERY_LAYOUT)?.slide);
+  return was && now && was !== now && !sameBackground(was, now) ? [was, now] : undefined;
 }
 
 /**
  * `next` with its slides following the layouts edited since `prev`; what someone changed by hand stays, and so does
- * what a user lock holds (follow-up 0.17.0; with OBJECT_LOCK_ON off, main's result).
+ * what a user lock holds (follow-up 0.17.0; with OBJECT_LOCK_ON off, main's result). A background is each layout's and
+ * slide's own, so a new one on "Every slide" goes to the layouts that show what is on it and were on the earlier one,
+ * from them to their slides, and to the slides that have no layout.
  */
 export function followLayouts(
   prev: Presentation,
@@ -678,18 +690,29 @@ export function followLayouts(
   tools: LockTools = tools018Of(),
 ): Presentation {
   if (!prev.meta.layouts || prev.meta.layouts === next.meta.layouts) return next;
+  const back = newBackground(prev, next);
+  const layouts = (next.meta.layouts ?? []).map((l) => {
+    if (!back || l.id === EVERY_LAYOUT || l.plain) return l;
+    const slide = followBackground(l.slide, ...back);
+    return slide === l.slide ? l : { ...l, slide };
+  });
   const edited = new Map<string, [Slide, Slide]>();
-  for (const l of next.meta.layouts ?? []) {
+  for (const l of layouts) {
     const was = prev.meta.layouts.find((x) => x.id === l.id);
     if (was && was.slide !== l.slide && l.id !== EVERY_LAYOUT) edited.set(l.id, [was.slide, l.slide]);
   }
-  if (!edited.size) return next;
+  if (!edited.size && !back) return next;
+  const known = new Set(layouts.map((l) => l.id));
+  /** A slide of no layout shows what is on every slide too; one drawn from a file or a page picture has no background to change. */
+  const loose = (s: Slide) => !(s.layout && known.has(s.layout)) && !s.prerender && !s.imported?.imageMediaId;
   return {
     ...next,
+    meta: back ? { ...next.meta, layouts } : next.meta,
     sections: next.sections.map((sec) => {
       const slides = sec.slides.map((s) => {
         const e = s.layout ? edited.get(s.layout) : undefined;
-        return e ? follow(s, e[0], e[1], tools) : s;
+        if (e) return follow(s, e[0], e[1], tools);
+        return back && loose(s) ? followBackground(s, ...back) : s;
       });
       return slides.some((s, i) => s !== sec.slides[i]) ? { ...sec, slides } : sec;
     }),

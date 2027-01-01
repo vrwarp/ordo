@@ -112,7 +112,8 @@ export function LayoutsPanel({
       <div className="deck-layouts-now">
         {every ? (
           <p className="muted small">
-            This is the slide master. What you put here is on every slide: a logo, a line, the slide number.
+            This is the slide master. What you put here is on every slide: a logo, a line, the slide number. A
+            new background goes to the layouts and slides without a background of their own.
           </p>
         ) : (
           <>
