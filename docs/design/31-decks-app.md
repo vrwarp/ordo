@@ -575,6 +575,19 @@ What people who come from Google Slides missed in the editor (owner, 2026-12-24)
   print, exports and previews are given dressed slides, so no drawing code knows of layouts. An edited layout moves the
   boxes of its slides wherever they still had its earlier value (`followLayouts`). A deck gets layouts of its own the first time
   someone edits them.
+- **The slide master** (2027-01-01). Somebody who made templates never found the layouts. "Edit layouts (slide master)" is in the Slide menu
+  and under the Layout and New slide pickers on a computer.
+  - _Its background._ A background is each layout's and slide's own, never drawn from the master. A new one on "Every slide" goes to the layouts
+    that show what is on every slide and still had the earlier one, from them to their slides, and to slides of no layout, such as imported ones
+    (`followBackground`). One chosen for a slide or layout stays. A slide kept as a file, or as the picture of a page, is left alone.
+    Opening the layouts changes nothing.
+  - _Placeholders._ An ordinary text box on a layout is the same on every slide. One with `origin.ph` is filled in on each: "Add placeholder", or the
+    box's check mark. The words a placeholder has on the layout are its prompt, and go to the slides as `TextObject.prompt` (at most
+    200 characters). `withoutFrames` and `shownDeck` take the prompt out of whatever is shown, sent or exported.
+  - _Names._ Each placeholder of a layout has its own `ph` (`body:k3x9a2c`), a copy too (`withOwnNames`): by it a slide's box is followed and words
+    find their box again. A box made fixed keeps the name in `origin.role` (`was title`), and has it back when it is turned on again.
+  - _The slides' boxes stay_ whatever becomes of the placeholder. A new one is on slides made from then on, and on those put in the layout again.
+  - _The starting decks_ ask with prompts where they had filler. `starterDeck` is the picture on Home, `newStarterDeck` the deck.
 - **Links** (`domain/links.ts` `safeLink`): web, mail and phone addresses, or `slide:<id>`; anything else is no link. In a show Decks sends
   the audience window where the links are, and that window opens them, since only a clicked page may. The shared page lays real
   links over its pictures, the PowerPoint file clear shapes. An import keeps links and descriptions; a link to a slide
