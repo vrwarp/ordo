@@ -1,6 +1,7 @@
 import {
   cellRich,
   cellStyleEntry,
+  cellTextObject,
   DEFAULT_THEME,
   Presentation,
   type ShapeObject,
@@ -10,6 +11,7 @@ import {
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
+import { contrastRatio } from '../src/components/colorMath.ts';
 import { EditorToolsContext, toolsOf } from '../src/views/editor/editorTools.ts';
 import { TOOLS_018_OFF } from '../src/views/editor/editorTools018.ts';
 import {
@@ -152,6 +154,49 @@ describe('newTable & starter styles', () => {
     expect(hasBandedRows(currentTable(tbl.id).table!)).toBe(true);
     undo();
     expect(hasHeaderRow(currentTable(tbl.id).table!)).toBe(true);
+  });
+});
+
+describe('the words of a table can be read on its fills', () => {
+  const INKS = {
+    dark: { r: 31, g: 41, b: 55, a: 1 },
+    light: { r: 255, g: 255, b: 255, a: 1 },
+  };
+  const with_ = (color: (typeof INKS)['dark'], on = true) =>
+    newTable(
+      { ...DEFAULT_THEME, textBoxDefaults: { ...DEFAULT_THEME.textBoxDefaults, color } },
+      { rows: 4, cols: 2, headerRow: on, bandedRows: on },
+    );
+  /** The least contrast of any cell's words on its own fill. */
+  const least = (o: ShapeObject) =>
+    Math.min(
+      ...o.table!.cells.map((c, i) => {
+        const fill = c.fill === undefined ? undefined : o.table!.fills![c.fill]!.color!;
+        return fill ? contrastRatio(cellTextObject(o, i)!.style.color, fill) : 21;
+      }),
+    );
+
+  it.each(['dark', 'light'] as const)('with %s words, new or with the ticks set later', (ink) => {
+    const made = with_(INKS[ink]);
+    expect(least(made)).toBeGreaterThan(4.5);
+    expect(hasBandedRows(made.table!)).toBe(true);
+    const ticked = toggleBandedRows(toggleHeaderRow(with_(INKS[ink], false), true), true);
+    expect(least(ticked)).toBeGreaterThan(4.5);
+    expect([hasHeaderRow(ticked.table!), hasBandedRows(ticked.table!)]).toEqual([true, true]);
+  });
+
+  it('gives the first row its own words back with the tick taken off', () => {
+    const off = toggleHeaderRow(with_(INKS.dark), false);
+    expect(cellTextObject(off, 0)!.style.color).toEqual(INKS.dark);
+    expect(least(off)).toBeGreaterThan(4.5);
+  });
+
+  it('paints a table from before, dark under dark words, in light ones when the tick is set again', () => {
+    const light = with_(INKS.light);
+    const old = { ...light, table: { ...light.table!, base: { ...light.table!.base, color: INKS.dark } } };
+    expect(hasBandedRows(old.table)).toBe(true);
+    const again = toggleBandedRows(toggleBandedRows(old, false), true);
+    expect(least(again)).toBeGreaterThan(4.5);
   });
 });
 

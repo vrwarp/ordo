@@ -18,6 +18,7 @@ import {
   type TextStyle,
   type Theme,
 } from '@ordo/domain';
+import { contrastRatio } from '../../../components/colorMath.ts';
 
 /*
  * Pure table creation, range selection, merge/split, borders, divider resize, distribution, row/column
@@ -54,13 +55,26 @@ const HEADER_FILL: TableFill = {
   color: { r: 30, g: 58, b: 95, a: 0.92 },
 };
 
-const BAND_EVEN_FILL: TableFill = {
-  color: { r: 15, g: 23, b: 42, a: 0.72 },
-};
+/** The words on `HEADER_FILL`. */
+const HEADER_INK: TextStyle['color'] = { r: 248, g: 250, b: 252, a: 1 };
 
-const BAND_ODD_FILL: TableFill = {
-  color: { r: 30, g: 41, b: 59, a: 0.86 },
-};
+/** The fills of the rows in turn: dark ones under light words, and light ones under dark words. */
+const DARK_BANDS: readonly [TableFill, TableFill] = [
+  { color: { r: 15, g: 23, b: 42, a: 0.72 } },
+  { color: { r: 30, g: 41, b: 59, a: 0.86 } },
+];
+const LIGHT_BANDS: readonly [TableFill, TableFill] = [
+  { color: { r: 241, g: 245, b: 249, a: 0.92 } },
+  { color: { r: 226, g: 232, b: 240, a: 0.92 } },
+];
+
+/** The bands that words of this colour can be read on. */
+function bandsFor(ink: TextStyle['color'] | undefined): readonly [TableFill, TableFill] {
+  if (!ink) return DARK_BANDS;
+  const reads = (b: readonly [TableFill, TableFill]) =>
+    Math.min(...b.map((f) => contrastRatio(ink, f.color!)));
+  return reads(LIGHT_BANDS) > reads(DARK_BANDS) ? LIGHT_BANDS : DARK_BANDS;
+}
 
 const MIN_COL_PX = 48;
 const MIN_ROW_PX = 32;
@@ -344,14 +358,11 @@ export function newTable(theme: Theme, opts: NewTableOptions = {}): ShapeObject 
   const fills: TableFill[] = [];
   const styles: NonNullable<TableData['styles']> = [];
   const headerFillIx = headerRow ? addPalette(fills, HEADER_FILL, TABLE_LIMITS.fills) : undefined;
-  const evenFillIx = bandedRows ? addPalette(fills, BAND_EVEN_FILL, TABLE_LIMITS.fills) : undefined;
-  const oddFillIx = bandedRows ? addPalette(fills, BAND_ODD_FILL, TABLE_LIMITS.fills) : undefined;
+  const bands = bandsFor(base.color);
+  const evenFillIx = bandedRows ? addPalette(fills, bands[0], TABLE_LIMITS.fills) : undefined;
+  const oddFillIx = bandedRows ? addPalette(fills, bands[1], TABLE_LIMITS.fills) : undefined;
   const headerStyleIx = headerRow
-    ? addPalette(
-        styles,
-        { fontWeight: 700, color: { r: 248, g: 250, b: 252, a: 1 } },
-        TABLE_LIMITS.cellStyles,
-      )
+    ? addPalette(styles, { fontWeight: 700, color: HEADER_INK }, TABLE_LIMITS.cellStyles)
     : undefined;
 
   const cells: TableCell[] = [];
@@ -1073,8 +1084,10 @@ const paintedWith = (t: TableData, cell: number, want: TableFill): boolean => {
 };
 const rowCells = (t: TableData, r: number): number[] =>
   cellsInRange(t, { r0: r, c0: 0, r1: r, c1: placeCells(t).C - 1 });
-/** The band fill of the `n`th row under the header. */
-const bandFill = (n: number): TableFill => (n % 2 === 0 ? BAND_EVEN_FILL : BAND_ODD_FILL);
+/** Whether the cell has the band fill of the `n`th row under the header, a dark or a light one. */
+const bandedAs = (t: TableData, cell: number, n: number): boolean =>
+  [DARK_BANDS, LIGHT_BANDS].some((b) => paintedWith(t, cell, b[n % 2]!));
+const sameColor = (a: TextStyle['color'] | undefined, b: TextStyle['color']): boolean => sameJson(a, b);
 
 /** Whether row 1 is painted as 'Header row' paints it. */
 export function hasHeaderRow(t: TableData): boolean {
@@ -1097,13 +1110,12 @@ export function hasBandedRows(t: TableData): boolean {
   const { R } = placeCells(t);
   return [0, 1].some((start) => {
     if (R <= start) return false;
-    for (let r = start; r < R; r++)
-      if (!rowCells(t, r).some((i) => paintedWith(t, i, bandFill(r - start)))) return false;
+    for (let r = start; r < R; r++) if (!rowCells(t, r).some((i) => bandedAs(t, i, r - start))) return false;
     return true;
   });
 }
 
-/** 'Header row' on: row 1 bold on the header fill; off: without them. */
+/** 'Header row' on: row 1 bold on the header fill, in a colour that reads there; off: without them. */
 export function toggleHeaderRow(o: ShapeObject, on: boolean): ShapeObject {
   const t = tableOf(o);
   if (!t) return o;
@@ -1112,15 +1124,19 @@ export function toggleHeaderRow(o: ShapeObject, on: boolean): ShapeObject {
   if (!row0.length) return o;
   let cur: ShapeObject;
   if (on) {
-    cur = setCellsStyle(o, row0, (s) => ({ ...s, fontWeight: 700 }));
+    cur = setCellsStyle(o, row0, (s) => ({
+      ...s,
+      fontWeight: 700,
+      ...(contrastRatio(s.color, HEADER_FILL.color!) < 4.5 ? { color: HEADER_INK } : {}),
+    }));
     cur = setCellsPaint(cur, row0, HEADER_FILL);
   } else {
+    const ours = row0.filter((i) => paintedWith(t, i, HEADER_FILL));
+    const ink = t.base.color;
     cur = setCellsStyle(o, row0, (s) => (s.fontWeight === 700 ? { ...s, fontWeight: 400 } : s));
-    cur = setCellsPaint(
-      cur,
-      row0.filter((i) => paintedWith(t, i, HEADER_FILL)),
-      null,
-    );
+    // The header's own colour goes with its fill.
+    cur = setCellsStyle(cur, ours, (s) => (ink && sameColor(s.color, HEADER_INK) ? { ...s, color: ink } : s));
+    cur = setCellsPaint(cur, ours, null);
   }
   // The bands start under the header, so they move by a row with it.
   return banded ? toggleBandedRows(toggleBandedRows(cur, false), true) : cur;
@@ -1132,12 +1148,13 @@ export function toggleBandedRows(o: ShapeObject, on: boolean): ShapeObject {
   if (!t) return o;
   const { R } = placeCells(t);
   const start = headerLike(t) && R > 1 ? 1 : 0;
+  const bands = bandsFor(t.base.color);
   let cur = o;
   for (let r = on ? start : 0; r < R; r++) {
     const cells = rowCells(cur.table!, r);
-    if (on) cur = setCellsPaint(cur, cells, bandFill(r - start));
+    if (on) cur = setCellsPaint(cur, cells, bands[(r - start) % 2]!);
     else {
-      const ours = cells.filter((i) => [0, 1].some((n) => paintedWith(cur.table!, i, bandFill(n))));
+      const ours = cells.filter((i) => [0, 1].some((n) => bandedAs(cur.table!, i, n)));
       if (ours.length) cur = setCellsPaint(cur, ours, null);
     }
   }
