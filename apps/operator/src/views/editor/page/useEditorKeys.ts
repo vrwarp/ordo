@@ -25,6 +25,7 @@ import {
   handleTextPaste,
   moveSelection,
   pasteIntoSelectedTableCell,
+  pasteRichSelection,
   pasteTableFromClipboard,
   readSystemClipboard,
   fillPictureFrame,
@@ -71,7 +72,14 @@ import {
 } from '../editorStore.ts';
 import { newImage, newText } from '../ops.ts';
 import { themeNow } from '../slideActions.ts';
-import { htmlToRichText, newTable, parseTableClipboard, pasteRichText, sizeWords } from '../ops/index.ts';
+import {
+  emptyPlaceholder,
+  htmlToRichText,
+  newTable,
+  parseTableClipboard,
+  pasteRichText,
+  sizeWords,
+} from '../ops/index.ts';
 import { pickCountdown, useCountdownPick } from '../countdownPick.ts';
 import { insertBox, svgDeclared } from '../insertBox.ts';
 import { deckKey } from '../deckKeys.ts';
@@ -229,6 +237,12 @@ export function useEditorKeys({
           : null
         : (html && htmlToRichText(html, curTheme.textBoxDefaults)) || (plain ? { text: plain } : null);
       if (richSlice?.text.trim()) {
+        // In Decks an empty placeholder takes the words as if they were typed in it, in its own formatting.
+        if (deckKeys.current && selObj && st.objectIds.length === 1 && emptyPlaceholder(selObj)) {
+          const words = (plain || richSlice.text).replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '');
+          pasteRichSelection(selObj.id, 0, selObj.type === 'text' ? selObj.text.length : 0, { text: words });
+          return true;
+        }
         const baseObj = newText(curTheme, '', !!deckKeys.current);
         const { object } = pasteRichText(baseObj, 0, 0, richSlice);
         addToSlide(st.slideId, object);

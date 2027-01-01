@@ -362,6 +362,155 @@ test('a pasted list has one bullet a line, and a new text box holds what is type
   }
 });
 
+test('the title lets go of the keys, and words pasted on a placeholder chosen with one press go into it', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    const title = page.getByLabel('Deck title');
+    const focus = () => page.evaluate(() => document.activeElement?.tagName);
+    const texts = async () =>
+      (await openSlide(page)).objects.filter((o) => o.type === 'text').map((o) => [o.origin?.ph, o.text]);
+    // Chinese is twice as wide: the field holds all of it.
+    await title.fill('春天的茶文化与茶艺');
+    await expect.poll(() => title.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    await title.fill('Calm Focus');
+    await title.press('Enter');
+    await expect.poll(focus).toBe('BODY');
+
+    // A finger's press, and one a script makes, take the focus from the title as a mouse does.
+    const p = await at(page, 960, 460);
+    const cdp = await page.context().newCDPSession(page);
+    for (const way of ['touch', 'script'] as const) {
+      await page.keyboard.press('Escape');
+      await title.focus();
+      if (way === 'touch') {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } else
+        await page.evaluate(({ x, y }) => {
+          const t = document.elementFromPoint(x, y)!;
+          const init = { clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0 };
+          t.dispatchEvent(
+            new PointerEvent('pointerdown', { ...init, buttons: 1, pointerId: 1, isPrimary: true }),
+          );
+          t.dispatchEvent(new MouseEvent('mousedown', { ...init, buttons: 1 }));
+          t.dispatchEvent(new PointerEvent('pointerup', { ...init, pointerId: 1, isPrimary: true }));
+          t.dispatchEvent(new MouseEvent('mouseup', init));
+        }, p);
+      await expect.poll(focus, { message: way }).toBe('BODY');
+    }
+    await expect(title).toHaveValue('Calm Focus');
+
+    const paste = (words: string) =>
+      page.evaluate((t) => {
+        const data = new DataTransfer();
+        data.setData('text/plain', t);
+        document.activeElement!.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+        );
+      }, words);
+    const boxes = (await texts()).length;
+    // A press elsewhere first: two on one place would type in the box.
+    await press(page, 1850, 1050);
+    await press(page, 960, 460);
+    await paste('Pasted title\n');
+    await expect.poll(texts).toContainEqual(['title', 'Pasted title']);
+    expect(await texts()).toHaveLength(boxes);
+    // It has words now: what is pasted is a box of its own, as before.
+    await paste('Another');
+    await expect.poll(texts).toContainEqual([undefined, 'Another']);
+
+    // A list's box gives each line its bullet, once.
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Title and points', exact: true }).click();
+    await expect
+      .poll(async () => (await openSlide(page)).objects.some((o) => o.origin?.ph === 'body'))
+      .toBe(true);
+    await press(page, 960, 650);
+    await paste('• One\n• Two');
+    const body = async () => (await openSlide(page)).objects.find((o) => o.origin?.ph === 'body')!;
+    await expect.poll(async () => (await body()).text).toBe('One\nTwo');
+    expect((await body()).paras?.map((x) => x?.bullet?.char)).toEqual(['•', '•']);
+
+    // With the box chosen and nothing typed in, the panel's list is every paragraph's, and so is none.
+    await press(page, 960, 650, 2);
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Three');
+    await expect.poll(async () => (await body()).text).toBe('One\nTwo\nThree');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Format options' }).click();
+    const list = page.getByRole('group', { name: 'Paragraph' }).getByLabel('List');
+    if (!(await list.isVisible()))
+      await page.getByText('Lists, indents, and paragraph spacing', { exact: true }).click();
+    const choose = async (name: string) => {
+      await list.click();
+      await page.getByRole('option', { name, exact: true }).click();
+    };
+    await choose('Numbers 1. 2. 3.');
+    await expect
+      .poll(async () => (await body()).paras?.map((x) => x?.bullet?.auto))
+      .toEqual(['arabicPeriod', 'arabicPeriod', 'arabicPeriod']);
+    await choose('No bullets');
+    // And the indent that came with them goes.
+    await expect
+      .poll(async () => JSON.stringify((await body()).paras))
+      .not.toMatch(/bullet|indentPx|firstLinePx/);
+    await page.keyboard.press('Escape');
+    await menu(page, 'Edit', 'Undo');
+    await expect.poll(async () => (await body()).paras?.[0]?.bullet?.auto).toBe('arabicPeriod');
+
+    // A hidden slide is said on the deck's card.
+    await menu(page, 'Slide', 'Hide slide');
+    await expect.poll(async () => (await openSlide(page)).hidden).toBe(true);
+    await expect(page.locator('.gs-saved')).toHaveText('Saved');
+    await page.getByRole('link', { name: 'Decks home' }).click();
+    await expect(page.locator('.deck-card', { hasText: 'Calm Focus' }).locator('.deck-meta')).toContainText(
+      '1 slide · 1 hidden · ',
+    );
+  } finally {
+    hub.kill();
+  }
+});
+
+test('menus: a click on the name the pointer has just opened keeps it open, and passing over a name does not open it', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    const name = (n: string) =>
+      page.getByRole('group', { name: 'Menus' }).getByRole('button', { name: n, exact: true });
+    const open = () => page.locator('.gs-menu[aria-expanded=true]').allTextContents();
+    await name('File').click();
+    expect(await open()).toEqual(['File']);
+    // At once, before the pointer has rested there.
+    await name('Edit').click();
+    expect(await open()).toEqual(['Edit']);
+    // After it opened by the pointer alone.
+    await name('View').hover();
+    await expect.poll(open).toEqual(['View']);
+    await name('View').click();
+    expect(await open()).toEqual(['View']);
+    // Another click is meant to close it.
+    await name('View').click();
+    expect(await open()).toEqual([]);
+    // From File to an item of it, across Edit.
+    await name('File').click();
+    const edit = (await name('Edit').boundingBox())!;
+    await page.mouse.move(edit.x + 4, edit.y + edit.height - 2);
+    await page.mouse.move(edit.x + 30, edit.y + edit.height + 40, { steps: 2 });
+    await page.waitForTimeout(300);
+    expect(await open()).toEqual(['File']);
+  } finally {
+    hub.kill();
+  }
+});
+
 test('slides: several at once, side by side, and the deck’s own layouts', async ({ browser }) => {
   const hub = HubProcess.fresh(PORT);
   await hub.start();

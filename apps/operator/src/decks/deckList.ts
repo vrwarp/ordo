@@ -18,6 +18,9 @@ export function coverSlide(p: Presentation): Slide | undefined {
 export const slideCount = (p: Presentation): number =>
   p.sections.reduce((n, s) => n + s.slides.filter((x) => !x.hidden).length, 0);
 
+export const hiddenCount = (p: Presentation): number =>
+  p.sections.reduce((n, s) => n + s.slides.filter((x) => x.hidden).length, 0);
+
 const time = (p: Presentation) => Date.parse(p.updatedAt ?? p.createdAt ?? '') || 0;
 
 /** The decks of a folder (every folder when undefined), newest change first; or the archived ones. */

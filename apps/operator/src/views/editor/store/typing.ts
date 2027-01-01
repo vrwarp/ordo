@@ -6,13 +6,27 @@ import { userLockOf } from '../ops/userLock.ts';
  * Typing on the canvas (part of the editor's store, editorStore.ts).
  */
 
-export function setTextRange(range: { start: number; end: number; caret?: number }): void {
+export function setTextRange(range: { start: number; end: number; caret?: number; panel?: boolean }): void {
   const start = Math.max(0, Math.min(range.start, range.end));
   const end = Math.max(start, Math.max(range.start, range.end));
   const caret = range.caret !== undefined ? Math.max(start, Math.min(end, range.caret)) : end;
   const cur = useEditor.getState().textRange;
-  if (cur.start === start && cur.end === end && cur.caret === caret) return;
-  useEditor.setState({ textRange: { start, end, caret } });
+  const panel = !!range.panel;
+  if (cur.start === start && cur.end === end && cur.caret === caret && !!cur.panel === panel) return;
+  useEditor.setState({ textRange: { start, end, caret, ...(panel ? { panel } : {}) } });
+}
+
+/**
+ * The words whose paragraphs a control changes: the selected ones, or those at the caret; all of them when the box itself
+ * is selected (the panel says "Whole box"), whatever caret the last typing left.
+ */
+export function paragraphRange(
+  s: Pick<EditorState, 'textRange' | 'inlineEditingId'>,
+  text: string,
+): { start: number; end: number } {
+  const { start, end, panel } = s.textRange;
+  if (start === end && !s.inlineEditingId && !panel) return { start: 0, end: text.length };
+  return { start: Math.min(start, text.length), end: Math.min(end, text.length) };
 }
 
 /**

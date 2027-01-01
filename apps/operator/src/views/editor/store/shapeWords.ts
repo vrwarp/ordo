@@ -1,6 +1,7 @@
 import { heldBy } from '../../../state/slideLocks.ts';
 import { same } from '../merge.ts';
 import { getSlide, updateSlide } from '../ops.ts';
+import { fitCharts } from '../ops/chartFit.ts';
 import { followShapes, pairOf, withoutWords } from '../ops/shapeText.ts';
 import { closedNow } from './closed.ts';
 import { setFollow } from './edit.ts';
@@ -16,7 +17,7 @@ import { type EditorState, useEditor } from './state.ts';
  */
 
 // The words of a shape go with it.
-setFollow(followShapes);
+setFollow((was, next) => fitCharts(was, followShapes(was, next)));
 
 /** The words being worked on: typed in on the slide, or selected alone (a tablet types in the panel). */
 const inHand = (s: EditorState) => s.inlineEditingId ?? (s.objectIds.length === 1 ? s.objectId : undefined);

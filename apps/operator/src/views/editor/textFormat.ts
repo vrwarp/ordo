@@ -254,6 +254,7 @@ export function textFormat(props: {
   const end = Math.max(start, Math.min(o.text.length, props.range.end));
   const selected = start < end;
   const st = barState(o, selectionStyle(o, start, end));
+  const ownAligns = !!o.paras?.some((p) => p?.align);
   const sizePx = selected ? st.sizePx : s.fontSizePx;
 
   /** Format the selected characters; `refocus`: a button did it, so the text field gets its focus back. */
@@ -287,7 +288,13 @@ export function textFormat(props: {
     caps: selected ? st.caps === 'all' : s.transform === 'uppercase',
     weight: selected ? st.weight : s.fontWeight,
     /** 'justify' when the text is justified; undefined when the selected paragraphs differ. */
-    align: selected ? alignOf(o, selectionParas(o, start, end)) : s.justify ? 'justify' : s.align,
+    align: selected
+      ? alignOf(o, selectionParas(o, start, end))
+      : ownAligns
+        ? alignOf(o, selectionParas(o, 0, o.text.length))
+        : s.justify
+          ? 'justify'
+          : s.align,
     run,
     box,
     setFont: (f: string) => (selected ? run(valuePatch.font(o, f), false) : box('fontFamily', f)),
@@ -318,6 +325,8 @@ export function textFormat(props: {
     setAlign(a: HAlign) {
       if (off) return;
       if (selected) setParagraphs(target, start, end, alignPatch(o, a), 'align');
+      // Paragraphs with an alignment of their own do not take the box's.
+      else if (ownAligns) setParagraphs(target, 0, o.text.length, alignPatch(o, a), 'align');
       else setStyle((x) => withAlign(x, a), 'align', ['style.align', 'style.justify']);
     },
     clear: () => run(CLEAR_FORMATTING),

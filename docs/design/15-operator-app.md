@@ -734,9 +734,9 @@ cells in place of the shape fields).
   caret stays where it was. The field's range is put back as the key is handled (after an undo, a redo, a
   cut or a paste the editor made), never a frame later, so a click or keys that follow at once keep their
   own selection (`fieldSelection.ts`). The 'Paragraph' strip under the field styles the PowerPoint paragraphs the
-  selection touches: Align and Direction (Auto, Left to right, Right to left) as radio groups, List (bullets
+  selection or the caret touches, and every one when only the box is selected, whatever caret typing left (`paragraphRange`): Align and Direction (Auto, Left to right, Right to left) as radio groups, List (bullets
   • ● ■ ▪ ➢ ✓, numbers 1. (1) 1) a. i. with 'Start at'; a list started on paragraphs without an indent gets
-  a hanging one wide enough for its labels), Level and Indent − / + (each paragraph from its own value),
+  a hanging one wide enough for its labels, and "No bullets" takes that away again but not what else a paragraph was moved in by, `withoutBullets`), Level and Indent − / + (each paragraph from its own value),
   space before and after, and line spacing (as the box, a multiple of single, or exactly). Number fields
   apply as they are typed, coalesced into one undo step per field. Every control is a design-system
   button or field (44 px under a finger).
@@ -1307,11 +1307,13 @@ pane shrinks and the slide refits above it; its toggle collapses it to one line 
 to 60% of the column), both remembered per viewer (localStorage, private mode tolerated); a narrow window gets a
 bottom sheet. 0.16.0 (`PROGRESS_CHART_ONLY_ON`, owner 2026-12-19 evening, superseding the R3 "keep both entries"
 default): Progress is the chart only in Insert (the shape bar's entry is gone; bars already on slides are untouched);
-its tile asks Goal, Raised and Before numbers, and the chart's Raised label reads "$40,000 of $100,000" (the value in
+its tile asks for a Title (none unless one is typed), Goal, Raised and Before numbers, and the chart's Raised label reads "$40,000 of $100,000" (the value in
 a prefix-escaped `#,##0` format and the goal in the one category's text joined by the label separator ' of ', fields
 0.15.0 draws the same way), the Goal track is outlined, and over a picture or video the chart takes a shadow, drawn by
-the chart drawer while `PROGRESS_LOOK_ON` (keyed `chartShadow`). The Chart section of such a chart shows Prefix and
-Shadow.
+the chart drawer while `PROGRESS_LOOK_ON` (keyed `chartShadow`). The label stands on the raised bar from half the track on, before
+that beside it on the track, in the color that reads there and no larger than there is room for (`placedLabel`, again with every
+change of the data). The Chart section of such a chart shows Before numbers and Shadow; as another kind it keeps the prefix
+and the field for it.
 
 _Charts made and edited in the editor (`ChartTools.tsx`, `ops/chart.ts`; switch `CHART_ON`, `@ordo/domain/charts.ts`,
 read as `EditorTools.charts`; off is 0.14.0: no Chart entry, and a chart shape shows the shape section)._ Chart is the
@@ -1333,7 +1335,13 @@ Legend and Data labels checkboxes, the title's words, Edit data. Every write goe
 history step (typing merges per cell). The chart is the stored `ShapeObject.chart` (no new field); its text is
 projection-sized (at least 32 pt, 64 px, P9: axes, legend and data labels 64 px, title 80 px, the progress
 value 96 px; review finding ux-7) in the theme's font, its colors the deck color
-rule's first and a fixed palette after it, its ink white or black by the slide's background. A chart keeps the
+rule's first and a fixed palette after it (light colors on a dark slide, deep ones on a light one), its ink white or black by the
+slide's background. A pie's labels have one color that reads on every slice; a color of the chart on which it would not is left
+out when a chart is made a pie (`sliceFills`, `slicesRead`). The names under columns and beside bars are as large as all of them
+fit: with each change of a chart's names, kind or size `ops/chartFit.ts` lays it out with one size after the other, from 64 px to
+24 px, and stores what it finds on the category axis (`text`, and `skip: 1`, none left out). A name too long even then ends in
+"…", and only with very many are some left out, by PowerPoint's rule. What a chart already has stays until it is edited, and an
+imported chart is never fitted. A chart keeps the
 neutral floating bar. Tested by `test/chartOps.test.ts`, `test/chartUi.test.ts`, `e2e/editor-chart.spec.ts` and
 `e2e/ipad/chart.spec.ts` (touch audit with the gallery, the grid and the section open).
 

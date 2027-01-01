@@ -641,7 +641,6 @@ describe('the paragraph strip: what each control applies', () => {
       'char:✓',
     );
     expect(indented).toEqual({ bullet: { char: '✓', color: red, sizePct: 0.8 } });
-    expect(listPatch(verses, all, paras({ bullet: { char: '•' } }), 'none')).toEqual({ bullet: undefined });
   });
 
   it("'Start at' is kept on the bullet, 1 not stored", () => {
@@ -720,6 +719,7 @@ describe('the paragraph strip markup', () => {
         readOnly,
         sel: s,
         onParas: noop,
+        onNoList: noop,
         onStep: noop,
       }),
     );
