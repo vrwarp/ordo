@@ -58,6 +58,16 @@ export function placeFor(pos: BandPos, s: Pick<PlannedSong, 'steps' | 'sections'
   return at;
 }
 
+/** The song to have open for an item: itself, else the next one to come, else the last one before it. */
+export function songAt(live: BandLive, item: string): string | undefined {
+  if (live.items.find((x) => x.id === item)?.song) return item;
+  const at = live.items.findIndex((x) => x.id === item);
+  return (
+    nextSongAfter(live, item) ??
+    live.items.slice(0, Math.max(0, at)).findLast((x) => x.song && !x.skipped)?.id
+  );
+}
+
 /** The songs of what runs, and the one that comes after an item without a song (FOLL-11). */
 export function nextSongAfter(live: BandLive, item: string): string | undefined {
   const at = live.items.findIndex((x) => x.id === item);

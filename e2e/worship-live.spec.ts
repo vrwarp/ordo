@@ -367,6 +367,52 @@ test('W24 Play the set; W26 look ahead; W27 prayer and the talk', async ({ brows
   await end(vic);
 });
 
+test('The booth is on something that is no song: to follow it opens the song to come', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const vic = w.admin;
+  const p = await w.plan('Around the songs', [{ title: 'Before' }, 'well', 'grace', { title: 'After' }]);
+  for (const [i, title] of [
+    [0, 'Before'],
+    [3, 'After'],
+  ] as const) {
+    const deck = await w.ask<{ id: string }>(vic, 'POST', 'presentations', {
+      title,
+      kind: 'slides',
+      meta: { tags: [] },
+      sections: [{ id: 's', label: '', short: '', slides: [{ id: 'one', objects: [], notes: '' }] }],
+      arrangements: [{ id: 'a', name: 'Default', sectionIds: ['s'] }],
+      archived: false,
+    });
+    p.items[i] = { id: p.items[i]!.id, kind: 'presentation', presentationId: deck.id };
+  }
+  await w.ask(vic, 'PUT', `playlists/${p.id}`, p);
+  const [ada, bo] = [await w.ipad(browser, 'Ada'), await w.ipad(browser, 'Bo')];
+  for (const x of [ada, bo]) await openSet(x, 'Around the songs');
+  await live(vic, 'Around the songs');
+  await button(vic, 'Go live with this playlist').click();
+  await first(vic, 'Before');
+  await test.step('before the first song', async () => {
+    await expect(ada.locator('.songs .other.hi')).toContainText('Before');
+    await say(ada, 'booth').getByRole('button', { name: 'Follow the booth' }).click();
+    await expect(chart(ada)).toHaveAttribute('data-song', 'It Is Well');
+    await expect(pill(ada)).toContainText('With the band');
+    await first(vic, 'Amazing Grace');
+    await expect(chart(ada)).toHaveAttribute('data-song', 'Amazing Grace');
+  });
+  await test.step('after the last one', async () => {
+    await first(vic, 'After');
+    await expect(bo.locator('.songs .other.hi')).toContainText('After');
+    await say(bo, 'booth').getByRole('button', { name: 'Follow the booth' }).click();
+    await expect(chart(bo)).toHaveAttribute('data-song', 'Amazing Grace');
+    await expect(pill(bo)).toContainText('With the band');
+    await first(vic, 'It Is Well');
+    await expect(chart(bo)).toHaveAttribute('data-song', 'It Is Well');
+  });
+  await end(vic);
+});
+
 test('W28 A song nobody planned', async ({ browser }) => {
   test.setTimeout(200_000);
   const vic = w.admin;

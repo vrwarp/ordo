@@ -32,7 +32,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { leaders, nextSongAfter, placeFor, type With } from './follow.ts';
+import { leaders, nextSongAfter, placeFor, songAt, type With } from './follow.ts';
 import { keyOf, Lines } from './Lines.tsx';
 import { type Turner, PdfPages } from './Pdf.tsx';
 import { isPlain, startFully } from './plain.ts';
@@ -187,7 +187,8 @@ export function picked(o: Open): void {
   const { live, led } = band.now;
   const at = (going.lead && going.lead === led?.run ? led.pos : undefined) ?? live.pos;
   if (!at || !o.item || band.leading()) return;
-  going.away = at.item !== o.item;
+  // Where there is no song, the one to come is where the band goes: to have it open is to follow.
+  going.away = at.item !== o.item && songAt(live, at.item) !== o.item;
   going.from = at.item;
 }
 const PLACE = 'ordo.band.place';
