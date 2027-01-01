@@ -1167,7 +1167,8 @@ _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanva
   type.' ('Click a cell to edit its text (double-click on the slide).' with a mouse). Both also have 'Borders' (`TableBordersPopover.tsx`: the selected
   cells', one cell's own, or the whole table's with none selected); the section adds the alignment, 'Cell padding'
   (every side by the same step, so sides that differ keep their differences), 'Header row' and 'Banded rows' (on
-  while the rows have the fills the tick paints; off takes only those off) and even columns and rows. Columns and
+  while the rows have the fills the tick paints; off takes only those off; the bands are dark under light words and light under
+  dark ones, and the header's words are light on its blue) and even columns and rows. Columns and
   rows are resized and moved on the canvas (`TableCanvasOverlay.tsx`). Not built: table styles.
 - **0.16.0 table tools** (`TABLE_MENUS_ON`, `TABLE_HANDLES_ON`, `TABLE_PANEL_ON`): one command model
   (`tableCommands.ts`) serves the bar, the right-click menu, the handles and the section: Insert (row above/below,
