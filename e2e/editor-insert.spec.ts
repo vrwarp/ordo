@@ -12,11 +12,14 @@ import {
   slidesOf,
   openPanelGroup,
 } from './editorhelpers.ts';
+import { closeContextsAfterEach } from './contexts.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { apiJson, liveEvent, type OutputRec } from './pptxlive.ts';
 import { readQr } from './qrread.ts';
+
+closeContextsAfterEach(test);
 
 /**
  * Track I, the shared Insert surface on a laptop (design-editor-tools §2, §4.5, §4.9): its port is e2e/ports.ts
