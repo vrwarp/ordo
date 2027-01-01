@@ -1,31 +1,30 @@
-import { DEMO, isLocalTransport } from '@ordo/client';
-import { useEffect, useState } from 'react';
-import { useLive } from '../state/live.ts';
+import { useHubSaid } from '../state/hubSaid.ts';
+import { barWord, HubSaidAround, useUnsavedDeck } from '../components/HubSaid.tsx';
 
-/** A hub that restarts is back sooner than this: nothing is said about it. */
-const SAID_AFTER_MS = 3000;
+/** In the top bar of Home and of the other pages that have it: the editor says it where it says "Saved". */
+export function HubAway({ phone }: { phone: boolean }) {
+  const said = useHubSaid();
+  const unsaved = useUnsavedDeck(phone);
+  const word = said ? barWord(said, unsaved) : '';
+  return (
+    <HubSaidAround word={word} phone={phone}>
+      {said && <span className="hub-word">{word}</span>}
+    </HubSaidAround>
+  );
+}
 
 /**
- * One line for as long as the hub cannot be reached, on Home and over the editor: what is typed is not lost. A hub that
- * refuses the session is there: the sign-in says so. On a phone nothing goes into a deck by itself (design/28 §17.4), and its
- * editor, which fills the screen, has the line inside it.
+ * The phone's editor fills the screen and has no room in its header for a state of the connection: a line over it, which says
+ * where the changes are.
  */
-export function HubAway({ home = false, phone = false }: { home?: boolean; phone?: boolean }) {
-  const kept = useLive((s) => Object.values(s.kept).some((k) => k.state === 'ready'));
-  const away = useLive((s) => !s.hubConnected && !s.hubRefused) && !DEMO && !isLocalTransport();
-  const [said, setSaid] = useState(false);
-  useEffect(() => {
-    if (!away) return setSaid(false);
-    const t = setTimeout(() => setSaid(true), SAID_AFTER_MS);
-    return () => clearTimeout(t);
-  }, [away]);
-  if (!away || !said) return null;
+export function PhoneHubAway() {
+  const said = useHubSaid();
+  if (!said) return null;
   return (
-    <div className="hub-away" role="status" data-hub-away>
-      {phone
-        ? 'The hub can’t be reached. Your changes stay on this phone until it is back and you tap Done.'
-        : 'The hub can’t be reached. Your changes are kept on this computer and will be saved when it reconnects.'}
-      {home && kept && ' Decks marked “On this computer” can be presented as usual.'}
+    <div className="hub-away" role="status" data-hub-away={said}>
+      {said === 'paused'
+        ? 'Live updates are paused. Done still saves your changes.'
+        : 'The hub can’t be reached. Your changes stay on this phone until it is back and you tap Done.'}
     </div>
   );
 }

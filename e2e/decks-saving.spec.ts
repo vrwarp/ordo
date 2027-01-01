@@ -1,3 +1,5 @@
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
@@ -84,11 +86,11 @@ test('a deck left at once is saved, by the logo and by Back; one left while the 
     await stop(hub);
     await expect(line(page)).toBeVisible();
     await title(page).fill('Typed without the hub');
-    await expect(page.getByText('Offline: not saved yet')).toBeVisible();
+    await expect(line(page)).toContainText('Offline · Not saved yet');
     await shot(page, 'away-editor');
     await page.goBack();
     await expect(home(page)).toBeVisible();
-    await expect(line(page)).toBeVisible();
+    await expect(line(page)).toContainText('Offline · Not saved yet');
     await expect(page.locator('[data-not-saved]')).toBeVisible();
     await shot(page, 'away-home');
     await page.setViewportSize({ width: 390, height: 844 });
@@ -102,6 +104,72 @@ test('a deck left at once is saved, by the logo and by Back; one left while the 
     await expect(page.locator('[data-not-saved]')).toHaveCount(0);
     expect(said.filter((t) => /fetch|shutdown|closed/i.test(t))).toEqual([]);
   } finally {
+    hub.kill();
+  }
+});
+
+/** A network that lets requests through to the hub and no WebSocket. Answers its port and its end. */
+async function noSockets(port: number): Promise<{ port: number; close(): void }> {
+  const s = createServer((q, r) => {
+    const up = request(
+      { host: '127.0.0.1', port, method: q.method, path: q.url, headers: q.headers },
+      (a) => {
+        r.writeHead(a.statusCode ?? 502, a.headers);
+        a.pipe(r);
+      },
+    );
+    up.on('error', () => r.destroy());
+    q.pipe(up);
+  });
+  s.on('upgrade', (_q, socket) => socket.end('HTTP/1.1 400 Bad Request\r\n\r\n'));
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+  return {
+    port: (s.address() as AddressInfo).port,
+    close: () => {
+      s.closeAllConnections();
+      s.close();
+    },
+  };
+}
+
+test('a network that blocks WebSockets: it says so and not "Offline", saves, and brings what others change', async ({
+  browser,
+}) => {
+  const PORT = portOf('decks-saving', 0);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  const net = await noSockets(PORT);
+  try {
+    const { page, id } = await deck(browser, net.port);
+    await expect(line(page)).toContainText('Saved · Updates paused');
+    await title(page).fill('Saved all the same');
+    await expect.poll(() => saved(PORT, id)).toBe('Saved all the same');
+    await expect(line(page)).toContainText('Saved · Updates paused');
+
+    const a = await hubApi(PORT);
+    const now = (await (await a.get(`presentations/${id}`)).json()) as { title: string };
+    expect((await a.put(`presentations/${id}`, { data: { ...now, title: 'From Tom' } })).ok()).toBe(true);
+    await a.dispose();
+    await expect(title(page)).toHaveValue('From Tom', { timeout: 25_000 });
+
+    const what = line(page).getByRole('button', { name: 'Updates paused: what this means' });
+    await what.click();
+    const why = page.getByRole('dialog', { name: 'Live updates are paused' });
+    await expect(why).toContainText('Everything you did is saved');
+    await expect(why.getByRole('button', { name: 'Try again now' })).toBeEnabled();
+    await page.keyboard.press('Escape');
+    await expect(why).toHaveCount(0);
+    await expect(what).toBeFocused();
+
+    // Now the hub goes too: the save that fails says so before the next question does.
+    await stop(hub);
+    await title(page).fill('Typed without the hub');
+    await expect(line(page)).toContainText('Offline · Not saved yet', { timeout: 25_000 });
+    await hub.start();
+    await expect.poll(() => saved(PORT, id), { timeout: 30_000 }).toBe('Typed without the hub');
+    await expect(line(page)).toContainText('Saved · Updates paused', { timeout: 10_000 });
+  } finally {
+    net.close();
     hub.kill();
   }
 });
@@ -160,7 +228,7 @@ test('a reload of the editor with unsaved work while the hub is away: it is offe
     await stop(hub);
     await expect(line(page)).toBeVisible();
     await title(page).fill('An hour of work');
-    await expect(page.getByText('Offline: not saved yet')).toBeVisible();
+    await expect(line(page)).toContainText('Offline · Not saved yet');
     await page.waitForTimeout(1500);
     page.on('dialog', (d) => void d.accept());
     await page.reload();
