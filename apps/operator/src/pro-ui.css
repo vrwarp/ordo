@@ -1895,6 +1895,16 @@
   min-height: 0;
   overflow-y: auto;
 }
+/* A pane inside what scrolls (a loop's contents under its settings, slides on a tablet) is as high as what it holds. */
+.pl-pane-scroll .pl-pane,
+.pl-touch > div > .pl-pane {
+  height: auto;
+}
+.pl-pane-scroll .pl-pane > .pl-pane-scroll,
+.pl-touch > div > .pl-pane > .pl-pane-scroll {
+  flex: none;
+  overflow: visible;
+}
 
 /* ---- Library sub-navigation (zero link underlines) & Media Bin ---- */
 .lib-subbar {
