@@ -754,3 +754,56 @@ test('W36 Make a PDF follow the band; W15.c a PDF in another key', async ({ brow
     await shot(grace, 'W36.g');
   });
 });
+
+test('A page turns at the first touch, and stays where it was turned to', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const tess = await w.ipad(browser, 'Tess', 'Guitar', { width: 820, height: 600 });
+  const theo = await w.ipad(browser, 'Theo', 'Keys');
+  await openSong(tess, 'It Is Well');
+  await openSong(theo, 'It Is Well');
+  await mine(tess, 'Columns', 'One');
+  const flow = chart(tess).locator('.flow');
+  const page = () => flow.evaluate((e) => Math.round(e.scrollLeft / e.clientWidth));
+  /** It is on this page, and still is when everything that was started has run. */
+  const stays = async (n: number) => {
+    await expect.poll(page).toBe(n);
+    await tess.waitForTimeout(300);
+    expect(await page()).toBe(n);
+  };
+  const touch = async (side: number) => {
+    const b = (await flow.boundingBox())!;
+    await tess.touchscreen.tap(b.x + b.width * side, b.y + b.height / 2);
+  };
+  expect(await flow.evaluate((e) => e.scrollWidth / e.clientWidth)).toBeGreaterThan(1.5);
+  await stays(0);
+  await test.step('one touch, one page', async () => {
+    await touch(0.95);
+    await stays(1);
+    await touch(0.05);
+    await stays(0);
+  });
+  await test.step('one press of the pedal, one page', async () => {
+    await tess.keyboard.press('PageDown');
+    await stays(1);
+    await tess.keyboard.press('PageUp');
+    await stays(0);
+    await tess.keyboard.press('PageDown');
+    await stays(1);
+  });
+  await test.step('what is drawn anew does not turn it back', async () => {
+    await button(tess, 'Light').click();
+    await expect(button(tess, 'Dark')).toBeVisible();
+    await stays(1);
+    await chart(theo)
+      .locator('section', { hasText: 'Verse 2' })
+      .getByRole('button', { name: /Verse 2/ })
+      .click();
+    await button(theo, 'Drums out').click();
+    await expect(chart(tess).locator('em.note', { hasText: 'Drums out' })).toHaveCount(1);
+    await stays(1);
+  });
+  await test.step('another size of the window keeps the page', async () => {
+    await tess.setViewportSize({ width: 810, height: 600 });
+    await stays(1);
+  });
+});
