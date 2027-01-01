@@ -253,7 +253,7 @@ test('Tab while typing goes to the next text box, and no word lands in the speak
 
     // The same with the side panel open, whose own field then has the keys.
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'More object options' }).click();
+    await menu(page, 'Format', 'Format options');
     await expect(page.locator('#ordo-text-editor:not([data-backing-text])')).toBeVisible();
     await typeInTitle();
     await page.keyboard.press('Tab');

@@ -695,6 +695,8 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number | undefined) 
       });
       setLinks((v) => [...(v ?? []), l]);
       setMade({ id: l.id, url: sharedUrl(l.id, secret) });
+      // With it, not after: the line above on who can open the deck gets longer, and would push the new link out of sight.
+      onCount?.((links?.length ?? 0) + 1);
     } catch (e) {
       toast(`The link was not made: ${errorText(e)}`, 'error');
     } finally {

@@ -398,9 +398,12 @@ test('a look at Practice keeps Undo and the open text box, until somebody else c
   const typing = page.getByTestId('ordo-inline-canvas-editor');
   const field = page.locator('#ordo-text-editor');
   const undo = button(page, 'Undo');
-  const b = (await canvas.boundingBox())!;
-  await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
-  await expect(typing).toBeVisible();
+  // The slide is there before it may be changed: the deck is asked for first.
+  await expect(async () => {
+    const b = (await canvas.boundingBox())!;
+    await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
+    await expect(typing).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
   await expect(field).toBeFocused();
   await page.keyboard.press('End');
   await page.keyboard.insertText(' again');
