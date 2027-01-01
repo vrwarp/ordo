@@ -68,6 +68,7 @@ export function PdfPages(p: {
   };
   const scroll = (y: number) => {
     auto.current = Date.now();
+    if (box.current) box.current.parentElement!.scrollTop = 0;
     box.current?.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
     setNear(pageAt(Math.max(0, y)));
   };
@@ -196,6 +197,8 @@ export function PdfPages(p: {
         data-pdf={p.pdf.name}
         onScroll={() => {
           const el = box.current!;
+          // It was pulled up from under a message: the place it turned to is at the top again.
+          if (Date.now() - auto.current <= 400) el.parentElement!.scrollTop = 0;
           setNear(pageAt(el.scrollTop + el.clientHeight * 0.3));
           const by = el.scrollTop < was.current ? -1 : 1;
           was.current = el.scrollTop;

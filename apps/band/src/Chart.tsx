@@ -558,6 +558,7 @@ function OneSong(p: {
   const lost = lostNotes(s, planId);
   const prevSong = index > 0 ? songsNow[index - 1] : undefined;
   const nextSong = index >= 0 ? songsNow[index + 1] : undefined;
+  const strip = useInStrip(at, outside ? s.steps.length : bandAt);
   const bandSong = pos && pos.item !== s.item ? songsNow.find((x) => x.item === pos.item) : undefined;
   const bandSection = hereNow && bandAt !== undefined ? labelOf(s, bandAt) : undefined;
   const late = b.at && Date.now() - b.at > 12 * 3600_000 && !b.hubLive;
@@ -743,7 +744,7 @@ function OneSong(p: {
           Aa
         </button>
       </header>
-      <nav aria-label="Order">
+      <nav aria-label="Order" ref={strip}>
         {s.steps.map((st, i) => (
           <button
             type="button"
@@ -812,7 +813,7 @@ function OneSong(p: {
           fingers.current = Math.max(0, fingers.current - 1);
           const d = press.current;
           press.current = undefined;
-          if (!d || d.n > 1 || (e.target as HTMLElement).closest('button')) return;
+          if (!d || d.n > 1 || (e.target as HTMLElement).closest('button, .say')) return;
           // A hand that rests is wide, or stays, or comes with others (TURN-5).
           if (Date.now() - d.t > TAP_MS || Math.max(e.width, e.height) > PALM) return;
           if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) return;
@@ -1270,6 +1271,31 @@ function useNewSteps(steps: readonly Step[]): ReadonlySet<number> {
   return fresh;
 }
 
+/** The strip of the order goes along, alone and only as the place becomes another: a hand that looks ahead in it is left alone. */
+function useInStrip(at: number, bandAt: number | undefined) {
+  const strip = useRef<HTMLElement>(null);
+  const last = useRef(at);
+  const show = useCallback((i = last.current) => {
+    last.current = i;
+    const [b, e] = [strip.current, strip.current?.children[i]];
+    if (!b || !e) return;
+    const [o, r] = [b.getBoundingClientRect(), e.getBoundingClientRect()];
+    // With the one before and after it in sight, nothing moves.
+    if (r.left - r.width < o.left || r.right + r.width > o.right)
+      b.scrollLeft += (r.left + r.right - o.left - o.right) / 2;
+  }, []);
+  useLayoutEffect(() => show(at), [show, at]);
+  useLayoutEffect(() => {
+    if (bandAt !== undefined) show(bandAt);
+  }, [show, bandAt]);
+  useEffect(() => {
+    const again = () => show();
+    addEventListener('resize', again);
+    return () => removeEventListener('resize', again);
+  }, [show]);
+  return strip;
+}
+
 const NARROW = matchMedia('(max-width: 700px)');
 const narrowSubscribe = (f: () => void) => {
   NARROW.addEventListener('change', f);
@@ -1302,6 +1328,7 @@ function Flow(p: {
     const b = box.current;
     if (!b) return;
     auto.current = Date.now();
+    b.parentElement!.scrollTop = 0;
     b.scrollTo({ [pages ? 'left' : 'top']: Math.max(0, to), behavior: smooth ? 'smooth' : 'instant' });
   };
   const place = (e: HTMLElement) => {
@@ -1338,7 +1365,13 @@ function Flow(p: {
     const at = place(e);
     const next = el(Number(e.dataset.step) + 1);
     // It is in sight already, and so is what comes next: nothing moves.
-    if (how === 'band' && at >= here - 2 && (next ? end(next) : end(e)) <= here + size + 2) return;
+    if (how === 'band' && at >= here - 2 && (next ? end(next) : end(e)) <= here + size + 2) {
+      // Unless the page was pulled up from under a message, and it is above the edge.
+      const m = b.parentElement!;
+      const r = e.getClientRects()[0] ?? e.getBoundingClientRect();
+      if (r.top < m.getBoundingClientRect().top) m.scrollTop = 0;
+      return;
+    }
     move(pages ? Math.floor((at + 4) / step()) * step() : at - size * 0.04, how === 'band' && !pages);
   };
   useLayoutEffect(() => {
@@ -1401,6 +1434,8 @@ function Flow(p: {
       className={`flow ${p.layout}`}
       style={{ '--cols': p.cols } as CSSProperties}
       onScroll={() => {
+        // Pulled up from under a message: the page it turned to begins at its top again.
+        if (pages || Date.now() - auto.current < 900) box.current!.parentElement!.scrollTop = 0;
         if (Date.now() - auto.current < 900) return;
         cur.current = seen();
         onAt(cur.current);

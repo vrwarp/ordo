@@ -7,6 +7,7 @@ import {
   dayOf,
   keyOn,
   openSong,
+  say,
   openSet,
   type Plan,
   setKey,
@@ -271,7 +272,7 @@ test('W4 A PDF in one key only; W36 nobody marked it, another one replaces it; W
     await openSet(leah, 'PDF');
     await openSong(leah, 'Holy, Holy, Holy');
     await expect(leah.locator('[data-pdf] img').first()).toBeVisible();
-    await expect(chart(leah)).toContainText(/turns by hand|by hand/);
+    await expect(say(leah, 'unmarked')).toContainText(/turns by hand|by hand/);
     await shot(leah, 'W36.a');
   });
 });

@@ -1,5 +1,6 @@
 import { pushHistoryLayer } from '@ordo/client/historyLayers.ts';
 import { type ReactNode, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 /** What lies over the page: a sheet with a heading; a touch beside it, Escape, or Back closes it. */
 export function Sheet(p: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
@@ -61,6 +62,14 @@ export function Pick<T extends string | number | boolean>(p: {
   );
 }
 
+/** The messages stand one above the other at the foot of the page, and it leaves room for them (`--says`). */
+const says = document.createElement('div');
+says.className = 'says';
+document.body.append(says);
+new ResizeObserver(() =>
+  document.documentElement.style.setProperty('--says', `${says.offsetHeight}px`),
+).observe(says);
+
 /** One line at the foot of the page that says what to do or what was done, with one touch to do it. */
 export function Say(p: {
   tone?: 'ok' | 'bad' | 'loud';
@@ -68,7 +77,7 @@ export function Say(p: {
   acts?: readonly (readonly [string, () => void])[];
   id?: string;
 }) {
-  return (
+  return createPortal(
     <div className={`say ${p.tone ?? ''}`} role="status" data-say={p.id}>
       <p>{p.children}</p>
       {p.acts?.map(([label, run], i) => (
@@ -76,7 +85,8 @@ export function Say(p: {
           {label}
         </button>
       ))}
-    </div>
+    </div>,
+    says,
   );
 }
 

@@ -13,12 +13,14 @@ import {
   keyOn,
   openSet,
   openSong,
+  PHONE,
   pill,
   say,
   setKey,
   shot,
   step,
   toSong,
+  WELL,
   wellSheet,
 } from './bandweek.ts';
 import { CHROMIUM_ARGS } from './chromiumargs.ts';
@@ -774,6 +776,305 @@ test('W19 Am I ready? W20 Is the band ready?', async ({ browser }) => {
     await expect(leah.locator('.songs li')).toHaveCount(3);
     await shot(leah, 'W19.j');
     await leah.unroute('**/api/**');
+  });
+});
+
+/** These messages can be read and touched: nothing lies over their words or buttons, and they are on the screen. */
+const inReach = (page: Page, ...ids: string[]) =>
+  page.evaluate(
+    (ids) =>
+      ids.every((id) => {
+        const all = [...document.querySelectorAll(`.say[data-say="${id}"] :is(p, button)`)];
+        return (
+          all.length > 1 &&
+          all.every((e) => {
+            const r = e.getBoundingClientRect();
+            const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return r.top >= 0 && r.bottom <= innerHeight && !!top && e.contains(top);
+          })
+        );
+      }),
+    ids,
+  );
+/** How far the last of the chart ends above the topmost message, once it is scrolled there by hand. */
+const clearOf = (page: Page, last: string) =>
+  page.evaluate(async (last) => {
+    const e = [...document.querySelectorAll<HTMLElement>(last)].at(-1)!;
+    for (let b: HTMLElement | null = e; b; b = b.parentElement)
+      if (/auto|scroll/.test(getComputedStyle(b).overflowY)) b.scrollTop = b.scrollHeight;
+    await new Promise((ok) => setTimeout(ok, 100));
+    const top = Math.min(...[...document.querySelectorAll('.say')].map((m) => m.getBoundingClientRect().top));
+    return top - [...e.getClientRects()].at(-1)!.bottom;
+  }, last);
+/** A song of its own, in a set of its own after the others: what the other tests do is not in its way. */
+const ownSong = async (set: string, title: string, text = WELL) => {
+  const made = await w.ask<{ id: string }>(w.admin, 'POST', 'import/songselect', {
+    text: text.replace('It Is Well', title),
+  });
+  const { holy } = w.songs;
+  w.songs.holy = made as never;
+  await w.plan(set, ['holy', 'grace'], { serviceDate: dayOf(14) });
+  w.songs.holy = holy;
+  return made.id;
+};
+const MINI = { width: 744, height: 1133 };
+const AIR = { width: 820, height: 1180 };
+const ON_ITS_SIDE = { width: 844, height: 390 };
+
+test('W15.c W8.b No message lies over another, or over the last of the chart', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const id = await ownSong('Messages', 'Well With Me');
+  await w.admin.goto(`${w.url}/#/edit/${id}`);
+  await w.admin.locator('[data-song-chart-open]').click();
+  await w.admin.getByRole('tab', { name: 'PDFs' }).click();
+  await w.admin
+    .locator('[data-pdf-input]')
+    .setInputFiles({ name: 'Well in D.pdf', mimeType: 'application/pdf', buffer: wellSheet('D') });
+  await expect(w.admin.locator('[data-pdf="Well in D"]')).toContainText('4 sections found');
+  await w.admin.keyboard.press('Escape');
+  await button(w.admin, 'Save').click();
+  const una = await w.ipad(browser, 'Una', 'Guitar');
+  const theo = await w.ipad(browser, 'Theo', 'Keys');
+  for (const p of [una, theo]) await openSet(p, 'Messages');
+
+  await test.step('a capo and a key for everyone, by one person on a phone', async () => {
+    await una.setViewportSize(PHONE);
+    await openSong(una, 'Amazing Grace');
+    await keyOn(una).click();
+    await una.getByRole('button', { name: 'Capo 3 (E)' }).click();
+    await una
+      .getByRole('group', { name: /^Everyone/ })
+      .getByRole('button', { name: 'A', exact: true })
+      .click();
+    await expect(say(una, 'notice')).toContainText('in A');
+    await expect(say(una, 'capo')).toContainText('The key is now A');
+    await expect.poll(() => inReach(una, 'capo', 'notice')).toBe(true);
+    await shot(una, 'W8.say-one');
+    await say(una, 'notice').getByRole('button', { name: 'Undo' }).click();
+    await expect(keyOn(una)).toHaveAttribute('data-key', 'G');
+    await una.setViewportSize(IPAD);
+  });
+
+  await toSong(una, 'Well With Me');
+  await openSong(theo, 'Well With Me');
+  await mine(una, 'This song opens as', /Well in D/);
+  await expect(una.locator('[data-pdf] img').first()).toBeVisible();
+  await test.step('the messages of a PDF and the one about its key', async () => {
+    await setKey(theo, 'B');
+    // Each change says so for a while, and that one comes first.
+    await expect(say(una, 'pdfkey')).toContainText('we play in B', { timeout: 30_000 });
+    await expect(say(una, 'unmarked')).toBeVisible();
+    for (const size of [IPAD, MINI, AIR, PHONE, ON_ITS_SIDE]) {
+      await una.setViewportSize(size);
+      await expect.poll(() => inReach(una, 'pdfkey', 'unmarked'), `${size.width} wide`).toBe(true);
+      await shot(una, `W36.say-${size.width}`);
+      await expect.poll(() => clearOf(una, '.pg'), `${size.width} wide`).toBeGreaterThan(0);
+    }
+    await una.setViewportSize(IPAD);
+  });
+  await test.step('a message that goes is no hand that scrolls: it goes on with the band', async () => {
+    await theo.getByRole('button', { name: '☰ Set' }).click();
+    await theo.getByRole('button', { name: 'Lead the band' }).click();
+    await openSong(theo, 'Well With Me');
+    // At the end already it could not be scrolled there.
+    await una.locator('[data-pdf]').evaluate((e) => e.scrollTo({ top: 0 }));
+    await una.waitForTimeout(600);
+    await pill(una).click();
+    await expect(pill(una)).toContainText('With Theo');
+    await clearOf(una, '.pg');
+    // That was a hand.
+    await expect(pill(una)).toContainText('Back to the band');
+    await pill(una).click();
+    await expect(pill(una)).toContainText('With Theo');
+    await una.waitForTimeout(600);
+    await say(una, 'pdfkey').getByRole('button', { name: 'OK' }).click();
+    await say(una, 'unmarked').getByRole('button', { name: 'Not now' }).click();
+    await expect(una.locator('.say')).toHaveCount(0);
+    await una.waitForTimeout(600);
+    await expect(pill(una)).toContainText('With Theo');
+    await pill(theo).click();
+  });
+  await test.step('a capo and a new order, in pages and scrolling', async () => {
+    await mine(una, 'This song opens as', /Chord chart/);
+    await keyOn(una).click();
+    await una.getByRole('button', { name: /^Capo 2/ }).click();
+    await una.locator('dialog.sheet').getByRole('button', { name: 'Close', exact: true }).click();
+    await setKey(theo, 'D');
+    await expect(say(una, 'capo')).toContainText('The key is now D');
+    for (const [size, layout] of [
+      [IPAD, 'Pages'],
+      [MINI, 'Pages'],
+      [AIR, 'Scrolling'],
+      [PHONE, 'Pages'],
+      [ON_ITS_SIDE, 'Scrolling'],
+    ] as const) {
+      await una.setViewportSize(size);
+      await mine(una, 'Pages or scrolling', layout);
+      await una.getByRole('button', { name: 'Order for everyone' }).click();
+      const sheet = una.getByRole('dialog', { name: /^Order of/ });
+      await sheet.getByRole('button', { name: 'V2', exact: true }).first().click();
+      await sheet.getByRole('button', { name: '+ Chorus' }).click();
+      await sheet.getByRole('button', { name: 'For everyone' }).click();
+      await expect(say(una, 'notice')).toContainText('in a new order');
+      await expect.poll(() => inReach(una, 'capo', 'notice'), `${size.width} wide`).toBe(true);
+      await shot(una, `W8.say-${size.width}`);
+      await say(una, 'notice')
+        .getByRole('button', { name: size === IPAD ? 'Undo' : 'OK' })
+        .click();
+      await expect(say(una, 'notice')).toHaveCount(0);
+      await expect(say(una, 'capo')).toBeVisible();
+      // In pages the last of each column is under it, and comes up by hand.
+      await expect.poll(() => clearOf(una, '.ln'), `${size.width} wide`).toBeGreaterThan(0);
+    }
+  });
+  await test.step('a touch at the edge turns the page above a message, and not on it', async () => {
+    await una.setViewportSize({ width: 820, height: 600 });
+    await mine(una, 'Columns', 'One');
+    await mine(una, 'Pages or scrolling', 'Pages');
+    const flow = chart(una).locator('.flow');
+    const left = () => flow.evaluate((e) => Math.round(e.scrollLeft / e.clientWidth));
+    const top = () =>
+      flow.evaluate((e) => e.getBoundingClientRect().top - e.closest('main')!.getBoundingClientRect().top);
+    await pill(una).click();
+    await una.getByRole('button', { name: 'Lead the band' }).click();
+    await expect(pill(una)).toContainText('You lead');
+    await chart(una).locator('nav button').first().click();
+    const m = (await say(una, 'capo').boundingBox())!;
+    await una.touchscreen.tap(m.x + m.width - 5, m.y + 5);
+    await una.waitForTimeout(300);
+    await expect(chart(una)).toHaveAttribute('data-at', '0');
+    // Pulled up by a finger to read its last lines, the next page begins at its top again.
+    const cdp = await una.context().newCDPSession(una);
+    const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 400, y }] });
+    await finger('touchStart', 400);
+    for (let y = 390; y >= 200; y -= 10) await finger('touchMove', y);
+    await finger('touchEnd');
+    await expect.poll(top).toBeLessThan(-60);
+    await expect(chart(una)).toHaveAttribute('data-at', '0');
+    for (let i = 1; (await left()) === 0; i++) {
+      await una.touchscreen.tap(780, m.y - 30);
+      await expect(chart(una)).toHaveAttribute('data-at', String(i));
+    }
+    await expect.poll(top).toBe(0);
+    await pill(una).click();
+  });
+});
+
+test('W8 The title can be read beside the band’s button', async ({ browser }) => {
+  test.setTimeout(120_000);
+  await ownSong('Titles', 'Pleasant Streets of Salem');
+  const una = await w.ipad(browser, 'Una', 'Guitar');
+  const theo = await w.ipad(browser, 'Theo', 'Keys');
+  for (const p of [una, theo]) await openSet(p, 'Titles');
+  await openSong(una, 'Pleasant Streets of Salem');
+  await keyOn(una).click();
+  await una.getByRole('button', { name: /^Capo 2/ }).click();
+  await una.locator('dialog.sheet').getByRole('button', { name: 'Close', exact: true }).click();
+  const fits = async (what: string) => {
+    for (const size of [MINI, { width: 768, height: 1024 }, AIR, ON_ITS_SIDE, IPAD, PHONE]) {
+      await una.setViewportSize(size);
+      const at = `${what}, ${size.width} wide`;
+      const got = await chart(una)
+        .locator('header')
+        .evaluate((h) => {
+          const all = [...h.children].map((e) => e.getBoundingClientRect());
+          const title = h.querySelector('h1')!;
+          return {
+            title: title.clientWidth,
+            cutTitle: title.scrollHeight > title.clientHeight + 2,
+            cut: [...h.querySelectorAll('button, button small')]
+              .filter((e) => e.scrollWidth > e.clientWidth + 1)
+              .map((e) => e.textContent),
+            off: all.some((r) => r.left < 0 || r.right > innerWidth),
+            over: all.some((a, i) =>
+              all.some(
+                (z, n) =>
+                  n > i &&
+                  a.left < z.right - 1 &&
+                  z.left < a.right - 1 &&
+                  a.top < z.bottom - 1 &&
+                  z.top < a.bottom - 1,
+              ),
+            ),
+          };
+        });
+      expect(got, at).toMatchObject({ cut: [], off: false, over: false });
+      expect(got.title, at).toBeGreaterThanOrEqual(150);
+      // A phone has one line for it.
+      if (size !== PHONE) expect(got.cutTitle, at).toBe(false);
+      await shot(una, `W8.title-${what.replaceAll(' ', '-')}-${size.width}`);
+    }
+    await una.setViewportSize(IPAD);
+  };
+  await test.step('on her own', () => fits('alone'));
+  await test.step('with the band, and away from it', async () => {
+    await theo.getByRole('button', { name: 'Lead the band' }).click();
+    await openSong(theo, 'Pleasant Streets of Salem');
+    await pill(una).click();
+    await expect(pill(una)).toContainText('With Theo');
+    await fits('with Theo');
+    await chart(una).locator('nav button').nth(1).click();
+    await expect(pill(una)).toContainText('Back to the band');
+    await fits('away');
+    await pill(theo).click();
+  });
+});
+
+test('W14 The place in a long order is in sight', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const verses = Array.from(
+    { length: 16 },
+    (_, i) => `{comment: Verse ${i + 1}}\n${'It is [D]well with my [A]soul\n'.repeat(8)}`,
+  );
+  await ownSong('Long', 'Well Without End', `{title: It Is Well}\n{key: D}\n\n${verses.join('\n')}`);
+  const una = await w.ipad(browser, 'Una', 'Guitar', MINI);
+  const theo = await w.ipad(browser, 'Theo', 'Keys', MINI);
+  for (const p of [una, theo]) await openSet(p, 'Long');
+  await openSong(una, 'Well Without End');
+  const nav = (p: Page) => p.locator('nav[aria-label=Order]');
+  const inSight = (p: Page, i: number) =>
+    nav(p).evaluate((n, i) => {
+      const [s, r] = [n.getBoundingClientRect(), n.children[i]!.getBoundingClientRect()];
+      return r.left >= s.left && r.right <= s.right;
+    }, i);
+  const still = () =>
+    una.evaluate(() => [document.scrollingElement!.scrollTop, document.scrollingElement!.scrollLeft]);
+  await test.step('by a touch, and by a hand that looks ahead in it', async () => {
+    expect(await inSight(una, 0)).toBe(true);
+    // It has no tempo, and its button says so in full.
+    const ask = una.locator('.bpm small');
+    await expect(ask).toHaveText('Tap tempo');
+    expect(await ask.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await nav(una).getByRole('button').nth(15).click();
+    await expect.poll(() => inSight(una, 15)).toBe(true);
+    await nav(una).evaluate((n) => n.scrollTo(0, 0));
+    await setKey(una, 'E');
+    await expect(keyOn(una)).toHaveAttribute('data-key', 'E');
+    await una.waitForTimeout(300);
+    expect(await nav(una).evaluate((n) => n.scrollLeft)).toBe(0);
+    await nav(una).getByRole('button').nth(1).click();
+    await expect.poll(() => inSight(una, 1)).toBe(true);
+  });
+  await test.step('with whoever leads, by the pedal and by a touch', async () => {
+    await theo.getByRole('button', { name: 'Lead the band' }).click();
+    await openSong(theo, 'Well Without End');
+    await pill(una).click();
+    await expect(pill(una)).toContainText('With Theo');
+    // The pedal of whoever leads goes from place to place, in both strips.
+    for (let i = 1; i < 14; i++) {
+      await theo.keyboard.press('PageDown');
+      await expect(nav(una).getByRole('button').nth(i)).toHaveAttribute('aria-current', 'true');
+      for (const p of [una, theo]) await expect.poll(() => inSight(p, i), `at ${i}`).toBe(true);
+    }
+    for (const i of [15, 3, 9]) {
+      await nav(theo).getByRole('button').nth(i).click();
+      await expect(nav(una).getByRole('button').nth(i)).toHaveAttribute('aria-current', 'true');
+      await expect.poll(() => inSight(una, i), `at ${i}`).toBe(true);
+    }
+    expect(await still()).toEqual([0, 0]);
+    await shot(una, 'W14.order');
+    await pill(theo).click();
   });
 });
 
