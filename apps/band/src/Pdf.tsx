@@ -16,8 +16,8 @@ export type Turner = {
   toSection: (id: string) => void;
   /** The place of the order that is in sight. */
   at: () => number | undefined;
-  /** `end`: there is no more of it. `within`: not past the section. */
-  turn: (by: 1 | -1, within: boolean) => 'ok' | 'end';
+  /** `end`: there is no more of it. `within`: of the section, and not past it; `unknown`: nobody marked where it is. */
+  turn: (by: 1 | -1, within: boolean) => 'ok' | 'end' | 'unknown';
 };
 
 const PAGES_NEAR = 2;
@@ -36,9 +36,12 @@ export function PdfPages(p: {
   half: boolean;
   song: string;
   guest: boolean;
+  /** Who leads: the place in the order is the band's, and looking around does not move it to another time. */
+  lead: boolean;
   turner: { current: Turner | undefined };
   onBroken: () => void;
-  onScroll: (byHand: boolean) => void;
+  onAt: (i: number) => void;
+  onHand: () => void;
 }) {
   const b = useBand();
   const box = useRef<HTMLDivElement>(null);
@@ -52,6 +55,9 @@ export function PdfPages(p: {
   const missing = ids.filter((id) => !marks.some((m) => m.section === id));
   const name = (id: string) => p.sections.find((s) => s.id === id)?.label ?? id;
   const cur = useRef(0);
+  /** Where it was last sent, and a section it was sent to that the order does not have. */
+  const sent = useRef(0);
+  const outside = useRef<string>(undefined);
   const [told, setTold] = useState<string>();
 
   const pageAt = (y: number) => {
@@ -65,14 +71,59 @@ export function PdfPages(p: {
     box.current?.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
     setNear(pageAt(Math.max(0, y)));
   };
-  const toPlace = (m: { page: number; y: number }) => {
+  /** How far down it is, with a little of what stands above. */
+  const top = (m: { page: number; y: number }) => {
     const e = box.current?.querySelector<HTMLElement>(`[data-page="${m.page}"]`);
-    if (e) scroll(e.offsetTop + m.y * e.offsetHeight - box.current!.clientHeight * 0.05);
+    return e && Math.max(0, e.offsetTop + m.y * e.offsetHeight - box.current!.clientHeight * 0.05);
   };
+  const toPlace = (m: { page: number; y: number }) => {
+    const y = top(m);
+    if (y !== undefined && y !== null) scroll(y);
+  };
+  /** The place of the order in sight, by the marks. Of a section that comes again, the next one the way it went. */
+  const seen = (by: 1 | -1) => {
+    const el = box.current!;
+    const places = p.steps.flatMap((_, i) => {
+      const m = placeOnPdf({ marks }, p.steps, i);
+      const y = m && top(m);
+      return typeof y === 'number' ? [{ i, y }] : [];
+    });
+    // The first that begins in the upper half, when one does; else the one it is in the middle of.
+    const ys = places.map((x) => x.y).sort((a, z) => a - z);
+    const y =
+      ys.find((x) => x >= el.scrollTop - 4 && x < el.scrollTop + el.clientHeight * 0.5) ??
+      ys.findLast((x) => x < el.scrollTop);
+    const here = places.filter((x) => x.y === y).map((x) => x.i);
+    if (p.lead && here.includes(sent.current)) return sent.current;
+    if (here.includes(cur.current)) return cur.current;
+    const on = here.filter((i) => (i - cur.current) * by > 0);
+    return (by > 0 ? on[0] : on.at(-1)) ?? here[0];
+  };
+  const way = useRef<1 | -1>(1);
+  const was = useRef(0);
+  // Larger or smaller, by hand or with the iPad turned: the same lines stay in sight.
+  const tall = useRef(0);
+  const keep = () => {
+    const el = box.current!;
+    if (tall.current && tall.current !== el.scrollHeight)
+      scroll((el.scrollTop * el.scrollHeight) / tall.current);
+    tall.current = el.scrollHeight;
+  };
+  const kept = useRef(keep);
+  kept.current = keep;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the size of the pages follows it
+  useLayoutEffect(() => kept.current(), [zoom]);
+  useEffect(() => {
+    const o = new ResizeObserver(() => kept.current());
+    o.observe(box.current!);
+    return () => o.disconnect();
+  }, []);
   useLayoutEffect(() => {
     p.turner.current = {
       to: (i, how) => {
         cur.current = i;
+        sent.current = i;
+        outside.current = undefined;
         const m = placeOnPdf({ marks }, p.steps, i);
         const id = p.steps[i]?.section;
         if (m) {
@@ -83,23 +134,41 @@ export function PdfPages(p: {
       },
       toSection: (id) => {
         const m = marks.find((x) => x.section === id);
+        outside.current = m && id;
         if (m) toPlace(m);
         else setTold(id);
       },
-      at: () => undefined,
+      at: () => {
+        const i = seen(way.current);
+        outside.current = undefined;
+        if (i !== undefined) cur.current = i;
+        return i;
+      },
       turn: (by, within) => {
         const el = box.current;
         if (!el) return 'end';
-        if (within) return 'ok';
         const max = el.scrollHeight - el.clientHeight;
-        if (by > 0 ? el.scrollTop >= max - 4 : el.scrollTop <= 4) return 'end';
+        let [lo, hi] = [0, max];
+        if (within) {
+          const m = outside.current
+            ? marks.find((x) => x.section === outside.current)
+            : placeOnPdf({ marks }, p.steps, cur.current);
+          const from = m && top(m);
+          if (typeof from !== 'number') return 'unknown';
+          lo = from;
+          const next = marks.map(top).filter((y) => typeof y === 'number' && y > from + 4) as number[];
+          // It ends where the next one begins: that one's mark comes in sight, and no more.
+          if (next.length) hi = Math.min(max, Math.min(...next) - el.clientHeight * 0.85);
+        }
+        if (by > 0 ? el.scrollTop >= hi - 4 : el.scrollTop <= lo + 4) return 'end';
         const page = el.querySelector<HTMLElement>(`[data-page="${pageAt(el.scrollTop)}"]`);
         const tall = page?.offsetHeight ?? el.clientHeight;
         // Half a page keeps the lines one is reading in sight; a whole one never jumps over what was not seen.
         const far = p.half
           ? Math.min(tall / 2, el.clientHeight * 0.5)
           : Math.min(tall, el.clientHeight * 0.94);
-        scroll(Math.min(max, el.scrollTop + by * far));
+        way.current = by;
+        scroll(by > 0 ? Math.min(hi, el.scrollTop + far) : Math.max(lo, el.scrollTop - far));
         return 'ok';
       },
     };
@@ -128,7 +197,16 @@ export function PdfPages(p: {
         onScroll={() => {
           const el = box.current!;
           setNear(pageAt(el.scrollTop + el.clientHeight * 0.3));
-          if (Date.now() - auto.current > 400) p.onScroll(true);
+          const by = el.scrollTop < was.current ? -1 : 1;
+          was.current = el.scrollTop;
+          if (Date.now() - auto.current <= 400) return;
+          const i = seen(by);
+          outside.current = undefined;
+          if (i !== undefined) {
+            cur.current = i;
+            p.onAt(i);
+          }
+          p.onHand();
         }}
         onTouchStart={(e) => {
           if (e.touches.length === 2) pinch.current = { d: dist(e.touches), z: zoom };
