@@ -510,6 +510,45 @@ test('charts: the data dock sits under the canvas and collapses; Progress asks i
   });
 });
 
+test('charts: every name under the columns is kept, smaller as they grow, and larger on a wider chart', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const p = await deck('Names');
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openEditor(page, PORT, p.id);
+  const g = await openChartGallery(page);
+  await g.getByRole('gridcell', { name: 'Column', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Chart data' })).toBeVisible();
+  const axis = async () => {
+    const c = (await chartNow(page)) as
+      | { axes?: { skip?: number; text?: number }[]; texts: { fontSizePx: number }[] }
+      | undefined;
+    const a = c?.axes?.[0];
+    return { skip: a?.skip, size: c?.texts[a?.text ?? 0]?.fontSizePx ?? 0 };
+  };
+  await expect.poll(axis).toEqual({ skip: 1, size: 64 });
+  const names = ['Control Si', 'Perovskite Single', 'Tandem Sample A', 'Tandem Sample B'];
+  await pasteText(page, '[data-cell="1:0"]', names.map((n, i) => `${n}\t${i + 3}`).join('\n'));
+  await expect.poll(async () => (await chartNow(page))?.categories).toEqual(names);
+  const four = await axis();
+  expect(four.skip).toBe(1);
+  expect(four.size).toBeLessThan(64);
+  expect(four.size).toBeGreaterThanOrEqual(36);
+  await page.keyboard.press('Escape');
+  if ((await page.locator('.editor.drawer-open').count()) === 0)
+    await page.getByRole('button', { name: 'More object options' }).click();
+  const width = page.getByRole('spinbutton', { name: 'W', exact: true });
+  if (!(await width.isVisible()))
+    await page
+      .getByRole('button', { name: /^Arrange/ })
+      .last()
+      .click();
+  await width.fill('1800');
+  await width.press('Enter');
+  await expect.poll(async () => (await axis()).size).toBeGreaterThan(four.size);
+});
+
 /**
  * Deepen 1 (ET5, CHART_DOCK_ON): in a phone-size window (Chromium, 390 x 844; not WebKit) the chart data is a bottom
  * sheet, and the canvas pane is padded by the part of it the sheet covers: the pane and the chart sit above the

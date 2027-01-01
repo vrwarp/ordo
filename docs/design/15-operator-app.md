@@ -1337,7 +1337,11 @@ projection-sized (at least 32 pt, 64 px, P9: axes, legend and data labels 64 px,
 value 96 px; review finding ux-7) in the theme's font, its colors the deck color
 rule's first and a fixed palette after it (light colors on a dark slide, deep ones on a light one), its ink white or black by the
 slide's background. A pie's labels have one color that reads on every slice; a color of the chart on which it would not is left
-out when a chart is made a pie (`sliceFills`, `slicesRead`). A chart keeps the
+out when a chart is made a pie (`sliceFills`, `slicesRead`). The names under columns and beside bars are as large as all of them
+fit: with each change of a chart's names, kind or size `ops/chartFit.ts` lays it out with one size after the other, from 64 px to
+24 px, and stores what it finds on the category axis (`text`, and `skip: 1`, none left out). A name too long even then ends in
+"…", and only with very many are some left out, by PowerPoint's rule. What a chart already has stays until it is edited, and an
+imported chart is never fitted. A chart keeps the
 neutral floating bar. Tested by `test/chartOps.test.ts`, `test/chartUi.test.ts`, `e2e/editor-chart.spec.ts` and
 `e2e/ipad/chart.spec.ts` (touch audit with the gallery, the grid and the section open).
 
