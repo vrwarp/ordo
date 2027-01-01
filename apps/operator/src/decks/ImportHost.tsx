@@ -9,7 +9,8 @@ import { useDocumentImport } from '../views/library/ImportTab.tsx';
 import { DeckImportCard, DeckUploadCard } from './DeckImportCard.tsx';
 import { openDeckFiles } from './download.ts';
 import { useImporting } from './importing.ts';
-import { finishedLine, type ImportedDeck, importReport } from './importReport.ts';
+import { finishedLine, type ImportedDeck, importReport, openedAlone } from './importReport.ts';
+import { useDecksRoute } from './route.ts';
 
 type Started = { id: string; title: string };
 
@@ -60,6 +61,11 @@ export function ImportHost() {
     toast(finishedLine(report.done, total), 'ok');
     setStarted([]);
   }, [closed, busy, started.length]);
+  const route = useDecksRoute();
+  const opened = openedAlone(report, total, route.name === 'edit' ? route.id : undefined);
+  useEffect(() => {
+    if (opened) setStarted([]);
+  }, [opened]);
   if (!total) return null;
   const follow = started.map((s) => (
     <Follow key={s.id} id={s.id} onJob={(job) => setJobs((all) => ({ ...all, [s.id]: job }))} />

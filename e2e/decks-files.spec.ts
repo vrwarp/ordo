@@ -245,7 +245,8 @@ test('editor: an imported file’s own layouts, colours and themes are there for
       // A slide of the file has its layout's art already.
       expect(before.map((s) => s.layout)).toEqual([undefined, undefined, undefined]);
       await page.getByRole('link', { name: 'Open deck' }).click();
-      await page.locator('[data-import-corner]').getByRole('button', { name: 'Close' }).click();
+      // Its deck is open: the card goes by itself, and lies over nothing of it.
+      await expect(page.locator('[data-import-corner]')).toHaveCount(0);
       const cards = page.locator('.ed-slide-card');
       await expect(cards).toHaveCount(3);
       const plus = page.getByRole('button', { name: 'New slide', exact: true });
