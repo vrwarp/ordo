@@ -292,6 +292,11 @@ describe('a card', () => {
     expect(marksOf({ ...own, shared: true, booth: 'edit' })).toEqual(['shared', 'booth']);
     expect(marksOf(theirs())).toEqual([]);
   });
+  it('is not called private while a link opens it to anyone, and is again once the link is over', () => {
+    expect(marksOf({ ...own, linked: 2000 }, 1000)).toEqual(['link']);
+    expect(marksOf({ ...own, linked: 2000 }, 2000)).toEqual(['private']);
+    expect(marksOf({ ...own, linked: 2000, shared: true }, 1000)).toEqual(['shared']);
+  });
 
   it('offers what its access allows and nothing else', () => {
     expect(deckActs(theirs())).toEqual(['copy', 'share', 'downloads']);

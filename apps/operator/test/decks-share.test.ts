@@ -3,7 +3,7 @@
  * draws on a hub with accounts and on one without.
  */
 import { ApiFailure } from '@ordo/client';
-import type { ShareRow } from '@ordo/protocol';
+import type { ShareRow, SharesRes } from '@ordo/protocol';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -20,9 +20,11 @@ import {
   boothWarning,
   fileNewsWords,
   fromFolder,
+  goneWithLink,
   handsWords,
   knownShares,
   nobodyFound,
+  openTo,
   shareChoices,
   shareLines,
   shareSent,
@@ -180,6 +182,25 @@ describe('an address the list does not show', () => {
 });
 
 describe('what is said', () => {
+  it('of who can open it: the links too, as long as they work', () => {
+    const mine: SharesRes = { can: 'own', may: 'share', owner: { id: 'me', name: 'Maria' }, shares: [] };
+    const shared: SharesRes = { ...mine, shares: [user('ben', 'view')] };
+    expect(openTo(mine, 'deck')).toBe('Only you can open this deck.');
+    expect(openTo(mine, 'deck', 1)).toBe('You can open this deck, and so can anyone with its link.');
+    expect(openTo(shared, 'deck', 2)).toBe(
+      'These people can open it. So can anyone with one of its 2 links.',
+    );
+    expect(openTo({ ...mine, owner: { id: 'team:y', name: 'Youth' } }, 'deck', 1)).toBe(
+      'Everyone in Youth can open and change it. So can anyone with its link.',
+    );
+  });
+
+  it('before a link is ended with its comments: how many go, and the answers to them', () => {
+    expect(goneWithLink({ comments: 0, answers: 0 })).toBeUndefined();
+    expect(goneWithLink({ comments: 1 })).toBe('1 comment');
+    expect(goneWithLink({ comments: 2, answers: 1 })).toBe('2 comments and 1 answer');
+  });
+
   it('before Booth loses a deck that playlists use, and only then', () => {
     expect(boothWarning(undefined, 'deck')).toBeUndefined();
     expect(boothWarning(0, 'deck')).toBeUndefined();

@@ -176,6 +176,7 @@ export const DeckCard = memo(function DeckCard(props: {
 
 export const MARKS: Record<Mark, { icon: IconName; label: string; title: string }> = {
   private: { icon: 'lock', label: 'Private', title: 'Only you can open it' },
+  link: { icon: 'link', label: 'Link', title: 'You can open it, and so can anyone with its link' },
   shared: {
     icon: 'users',
     label: 'Shared',

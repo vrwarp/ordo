@@ -507,6 +507,8 @@ export type ItemAccess = {
   teams?: string[];
   /** Said to its owner, and to the people of the team it lives in: people or teams have it by name (the Share window lists them), so it is not private. */
   shared?: true;
+  /** Said to its owner: until when a link they made opens it to anyone (ADR 0022), in ms since the epoch. */
+  linked?: number;
   /** Media kept with its deck, not in the shared media. */
   held?: true;
 };

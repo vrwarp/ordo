@@ -298,7 +298,8 @@ describe('time and pace', () => {
     expect(() => s.comment('d', { slideId: 's', name: 'x', text: 'y' }, l.id)).toThrow(/no room/);
     const [first] = s.comment('d', { slideId: 's', name: 'Maria', text: 'ours' });
     s.comment('d', { slideId: 's', replyTo: first!.id, name: 'Maria', text: 'an answer' });
-    expect(s.links('d')[0]!.comments).toBe(200);
+    // What others answered to a guest goes with the guest's words, and is counted for the question.
+    expect(s.links('d')[0]).toMatchObject({ comments: 200, answers: 1 });
     s.endLink('d', l.id, { comments: true });
     expect(s.comments('d').map((c) => c.text)).toEqual(['ours']);
   });

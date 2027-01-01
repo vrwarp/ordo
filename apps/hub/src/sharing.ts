@@ -67,8 +67,9 @@ export type DeckLink = {
   notes: boolean;
   createdAt: string;
   expiresAt: string;
-  /** Comments that came by it. */
+  /** Comments that came by it, answers among them, and the answers that others gave to those: they go with them. */
   comments: number;
+  answers: number;
 };
 /** What a link's page draws the deck from. */
 export type SharedDeck = {
@@ -636,6 +637,14 @@ export class Sharing {
         this.lib.db.prepare(`SELECT COUNT(*) n FROM deck_comments WHERE link_id = ?`).get(r.id) as {
           n: number;
         }
+      ).n,
+      answers: (
+        this.lib.db
+          .prepare(
+            `SELECT COUNT(*) n FROM deck_comments a JOIN deck_comments c ON c.id = a.reply_to
+             WHERE c.link_id = @id AND a.link_id IS NOT @id`,
+          )
+          .get({ id: r.id }) as { n: number }
       ).n,
     };
   }

@@ -156,6 +156,13 @@ export function nobodyFound(
   return asked ? `Nobody here signs in with ${s}. ${who} can invite them.` : `Looking for ${s}…`;
 }
 
+/** What goes with a link that is ended with its comments; undefined: none came by it. */
+export function goneWithLink(l: { comments: number; answers?: number }): string | undefined {
+  if (!l.comments) return undefined;
+  const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
+  return `${n(l.comments, 'comment')}${l.answers ? ` and ${n(l.answers, 'answer')}` : ''}`;
+}
+
 export const playlistsUse = (n: number, what: Shared): string =>
   `${n === 1 ? '1 playlist uses' : `${n} playlists use`} ${what === 'deck' ? 'this deck' : 'decks in this folder'}.`;
 
@@ -165,9 +172,19 @@ export function boothWarning(n: number | undefined, what: Shared): string | unde
   return `${playlistsUse(n, what)} There it will say “Not shared with Booth”, and a service goes on without it.\n\nA service that is running now keeps its copy.`;
 }
 
-/** One line on who can open the item now, for whoever may see its shares. */
-export function openTo(res: SharesRes, what: Shared): string {
-  const team = !res.owner ? 'Booth' : res.owner.id.startsWith(TEAM_OWNER) ? res.owner.name : undefined;
+/** One line on who can open the item now, for whoever may see its shares. `links`: how many work, for people without an account. */
+export function openTo(res: SharesRes, what: Shared, links = 0): string {
+  const others = openToNamed(res, what);
+  if (!links) return others;
+  const any = links === 1 ? 'anyone with its link' : `anyone with one of its ${links} links`;
+  return res.owner && !res.shares.length && !isTeamsOwn(res)
+    ? `You can open this ${what}, and so can ${any}.`
+    : `${others} So can ${any}.`;
+}
+const isTeamsOwn = (res: SharesRes): boolean => !!res.owner?.id.startsWith(TEAM_OWNER);
+
+function openToNamed(res: SharesRes, what: Shared): string {
+  const team = !res.owner ? 'Booth' : isTeamsOwn(res) ? res.owner.name : undefined;
   if (team)
     return `Everyone in ${team} can open and change ${what === 'folder' ? 'everything in it' : 'it'}${res.shares.some((s) => s.with.kind !== 'booth' || res.owner) ? ', and so can the others here as it says' : ''}.`;
   if (res.shares.length)

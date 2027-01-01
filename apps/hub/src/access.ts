@@ -81,6 +81,8 @@ type Records = {
   shares(kind: OwnedKind, id: string): Share[];
   folderOf(kind: OwnedKind, id: string): string | undefined;
   song(deck: string): boolean;
+  /** When the last link to it ends that this person made. */
+  linked(deck: string, by: string): number | undefined;
   decksNaming(media: string): string[];
   deckOf(job: string): string | undefined;
 };
@@ -164,6 +166,13 @@ export class AccessStore {
     song: (deck) =>
       (this.q(`SELECT kind FROM presentations WHERE id = ?`).get(deck) as { kind: string } | undefined)
         ?.kind === 'song',
+    linked: (deck, by) =>
+      (
+        this.q(
+          `SELECT max(l.expires_at) AS until FROM deck_links l JOIN link_makers m ON m.link_id = l.id
+           WHERE l.presentation_id = ? AND m.user_id = ?`,
+        ).get(deck, by) as { until: number | null }
+      ).until ?? undefined,
     decksNaming: (media) => this.names.decksNaming(media),
     deckOf: (job) =>
       (
@@ -219,6 +228,13 @@ export class AccessStore {
       }[],
       (r) => r.id,
     );
+    const linked = by(
+      this.q(
+        `SELECT l.presentation_id AS deck, m.user_id AS maker, max(l.expires_at) AS until
+         FROM deck_links l JOIN link_makers m ON m.link_id = l.id GROUP BY 1, 2`,
+      ).all() as { deck: string; maker: string; until: number }[],
+      (r) => `${r.deck}:${r.maker}`,
+    );
     const naming = new Map<string, string[]>();
     for (const r of this.q(
       `SELECT n.what AS what, n.deck AS deck FROM deck_names n JOIN owners o ON o.kind = 'media' AND o.id = n.what
@@ -235,6 +251,7 @@ export class AccessStore {
         (kind === 'presentation' ? decks.get(id)?.f : kind === 'folder' ? folders.get(id)?.f : undefined) ??
         undefined,
       song: (deck) => decks.get(deck)?.kind === 'song',
+      linked: (deck, by) => linked.get(`${deck}:${by}`)?.until,
       decksNaming: (media) => naming.get(media) ?? [],
       deckOf: this.rows.deckOf,
     };
@@ -290,6 +307,8 @@ export class AccessStore {
     if (kind === 'job') return g;
     if (!o.user_id) g.booth = 'edit';
     if (kind === 'presentation' && from.song(id)) g.song = true;
+    const linked = kind === 'presentation' && g.owner ? from.linked(id, g.owner) : undefined;
+    if (linked) g.linked = linked;
     for (const f of this.above(kind, id, from)) {
       add('folder', f.id);
       if (f.owner === g.owner || (!f.owner && !g.owner)) continue;
