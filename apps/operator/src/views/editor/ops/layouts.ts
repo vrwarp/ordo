@@ -696,6 +696,15 @@ export function followLayouts(
   };
 }
 
+/** The slide a new section of a deck begins with, after its last one: in its look, by the Section layout where it has one. */
+export function sectionSlide(p: Presentation): Slide {
+  const last = p.sections.flatMap((s) => s.slides).at(-1);
+  const group = layoutGroupOf(p, last);
+  const of = deckLayouts(p, group);
+  const own = of.find((l) => l.id === 'section') ?? of.find((l) => /\bsection\b/i.test(l.name));
+  return slideOf(p, own?.id ?? nextLayout(p, last), {}, group);
+}
+
 /** A new slide of layout `id` right after `afterSlideId` (the end of the last section without one). */
 export function addLayoutSlide(
   p: Presentation,

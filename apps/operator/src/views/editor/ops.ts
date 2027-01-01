@@ -390,9 +390,15 @@ export function mergeWithNext(p: Presentation, slideId: string): Presentation {
   });
 }
 
-/** A new section with one empty slide, last in the slide list and last in the default (first) arrangement. */
-export function addSection(p: Presentation, label: string, short: string, theme: Theme): Presentation {
-  const section: Section = { id: newId(), label, short, slides: [newSlideFor(p, theme)] };
+/** A new section with one empty slide (`slide`), last in the slide list and last in the default (first) arrangement. */
+export function addSection(
+  p: Presentation,
+  label: string,
+  short: string,
+  theme: Theme,
+  slide: Slide = newSlideFor(p, theme),
+): Presentation {
+  const section: Section = { id: newId(), label, short, slides: [slide] };
   const arrangements = p.arrangements.map((a, i) => (i === 0 ? insertSection(a, section.id) : a));
   return { ...p, sections: [...p.sections, section], arrangements };
 }

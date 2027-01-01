@@ -346,6 +346,7 @@ export function SlidesPanel({
   const isChanging = (t: SongTag | undefined) => !!t && t.code === code && t.use === songEdit?.use;
   const shown = new Map(dressedDeck(p).sections.flatMap((s) => s.slides.map((x) => [x.id, x])));
   const draft = useVerses((s) => (plain ? s.draft : undefined));
+  const { decks } = useAppMode();
   const [addingSection, setAddingSection] = useState(false);
   const [newSection, setNewSection] = useState('');
   // A deck only looked at keeps what changes nothing in its menu.
@@ -358,7 +359,7 @@ export function SlidesPanel({
 
   const commitSection = (label: string) => {
     if (readOnly || !label.trim()) return;
-    addSectionAction(label);
+    addSectionAction(label, decks);
     setNewSection('');
     setAddingSection(false);
   };
