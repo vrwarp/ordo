@@ -236,7 +236,8 @@ prevents loss, so a lock that fails never costs work.
 
 ### W7. The full presenter view, and a fix while it is up (J2, J3, J5)
 
-- **Built so far:** the next slides under the controls, a grid of every slide to jump by (hidden ones too), the
+- **Built so far:** the next slides under the controls (the next one always whole and no wider than the slide that is
+  on, those after it cut off where the row ends), a grid of every slide to jump by (hidden ones too), the
   notes' size (A− and A+), and a line between the slide and the notes that is dragged. The browser remembers the
   line, the grid and the size (`presenterPrefs.ts`). The clock, the time since Present, a number then Enter, the time
   left of a video, black and **Update show** ([section 4.8](#48-black-and-update-show-as-built-2026-12-26)).

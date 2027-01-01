@@ -338,3 +338,39 @@ test('on a tablet every control can be hit, upright and sideways', async ({ brow
     expect(await auditTargets(page, 'practice', '.practice-clock', [])).toEqual([]);
   }
 });
+
+test('the next slide is whole and no larger than the one that is on, upright and sideways', async ({
+  browser,
+}) => {
+  const page = await speaker(browser, { width: 820, height: 992 });
+  await opens(page);
+  await starts(page);
+  const now = page.locator('.presenter-slide[data-live-slide="one"]');
+  const next = page.locator('.presenter-coming [data-next-slide="two"]');
+  const picture = next.getByRole('img', { name: 'The next slide' });
+  await expect(picture).toBeVisible();
+  for (const [width, height] of [
+    [820, 992],
+    [820, 1180],
+    [1180, 820],
+    [1133, 670],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const at = `${width}x${height}`;
+    // What is cut off is cut by the row, so the picture is measured against it.
+    const row = (await page.locator('.presenter-coming > div').boundingBox())!;
+    const on = (await now.boundingBox())!;
+    for (const [what, box] of [
+      ['the next slide', (await next.boundingBox())!],
+      ['its picture', (await picture.boundingBox())!],
+    ] as const) {
+      expect(box.width, `${at}: ${what} can be read`).toBeGreaterThan(150);
+      expect(box.x, `${at}: ${what}, left`).toBeGreaterThanOrEqual(row.x - 1);
+      expect(box.x + box.width, `${at}: ${what}, right`).toBeLessThanOrEqual(row.x + row.width + 1);
+      expect(box.y + box.height, `${at}: ${what}, bottom`).toBeLessThanOrEqual(row.y + row.height + 1);
+      expect(box.width, `${at}: ${what} beside the one that is on`).toBeLessThanOrEqual(on.width + 1);
+      expect(Math.abs(box.width / box.height - 16 / 9), `${at}: the shape of ${what}`).toBeLessThan(0.03);
+    }
+  }
+  await shot(page, 'next-slide');
+});
