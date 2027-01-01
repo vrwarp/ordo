@@ -172,6 +172,40 @@ test('W29 The connection goes; W15.h, W28.a, W30.g without the hub', async ({ br
   });
 });
 
+test('A song of no set: the hub and the booth are gone, and it says so', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const vic = w.admin;
+  await w.plan('Both gone', ['well', 'grace']);
+  const ida = await w.ipad(browser, 'Ida');
+  const max = await w.ipad(browser, 'Max');
+  await live(vic, 'Both gone');
+  await button(vic, 'Go live with this playlist').click();
+  await first(vic, 'It Is Well');
+  await linked(ida, 2);
+  await linked(max, 2);
+  await ida.getByRole('button', { name: 'Find any song' }).click();
+  await ida.locator('.checks li', { hasText: 'Holy' }).getByRole('button', { name: 'Open' }).click();
+  await expect(pill(ida)).toContainText('It Is Well');
+  w.hub.kill();
+  await test.step('the booth goes on without the hub: there is a way back', async () => {
+    await expect(async () => {
+      await first(vic, 'Amazing Grace');
+      await expect(pill(ida)).toContainText('Amazing Grace', { timeout: 3000 });
+    }).toPass({ timeout: 40_000 });
+    await expect(pill(ida)).toContainText('Back to the band');
+  });
+  await test.step('the booth goes too: another iPad is still there, but not the band', async () => {
+    await vic.goto('about:blank');
+    await expect(pill(ida)).toContainText('Not following', { timeout: 30_000 });
+    await linked(ida, 1);
+  });
+  // Booth kept the service, and would go on with it in the next test.
+  await back();
+  await vic.goto(`${w.url}/#/live`);
+  await end(vic);
+  await expect(strip(vic)).toHaveCount(0);
+});
+
 test('W27.e The talk without the hub; W29.d Booth is loaded again; W29.i the spare goes on', async ({
   browser,
 }) => {

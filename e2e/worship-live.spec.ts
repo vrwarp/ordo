@@ -1,8 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
   BandWeek,
+  BOOTH,
   button,
   chart,
+  dayOf,
   end,
   first,
   keyOn,
@@ -21,6 +23,7 @@ import {
 } from './bandweek.ts';
 import { closeContextsAfterEach } from './contexts.ts';
 import { portOf } from './ports.ts';
+import { roomsUp } from './roomshelpers.ts';
 
 /** Playing the set, with and without the booth (docs/prd/15 W14, W24, W26 to W28, W30). */
 closeContextsAfterEach(test);
@@ -411,6 +414,247 @@ test('The booth is on something that is no song: to follow it opens the song to 
     await expect(chart(bo)).toHaveAttribute('data-song', 'It Is Well');
   });
   await end(vic);
+});
+
+/** A song of the library, set or no set. */
+const findSong = async (page: Page, title: string) => {
+  await expect(page.locator('.chart')).toHaveCount(0);
+  if (await page.locator('.set').isVisible())
+    await page.getByRole('button', { name: 'Find any song' }).click();
+  await page
+    .locator('.checks li', { hasText: title })
+    .getByRole('button', { name: 'Open', exact: true })
+    .click();
+  await expect(chart(page)).toHaveAttribute('data-song', title);
+};
+const toSet = (page: Page) => page.getByRole('button', { name: /^(☰ Set|‹ Back)$/ }).click();
+const NOBODY = 'No one is leading yet';
+
+test('A song of no set while the booth is live: the way back to the band', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const vic = w.admin;
+  const p = await w.plan('Way back', ['well', 'grace', { title: 'Notices' }, 'fount']);
+  const deck = await w.ask<{ id: string }>(vic, 'POST', 'presentations', {
+    title: 'Notices',
+    kind: 'slides',
+    meta: { tags: [] },
+    sections: [{ id: 's', label: '', short: '', slides: [{ id: 'one', objects: [], notes: '' }] }],
+    arrangements: [{ id: 'a', name: 'Default', sectionIds: ['s'] }],
+    archived: false,
+  });
+  p.items[2] = { id: p.items[2]!.id, kind: 'presentation', presentationId: deck.id };
+  await w.ask(vic, 'PUT', `playlists/${p.id}`, p);
+  await w.plan('Of long ago', ['fount', 'well'], { serviceDate: dayOf(-90) });
+  const cleo = await w.ipad(browser, 'Cleo');
+  await openSet(cleo, 'Way back');
+
+  await test.step('nobody is live: it is a song for practice', async () => {
+    await findSong(cleo, 'Holy, Holy, Holy');
+    await expect(pill(cleo)).toContainText('On your own');
+    await pill(cleo).click();
+    await expect(cleo.getByRole('dialog')).toContainText(NOBODY);
+    await cleo.getByRole('button', { name: 'Close', exact: true }).click();
+  });
+  await live(vic, 'Way back');
+  await button(vic, 'Go live with this playlist').click();
+  await first(vic, 'It Is Well');
+  await test.step('the booth begins: it says so, and nobody is moved', async () => {
+    await expect(pill(cleo)).toContainText('Back to the band');
+    await expect(pill(cleo)).toContainText('It Is Well');
+    await expect(say(cleo, 'nextsong')).toContainText('The band is at It Is Well');
+    await expect(chart(cleo)).toHaveAttribute('data-song', 'Holy, Holy, Holy');
+    await pill(cleo).click();
+    await expect(chart(cleo)).toHaveAttribute('data-song', 'It Is Well');
+    await expect(pill(cleo)).toContainText('With the band');
+  });
+  await test.step('with the band, "Who turns" does not say that no one is leading', async () => {
+    await pill(cleo).click();
+    await expect(cleo.getByRole('dialog')).toContainText('Connected to hub');
+    await expect(cleo.getByRole('dialog')).not.toContainText(NOBODY);
+    await cleo.getByRole('button', { name: 'Close', exact: true }).click();
+  });
+  await test.step('opened meanwhile: the booth goes on, and it stays until a touch', async () => {
+    await toSet(cleo);
+    await findSong(cleo, 'Holy, Holy, Holy');
+    await expect(pill(cleo)).toContainText('It Is Well');
+    await expect(say(cleo, 'nextsong')).toHaveCount(0);
+    await expect(chart(cleo)).not.toContainText('After:');
+    await cleo.keyboard.press('PageDown');
+    await first(vic, 'Amazing Grace');
+    await expect(pill(cleo)).toContainText('Amazing Grace');
+    await expect(say(cleo, 'nextsong')).toContainText('The band is at Amazing Grace');
+    await cleo.waitForTimeout(500);
+    await expect(chart(cleo)).toHaveAttribute('data-song', 'Holy, Holy, Holy');
+    await say(cleo, 'nextsong').getByRole('button', { name: 'Go there' }).click();
+    await expect(chart(cleo)).toHaveAttribute('data-song', 'Amazing Grace');
+    await expect(pill(cleo)).toContainText('With the band');
+    await first(vic, 'It Is Well');
+    await expect(chart(cleo)).toHaveAttribute('data-song', 'It Is Well');
+  });
+  await test.step('a pedal held down is the way back too', async () => {
+    await toSet(cleo);
+    await findSong(cleo, 'Holy, Holy, Holy');
+    await expect(pill(cleo)).toContainText('Back to the band');
+    await cleo.keyboard.down('PageDown');
+    await expect(chart(cleo)).toHaveAttribute('data-song', 'Holy, Holy, Holy');
+    await cleo.keyboard.down('PageDown');
+    await cleo.keyboard.up('PageDown');
+    await expect(chart(cleo)).toHaveAttribute('data-song', 'It Is Well');
+    await expect(pill(cleo)).toContainText('With the band');
+  });
+  await test.step('the booth is on something that is no song: back is the song to come', async () => {
+    await first(vic, 'Notices');
+    await toSet(cleo);
+    await findSong(cleo, 'Holy, Holy, Holy');
+    await expect(chart(cleo)).not.toContainText('After:');
+    await pill(cleo).click();
+    await expect(chart(cleo)).toHaveAttribute('data-song', 'Come, Thou Fount');
+    await expect(pill(cleo)).toContainText('With the band');
+  });
+  await test.step('who turns alone has the way back as well, and goes on turning alone', async () => {
+    await pill(cleo).click();
+    await cleo
+      .getByRole('group', { name: 'Who turns my pages' })
+      .getByRole('button', { name: 'Me', exact: true })
+      .click();
+    await cleo.getByRole('button', { name: 'Close', exact: true }).click();
+    await first(vic, 'It Is Well');
+    await toSet(cleo);
+    await findSong(cleo, 'Holy, Holy, Holy');
+    await pill(cleo).click();
+    await expect(chart(cleo)).toHaveAttribute('data-song', 'It Is Well');
+    await expect(pill(cleo)).toContainText('You turn');
+  });
+  await test.step('a guest, who goes with the band', async () => {
+    await toSet(cleo);
+    await cleo.getByRole('button', { name: 'More', exact: true }).click();
+    await cleo.locator('.checks li', { hasText: 'Give this set to a guest' }).getByRole('button').click();
+    const code = (await cleo.locator('[data-code]').textContent())!;
+    const nia = await (await w.context(browser)).newPage();
+    nia.setDefaultTimeout(15_000);
+    await nia.goto(`${w.url}/band/#code=${encodeURIComponent(code)}`);
+    await button(nia, 'Bass').click();
+    await openSong(nia, 'It Is Well');
+    await pill(nia).filter({ hasText: 'With the band' }).click();
+    await expect(nia.getByRole('dialog')).toContainText('Connected to hub');
+    await expect(nia.getByRole('dialog')).not.toContainText(NOBODY);
+  });
+  await end(vic);
+  await test.step('the booth runs a set that is not on this iPad', async () => {
+    const abe = await w.ipad(browser, 'Abe');
+    await findSong(abe, 'Holy, Holy, Holy');
+    await live(vic, 'Of long ago');
+    await button(vic, 'Go live with this playlist').click();
+    await first(vic, 'It Is Well');
+    await expect(pill(abe)).toContainText('It Is Well');
+    await pill(abe).click();
+    await expect(chart(abe)).toHaveAttribute('data-song', 'It Is Well');
+    await expect(pill(abe)).toContainText('With the band');
+    await first(vic, 'Come, Thou Fount');
+    await expect(chart(abe)).toHaveAttribute('data-song', 'Come, Thou Fount');
+    await end(vic);
+  });
+});
+
+test('A song of no set while somebody of the band leads', async ({ browser }) => {
+  test.setTimeout(150_000);
+  await w.plan('Led', ['well', 'grace']);
+  await w.plan('Not led', ['fount']);
+  const [eve, gus] = [await w.ipad(browser, 'Eve', 'Keys'), await w.ipad(browser, 'Gus')];
+  for (const x of [eve, gus]) await openSet(x, 'Led');
+  await eve.getByRole('button', { name: 'Lead the band' }).click();
+  await openSong(eve, 'It Is Well');
+  await eve.locator('nav button', { hasText: 'C' }).first().click();
+  await test.step('to follow them is one touch from there', async () => {
+    await findSong(gus, 'Holy, Holy, Holy');
+    await expect(pill(gus)).toContainText('Follow Eve');
+    await pill(gus).click();
+    await expect(chart(gus)).toHaveAttribute('data-song', 'It Is Well');
+    await expect(pill(gus)).toContainText('With Eve');
+    await expect(nowIn(gus)).toContainText('Chorus');
+  });
+  await test.step('who follows them finds the way back', async () => {
+    await toSet(gus);
+    await findSong(gus, 'Holy, Holy, Holy');
+    await pill(gus).filter({ hasText: 'Back to the band' }).click();
+    await expect(pill(gus)).toContainText('With Eve');
+    await expect(nowIn(gus)).toContainText('Chorus');
+  });
+  const fromOther = async () => {
+    await toSet(gus);
+    await openSet(gus, 'Not led');
+    await findSong(gus, 'Holy, Holy, Holy');
+    await pill(gus).filter({ hasText: 'Back to the band' }).click();
+    await expect(pill(gus)).toContainText('With Eve');
+  };
+  await test.step('another set was looked at before: from the song it is back to the set it is of', async () => {
+    await fromOther();
+    await toSet(gus);
+    await expect(gus.locator('.set')).toHaveAttribute('data-set', 'Led');
+    await openSong(gus, 'It Is Well');
+    await fromOther();
+  });
+  await test.step('whoever leads looks at one: the others stay, also when they are back', async () => {
+    await toSet(eve);
+    await findSong(eve, 'Holy, Holy, Holy');
+    await eve.keyboard.press('PageDown');
+    await expect(pill(eve)).toContainText('It Is Well');
+    await pill(eve).filter({ hasText: 'Back to the band' }).click();
+    await expect(chart(eve)).toHaveAttribute('data-song', 'It Is Well');
+    await expect(pill(eve)).toContainText('You lead');
+    await eve.waitForTimeout(500);
+    await expect(nowIn(eve)).toContainText('Chorus');
+    await expect(nowIn(gus)).toContainText('Chorus');
+    await pill(eve).click();
+  });
+  await test.step('they stop: it is still the set of the song that is open', async () => {
+    await expect(pill(gus)).toContainText('On your own');
+    await toSet(gus);
+    await expect(gus.locator('.set')).toHaveAttribute('data-set', 'Led');
+  });
+});
+
+test('A song of no set while two rooms run: which one is ours is asked first', async ({ browser }) => {
+  test.setTimeout(200_000);
+  const vic = w.admin;
+  await w.plan('Hall one', ['well', 'grace']);
+  await w.plan('Hall two', ['fount', 'grace']);
+  await w.ask(vic, 'POST', 'rooms', { name: 'Small hall', first: 'Church' });
+  await roomsUp(w.hub.port, ['small-hall']);
+  const ruth = await w.signedIn(browser, 'Ruth', BOOTH, 'run');
+  const which = (p: Page) => p.getByRole('dialog', { name: 'Which room is this computer for?' });
+  await which(ruth).locator('[data-room]', { hasText: 'Small hall' }).click();
+  await vic.reload();
+  await which(vic).or(vic.locator('[data-this-room]')).first().waitFor();
+  await vic.waitForTimeout(1500);
+  if (await which(vic).isVisible()) await which(vic).locator('[data-room]', { hasText: 'Church' }).click();
+  await expect(vic.locator('[data-this-room]')).toHaveText('Church');
+  const hal = await w.ipad(browser, 'Hal');
+  await findSong(hal, 'Holy, Holy, Holy');
+  for (const [x, name, song] of [
+    [vic, 'Hall one', 'It Is Well'],
+    [ruth, 'Hall two', 'Come, Thou Fount'],
+  ] as const) {
+    await live(x, name);
+    // With several rooms it says in which.
+    await x.getByRole('button', { name: /^Go live (with this playlist|in )/ }).click();
+    await expect(strip(x)).toBeVisible({ timeout: 30_000 });
+    await first(x, song);
+  }
+  await expect(say(hal, 'rooms')).toContainText('Two services run now', { timeout: 20_000 });
+  await expect(pill(hal)).not.toContainText('Back to the band');
+  await say(hal, 'rooms').getByRole('button', { name: 'Small hall' }).click();
+  await expect(pill(hal)).toContainText('Come, Thou Fount', { timeout: 20_000 });
+  await pill(hal).click();
+  await expect(chart(hal)).toHaveAttribute('data-song', 'Come, Thou Fount');
+  await expect(pill(hal)).toContainText('Small hall');
+  await end(ruth);
+  await end(vic);
+  await w.ask(vic, 'DELETE', 'rooms/small-hall');
+  // Booth loads again once its rooms are others.
+  await vic.goto(w.url);
+  await expect(vic.locator('nav.nav')).toBeVisible();
+  await vic.waitForTimeout(3000);
 });
 
 test('W28 A song nobody planned', async ({ browser }) => {

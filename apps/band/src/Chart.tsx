@@ -32,7 +32,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { leaders, nextSongAfter, placeFor, songAt, type With } from './follow.ts';
+import { bandItem, leaders, nextSongAfter, placeFor, songAt, type With } from './follow.ts';
 import { keyOf, Lines } from './Lines.tsx';
 import { marksOf, PdfPages, type Turner } from './Pdf.tsx';
 import { isPlain, startFully } from './plain.ts';
@@ -46,6 +46,16 @@ type SheetName = 'key' | 'tempo' | 'order' | 'who' | 'view' | { note: number };
 
 const PALM = 45;
 const TAP_MS = 400;
+
+/** Which way a key turns (TURN-2): 0 is a key that turns nothing, undefined one that is for the browser, a field or a button. */
+export function turnOf(e: KeyboardEvent): 1 | -1 | 0 | undefined {
+  const t = e.target as HTMLElement | null;
+  if (e.metaKey || e.ctrlKey || e.altKey || t?.closest('input,textarea,select,dialog')) return undefined;
+  if ((e.key === ' ' || e.key === 'Enter') && t?.closest('button')) return undefined;
+  if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) return 1;
+  if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) return -1;
+  return e.shiftKey || /^(Tab|F\d+|CapsLock|AltGraph)$/.test(e.key) ? undefined : 0;
+}
 
 /** The notes that stand at one place of the order. */
 export function notesAt(s: PlannedSong, st: Step, plan: string | undefined) {
@@ -197,6 +207,12 @@ const going: {
   /** The end of the sign-in they have been told of. */
   notSignIn?: number;
 } = { away: false };
+/** Which of the two it goes with. Who goes with somebody of the band, or leads, is not moved over to the booth without a touch (W14.c). */
+function whom({ service, lead }: ReturnType<typeof leaders>): With | undefined {
+  const theirs = !!lead && (going.lead === lead.run || band.leading());
+  if (service && going.notBooth !== service.run && !(theirs && going.notBooth === undefined)) return service;
+  return theirs ? lead : lead ? undefined : service;
+}
 /** A song somebody picks from the set: another one than the band's is a look ahead, and the band's own is the way back (W26). */
 export function picked(o: Open): void {
   const { live, led } = band.now;
@@ -249,7 +265,10 @@ function OneSong(p: {
   const guitar = me.instrument === 'guitar';
 
   // ---- what is shown: a new key for the song that is open waits for a touch in a service (ALL-5) ----
-  const { service, lead } = leaders(b, planId);
+  // A song of no set goes with nobody: what the band plays is `out` there. Which room is ours is asked first.
+  const around = !planId && b.askRoom().length ? {} : leaders(b, planId);
+  const { lead } = around;
+  const service = planId ? around.service : undefined;
   const strict = !!service && !service.rehearsal;
   const [held, setHeld] = useState<{ key?: string; mine: boolean }>();
   const shownKey = useRef(p.s.key);
@@ -300,20 +319,16 @@ function OneSong(p: {
   const plain = isPlain();
   const [plainSaid, setPlainSaid] = useState(plain);
   const turns = plain ? 'me' : (me.turns ?? 'band');
-  let withWho: With | undefined;
-  if (service && going.notBooth !== service.run) withWho = service;
-  else if (lead && (going.lead === lead.run || b.leading())) withWho = lead;
-  else if (service && !lead) withWho = service;
-  // Whoever goes with somebody of the band, or leads, is not moved over to the booth without a touch (W14.c).
+  const withWho = planId ? whom(around) : undefined;
+  const out = planId ? undefined : whom(around);
   const askBooth =
     !!service && !!lead && (going.lead === lead.run || b.leading()) && going.notBooth === undefined;
-  if (askBooth) withWho = lead;
   const iLead = b.leading() && withWho?.kind === 'lead';
   const wasWith = useRef(withWho?.run);
   const [, redraw] = useState(0);
   const again = useCallback(() => redraw((n) => n + 1), []);
-  const heard =
-    b.hubLive || ((b.talk?.linked() ?? 0) > 0 && !(withWho && withWho.kind !== 'lead' && b.now.far));
+  const booth = (withWho ?? out)?.kind === 'service';
+  const heard = b.hubLive || ((b.talk?.linked() ?? 0) > 0 && !(booth && b.now.far));
   const [quiet, setQuiet] = useState(false);
   useEffect(() => {
     if (heard) return setQuiet(false);
@@ -321,7 +336,7 @@ function OneSong(p: {
     return () => clearTimeout(t);
   }, [heard]);
   /** It lost the band: it hears nobody, and went with somebody. */
-  const adrift = quiet && (!!withWho || wentBefore);
+  const adrift = quiet && (!!withWho || !!out || wentBefore);
   const withSome = !!withWho;
   const nobody = heard && !b.now.live.from;
   useEffect(() => {
@@ -364,10 +379,10 @@ function OneSong(p: {
   useEffect(() => {
     keepPlace(open, at);
   }, [open, at]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only where it was when it was opened
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only where it was when the song, or another paper of it, was opened
   useEffect(() => {
     turner.current?.to(at, 'hand');
-  }, []);
+  }, [paper?.id]);
 
   const { onOpen } = p;
   const songsNow = p.songs;
@@ -450,12 +465,22 @@ function OneSong(p: {
     if (iLead) band.go(s.item, to, s.steps[to]?.section);
     else left();
   };
+  const toBand = (w: With) => {
+    const item = bandItem(b, w.plan, w.pos);
+    if (!item) return p.onSet();
+    // Whoever leads finds their own place again, and the others are not taken to the top.
+    if (w.pos?.item === item) keepPlace({ plan: w.plan, item }, Math.max(0, w.pos.at));
+    onOpen({ plan: w.plan, item });
+  };
+  const goOut = useRef<() => void>(undefined);
+  goOut.current = out && (() => toBand(out));
   const back = useCallback(() => {
     going.away = false;
     band.shaky = false;
     setStay(false);
     band.talk?.wake();
-    again();
+    if (goOut.current) goOut.current();
+    else again();
   }, [again]);
   useEffect(() => {
     if (iLead) band.go(s.item, at_.current, s.steps[at_.current]?.section);
@@ -465,15 +490,9 @@ function OneSong(p: {
     const swap = me.pedal?.swap;
     const within = !!me.pedal?.within;
     const down = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (e.metaKey || e.ctrlKey || e.altKey || t?.closest('input,textarea,select,dialog')) return;
       if (document.querySelector('dialog[open]')) return;
-      const by = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)
-        ? 1
-        : ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)
-          ? -1
-          : 0;
-      if (!by || ((e.key === ' ' || e.key === 'Enter') && t?.closest('button'))) return;
+      const by = turnOf(e);
+      if (!by) return;
       e.preventDefault();
       band.talk?.here(true);
       // Held down: back to the band (FOLL-7).
@@ -539,8 +558,12 @@ function OneSong(p: {
   const [flash, setFlash] = useState(false);
   const [dim, setDim] = useState(true);
   const [nudge, setNudge] = useState(true);
+  // The key the band plays at this place: a song can go up on its way. Whoever turned by hand is at the section in
+  // sight, but a PDF nobody marked knows none: the band's.
+  const keyNow = keyOfStep(playKey, s.steps[following || unmarked ? (bandAt ?? at) : at]?.up ?? 0);
+  const pdfOff = !!paper && !!keyNow && !sameKey(paper.key, keyNow);
   // "OK" is for these two keys: when the band changes again, it is said again.
-  const pdfKeys = `${paper?.id}|${paper?.key}|${playKey}`;
+  const pdfKeys = `${paper?.id}|${paper?.key}|${keyNow}`;
   const [pdfOk, setPdfOk] = useState<string>();
   useEffect(() => setPdfOk((was) => (was === pdfKeys ? was : undefined)), [pdfKeys]);
 
@@ -560,16 +583,23 @@ function OneSong(p: {
   const prevSong = index > 0 ? songsNow[index - 1] : undefined;
   const nextSong = index >= 0 ? songsNow[index + 1] : undefined;
   const strip = useInStrip(at, outside ? s.steps.length : bandAt);
-  const bandSong = pos && pos.item !== s.item ? songsNow.find((x) => x.item === pos.item) : undefined;
+  const outPlan = out && b.planOf(out.plan);
+  const bandPos = out ? out.pos : pos;
+  const bandSong =
+    bandPos && bandPos.item !== s.item
+      ? (outPlan ? b.songsOf(outPlan) : songsNow).find((x) => x.item === bandPos.item)
+      : undefined;
+  const [outFrom] = useState(out?.pos?.item);
   const bandSection = hereNow && bandAt !== undefined ? labelOf(s, bandAt) : undefined;
   const late = b.at && Date.now() - b.at > 12 * 3600_000 && !b.hubLive;
   const followLead = () => {
     going.lead = lead!.run;
     going.away = false;
-    again();
+    if (planId) again();
+    else toBand(lead!);
   };
   const offerLead =
-    !!lead && !b.leading() && going.lead !== lead.run && going.notLead !== lead.run && !service;
+    !!lead && !b.leading() && going.lead !== lead.run && going.notLead !== lead.run && !around.service;
   const other = b.now.live.from === 'service' && b.now.live.plan !== planId && !!planId;
   const next = b.now.live.next;
   // Corrected in the library while it runs (LIVE-8): the booth can take it in.
@@ -588,7 +618,7 @@ function OneSong(p: {
         }
       : withWho && b.shaky
         ? { cls: 'off', text: 'Shaky connection', small: 'Touch to follow', act: back }
-        : withWho && turns !== 'me' && away
+        : out || (withWho && turns !== 'me' && away)
           ? { cls: 'off', text: 'Back to the band', small: bandSong?.title ?? bandSection ?? '', act: back }
           : withWho && turns === 'me'
             ? {
@@ -674,7 +704,7 @@ function OneSong(p: {
         )}
         <button
           type="button"
-          className={`key${capo ? ' capo' : ''}${alone.shift || mine.read || (paper && !sameKey(paper.key, playKey)) ? ' odd' : ''}`}
+          className={`key${capo ? ' capo' : ''}${alone.shift || mine.read || pdfOff ? ' odd' : ''}`}
           onClick={() => setSheet('key')}
           aria-label={keyText(keyHere, capo, capoReads)}
           data-key={keyHere}
@@ -997,7 +1027,7 @@ function OneSong(p: {
           {lead!.pos && lead!.pos.item === s.item && lead!.pos.at >= 0 ? `: ${labelOf(s, lead!.pos.at)}` : ''}
           .
         </Say>
-      ) : bandSong && withWho && away && going.from !== pos?.item ? (
+      ) : bandSong && (out || (withWho && away)) && (out ? outFrom : going.from) !== bandPos?.item ? (
         <Say id="nextsong" tone="loud" acts={[['Go there', back]]}>
           The band is at {bandSong.title}
         </Say>
@@ -1023,20 +1053,20 @@ function OneSong(p: {
         >
           {b.notice.text}
         </Say>
-      ) : paper && playKey && !sameKey(paper.key, playKey) && pdfOk !== pdfKeys ? (
+      ) : pdfOff && pdfOk !== pdfKeys ? (
         <Say
           id="pdfkey"
           acts={[
             ...(chords
               ? ([
-                  [`Chord chart in ${playKey}`, () => b.write('mine', s.song, { ...mine, open: 'chart' })],
+                  [`Chord chart in ${keyNow}`, () => b.write('mine', s.song, { ...mine, open: 'chart' })],
                 ] as const)
               : []),
             ['OK', () => setPdfOk(pdfKeys)],
           ]}
         >
-          PDF in {paper.key ?? 'an unknown key'}, we play in {playKey}.
-          {!chords && paper.key ? ` ${helpFor(paper.key, playKey, guitar)}` : ''}
+          PDF in {paper.key ?? 'an unknown key'}, we play in {keyNow}.
+          {!chords && paper.key ? ` ${helpFor(paper.key, keyNow, guitar)}` : ''}
         </Say>
       ) : broken && nudge ? (
         <Say id="pdf" acts={[['OK', () => setNudge(false)]]}>
@@ -1389,7 +1419,9 @@ function Flow(p: {
         if (!b) return 'end';
         const here = pages ? b.scrollLeft : b.scrollTop;
         const size = pages ? b.clientWidth : b.clientHeight;
-        const all = pages ? b.scrollWidth : b.scrollHeight;
+        // The song ends with its last section: what lies below only lets that one come to the top.
+        const last = [...b.querySelectorAll<HTMLElement>('section')].at(-1);
+        const max = last ? Math.max(0, end(last) - size) : 0;
         const e = el(cur.current);
         const far = pages ? step() * p.cols : size * 0.82;
         if (within) {
@@ -1398,12 +1430,12 @@ function Flow(p: {
             0,
             pages ? Math.floor((place(e) + 4) / step()) * step() : place(e) - size * 0.04,
           );
-          if (by > 0 ? Math.min(end(e), all) <= here + size + 4 : here <= lo + 4) return 'end';
-          move(by > 0 ? here + far : Math.max(lo, here - far));
+          if (by > 0 ? end(e) <= here + size + 4 : here <= lo + 4) return 'end';
+          move(by > 0 ? Math.min(max, here + far) : Math.max(lo, here - far));
           return 'ok';
         }
-        if (by > 0 ? here + size >= all - 4 : here <= 4) return 'end';
-        move(here + by * far);
+        if (by > 0 ? here >= max - 4 : here <= 4) return 'end';
+        move(by > 0 ? Math.min(max, here + far) : here - far);
         // Where the hand went is where it is now: a resize keeps to it.
         cur.current = seen();
         return 'ok';

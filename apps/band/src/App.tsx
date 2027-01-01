@@ -57,9 +57,12 @@ export function App() {
     setOpen(undefined);
     const { live, led } = band.now;
     // Somebody leads this set beside what the booth runs: it stays the one to go on with.
-    if (led?.plan && opened.current?.plan === led.plan) setSet(led.plan);
+    const plan = opened.current?.plan;
+    if (led?.plan && plan === led.plan) setSet(led.plan);
     // The set of whoever plays now, also after somebody looked at another one.
     else if (live.from === 'service') setSet(undefined);
+    // The way back to the band may have opened a song of another set than the one looked at before.
+    else if (plan) setSet((was) => (((was && band.planOf(was)) || band.next())?.id === plan ? was : plan));
   }, []);
   const toSet = useCallback(() => {
     closeChart();

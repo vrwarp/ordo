@@ -8,30 +8,33 @@ export type With = {
   by?: string;
   away?: boolean;
   run: string;
+  plan: string;
   pos?: BandPos;
   rehearsal?: boolean;
 };
 
-/** What this set could go with: the booth's service of it, or somebody who leads it. */
+/** What this set could go with: the booth's service of it, or somebody who leads it. A song of no set: whatever runs here. */
 export function leaders(b: Band, plan: string | undefined): { service?: With; lead?: With } {
   const { live, led } = b.now;
   const l = live.from === 'service' ? led : live.from === 'lead' ? live : undefined;
   return {
-    ...(live.from === 'service' && live.plan && live.plan === plan
+    ...(live.from === 'service' && live.plan && (!plan || live.plan === plan)
       ? {
           service: {
             kind: 'service',
             run: live.plan,
+            plan: live.plan,
             ...(live.pos ? { pos: live.pos } : {}),
             ...(live.rehearsal ? { rehearsal: true } : {}),
           },
         }
       : {}),
-    ...(l?.lead && l.run && l.plan === plan
+    ...(l?.lead && l.run && l.plan && (plan ? l.plan === plan : b.planOf(l.plan))
       ? {
           lead: {
             kind: 'lead',
             run: l.run,
+            plan: l.plan,
             by: l.lead.by,
             ...(l.lead.away ? { away: true } : {}),
             ...(l.pos ? { pos: l.pos } : {}),
@@ -65,6 +68,16 @@ export function songAt(live: BandLive, item: string): string | undefined {
   return (
     nextSongAfter(live, item) ??
     live.items.slice(0, Math.max(0, at)).findLast((x) => x.song && !x.skipped)?.id
+  );
+}
+
+/** What to have open of a set to be where the band is. */
+export function bandItem(b: Band, plan: string, pos: BandPos | undefined): string | undefined {
+  const p = b.planOf(plan);
+  const songs = p ? b.songsOf(p) : [];
+  return (
+    (pos && (songs.some((x) => x.item === pos.item) ? pos.item : songAt(b.now.live, pos.item))) ??
+    songs[0]?.item
   );
 }
 

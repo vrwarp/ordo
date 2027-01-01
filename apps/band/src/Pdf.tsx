@@ -91,7 +91,10 @@ export function PdfPages(p: {
     });
     // The first that begins in the upper half, when one does; else the one it is in the middle of.
     const ys = places.map((x) => x.y).sort((a, z) => a - z);
+    // At the foot of the last page it is the last one: that can come no higher. A leader only looks there.
+    const foot = !p.lead && el.scrollTop >= el.scrollHeight - el.clientHeight - 4;
     const y =
+      (foot ? ys.at(-1) : undefined) ??
       ys.find((x) => x >= el.scrollTop - 4 && x < el.scrollTop + el.clientHeight * 0.5) ??
       ys.findLast((x) => x < el.scrollTop);
     const here = places.filter((x) => x.y === y).map((x) => x.i);
@@ -189,6 +192,8 @@ export function PdfPages(p: {
   const dist = (t: React.TouchList) =>
     Math.hypot(t[0]!.clientX - t[1]!.clientX, t[0]!.clientY - t[1]!.clientY);
   const mayMark = !p.guest;
+  /** Said first: what is not on the page is known from these marks. */
+  const unsure = !!p.pdf.unsure && !mine && mayMark;
   return (
     <>
       <div
@@ -272,7 +277,7 @@ export function PdfPages(p: {
         >
           Touch where “{name(marking)}” begins. It counts for everyone.
         </Say>
-      ) : told && missing.includes(told) ? (
+      ) : told && !unsure && missing.includes(told) ? (
         <Say
           id="notonpage"
           acts={[
@@ -292,7 +297,7 @@ export function PdfPages(p: {
         >
           Not on the page: {name(told)}
         </Say>
-      ) : p.pdf.unsure && !mine && mayMark ? (
+      ) : unsure ? (
         <Say
           id="unsure"
           acts={[

@@ -7,7 +7,7 @@ import {
   hasChords,
   INSTRUMENTS,
   type Instrument,
-  keyAt,
+  keyBy,
   keyName,
   keyOfStep,
   orderText,
@@ -15,12 +15,13 @@ import {
   type PlannedSong,
   sameKey,
   startKeys,
+  stepsBetween,
   startsWith,
 } from '@ordo/domain';
 import { BAND_ROUTES, type BandCodeMade, type BandDevice, type BandLeft } from '@ordo/protocol';
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Go } from './App.tsx';
-import { labelOf, notesAt, type Open } from './Chart.tsx';
+import { labelOf, notesAt, type Open, turnOf } from './Chart.tsx';
 import { keyOf, Lines } from './Lines.tsx';
 import { type Notes, notesNow, notesOff, notesOn } from './notify.ts';
 import { Qr, Scan } from './qr.tsx';
@@ -192,15 +193,21 @@ export function HomeHint() {
 export function Ready(p: { plan: BandPlan | undefined; onBack: () => void; onSignIn: () => void }) {
   const b = useBand();
   const [pedal, setPedal] = useState('');
+  const [wrong, setWrong] = useState('');
   const [tried, setTried] = useState(false);
   const [ticks, setTicks] = useState<ReadonlySet<string>>(new Set());
   const refused = useSyncExternalStore(wakeSubscribe, wakeRefused);
   useEffect(() => {
     void stayOn(true);
     const down = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement | null)?.closest('input')) return;
-      setPedal(e.key === ' ' ? 'Space' : e.key);
-      e.preventDefault();
+      const by = turnOf(e);
+      if (by === undefined) return;
+      if (by) e.preventDefault();
+      // Held down: its first press has been told, or was for the page before.
+      if (e.repeat) return;
+      // The last press counts: each switch of a pedal sends its own key.
+      setPedal(by ? (e.key === ' ' ? 'Space' : e.key) : '');
+      setWrong(by ? '' : e.key);
     };
     addEventListener('keydown', down);
     return () => {
@@ -308,14 +315,25 @@ export function Ready(p: { plan: BandPlan | undefined; onBack: () => void; onSig
         ? 'You play without one'
         : pedal
           ? `It works: ${pedal}`
-          : tried
-            ? 'Look at its battery, then at Bluetooth in the settings, then at its mode: it has to act as a keyboard (arrows or pages). Without it a touch at the edge turns'
-            : 'Listening now — press your pedal to test',
+          : wrong
+            ? `“${wrong}” turns nothing. Change the mode of your pedal: it has to act as a keyboard (arrows or pages)`
+            : tried
+              ? 'Look at its battery, then at Bluetooth in the settings, then at its mode: it has to act as a keyboard (arrows or pages). Without it a touch at the edge turns'
+              : 'Listening now — press your pedal to test',
       ok: noPedal || !!pedal || 'ask',
       act:
         noPedal || pedal ? undefined : (
           <>
-            <button type="button" className="bt" onClick={() => setTried(true)}>
+            <button
+              type="button"
+              className="bt"
+              onClick={(e) => {
+                setWrong('');
+                setTried(true);
+                // Touched, it would keep the Space or Enter of the pedal for itself.
+                if (e.detail) e.currentTarget.blur();
+              }}
+            >
               Nothing happens
             </button>
             <button
@@ -862,13 +880,26 @@ export function Paper(p: { plan: BandPlan; onBack: () => void }) {
   const b = useBand();
   const [who, setWho] = useState<Instrument>(b.mine().instrument ?? 'guitar');
   const [capo, setCapo] = useState(true);
+  const [asMe, setAsMe] = useState(true);
+  const own = who === (b.mine().instrument ?? 'guitar');
+  /** Their own way of reading is only for themselves: others get the band's key. */
+  const forMe = own && asMe;
   const all = b.songsOf(p.plan).filter((s) => !s.skipped);
   const [only, setOnly] = useState<ReadonlySet<string>>();
   const songs = only ? all.filter((s) => only.has(s.item)) : all;
   const printed = readPrinted(p.plan.id);
-  const sign = (s: PlannedSong) => `${s.key}|${orderText(s)}|${s.rev}|${s.note ?? ''}`;
+  const sign = (s: PlannedSong) => {
+    const { read, capo } = b.doc('mine', s.song) ?? {};
+    const numbers = b.mine().show === 'numbers';
+    return [
+      `${s.key}|${orderText(s)}|${s.rev}|${s.note ?? ''}`,
+      ...(read || capo || numbers ? [read, capo, numbers] : []),
+    ].join('|');
+  };
   const old = all.filter((s) => printed[s.item] !== undefined && printed[s.item] !== sign(s));
-  const me = startsWith[who];
+  const me = forMe ? b.mine() : startsWith[who];
+  const capos = forMe || (who === 'guitar' && !own);
+  const noCapo = !capo || !capos || who === 'two' || me.show === 'numbers';
   const now = new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
   return (
     <div className="paper light">
@@ -883,7 +914,12 @@ export function Paper(p: { plan: BandPlan; onBack: () => void }) {
             </option>
           ))}
         </select>
-        {who === 'guitar' && (
+        {own && (
+          <label>
+            <input type="checkbox" checked={asMe} onChange={(e) => setAsMe(e.target.checked)} /> As I read it
+          </label>
+        )}
+        {capos && (who === 'guitar' || all.some((s) => b.doc('mine', s.song)?.capo)) && (
           <label>
             <input type="checkbox" checked={capo} onChange={(e) => setCapo(e.target.checked)} /> With my capos
           </label>
@@ -927,36 +963,62 @@ export function Paper(p: { plan: BandPlan; onBack: () => void }) {
       </div>
       {songs.map((s) => {
         const from = parseKey(s.usual ?? s.key);
-        const c = who === 'guitar' && capo ? (b.doc('mine', s.song)?.capo ?? 0) : 0;
+        const mine = b.doc('mine', s.song) ?? {};
+        // A song without a key cannot be moved to another one.
+        const read = (forMe && from && mine.read) || s.key;
+        const c = noCapo || !parseKey(read) ? 0 : (mine.capo ?? 0);
+        const reads = (k: string) => (c ? `: read ${keyBy(k, -c)}` : '');
         const starts = from
           ? startKeys(
               s.sections.map((x) => ({ id: x.id, chart: x.lines })),
               from,
             )
           : undefined;
-        const k = parseKey(s.key);
+        /** A key written in the song, as it is where that is read in `key`; the same as readChart. */
+        const moved = (k: string, key: string | undefined) => {
+          const to = parseKey(key);
+          return from && to && !sameKey(k, keyName(from)) ? keyBy(k, stepsBetween(from, to)) : key;
+        };
+        let last = read;
         return (
           <article key={s.item}>
             <h1>{s.title}</h1>
             <p className="meta">
               <b>
-                {s.key ?? 'No key'}
-                {c && k ? `, capo ${c}: read ${keyName(keyAt(k, -c))}` : ''}
+                {read ?? 'No key'}
+                {c ? `, capo ${c}${reads(read!)}` : ''}
+                {s.key && !sameKey(read, s.key) ? ` · Band: ${s.key}` : ''}
               </b>
               <span>{[s.tempo, s.time].filter(Boolean).join(' · ')}</span>
               <span>{orderText(s)}</span>
               <span>Printed {now}</span>
             </p>
             {s.note && <p className="setnote">{s.note}</p>}
-            <div className={`body${me.columns === 2 ? ' two' : ''}`}>
+            <div className={`body${startsWith[who].columns === 2 ? ' two' : ''}`}>
               {s.steps.map((st, i) => {
                 const sec = s.sections.find((x) => x.id === st.section);
                 if (!sec) return null;
-                const key = keyOfStep(s.key, st.up);
+                const key = keyOfStep(read, st.up);
+                const by = st.up - (s.steps[i - 1]?.up ?? 0);
+                const began = starts?.get(sec.id);
+                const at = began ? moved(keyName(began), key) : key;
+                // Numbers are the same in every key: another one than at the top or just before is named.
+                const named = me.show === 'numbers' && !!at && !(sameKey(at, read) && sameKey(at, last));
+                const turn = sec.lines.findLast((l) => parseKey(l.key))?.key;
+                last = turn ? moved(turn, key) : at;
                 return (
                   // biome-ignore lint/suspicious/noArrayIndexKey: a place of the order is known by its number
                   <section key={i}>
-                    <h3>{labelOf(s, i)}</h3>
+                    <h3>
+                      {labelOf(s, i)}
+                      {by !== 0 && at && (
+                        <em className="up">
+                          {by > 0 ? 'Up' : 'Down'} to {at}
+                          {reads(at)}
+                        </em>
+                      )}
+                      {by === 0 && named && <small> · in {at}</small>}
+                    </h3>
                     {notesAt(s, st, p.plan.id).map(({ doc, data }) => (
                       <em className="note" key={doc.id}>
                         {data.text}
@@ -973,6 +1035,8 @@ export function Paper(p: { plan: BandPlan; onBack: () => void }) {
                       {...(starts?.get(sec.id) ? { began: starts.get(sec.id)! } : {})}
                       words={me.show === 'words'}
                       brief={!!me.brief}
+                      lang={(forMe && me.lang) || 'both'}
+                      sounds
                     />
                   </section>
                 );
