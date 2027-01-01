@@ -24,7 +24,7 @@ import { nameForNextUse } from './deckList.ts';
 import { boothWarning, type Shared, takeOutWords } from './shareRules.ts';
 import { goWhereItLands, homeListsNow, landing, placeQuery } from './homeStore.ts';
 import { editHash } from './route.ts';
-import { starterDeck, type StarterId } from './starters.ts';
+import { newStarterDeck, type StarterId } from './starters.ts';
 import { saidTrashed } from '../services/trash.ts';
 
 /**
@@ -40,7 +40,7 @@ export function refused(e: unknown, what: 'deck' | 'folder'): string {
 
 /** `team`: whose it is when it goes into no folder (`newIn`). */
 export async function newDeck(starter: StarterId, wanted?: string, team?: string): Promise<void> {
-  const s = starterDeck(starter);
+  const s = newStarterDeck(starter);
   // A folder that is only to be looked at takes nothing new.
   const folderId = landing(homeListsNow(), wanted);
   const p: Presentation = {

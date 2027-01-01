@@ -390,8 +390,12 @@ test('a new deck gets slides, another layout and moved boxes, and goes back to a
     await tap(p, 'Delete slide 2');
     await expect(p.locator('[data-slide-position]')).toContainText('Slide 2 of 6');
 
-    // Another layout keeps the words.
+    // An empty box says what it asks for; another layout keeps the words.
     await tap(p, 'Slide 3');
+    await part(p, 'Empty: First point').tap();
+    await expect(words(p)).toHaveValue('');
+    await words(p).fill('First point');
+    await tap(p, 'OK');
     await tap(p, 'Layout');
     await tap(p, 'Two columns');
     await expect(part(p, 'First point')).toBeVisible();
