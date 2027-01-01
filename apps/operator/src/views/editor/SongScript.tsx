@@ -108,6 +108,8 @@ export function scriptEdits(readOnly: boolean, showWords: () => void) {
 export function SongScript(props: {
   p: Presentation;
   readOnly: boolean;
+  /** Who else has this slide: it alone is only looked at then. */
+  holderOf?: (slideId: string) => string | undefined;
   /** The open slide. */
   selected: string | undefined;
   /** The made title slide is the open one. */
@@ -121,7 +123,7 @@ export function SongScript(props: {
   /** On a phone a slide has one button, which opens its sheet; the others are in there and in the bar over the keyboard. */
   onSlideMore?: (slide: Slide) => void;
 }) {
-  const { p, readOnly, selected, previewingTitle, setPreviewingTitle, slideMenu } = props;
+  const { p, readOnly, holderOf, selected, previewingTitle, setPreviewingTitle, slideMenu } = props;
   const { onAddStep, onSongInfo, onNoTitleSlide, onSlideMore } = props;
   const ccliLicense = useLibrary((s) => s.data.settings.general.ccliLicense);
   const { splitInto, splitAtCursor, updateSlideText, addAndFocus } = scriptEdits(readOnly, () =>
@@ -273,6 +275,8 @@ export function SongScript(props: {
             <div className="col" style={{ gap: 10 }}>
               {sec.slides.map((slide) => {
                 const number = numbers.get(slide.id)!;
+                const holder = holderOf?.(slide.id);
+                const off = readOnly || !!holder;
                 const isSelected = !previewingTitle && slide.id === selected;
                 const text = scriptText(slide);
                 const nonEmptyLines = scriptLines(text).length;
@@ -325,6 +329,11 @@ export function SongScript(props: {
                               Blank (background only)
                             </span>
                           )}
+                          {holder && (
+                            <span className="tag amber" data-slide-holder>
+                              {holder} is editing
+                            </span>
+                          )}
                           {onSlideMore && slide.hidden && <span className="tag small">Hidden</span>}
                         </div>
 
@@ -349,7 +358,7 @@ export function SongScript(props: {
                               <button
                                 type="button"
                                 className="small"
-                                disabled={readOnly}
+                                disabled={off}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   splitInto(slide.id, twoLinePieces);
@@ -363,7 +372,7 @@ export function SongScript(props: {
                               <button
                                 type="button"
                                 className="small ghost"
-                                disabled={readOnly}
+                                disabled={off}
                                 onMouseDown={(e) => e.preventDefault()}
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -387,7 +396,7 @@ export function SongScript(props: {
                               <button
                                 type="button"
                                 className="small ghost"
-                                disabled={readOnly}
+                                disabled={off}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   change((prev) =>
@@ -404,7 +413,7 @@ export function SongScript(props: {
                             <button
                               type="button"
                               className="small ghost danger icon-btn"
-                              disabled={readOnly}
+                              disabled={off}
                               title="Delete slide"
                               aria-label={`Delete slide ${number}`}
                               onClick={(e) => {
@@ -425,6 +434,8 @@ export function SongScript(props: {
                         rows={Math.max(2, text.split('\n').length)}
                         value={text}
                         disabled={readOnly}
+                        // Pressed to see who has it: read-only, not disabled, so the press opens the slide.
+                        readOnly={off}
                         placeholder={
                           onSlideMore
                             ? 'Type the words. Left empty, the slide shows the background only.'
@@ -445,7 +456,7 @@ export function SongScript(props: {
                           }
                           if (!composing(e) && e.altKey && e.key === 'Enter') {
                             e.preventDefault();
-                            splitAtCursor(slide.id);
+                            if (!off) splitAtCursor(slide.id);
                           }
                         }}
                         onChange={(e) => updateSlideText(slide.id, e.target.value, e.target.selectionEnd)}
@@ -455,6 +466,7 @@ export function SongScript(props: {
                         slide={slide}
                         number={number}
                         readOnly={readOnly}
+                        held={!!holder}
                         onFocus={() => {
                           setPreviewingTitle(false);
                           selectSlide(slide.id);
@@ -492,14 +504,18 @@ export function SongScript(props: {
 function ScriptNotes({
   slide,
   number,
-  readOnly,
+  readOnly: closed,
+  held,
   onFocus,
 }: {
   slide: Slide;
   number: number;
   readOnly: boolean;
+  /** Someone else has the slide. */
+  held: boolean;
   onFocus: () => void;
 }) {
+  const readOnly = closed || held;
   const field = useRef<HTMLTextAreaElement>(null);
   const notes = slide.notes ?? '';
   const commit = (next: string, discrete?: boolean) => {
@@ -534,7 +550,8 @@ function ScriptNotes({
         className="reflow-chord-input"
         rows={Math.max(1, Math.min(4, notes.split('\n').length))}
         value={notes}
-        disabled={readOnly}
+        disabled={closed}
+        readOnly={readOnly}
         placeholder={
           readOnly
             ? 'No notes on this slide'

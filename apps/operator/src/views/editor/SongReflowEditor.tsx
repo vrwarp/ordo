@@ -42,11 +42,13 @@ export function SongReflowEditor(props: {
   readOnly: boolean;
   selectedSlideId?: string;
   onSwitchToCanvas: () => void;
+  /** Who else has this slide: it alone is only looked at then. */
+  holderOf?: (slideId: string) => string | undefined;
   banners?: ReactNode;
   /** B4 song tools (default `SONG_TOOLS_ON`): the Re-flow control; injected so both ways are tested. */
   songTools?: boolean;
 }) {
-  const { presentation: p, readOnly, selectedSlideId, onSwitchToCanvas, banners } = props;
+  const { presentation: p, readOnly, selectedSlideId, onSwitchToCanvas, holderOf, banners } = props;
   const songTools = props.songTools ?? SONG_TOOLS_ON;
   const ccliLicense = useLibrary((s) => s.data.settings.general.ccliLicense);
   const openSlideId = useEditor((s) => s.slideId);
@@ -430,10 +432,11 @@ export function SongReflowEditor(props: {
                 <SongScript
                   p={p}
                   readOnly={readOnly}
+                  holderOf={holderOf}
                   selected={selectedSlideId ?? openSlideId}
                   previewingTitle={previewingTitle}
                   setPreviewingTitle={setPreviewingTitle}
-                  slideMenu={(slide) => slideMenu(p, slide, readOnly, songTools)}
+                  slideMenu={(slide) => slideMenu(p, slide, readOnly || !!holderOf?.(slide.id), songTools)}
                   onAddStep={(id) => setArrangementSections([...arrangementIds, id])}
                   onSongInfo={() => setShowSongInfo((v) => !v)}
                   onNoTitleSlide={() => toggleTitleSlide(false)}

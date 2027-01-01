@@ -496,6 +496,8 @@ cells in place of the shape fields).
   'Slide Canvas' switches): the sections as cards, each slide's words in a field, the arrangement's steps,
   chords and notes, and the screen previews beside them; 'Song info' has the fields of the Presentation panel's
   song section (`SongInfoFields.tsx`), and a slide's right-click menu is the slide list's (`slideMenu.ts`).
+  A slide someone else is editing (design/31 W4) is named so and is locked alone; opened, it has the bar with
+  'Ask for it' and 'Take over'. A change, an undo or a redo that would touch it is refused.
   A field shows the slide's lyric object's own stored
   text (`scriptText`: its `lyricObjectId`, else its first text box), never `firstText`, which writes
   automatic numbers and bullets into the text for bands and labels; it writes through the same `editText` as

@@ -92,6 +92,7 @@ export function nudge(dx: number, dy: number): void {
  */
 export function useEditorKeys({
   readOnly,
+  canSave,
   readOnlyNow,
   tools,
   present: presentRef,
@@ -107,6 +108,8 @@ export function useEditorKeys({
 }: {
   /** Nothing here can be changed. */
   readOnly: boolean;
+  /** The deck may be saved: also while someone else has the open slide. */
+  canSave: boolean;
   /** The same as it is now, for what finishes later. */
   readOnlyNow: RefObject<boolean>;
   tools: EditorTools;
@@ -233,7 +236,7 @@ export function useEditorKeys({
     [deckKeys, readOnlyNow],
   );
 
-  // The refs and setters never change: the listeners are bound again for the first three only.
+  // The refs and setters never change: the listeners are bound again for the first four only.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // A control that handled the key itself (a radio group's arrows, a menu's Escape) keeps it.
@@ -250,7 +253,7 @@ export function useEditorKeys({
       }
       if (ctrl && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (!readOnly && place !== 'dialog') void save();
+        if (canSave && place !== 'dialog') void save();
         return;
       }
       if (e.altKey && !ctrl && keyLetter(e) === 'n' && place !== 'dialog') {
@@ -606,6 +609,7 @@ export function useEditorKeys({
     };
   }, [
     readOnly,
+    canSave,
     pasteClipboardPayload,
     tools,
     presentRef,
