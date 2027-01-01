@@ -396,7 +396,9 @@ async function relock(page: Page): Promise<Page> {
   return page;
 }
 
-test('the last words before a reload are offered again', async ({ browser }) => {
+test('the last words before a reload are saved by the next page, unasked, as nobody else changed the deck', async ({
+  browser,
+}) => {
   await world(browser, async ({ hub, maria }) => {
     await openDeck(maria, await makeDeck(maria, 'Sermon', [{ id: 'one', objects: [], notes: '' }]));
     // Without the hub the page comes from this browser, once it is kept there.
@@ -410,14 +412,20 @@ test('the last words before a reload are offered again', async ({ browser }) => 
     await maria.keyboard.type(' about the last word');
     await maria.reload();
     await hub.start();
-    await expect(maria.getByRole('dialog')).toContainText('Restore unsaved drafts?', { timeout: 60_000 });
-    await maria.getByRole('dialog').getByRole('button', { name: 'Restore', exact: true }).click();
     await expect
-      .poll(async () =>
-        (
-          await ask<{ presentations: { title: string }[] }>(maria, 'GET', 'library/snapshot')
-        ).presentations.map((p) => p.title),
+      .poll(
+        async () => {
+          const r = await ask<{ presentations: { title: string }[] }>(maria, 'GET', 'library/snapshot').catch(
+            () => undefined,
+          );
+          return r?.presentations?.map((p) => p.title);
+        },
+        { timeout: 60_000 },
       )
       .toContain('Sermon about the last word');
+    await expect(
+      maria.getByText('Saved changes you made earlier to “Sermon about the last word”.'),
+    ).toBeVisible();
+    await expect(maria.getByRole('dialog')).toHaveCount(0);
   });
 });

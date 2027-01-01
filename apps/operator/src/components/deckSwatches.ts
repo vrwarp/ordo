@@ -74,7 +74,7 @@ function scanColors(p: Presentation | undefined): { color: Rgba; n: number; firs
           add(style.color);
           addGradient(style.paint);
           for (const r of list(o.runs)) add(rec(r).color);
-        } else if (o.type === 'shape') {
+        } else if (o.type === 'shape' && !o.qr) {
           add(o.fill);
           addGradient(o.gradient);
           const table = rec(o.table);

@@ -5,12 +5,13 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { movesNote } from '../../lib/generated.ts';
 import { filesForKinds, kindsText, mediaAccept } from '../../lib/mediaKinds.ts';
+import { isPresentationPicture, setAside } from '../../lib/mediaUse.ts';
 import { addToSharedMedia } from '../../services/sharedMedia.ts';
 import { svgNote, tileHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { thisApp, useSession } from '../../state/session.ts';
 import { toast } from '../../state/toasts.ts';
-import { DropZone, MEDIA_ACCEPT, uploadFiles, UploadProgress } from '../library/mediaShared.tsx';
+import { DropZone, MEDIA_ACCEPT, SlideImages, uploadFiles, UploadProgress } from '../library/mediaShared.tsx';
 import { useEditor } from './editorStore.ts';
 import { MEDIA_TABS, type MediaTab, mediaTabOf, mediaTabs, namesIn } from './mediaTabs.ts';
 
@@ -46,7 +47,8 @@ export function notChoosable(
  * it lists, opens and uploads only those kinds: an image picker takes images only (design/27 §11 item 6).
  * With `needsSize` an item whose size is not known yet (just uploaded, still processing) is listed but cannot
  * be chosen until it is (`notChoosable`). Each thumbnail is a button named by the media name. Where a background
- * is picked and the venue uses generated backgrounds (`settings.motion.enabled`), they are a tab of their own.
+ * is picked and the venue uses generated backgrounds (`settings.motion.enabled`), they are a tab of their own. In Decks the
+ * pictures of imported presentations are set aside, as in Booth's Media tab, except those the open deck shows.
  */
 export function MediaPickerDialog(props: {
   title: string;
@@ -63,19 +65,23 @@ export function MediaPickerDialog(props: {
   const access = useLibrary((s) => s.data.access?.media);
   const person = useSession((s) => !!(s.me?.person ?? s.offlinePerson));
   const deck = useEditor((s) => s.draft);
-  const inDeck = useMemo(() => (access ? namesIn(deck) : new Set<string>()), [access, deck]);
+  const decks = thisApp() === 'decks';
+  const inDeck = useMemo(() => (access || decks ? namesIn(deck) : new Set<string>()), [access, decks, deck]);
   const tabs = access ? mediaTabs(media, access, thisApp(), person, inDeck) : [];
   const [chosenTab, setTab] = useState<MediaTab>('shared');
   const tab = tabs.includes(chosenTab) ? chosenTab : 'shared';
   const motion = useLibrary((s) => s.data.settings.motion);
   const [q, setQ] = useState('');
+  const [slideImages, setSlideImages] = useState(false);
+  const hasSlideImages =
+    decks && media.some((m) => isPresentationPicture(m) && (!props.kinds || props.kinds.includes(m.kind)));
   const [all, setAll] = useState(!props.backgroundsFirst);
   const [kindFilter, setKindFilter] = useState<'all' | 'image' | 'video' | 'generated'>('all');
   const showKindTabs = !props.kinds || props.kinds.length > 1;
   const canGenerate =
     motion?.enabled === true && !!props.backgroundsFirst && (!props.kinds || props.kinds.includes('image'));
   const generated = canGenerate && kindFilter === 'generated';
-  const list = useMemo(
+  const matches = useMemo(
     () =>
       media.filter(
         (m) =>
@@ -89,6 +95,10 @@ export function MediaPickerDialog(props: {
           (!q || m.name.toLowerCase().includes(q.toLowerCase())),
       ),
     [media, q, all, props.kinds, showKindTabs, kindFilter, access, tab, inDeck],
+  );
+  const { shown: list, aside } = useMemo(
+    () => setAside(matches, !decks || slideImages, inDeck),
+    [matches, decks, slideImages, inDeck],
   );
   return (
     <Dialog title={props.title} onClose={props.onClose} width={900}>
@@ -150,6 +160,7 @@ export function MediaPickerDialog(props: {
               media
             </label>
           )}
+          {hasSlideImages && !generated && <SlideImages on={slideImages} onChange={setSlideImages} />}
         </div>
         {generated ? (
           <Suspense fallback={<span className="muted">Loading…</span>}>
@@ -181,6 +192,19 @@ export function MediaPickerDialog(props: {
               }}
             />
             <UploadProgress />
+            {/* A search never passes over them without a word. */}
+            {aside.length > 0 && (!!q || !list.length) && (
+              <div className="row" data-slide-images-aside>
+                <span className="muted">
+                  {aside.length === 1
+                    ? `1 slide image from an imported presentation ${q ? 'also matches' : 'is hidden'}.`
+                    : `${aside.length} slide images from imported presentations ${q ? 'also match' : 'are hidden'}.`}
+                </span>
+                <button type="button" className="small" onClick={() => setSlideImages(true)}>
+                  Show
+                </button>
+              </div>
+            )}
             <div
               style={{
                 display: 'grid',
@@ -250,7 +274,7 @@ export function MediaPickerDialog(props: {
                 );
               })}
             </div>
-            {!list.length && (
+            {!list.length && !(q && aside.length) && (
               <span className="muted">
                 {q
                   ? 'Nothing found'

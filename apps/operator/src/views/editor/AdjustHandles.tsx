@@ -8,6 +8,7 @@ import { useEditorTools } from './editorTools.ts';
 import { createFrameWriter, onLockEngage } from './lockedWrite.ts';
 import { updateObject } from './ops.ts';
 import { isLocked } from './ops/group.ts';
+import { pairSelected } from './ops/shapeText.ts';
 import { withAdjPairs } from './ops/shapes.ts';
 import { handleTitle } from './shapeAdjLabels.ts';
 import {
@@ -36,11 +37,15 @@ export function AdjustHandles(props: { objects: readonly SlideObject[]; scale: n
   const ids = useEditor((s) => s.objectIds);
   const id = useEditor((s) => s.objectId);
   const editing = useEditor((s) => s.inlineEditingId);
-  const o = props.objects.find((x): x is ShapeObject => x.id === id && x.type === 'shape');
+  // A shape with its words is adjusted as the shape alone is.
+  const pair = pairSelected(props.objects, ids);
+  const o = props.objects.find(
+    (x): x is ShapeObject => x.id === (pair?.shape.id ?? id) && x.type === 'shape',
+  );
   const on =
     tools.shapes &&
     !props.readOnly &&
-    ids.length === 1 &&
+    (ids.length === 1 || !!pair) &&
     !editing &&
     !!o?.geom?.preset &&
     !o.table &&

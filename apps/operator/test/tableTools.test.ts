@@ -150,6 +150,7 @@ describe('the Table section of the Object panel', () => {
     expect(OBJECT_SECTIONS.map((s) => s.id)).toEqual([
       'table',
       'chart',
+      'qr',
       'picture-effects',
       'shape-effects',
       'picture-look',

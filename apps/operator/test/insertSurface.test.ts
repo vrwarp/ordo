@@ -92,6 +92,7 @@ describe('one registry for every surface (insertKinds.ts)', () => {
       'progress',
       'chart',
       'countdown',
+      'qr',
     ]);
   });
   it('desktop, coarse and palette list identical entries in the same order', () => {
@@ -109,6 +110,7 @@ describe('one registry for every surface (insertKinds.ts)', () => {
       'shape',
       'table',
       'countdown',
+      'qr',
     ]);
     expect(insertEntries(ALL_ON).map((k) => k.id)).toEqual(INSERT_KINDS.map((k) => k.id));
     expect(insertEntries({ ...ALL_ON, wordart: false }).map((k) => k.id)).not.toContain('wordart');

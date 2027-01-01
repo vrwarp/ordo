@@ -4,7 +4,13 @@ import type { EditorTools } from './editorTools.ts';
 import { GRID_KEYS, gridMove } from './InsertPopover.tsx';
 import type { InsertKindId } from './insertKinds.ts';
 import { newShape } from './ops.ts';
-import { ChartGallery, ProgressGallery, ShapeInsertGallery, WordArtGallery } from './editorParts.tsx';
+import {
+  ChartGallery,
+  ProgressGallery,
+  QrGallery,
+  ShapeInsertGallery,
+  WordArtGallery,
+} from './editorParts.tsx';
 import type { InsertColours } from './shapeInsert.ts';
 import { TableGallery } from './TableInsertPicker.tsx';
 
@@ -108,6 +114,8 @@ export function galleryFor(id: InsertKindId, props: GalleryProps): ReactNode | u
       return props.tools.wordart ? <WordArtGallery {...props} /> : undefined;
     case 'chart':
       return props.tools.charts ? <ChartGallery {...props} /> : undefined;
+    case 'qr':
+      return <QrGallery {...props} />;
     case 'countdown':
       return (
         <Suspense fallback={<span className="muted">Loading…</span>}>

@@ -55,10 +55,18 @@ function wordAreas(o: TextObject): LinkArea[] {
   );
 }
 
-/** The links of a slide as it is shown, the topmost last. */
-export function linkAreas(s: Pick<Slide, 'objects'>): LinkArea[] {
+/** What a QR code opens, when that is an address. */
+function qrLink(o: SlideObject): string | undefined {
+  return o.type === 'shape' && o.qr && /^(https?|mailto|tel):/i.test(o.qr) ? safeLink(o.qr) : undefined;
+}
+
+/**
+ * The links of a slide as it is shown, the topmost last. `codes`: a QR code is a link too, for someone who reads the
+ * deck on the phone they would scan it with. Not while presenting: a click there goes on to the next slide.
+ */
+export function linkAreas(s: Pick<Slide, 'objects'>, codes = false): LinkArea[] {
   return s.objects.flatMap((o) => {
-    const own = safeLink(o.link);
+    const own = safeLink(o.link) ?? (codes ? qrLink(o) : undefined);
     const { x, y, w, h } = o.box;
     return [
       ...(own ? [{ ...turned(o, { x, y, w, h }), link: own }] : []),

@@ -1,6 +1,7 @@
 /** Objects added to a slide, up to what a slide may hold. */
 import type { SlideObject } from '@ordo/domain';
 import { change, selectObject, useEditor } from '../editorStore.ts';
+import { freshGroup } from '../ops/group.ts';
 import { addRefusalText, canAdd, hasThemePictures } from '../ops/index.ts';
 import { addObject, getSlide, updateSlide } from '../ops.ts';
 import { pinLyricBox, stageTextChanges } from '../insertPlace.ts';
@@ -59,6 +60,13 @@ export function insertOnSlide(
   const before = s.draft ? getSlide(s.draft, slideId) : undefined;
   if (!before) return undefined;
   const text = objects.some((o) => o.type === 'text');
+  // Things inserted as one group get a number of their own on this slide.
+  if (objects.some((o) => o.origin?.group !== undefined)) {
+    const group = freshGroup(new Set(before.objects.flatMap((o) => o.origin?.group ?? [])));
+    objects = objects.map((o) =>
+      o.origin?.group === undefined ? o : { ...o, origin: { ...o.origin, group } },
+    );
+  }
   change((p) => {
     let q = text ? updateSlide(p, slideId, (sl) => pinLyricBox(p, sl)) : p;
     for (const o of objects) q = addObject(q, slideId, o);

@@ -65,6 +65,7 @@ export const OBJECT_BAR_ORDER = {
   multi: 100,
   text: 200,
   shape: 300,
+  qr: 350,
   picture: 400,
   neutral: 10_000,
 } as const;

@@ -372,12 +372,20 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   stores (and for a live service: "Leaving during a service" below), bypassed after flushing `JsonStore('ordo-drafts')` during automated `bye: version` hub updates and explicit
   `Discard & Sign out`. On startup (once the library has loaded and while no service runs live on this PC),
   `checkStartupDraftRecovery` drops journal entries that already match the hub (a deck is asked of the hub itself, for 3 s at most:
-  the library may be this computer's older copy, from before a save that landed as the page was left) and prompts `Restore unsaved drafts?`
+  the library may be this computer's older copy, from before a save that landed as the page was left), puts back and saves what Decks can without asking (next), and prompts `Restore unsaved drafts?`
   (`[Restore]` / `[Discard all]`). On a device that runs services the prompt waits until the page knows the live
   state (`mayPromptRecovery`: the hub's first `live.state` since the load, `stateKnown`; with the hub unreachable,
   the startup wait and what the core restored), and looks again just before the dialog opens: decided on the empty
   state a reloaded page starts with, it covered the live view in the middle of a service and kept Right and Escape
   to itself until it was answered.
+- **Decks asks only when there is something to decide** (`unasked`, draftRecovery.ts). It saves every change by itself, so a draft whose save never
+  reached the hub is put back and saved, and "Saved changes you made earlier to “<deck>”." is said once the hub has it
+  (`putBack`, store/save.ts). Only where nobody else changed the deck: the hub answers, and has the version the draft was made from, or this
+  page's own save that got no answer. It is saved on that version, so somebody who saves in between is met as at any save (409,
+  then merged, both versions of a slide kept), and as a version of its own in the history, not folded into an earlier automatic one. The old
+  entry goes when this page's own is in the journal, and that one when the hub has the deck. It asks as before when somebody else changed
+  the deck, this person may no longer change it or it is gone, the hub does not say, two pages left a draft of it, the page has unsaved changes in
+  it, it waits for Done on a phone, or the page that wrote it may be open still (`surelyLeft`: without https nobody can tell). Booth always asks.
 - **Whose draft it is.** Two tabs may hold unsaved work on one deck, and a reloaded page opens the deck again before anybody has answered for the
   draft of the page before it. So the journal knows which page load wrote an entry (`owners`): a page writes and removes only its own,
   and moves another's aside to `<key>#<page>` before it takes the plain key. `Restore` takes them oldest first. A deck that somebody has typed in again since gets both, box by box; where they meet, Decks keeps
@@ -661,7 +669,7 @@ cells in place of the shape fields).
   (indent) and an offered verse (take it) have the key first. Escape ends the typing. In Booth Tab then goes from control
   to control, as it does with a box only selected. In Decks on a computer it goes from thing to thing on the slide (`tabSelection`:
   in the order of the stack, a group as one, locked things too, not the fixed background; with nothing selected the first, or
-  the last with Shift), and Enter types in a box. Past the last thing, or before the first, the key is the browser's
+  the last with Shift), and Enter types in a box or a shape. Past the last thing, or before the first, the key is the browser's
   again, so nobody is held on the slide: Shift+Tab, Tab is the short way out from nothing selected. A picked table cell has its
   Tab first. The backing field sits on the stage at the caret (`caretOnSlide` × the stage scale, turned
   with its box), so an input method's candidate window opens by the text being typed. Keys an input method
@@ -683,7 +691,7 @@ cells in place of the shape fields).
   shape with its text) selects the whole group, a click on an object already selected keeps the selection
   (so the press can drag it), Alt-click or a long press under a finger (500 ms) selects one member, and
   Shift-click adds or takes out an object's group (Shift+Alt one member). The Transformer spans every
-  selected object: a drag of any of them moves them all (the group box snaps as one), its handles scale every
+  selected object (but for a shape with its words, "Words in a shape" below): a drag of any of them moves them all (the group box snaps as one), its handles scale every
   member's box about the group box (font sizes, insets and stroke widths do not scale) and turn them about
   its center. Delete, Ctrl+D (the copy is a group of its own, 20 px off, selected), the arrow keys and the
   touch nudge bar, the z-order buttons (the selection moves as one contiguous block) and Ungroup (toolbar;
@@ -865,7 +873,7 @@ Every bar is built alike, so that one learned is all of them:
 _One registry of Insert entries (`views/editor/insertKinds.ts`) drives the desktop island, the coarse Insert panel
 and the Command Palette's Insert group (switch `INSERT_SURFACE_ON`, `editorTools.ts`; off is 0.14.0's island and
 flat Add menu, pinned by `test/insertSurfaceOff.test.ts`)._ Entries in order (`INSERT_KINDS`): `+ Text`, `+ Picture`,
-`+ Video`, `Shape`, `Line`, `Table`, `WordArt`, `Progress`, `Chart`; an entry whose track's switch is off is
+`+ Video`, `Shape`, `Line`, `Table`, `WordArt`, `Progress`, `Chart`, `Countdown`, `QR code`; an entry whose track's switch is off is
 left out (`Line` and `Progress` with `SHAPE_TOOLS_ON`, `WordArt` with `WORDART_EDIT_ON`, `Chart` with
 `CHART_ON`), the others keep their order. On a laptop the
 island shows them as buttons (galleries with a caret) and folds them from the right into `More…` when the toolbar is
@@ -1115,7 +1123,8 @@ focus and typing searches; under a finger nothing takes the focus. A tile insert
 color with 3:1 contrast (`pickDeckColour`; lines white or black, white over pictures): a preset stores its nearest
 legacy kind beside `geom.preset`; Rectangle, Oval, Line, Arrow and Double arrow store legacy objects. Callouts and
 word banners come with a text box in the preset's text rectangle, readable on the fill, typed into at once (one
-undo step for both; the panel's "Words are a separate text box" selects it). `Progress` asks for Goal, Raised and a
+undo step for both, grouped with it since ADR 0043, "Words in a shape" below; for one made before, the panel's "Words are
+a separate text box" selects it). `Progress` asks for Goal, Raised and a
 prefix and inserts a track, a fill as wide as the share and a label, three plain objects in one undo step. Editing:
 the shape bar's one `Change shape v` (replacing the legacy select and the name pill) and the Shape section's name,
 `Change shape` and Adjust sliders named by `shapeAdjLabels.ts` (only adjust values a handle moves; presets outside
@@ -1127,6 +1136,37 @@ picture's Crop to shape (any closed preset, None first) replaces the two-mask ch
 the picture bar; the context menu's Change shape and Flip use the same writes. Tested by `test/shapeTools.test.ts`
 (handle property test over all 120 handle presets), `test/shapeUi.test.ts`, `e2e/editor-shapes.spec.ts` and
 `e2e/ipad/shapes.spec.ts` (touch audit with each gallery and the Shape section open).
+
+### Words in a shape (ADR 0043)
+
+- **Stored** as the PowerPoint import stores them: a `TextObject` right over its `ShapeObject` in one `origin.group`
+  (design/27 §6). Centered both ways, shrunk to fit, white or black, whichever reads on the fill (`ops/shapeText.ts`).
+- **Which text is the shape's** (`shapeTextPairs`): the one in the shape's text area (`textAreaOf`: the preset's text
+  rectangle at its size and adjust values, flipped and turned with it, within 2 px), or the one PowerPoint had as the same
+  shape (`origin.shapeId`) while its center lies in the shape. Any other text grouped with a shape is not. Not the words of
+  a line, table, chart, picture place, QR code or locked object.
+- **Typing**: a double-click on the shape or its words, Enter with either selected, "Add text" or "Edit text" in the
+  right-click menu; a finger double-taps or uses the same button, and types in the panel as in any text box
+  (`actions/shapeText.ts`). A shape without words gets its box with the first edit: until then it is only
+  `EditorState.shapeWords`, drawn and typed in but in no draft, so nothing typed leaves nothing to save or undo. Left empty,
+  the box goes without a step of its own and the shape leaves the group (`store/shapeWords.ts`).
+- **As one**: a click selects both, a second click takes neither alone (Alt-click does), and there is no group outline. The
+  Transformer holds the shape; its words wrap again as it is dragged. Whatever reshapes the shape (a handle, the W and H
+  fields, an adjust handle, Change shape, a flip) puts the words in the new area (`followShapes`, in `change()`); their size
+  never changes. The bar has the shape's fill and outline beside the words' look; the panel has a Shape | Text switch. The
+  Motion panel has one row for the two.
+- **In a larger group** the pair is one member: a second click selects both, Escape goes from the words to the pair to the
+  group, and the group scales the two as it scales the rest. Ungroup leaves each pair together; on a pair alone it parts it.
+
+### QR codes (ADR 0043)
+
+Insert, QR code asks for a link, or any words, up to 213 bytes, and says what it opens (`church.org/give` gets its
+https://). `ops/qr.ts` makes one shape: `decor` is a white square and the dark modules as one outline (so no seam shows
+between them), `qr` the text, `alt` "QR code for …". Double-click, Enter or Change link… gives it another link in its
+place, one undo step. It stays square on every resize, and fill, outline, opacity, flips, effects and Change shape are left
+out. On a shared link's page and in a downloaded PowerPoint file the code is also a link (`linkAreas(slide, true)`), for
+someone who reads it on the phone they would scan it with; while presenting, a click on it is Next. `e2e/editor-insert.spec.ts`
+and `e2e/decks-editing.spec.ts` read it off the live output, a show and a shared deck.
 
 ### Table editing
 
@@ -1419,7 +1459,9 @@ it (the hub does not accept HEIC), videos as MOV or MP4.
 ## Media library
 
 The Media tab hides the pictures imports make for presentations (pages tagged `document`, native-import
-pictures tagged `pptx`) unless 'Slide pictures' is ticked (design/27 §11 item 15). Deleting
+pictures tagged `pptx`) unless 'Slide images' is ticked (design/27 §11 item 15). Every picker of Decks
+(`MediaPickerDialog`) does the same with the same switch and rule (`setAside`, lib/mediaUse.ts), except for the pictures the
+open deck shows, and a search says how many of them match and offers to show them; in Booth the picker lists all. Deleting
 media that stored presentations or playlists use (a playlist's media item, an item's background or its
 music) names them in the confirmation first, since a missing picture or media item refuses goLive and
 missing music leaves the pre-service loop silent: the hub answers such a `DELETE /media/:id` with 409

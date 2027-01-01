@@ -1,12 +1,13 @@
 import { type Box, type SlideObject, TEXT_OVERFLOW_LABEL } from '@ordo/domain';
 import { type ReactNode, useRef, useState } from 'react';
 import { BoxEditor, NumberField, Select } from '../../components/fields.tsx';
-import { setSelectionBox, ungroupSelection } from './actions.ts';
-import { selectObject, selectObjects, useEditor } from './editorStore.ts';
+import { setSelectionBox } from './actions.ts';
+import { ungroupSelection, setPairBox } from './actions/groups.ts';
+import { selectObject, selectObjects, slideInEdit, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { LOCKED_LABEL, objectLabel } from './objectName.ts';
-import { getSlide } from './ops.ts';
 import { groupBox, groupMembers, hasGroup, isLocked, keepsAspect } from './ops/group.ts';
+import { pairOf, pairSelected } from './ops/shapeText.ts';
 
 /*
  * The Object panel's parts for the selection (M4 item B; design/27 §11 item 5 and "Locked objects"): the
@@ -43,17 +44,20 @@ export function LockedNote({ o }: { o: SlideObject }) {
 
 /** The group note for the open slide's selection (store-bound). */
 export function GroupNote({ o, readOnly }: { o: SlideObject; readOnly: boolean }) {
-  const slide = useEditor((s) => (s.draft ? getSlide(s.draft, s.slideId) : undefined));
+  const slide = useEditor((s) => slideInEdit(s.draft, s.slideId, s.shapeWords));
   const ids = useEditor((s) => s.objectIds);
   const groupCmd = useEditorTools().groupCmd;
   if (!slide) return null;
   const selected = slide.objects.filter((x) => ids.includes(x.id));
   const groupIds = groupMembers(slide, o.id);
   const group = slide.objects.filter((x) => groupIds.includes(x.id));
+  // A shape with its words: the panel's switch says which of the two it edits.
+  const pair = pairOf(slide.objects, o.id);
+  if (pair && group.length === 2) return null;
   return (
     <GroupNoteView
       primary={o}
-      selected={selected}
+      selected={pair && selected.length === 2 ? [o] : selected}
       group={group}
       readOnly={readOnly}
       onSelectOne={(id) => selectObject(id)}
@@ -163,10 +167,11 @@ export function SelectionBox(props: {
   /** ed1 EO-2/EO-6: the box without Rotation (the quick row holds it, or a table never turns). */
   noRotation?: boolean;
 }) {
-  const slide = useEditor((s) => (s.draft ? getSlide(s.draft, s.slideId) : undefined));
+  const slide = useEditor((s) => slideInEdit(s.draft, s.slideId, s.shapeWords));
   const ids = useEditor((s) => s.objectIds);
   const selected = slide?.objects.filter((x) => ids.includes(x.id)) ?? [];
-  const box = selected.length > 1 ? groupBox(selected) : undefined;
+  const pair = pairSelected(slide?.objects ?? [], ids);
+  const box = selected.length > 1 && !pair ? groupBox(selected) : undefined;
   // 0.18 ES4 (GROUP_SCALE_ON): a whole group's W/H keep its aspect and scale its content, as its corner resize.
   const whole = useEditorTools().groupScale && !!slide && wholeGroupSelected(selected, slide.objects);
   if (box)
@@ -184,9 +189,9 @@ export function SelectionBox(props: {
     );
   return (
     <ObjectBoxView
-      o={props.o}
+      o={pair?.shape ?? props.o}
       readOnly={props.readOnly}
-      onChange={props.onChange}
+      onChange={pair ? (b) => setPairBox(pair.shape.id, b) : props.onChange}
       rotationSlider={props.rotationSlider}
       noRotation={props.noRotation}
     />

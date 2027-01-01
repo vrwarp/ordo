@@ -70,7 +70,9 @@ export function MultiPanel({
   const tools = useEditorTools();
   // Review editor-7: Opacity applies to the unlocked objects only (a locked one keeps its own, and so does a Lock,
   // follow-up 0.17.0 item 2).
-  const free = objects.filter((o) => o.locked !== true && userLockOf(o, tools) !== 'all');
+  const free = objects.filter(
+    (o) => o.locked !== true && userLockOf(o, tools) !== 'all' && !(o.type === 'shape' && o.qr),
+  );
   const ops = new Set(free.map((o) => o.opacity));
   const mixed = ops.size > 1;
   const [drag, setDrag] = useState<number | undefined>(undefined);

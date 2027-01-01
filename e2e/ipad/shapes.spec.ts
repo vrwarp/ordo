@@ -46,7 +46,7 @@ test('Add → Shape, Line and Progress are 44 px galleries; a star inserts; the 
       .evaluateAll((els) => els.map((e) => e.getAttribute('data-insert-tile')));
     // Chart comes last (registry order). No WordArt tile (ed1 EO-8 TEXT_EFFECTS_MENU_ON) and no Progress tile (0.18
     // ET7 PROGRESS_CHART_ONLY_ON: Progress is the Chart gallery's form); both owner-approved flips of this release.
-    expect(tiles).toEqual(['text', 'image', 'video', 'shape', 'line', 'table', 'chart', 'countdown']);
+    expect(tiles).toEqual(['text', 'image', 'video', 'shape', 'line', 'table', 'chart', 'countdown', 'qr']);
 
     // Line and Progress (Chart → Progress, its Goal / Raised form), audited open, then Back.
     await panel.locator('[data-insert-tile="line"]').tap();
@@ -107,6 +107,62 @@ test('Add → Shape, Line and Progress are 44 px galleries; a star inserts; the 
       .toBe('heart');
     await expect(cs).toBeVisible();
     await shot(page, 'change-shape');
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a double tap on a shape types in it, in the panel; left empty, nothing is left', async ({ page }) => {
+  const { hub, api, url } = await startHub(portOf('ipad-shapes', tabletSlot()));
+  try {
+    const oval = {
+      id: 'oval',
+      type: 'shape',
+      shape: 'ellipse',
+      box: { x: 300, y: 300, w: 600, h: 400, rotation: 0 },
+      fill: { r: 250, g: 220, b: 80, a: 1 },
+      opacity: 1,
+      radius: 0,
+    };
+    const p = await json<{ id: string }>(
+      api.post('presentations', {
+        data: {
+          title: 'Words in a shape',
+          kind: 'slides',
+          sections: [{ id: 's', label: 'Main', short: 'M', slides: [{ id: 's1', objects: [oval] }] }],
+        },
+      }),
+    );
+    await signInByTapping(page, url);
+    await page.evaluate((id) => {
+      location.hash = `#/edit/${encodeURIComponent(id)}`;
+    }, p.id);
+    const stage = page.locator('.canvasbox [data-stage-box]');
+    await expect(stage).toBeVisible({ timeout: 20_000 });
+    const tap = async (x: number, y: number) => {
+      const b = (await stage.boundingBox())!;
+      await page.touchscreen.tap(b.x + (x / 1920) * b.width, b.y + (y / 1080) * b.height);
+    };
+    const texts = async () =>
+      (await draft(page)).draft.sections[0]!.slides[0]!.objects.filter((o) => o.type === 'text');
+    const field = page.locator('#ordo-text-editor');
+    await expect(async () => {
+      await tap(600, 500);
+      await tap(600, 500);
+      await expect(field).toBeFocused({ timeout: 1500 });
+    }).toPass();
+    expect(await texts()).toEqual([]);
+    await page.keyboard.type('Welcome');
+    await expect.poll(texts).toMatchObject([{ text: 'Welcome' }]);
+    await field.fill('');
+    await tap(1500, 900);
+    await expect.poll(texts).toEqual([]);
+    // Selected, its tools have the same.
+    await tap(600, 500);
+    await page.getByRole('button', { name: 'Add text' }).tap();
+    await expect(field).toBeFocused();
+    await page.keyboard.type('Hello');
+    await expect.poll(texts).toMatchObject([{ text: 'Hello' }]);
   } finally {
     hub.kill();
   }
