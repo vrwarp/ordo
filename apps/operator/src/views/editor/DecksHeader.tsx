@@ -92,6 +92,14 @@ const MENU_REST_MS = 120;
 /** A click this soon after the pointer opened a menu meant to open it. */
 const MENU_CLICK_MS = 600;
 
+/** The deck title field's width in `ch`: Chinese, Japanese, Korean and emoji are about two digits wide. */
+export function titleWidth(title: string): number {
+  let n = 2;
+  for (const c of title)
+    n += /[\u1100-\u115f\u2e80-\ud7ff\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60]|[^\0-\uffff]/u.test(c) ? 2 : 1;
+  return Math.min(46, Math.max(8, n));
+}
+
 /** The menus over the toolbar: a click opens one, and with one open the pointer opens the next. */
 function MenuBar({ menus }: { menus: readonly { name: string; items: () => Entry[] }[] }) {
   const open = useOpenMenu();
@@ -567,7 +575,7 @@ export function DecksHeader(h: DecksHeaderProps) {
               aria-label="Deck title"
               className="gs-title"
               value={p.title}
-              style={{ width: `${Math.min(46, Math.max(8, p.title.length + 2))}ch` }}
+              style={{ width: `${titleWidth(p.title)}ch` }}
               disabled={deckLocked}
               onChange={(e) => change((q) => ({ ...q, title: e.target.value }), 'pres:title')}
             />
