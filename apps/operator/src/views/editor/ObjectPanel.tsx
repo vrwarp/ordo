@@ -28,6 +28,7 @@ import {
   change,
   redo,
   selectObjects,
+  paragraphRange,
   setTextRange,
   slideInEdit,
   stopInlineEditing,
@@ -329,7 +330,11 @@ function TextSection({ o: obj, readOnly, themed, marks, set }: ObjectSectionCont
   const looks = useLibrary((s) => s.data.settings.looks);
   // The text field's selection, for the text controls, the paragraph strip and the canvas's inline editing (M4 item C).
   const range = useEditor((s) => s.textRange);
-  const setRange = setTextRange;
+  const inlineEditingId = useEditor((s) => s.inlineEditingId);
+  const paras = paragraphRange({ textRange: range, inlineEditingId }, o.text);
+  // A caret set here, with nothing typed in on the slide, still says which paragraph is meant.
+  const setRange = (r: Parameters<typeof setTextRange>[0]) =>
+    setTextRange({ ...r, panel: !useEditor.getState().inlineEditingId });
   const keyLooks = looks.filter(
     (l) => l.kind === 'stream' || (l.clearColor.g > 200 && l.clearColor.r < 60 && l.clearColor.b < 60),
   );
@@ -439,7 +444,7 @@ function TextSection({ o: obj, readOnly, themed, marks, set }: ObjectSectionCont
         )}
       >
         <div style={{ paddingTop: 8 }}>
-          <ParagraphStrip o={o} range={clampRange(range, o.text.length)} readOnly={readOnly} />
+          <ParagraphStrip o={o} range={paras} readOnly={readOnly} />
         </div>
       </Disclosure>
     </>
