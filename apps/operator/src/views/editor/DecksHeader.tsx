@@ -22,8 +22,8 @@ import {
   deleteSelection,
   duplicateSelection,
   reorderSelection,
-  ungroupSelection,
 } from './actions.ts';
+import { ungroupSelection } from './actions/groups.ts';
 import { CommentsButton } from './CommentsPanel.tsx';
 import type { Closed } from './deckAccess.ts';
 import { EDIT_LAYOUTS, layOutSlide, LayoutMenu, newSlideOf, PeopleHere } from './DeckTools.tsx';

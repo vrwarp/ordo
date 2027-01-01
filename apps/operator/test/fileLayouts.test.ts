@@ -513,6 +513,24 @@ describe('a deck file of ordo', () => {
     for (const g of layoutGroups(p)) expect(deckLayouts(made!, g.id)).toEqual(deckLayouts(p, g.id));
     expect(all(made!).map((s) => s.theme)).toEqual(all(p).map((s) => s.theme));
   });
+  it('keeps a slide that only has a record as a slide to edit, not as a picture of it, and leaves the record', async () => {
+    let made: Presentation | undefined;
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      made = JSON.parse(init.body) as Presentation;
+      return new Response(init.body, { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    const p = deck();
+    const record = { why: ['count' as const], live: [] };
+    const sections = p.sections.map((x) => ({
+      ...x,
+      slides: x.slides.map((s) => ({ ...s, prerender: record })),
+    }));
+    const nothing = () => undefined;
+    const { file } = await saveDeckFile({ ...p, sections }, nothing, [], nothing);
+    await openDeckFile(file, [], nothing, undefined, async () => true);
+    expect(all(made!).map((s) => s.objects.length)).toEqual(all(p).map((s) => s.objects.length));
+    expect(all(made!).some((s) => s.prerender)).toBe(false);
+  });
 });
 
 describe('what the empty boxes ask for', () => {

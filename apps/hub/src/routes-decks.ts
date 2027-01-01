@@ -20,8 +20,8 @@ import type { Viewer } from './access.ts';
 import { asBooth, checkDeckChange, checkNames, checkNewId, checkSong, savedByName } from './enforce.ts';
 import { noteMove } from './filenews.ts';
 import { Editing } from './editing.ts';
-import { mediaMotion, movingOn } from './pptx/shared.ts';
-import { replanOnSave } from './prerenderplan.ts';
+import { planHub } from './pptx/shared.ts';
+import { planOnSave, withPictureRecords } from './prerenderplan.ts';
 import { validate } from './validate.ts';
 import type { LibraryKit } from './libraryKit.ts';
 import { EditingId, params, refuseFields, routeFn, type LibraryApiCtx } from './routeKit.ts';
@@ -176,12 +176,14 @@ export function registerDeckRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     if (typeof copyOf === 'string' && copyOf && copyOf !== p.id) hub.fonts.copyScoped(copyOf, p.id);
     let saved: Presentation;
     try {
-      const keys = await hub.prerenderKeys.keysFor(p);
+      const planned = withPictureRecords(p, planHub(hub.cfg, lib));
+      const keys = await hub.prerenderKeys.keysFor(planned);
       // The keys may have waited for the CPU pool: a folder's share, a picture's deck or the id may be gone by now.
       if (req.askAgain()) check();
+      if (!p.folderId) delete planned.folderId;
       const save = () =>
         writeTx(lib.db, () => {
-          const made = lib.savePresentation(p, {
+          const made = lib.savePresentation(planned, {
             create: !back,
             by: by(req),
             keys,
@@ -235,7 +237,7 @@ export function registerDeckRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     check();
     // B2 (plan 4.2.4): the inline records of slides that carry one, and of their reveal siblings, planned again with the
     // hub's answer, so an edit never leaves a stale live set; off, the body as sent.
-    const planned = replanOnSave(p, { moving: movingOn(hub.cfg), isMotion: mediaMotion(lib) });
+    const planned = planOnSave(p, planHub(hub.cfg, lib));
     const keys = await hub.prerenderKeys.keysFor(planned);
     const { saved, playlists } = writeTx(lib.db, () => {
       // The keys may have waited for the CPU pool. Checked again if anything was written meanwhile, in one step with the

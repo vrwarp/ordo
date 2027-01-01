@@ -256,6 +256,8 @@ export const ShapeObject = z.object({
   table: TableData.optional().catch(undefined),
   chart: ChartData.optional().catch(undefined),
   decor: DecorData.optional().catch(undefined),
+  /** A QR code: the text it opens, which its `decor` draws (the editor's ops/qr.ts). An older build drops it and draws the code. */
+  qr: z.string().min(1).max(1000).optional().catch(undefined),
   /** M9: the shape's 3-D look. */
   look3d: Look3d.optional().catch(undefined),
   ...common,

@@ -158,7 +158,8 @@ Sizes are Claude Code sessions, as in [milestones.md](../milestones.md), and are
 
 - **Saves by itself**, two seconds after the last change, through an outbox like the playlists'
   (`state/playlistOutbox.ts`). The Save button gives way to "Saved", "Saving…" and "Offline: not saved yet"; an
-  unsaved draft survives a reload, as today (`draftJournal.ts`).
+  unsaved draft survives a reload, as today (`draftJournal.ts`), and is saved then without a question unless somebody else
+  changed the deck (design/15 "Unsaved drafts across tabs and reloads").
 - **Saves by slide.** Today a save sends the whole presentation with its revision, and two people saving every
   few seconds would refuse each other. A new hub route saves one slide, so two people on different slides never
   collide; order, sections and the deck look keep the whole-deck save.
@@ -598,6 +599,11 @@ What people who come from Google Slides missed in the editor (owner, 2026-12-24)
   outputs, in thumbnails and exports. A playing clip is drawn as it is.
 - **Tab while typing** goes to the slide's next text box, Shift+Tab to the one before (`tabTyping`, design/15 "Accessibility"); in a
   list it indents. It used to take the keys to the speaker notes while the caret stayed on the slide.
+- **Words in a shape and QR codes** (2027-01-01, ADR 0043; in Booth too): design/15 "Words in a shape" and "QR codes".
+- **Tab with nothing typed in** selects the slide's next thing, Shift+Tab the one before (`tabSelection`; design/15 "Accessibility").
+- **Written bullets** ("• One") lose the bullet where they are pasted into a paragraph that has its own (`pasteRichText`; also in Booth).
+- **A new text box** shrinks its words to fit, as the boxes of the layouts do: + Text, words pasted on the slide, a special character and
+  the phone's (`newText`'s `shrink`). Boxes from before stay as they are, and so do WordArt and Booth's.
 - **Several slides** (`slidePicks.ts`), the grid, own guides, automatic lists (`autoList.ts`), Paint format, even spacing, special
   characters, the shortcut list (Ctrl+/) and picture descriptions are in Decks on a computer; Booth's editor keeps what it had.
 

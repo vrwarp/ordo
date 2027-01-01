@@ -1,7 +1,7 @@
-/** Tab while a text box is typed in: the slide's next text box, never a control beside the slide. */
+/** Tab on the slide: while a text box is typed in, the next text box; else the next thing on the slide. */
 import { DEFAULT_THEME, type Presentation, type SlideObject, type TextObject } from '@ordo/domain';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { tabTyping } from '../src/views/editor/actions.ts';
+import { tabSelection, tabTyping } from '../src/views/editor/actions.ts';
 import {
   openPresentation,
   selectObject,
@@ -105,5 +105,58 @@ describe('Tab while a text box is typed in', () => {
     stopInlineEditing();
     expect(tabTyping(false, true)).toBe(false);
     expect(at().typing).toBeUndefined();
+  });
+});
+
+describe('Tab with nothing typed in (Decks)', () => {
+  const grouped = (o: SlideObject, group: number) =>
+    ({ ...o, origin: { ...o.origin, group } }) as SlideObject;
+  const selected = () => {
+    const s = useEditor.getState();
+    return { ids: s.objectIds, primary: s.objectId };
+  };
+  beforeEach(() => {
+    open(
+      { ...picture, id: 'bg', origin: { role: 'bg' } } as SlideObject,
+      text('title', 'Placeholder title'),
+      grouped({ ...picture, id: 'shape' } as SlideObject, 1),
+      text('held', 'Placeholder', { lock: 'all' }),
+      grouped(text('words', 'Placeholder'), 1),
+      text('last', ''),
+    );
+    selectObject(undefined);
+  });
+
+  it('goes through the things on the slide, a group as one, then lets the key go', () => {
+    expect(tabSelection(false)).toBe(true);
+    expect(selected()).toEqual({ ids: ['title'], primary: 'title' });
+    tabSelection(false);
+    // Enter then types in the group's words.
+    expect(selected()).toEqual({ ids: ['shape', 'words'], primary: 'words' });
+    tabSelection(false);
+    expect(selected().ids).toEqual(['held']);
+    tabSelection(false);
+    expect(selected().ids).toEqual(['last']);
+    expect(tabSelection(false)).toBe(false);
+    expect(selected().ids).toEqual(['last']);
+  });
+
+  it('Shift+Tab goes back, from nothing to the last, and lets the key go before the first', () => {
+    expect(tabSelection(true)).toBe(true);
+    expect(selected().ids).toEqual(['last']);
+    tabSelection(true);
+    tabSelection(true);
+    expect(selected().ids).toEqual(['shape', 'words']);
+    tabSelection(true);
+    expect(selected().ids).toEqual(['title']);
+    expect(tabSelection(true)).toBe(false);
+  });
+
+  it('goes on from a member of a group selected alone, and lets the key go on an empty slide', () => {
+    selectObject('shape');
+    tabSelection(false);
+    expect(selected().ids).toEqual(['held']);
+    open();
+    expect(tabSelection(false)).toBe(false);
   });
 });

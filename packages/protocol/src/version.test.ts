@@ -311,9 +311,11 @@ import { APP_VERSION } from './index.ts';
 // not. The digest holds the band's fixes of the same day as well (bandLive.ts).
 // 0.50.0 for a Bible passage over what is live (design/49): `LiveState.passage`, the events `passage.show`, `passage.part` and
 // `passage.end`, and the action `biblePassage`. A 0.49.1 screen would refuse such a state, or show the slide under it.
+// 0.51.0 for QR codes: `ShapeObject.qr`, the text a code opens. A 0.50.0 editor would strip it when it saves, and the code's
+// link could not be changed any more.
 const RECORDED = {
-  version: '0.50.0',
-  digest: '472278aec18feeed857c72bee6c8c32a3a6f67eb9765e76713ff9227a50e4f07',
+  version: '0.51.0',
+  digest: '495728514b10da5683e68a67320b3fb3e8d5d03bfaca9c66fc87b00274fdfed0',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

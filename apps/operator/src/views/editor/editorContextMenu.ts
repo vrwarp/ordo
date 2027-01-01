@@ -60,13 +60,12 @@ import {
   setTableBandedRows,
   setTableHeaderRow,
   splitTableCell,
-  ungroupSelection,
   groupSelection,
-  groupCommandFor,
   hasLockedBackground,
   lockSelection,
   unlockBackground,
 } from './actions.ts';
+import { groupCommandFor, ungroupSelection } from './actions/groups.ts';
 import { startCrop } from './CropControl.tsx';
 import {
   change,
@@ -103,6 +102,9 @@ import { canChangeShape, canFlip, withFlip, withPreset } from './ops/shapes.ts';
 import { coversSlide, similarObjects } from './ops/slides.ts';
 import { type UserLock, userLockOf } from './ops/userLock.ts';
 import { writeObject } from './objectWrite.ts';
+import { typeInShape } from './actions/shapeText.ts';
+import { holdsWords, pairSelected, wordsOf } from './ops/shapeText.ts';
+import { editQr } from './qrEdit.ts';
 import { type AlignTo, placementArea, presetIn } from './placement.ts';
 import { deleteSlideAction, duplicateSlideAction } from './slideActions.ts';
 import { fitTable } from './tableFit.ts';
@@ -320,6 +322,15 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
   return normalizeContextMenuEntries([
     !!o.chart && { label: 'Edit data', disabled: readOnly, onSelect: () => openChartGrid(o.id) },
     !!o.chart && { kind: 'separator' },
+    holdsWords(o) && {
+      label: wordsOf(slide.objects, o.id) ? 'Edit text' : 'Add text',
+      shortcut: 'Enter',
+      disabled: readOnly,
+      onSelect: () => void typeInShape(o.id),
+    },
+    holdsWords(o) && { kind: 'separator' },
+    !!o.qr && { label: 'Change link…', shortcut: 'Enter', disabled: readOnly, onSelect: () => editQr(o.id) },
+    !!o.qr && { kind: 'separator' },
     ...clipboardEntries(args),
     { kind: 'separator' },
     isPictureFrame(o) &&
@@ -388,6 +399,12 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
       },
     alignSubmenu(readOnly),
     arrangeSubmenu(readOnly),
+    args.objectIds.length > 1 && {
+      label: 'Ungroup',
+      shortcut: args.tools018?.groupCmd ? fmtShortcut('G', { shift: true }) : undefined,
+      disabled: readOnly,
+      onSelect: () => ungroupSelection(),
+    },
     { label: 'Open the Object panel', onSelect: () => args.onOpenInspector('object') },
     { kind: 'separator' },
     { label: 'Delete', shortcut: 'Del', danger: true, disabled: readOnly, onSelect: () => deleteSelection() },
@@ -1014,6 +1031,10 @@ function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
       },
     ]);
   }
+
+  // A shape with its words is the shape.
+  const pair = pairSelected(slide.objects, objectIds);
+  if (pair) return buildShapeObjectMenu(pair.shape, args);
 
   // Multi-selection (2+ objects)
   if (selectedObjs.length > 1) {

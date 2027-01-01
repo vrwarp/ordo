@@ -393,6 +393,12 @@ export const PORT_TABLE = {
     spec: 'live-frame.spec.ts',
     what: 'hub without LibreOffice and ORDO_PRERENDER=on (a crowded slide, the late frame, the switches, effects past one frame, an ordinary slide)',
   },
+  'many-pictures': {
+    offset: 472,
+    count: 1,
+    spec: 'many-pictures.spec.ts',
+    what: 'hub without LibreOffice and ORDO_PRERENDER=on (a slide past 16 images: made in Decks, shown without and with its picture)',
+  },
   // live-by-ref (design/29 §2.3 M2): a hub killed and restarted during a 6 MiB service kept by reference.
   'live-by-ref': {
     offset: 480,

@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import type { Look, Rgba, Slide, TextObject } from '@ordo/domain';
+import { drawnMediaIds, type Look, type Rgba, type Slide, type TextObject } from '@ordo/domain';
 import { isControl, startHeartbeat } from '@ordo/client';
 import {
   type BuildPart,
@@ -21,6 +21,7 @@ import { jobSlides, prepareSlides } from '../../../output/src/prepare/index.ts';
 import '../../../output/src/prepare/tables.ts';
 import { setGeometryUnits } from '../../../output/src/prepare/units.ts';
 import { type PropsSample, samplePropsModel } from '../lib/lookPropsSample.ts';
+import { slidePasses } from '../lib/slidePasses.ts';
 import { createScopedFaces } from '../lib/scopedFaces.ts';
 import { fitMessage } from '../views/editor/textFit.ts';
 
@@ -106,8 +107,10 @@ export type ThumbOut =
 const scope = self as unknown as DedicatedWorkerGlobalScope & { fonts?: FontFaceSet };
 // No geometry units until the page says its pointer is fine (`init`).
 setGeometryUnits(false);
-const smallBitmaps = new Map<string, Promise<ImageBitmap | undefined>>();
-const bigBitmaps = new Map<string, Promise<ImageBitmap | undefined>>();
+/** A decoded file. `users`: the slides being drawn with it; one that left the cache is closed once there are none. */
+type Decoded = { got: Promise<ImageBitmap | undefined>; users: number; gone?: boolean };
+const smallBitmaps = new Map<string, Decoded>();
+const bigBitmaps = new Map<string, Decoded>();
 let decodeSeq = 1;
 const pendingDecodes = new Map<number, (bmp: ImageBitmap | undefined) => void>();
 
@@ -129,8 +132,18 @@ let activeCacheName = 'ordo-files';
 /** When true, never fall back to network fetch('/api/v1/files/...') on cache miss. */
 let activeGuest = false;
 
-function clearBitmaps(map: Map<string, Promise<ImageBitmap | undefined>>): void {
-  for (const p of map.values()) void p.then((b) => b?.close());
+/** Out of the cache: closed now, or by the last slide that is being drawn with it. */
+function letGo(d: Decoded): void {
+  d.gone = true;
+  if (!d.users) void d.got.then((b) => b?.close());
+}
+function done(d: Decoded): void {
+  d.users--;
+  if (d.gone) letGo(d);
+}
+
+function clearBitmaps(map: Map<string, Decoded>): void {
+  for (const d of map.values()) letGo(d);
   map.clear();
 }
 
@@ -164,19 +177,20 @@ const fileBlob = readThumbBlob;
 const SMALL = 640;
 const BIG = 1920;
 
+/** The file decoded, held for the caller until it says `done`. */
 function bitmap(
   hash: string,
   big = false,
   opts?: { cacheName?: string; guest?: boolean },
   url?: string,
-): Promise<ImageBitmap | undefined> {
+): Decoded {
   const cName = opts?.cacheName ?? activeCacheName;
   const isGuest = opts?.guest ?? activeGuest;
   const key = `${cName}:${hash}`;
   const bitmaps = big ? bigBitmaps : smallBitmaps;
-  let p = bitmaps.get(key);
-  if (!p) {
-    p = fileBlob(hash, url, { cacheName: cName, guest: isGuest }).then(async (b) => {
+  let d = bitmaps.get(key);
+  if (!d) {
+    const got = fileBlob(hash, url, { cacheName: cName, guest: isGuest }).then(async (b) => {
       if (!b) {
         bitmaps.delete(key);
         return undefined;
@@ -200,16 +214,18 @@ function bitmap(
         return undefined;
       }
     });
-    bitmaps.set(key, p);
+    d = { got, users: 0 };
+    bitmaps.set(key, d);
     if (bitmaps.size > (big ? 8 : 120)) {
-      const first = bitmaps.keys().next().value;
-      if (first !== undefined) {
-        void bitmaps.get(first)?.then((b) => b?.close());
-        bitmaps.delete(first);
+      const first = bitmaps.entries().next().value;
+      if (first) {
+        bitmaps.delete(first[0]);
+        letGo(first[1]);
       }
     }
   }
-  return p;
+  d.users++;
+  return d;
 }
 
 // Fonts (design/27 §10): the same resolver as the outputs, so thumbnails break lines like them and a font
@@ -243,10 +259,19 @@ function drewWarpFlat(job: ThumbJob): boolean {
   return glyphPaintersWanted(objects).length > 0;
 }
 
-/** The slide drawn on `ctx`, with its pictures at hand to draw more of it. */
-async function paint(
-  job: ThumbJob,
-): Promise<{ canvas: OffscreenCanvas; bms: Map<string, ImageBitmap>; flat: boolean }> {
+/** A slide drawn, with its pictures at hand to draw more of it until `release`. */
+type Painted = {
+  canvas: OffscreenCanvas;
+  bms: Map<string, ImageBitmap>;
+  flat: boolean;
+  release: () => void;
+};
+
+/**
+ * The slide drawn on a canvas of its own. One past what a draw takes (`slidePasses`) is drawn in passes, each with its
+ * pictures read for it alone, so that no more are decoded at once than for any slide; `bms` are then the last pass's.
+ */
+async function paint(job: ThumbJob): Promise<Painted> {
   faces.want(job.fontScope);
   await fontsReady;
   const canvas = new OffscreenCanvas(job.width, job.height);
@@ -266,47 +291,85 @@ async function paint(
     job.cacheName !== undefined || job.guest !== undefined
       ? { cacheName: job.cacheName, guest: job.guest }
       : undefined;
-  // The slide prepare steps (geometry files the slides draw, `ShapeGeom.ref`), run as their pictures are read.
-  await prepareSlides(
-    // B3: in the deck's font scope, as the draw below (the table layouts it measures).
-    { slides: jobSlides(job), scale, look: job.look, ...(job.fontScope ? { fontScope: job.fontScope } : {}) },
-    { read: (hash) => fileBlob(hash, undefined, jobFileOpts), slice: async (fn) => fn(), check: () => {} },
-  );
   const big = job.width > SMALL;
-  const ids = Object.entries(job.images);
-  const bms = new Map<string, ImageBitmap>();
-  await Promise.all(
-    ids.map(async ([mediaId, hash]) => {
-      const b = await bitmap(hash, big, jobFileOpts, job.urls?.[hash]);
-      if (b) bms.set(mediaId, b);
-    }),
-  );
-  if (job.bg) {
-    const b = await bitmap(job.bg, big, jobFileOpts, job.urls?.[job.bg]);
-    if (b) drawImageFit(ctx, b, { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }, scale, 'cover');
+  const passes =
+    (job.look?.layers.slide.mode ?? 'authored') === 'authored' ? slidePasses(job.slide) : undefined;
+  let bms = new Map<string, ImageBitmap>();
+  let held: Decoded[] = [];
+  const release = () => {
+    for (const d of held) done(d);
+    held = [];
+  };
+  const decoded = (hash: string) => {
+    const d = bitmap(hash, big, jobFileOpts, job.urls?.[hash]);
+    held.push(d);
+    return d.got;
+  };
+  let flat = false;
+  const draw = async (one: ThumbJob, first: boolean) => {
+    // The slide prepare steps (geometry files the slides draw, `ShapeGeom.ref`), run as their pictures are read.
+    await prepareSlides(
+      // B3: in the deck's font scope, as the draw below (the table layouts it measures).
+      {
+        slides: jobSlides(one),
+        scale,
+        look: one.look,
+        ...(one.fontScope ? { fontScope: one.fontScope } : {}),
+      },
+      { read: (hash) => fileBlob(hash, undefined, jobFileOpts), slice: async (fn) => fn(), check: () => {} },
+    );
+    await Promise.all(
+      Object.entries(one.images).map(async ([mediaId, hash]) => {
+        const b = await decoded(hash);
+        if (b) bms.set(mediaId, b);
+      }),
+    );
+    if (first && one.bg) {
+      const b = await decoded(one.bg);
+      if (b) drawImageFit(ctx, b, { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }, scale, 'cover');
+    }
+    // Read before the (synchronous) draw: a painter load the prepare step stopped waiting for (PAINTER_WAIT_MS) can
+    // land while the picture is encoded, and the answer must say how it was drawn, not how it would be drawn now.
+    flat = drewWarpFlat(one) || flat;
+    withFontScope(one.fontScope, () =>
+      drawSlide2D(ctx, one.slide, {
+        scale,
+        look: one.look,
+        images: (id) => bms.get(id),
+        isSong: one.isSong,
+        presentationKind: one.presentationKind,
+        nextSlide: one.nextSlide,
+      }),
+    );
+  };
+  try {
+    if (!passes) await draw(job, true);
+    else
+      for (const [i, slide] of passes.entries()) {
+        release();
+        bms = new Map();
+        const ids = new Set(drawnMediaIds(slide));
+        // The last one also has what only the props draw (a logo), over it below.
+        const last = i === passes.length - 1 ? new Set(passes.flatMap(drawnMediaIds)) : undefined;
+        const images = Object.fromEntries(
+          Object.entries(job.images).filter(([id]) => ids.has(id) || (last && !last.has(id))),
+        );
+        await draw({ ...job, slide, images }, i === 0);
+      }
+    const props = job.propsNow ?? (job.props && job.look ? samplePropsModel(job.look, job.props) : undefined);
+    if (props) drawPropsOver(ctx, props, scale, (id) => bms.get(id));
+  } catch (e) {
+    release();
+    throw e;
   }
-  // Read before the (synchronous) draw: a painter load the prepare step stopped waiting for (PAINTER_WAIT_MS) can
-  // land while the picture is encoded, and the answer must say how it was drawn, not how it would be drawn now.
-  const flat = drewWarpFlat(job);
-  withFontScope(job.fontScope, () =>
-    drawSlide2D(ctx, job.slide, {
-      scale,
-      look: job.look,
-      images: (id) => bms.get(id),
-      isSong: job.isSong,
-      presentationKind: job.presentationKind,
-      nextSlide: job.nextSlide,
-    }),
-  );
-  const props = job.propsNow ?? (job.props && job.look ? samplePropsModel(job.look, job.props) : undefined);
-  if (props) drawPropsOver(ctx, props, scale, (id) => bms.get(id));
-  return { canvas, bms, flat };
+  return { canvas, bms, flat, release };
 }
 
 /** The slide's base and its parts, each on a frame of its own. */
 async function takeApart(job: ThumbJob): Promise<SlideParts> {
-  const plan = planBuild(job.slide);
-  const { canvas, bms } = await paint(plan ? { ...job, slide: plan.base } : job);
+  // A slide past what a draw takes comes up complete on the screens (`planFrame`): so it does here.
+  const plan = slidePasses(job.slide) ? null : planBuild(job.slide);
+  const { canvas, bms, release } = await paint(plan ? { ...job, slide: plan.base } : job);
   const parts: BuildPart<ImageBitmap>[] = [];
   const { width: W, height: H } = job;
   const n = plan?.parts.length ?? 0;
@@ -328,11 +391,13 @@ async function takeApart(job: ThumbJob): Promise<SlideParts> {
     const box = p.box ? [...p.box, ...(own ?? [])].map((v) => (v * W) / 1920) : [0, 0, W, H];
     parts.push({ bitmap: c.transferToImageBitmap(), x: 0, y: 0, w: W, h: H, box, fx: p.fx });
   }
+  release();
   return { base: canvas.transferToImageBitmap(), parts };
 }
 
 async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
-  const { canvas, flat } = await paint(job);
+  const { canvas, flat, release } = await paint(job);
+  release();
   const blob = await (job.clear && job.clear.a < 1
     ? canvas.convertToBlob({ type: 'image/png' })
     : canvas.convertToBlob({ type: 'image/jpeg', quality: job.width > 1280 ? 0.93 : 0.82 }));

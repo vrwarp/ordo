@@ -1,10 +1,12 @@
 /** Objects added to a slide, up to what a slide may hold. */
 import type { SlideObject } from '@ordo/domain';
 import { change, selectObject, useEditor } from '../editorStore.ts';
-import { addRefusalText, canAdd } from '../ops/index.ts';
+import { freshGroup } from '../ops/group.ts';
+import { addRefusalText, canAdd, hasThemePictures } from '../ops/index.ts';
 import { addObject, getSlide, updateSlide } from '../ops.ts';
 import { pinLyricBox, stageTextChanges } from '../insertPlace.ts';
 import { toast } from '../../../state/toasts.ts';
+import { picturesAsk } from '../picturesAsk.ts';
 import { openSlide } from './target.ts';
 
 /**
@@ -20,13 +22,13 @@ export function leftOutText(left: number, kept: number): string {
 
 /**
  * Whether adding `objects` to the open slide (or `slideId`) is refused (`canAdd`: the screens draw at most
- * 200 objects and 16 pictures of a slide); a refusal is said in a toast.
+ * 200 objects of a slide, and more than 16 pictures only of one they can draw whole); a refusal is said in a toast.
  */
 export function refused(objects: readonly SlideObject[], slideId = openSlide()): boolean {
   const s = useEditor.getState();
   const slide = s.draft && slideId ? getSlide(s.draft, slideId) : undefined;
-  const why = slide ? canAdd(slide, objects) : null;
-  if (why) toast(addRefusalText(why), 'warn', 8000);
+  const why = slide ? canAdd(slide, objects, s.draft, picturesAsk(s.draft?.kind)) : null;
+  if (why) toast(addRefusalText(why, hasThemePictures(s.draft!, slide!)), 'warn', 8000);
   return !!why;
 }
 
@@ -58,6 +60,13 @@ export function insertOnSlide(
   const before = s.draft ? getSlide(s.draft, slideId) : undefined;
   if (!before) return undefined;
   const text = objects.some((o) => o.type === 'text');
+  // Things inserted as one group get a number of their own on this slide.
+  if (objects.some((o) => o.origin?.group !== undefined)) {
+    const group = freshGroup(new Set(before.objects.flatMap((o) => o.origin?.group ?? [])));
+    objects = objects.map((o) =>
+      o.origin?.group === undefined ? o : { ...o, origin: { ...o.origin, group } },
+    );
+  }
   change((p) => {
     let q = text ? updateSlide(p, slideId, (sl) => pinLyricBox(p, sl)) : p;
     for (const o of objects) q = addObject(q, slideId, o);

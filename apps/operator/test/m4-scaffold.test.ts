@@ -4,6 +4,7 @@
  * wired into the editor store; the selection contract; the mounted components. Each item's own tests
  * (textOps, groupOps, formatUi, pictureOps, slideOps, pptxCard, stageNotes, merge) test what it does.
  */
+import { ungroupSelection } from '../src/views/editor/actions/groups.ts';
 import { ApiFailure } from '@ordo/client';
 import { DEFAULT_THEME, type ImageObject, type Presentation, type TextObject } from '@ordo/domain';
 import { createElement } from 'react';
@@ -226,7 +227,7 @@ describe('the actions (store wiring)', () => {
     actions.moveSelection(0, 0);
     actions.transformSelection(box, { ...box });
     actions.reorderSelection('back');
-    actions.ungroupSelection();
+    ungroupSelection();
     const ed = useEditor.getState();
     expect(ed.draft).toBe(before);
     expect(ed.dirty).toBe(false);

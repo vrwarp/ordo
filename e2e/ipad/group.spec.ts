@@ -5,7 +5,7 @@ import { portOf } from '../ports.ts';
 /**
  * A group under a finger (M4 item B; design/27 §11 item 5, design/15 "Touch"): a tap on a shape's text
  * selects the shape and its text together, a long press selects the text alone (Alt-click's touch
- * equivalent), 'Select the group' in the panel takes the pair back, and a finger drag moves both. Runs in
+ * equivalent), the panel's Shape | Text switch takes the pair back, and a finger drag moves both. Runs in
  * the webkit-ipad projects; the touches are dispatched in the page as `touch.spec.ts` does (pointer events
  * with pointerType "touch" and TouchEvents, as iPadOS sends them). Hubs on e2e/ports.ts row 'ipad-group'
  * (landscape, portrait, and chromium-tablet, which skips). Follow-up 0.17.0: the multi-selection panel's Select one
@@ -137,31 +137,33 @@ test('a tap selects a shape with its text, a long press the text alone, a drag m
       await stage.tap({ position: { x: c.x - sb.x, y: c.y - sb.y } });
       expect((await editor(page)).objectIds).toEqual(['pair-shape', text.id]);
     }).toPass({ timeout: 15_000 });
-    // 0.16.0 MULTI_PANEL_ON (ed1 EO-5): two selected objects get the multi-selection panel, headed "N objects",
-    // with the group's Ungroup (GROUP_CMD_ON, design/15 "Group") in place of 0.15.0's group note.
-    const multi = page.locator('[data-multi-panel]');
-    await expect(multi).toContainText('2 objects');
-    await expect(multi.getByRole('button', { name: 'Ungroup', exact: true })).toBeVisible();
+    // They are one thing (ADR 0043): the panel says which of the two its settings are of, the shape's first. Each side of
+    // the switch is 44 px on a touch screen.
+    const side = page.getByRole('group', { name: 'Settings of' });
+    const of = (name: 'Shape' | 'Text') => side.getByRole('button', { name, exact: true });
+    await expect(of('Shape')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-multi-panel]')).toHaveCount(0);
     await expect(page.locator('.ed-objtools')).toBeVisible();
-
-    // Follow-up 0.17.0 item 3 (MULTI_SELECT_ONE_ON): the panel's Select one, the native picker (44 px) on a touch
-    // screen, picks the lyric alone without a long press; 'Select the group' takes the pair back.
-    const one = multi.getByLabel('Select one');
-    await expect(one).toBeVisible();
-    expect((await one.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await one.tap();
-    await one.selectOption(text.id);
-    await expect.poll(async () => (await editor(page)).objectIds).toEqual([text.id]);
-    await expect(page.locator('[data-group-note]')).toContainText('Inside a group of 2');
-    await page.getByRole('button', { name: 'Select the group' }).tap();
+    for (const name of ['Shape', 'Text'] as const)
+      expect((await of(name).boundingBox())!.height, name).toBeGreaterThanOrEqual(44);
+    // Ungroup is in the bar's Edit menu.
+    await page.getByRole('button', { name: 'Edit', exact: true }).tap();
+    await expect(page.getByRole('menuitem', { name: 'Ungroup', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect.poll(async () => (await editor(page)).objectIds).toEqual(['pair-shape', text.id]);
 
-    // A long press: the text alone; 'Select the group' takes the pair back.
+    // The switch shows the text's settings without a long press; both stay selected.
+    await of('Text').tap();
+    await expect(of('Text')).toHaveAttribute('aria-pressed', 'true');
+    expect((await editor(page)).objectIds).toEqual(['pair-shape', text.id]);
+    await of('Shape').tap();
+    await expect(of('Shape')).toHaveAttribute('aria-pressed', 'true');
+
+    // A long press: the text alone; the switch takes the pair back.
     await finger(page, c, c, 800);
     await expect.poll(async () => (await editor(page)).objectIds).toEqual([text.id]);
-    // GROUP_CMD_ON (design/15 "Group"): a member selected alone reads "Inside a group of N".
-    await expect(page.locator('[data-group-note]')).toContainText('Inside a group of 2');
-    await page.getByRole('button', { name: 'Select the group' }).tap();
+    await expect(of('Text')).toHaveAttribute('aria-pressed', 'true');
+    await of('Shape').tap();
     await expect.poll(async () => (await editor(page)).objectIds).toEqual(['pair-shape', text.id]);
 
     // A finger drag moves both by the same delta.

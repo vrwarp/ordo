@@ -1,10 +1,11 @@
-import type { Presentation, SlideObject } from '@ordo/domain';
+import type { Presentation, Slide, SlideObject, TextObject } from '@ordo/domain';
 import type { MergeConflict } from '../merge.ts';
 import type { Guides } from '../snapping.ts';
 import type { TableRange } from '../ops/table.ts';
 import type { Refused } from '../deckAccess.ts';
 import { create } from 'zustand';
-import { getSlide } from '../ops.ts';
+import { getSlide, updateSlide } from '../ops.ts';
+import { withWords } from '../ops/withWords.ts';
 
 /*
  * The editor's state and what is read from it (part of the editor's store, editorStore.ts).
@@ -84,6 +85,11 @@ export type EditorState = {
    */
   inlineEditingCell?: number;
   textRange: CanvasTextSelection;
+  /**
+   * The box for the words of a shape that has none, while nothing is typed in it: drawn and typed in like any, and no
+   * part of the deck until an edit gives it something (`change`). Dropped when it is left empty (store/shapeWords.ts).
+   */
+  shapeWords?: ShapeWords;
   loadError?: string;
   ui: EditorUiState;
   /**
@@ -111,6 +117,8 @@ export type EditorState = {
   /** The edit under way changes every repeat of a song's section (design/31 W14), or was kept to one of them. */
   songEdit?: SongEdit;
 };
+
+export type ShapeWords = { readonly slideId: string; readonly shapeId: string; readonly text: TextObject };
 
 export type SongEdit = {
   use: string;
@@ -160,9 +168,30 @@ export function firstSlideId(p: Presentation): string | undefined {
 export const NO_PREVIEW = (s: EditorState): { previewOverride?: undefined } =>
   s.previewOverride ? { previewOverride: undefined } : {};
 
+const begun = new WeakMap<Slide, { words: ShapeWords; slide: Slide }>();
+
+/** Slide `slideId` as it is edited: with the empty words being typed in one of its shapes (`EditorState.shapeWords`). */
+export function slideInEdit(
+  draft: Presentation | undefined,
+  slideId: string | undefined,
+  words: ShapeWords | undefined,
+): Slide | undefined {
+  const slide = draft && getSlide(draft, slideId);
+  if (!slide || !words || words.slideId !== slideId) return slide;
+  const was = begun.get(slide);
+  if (was && was.words === words) return was.slide;
+  const made = withWords(draft, slide, words.shapeId, words.text);
+  begun.set(slide, { words, slide: made });
+  return made;
+}
+
+/** `p` with the words begun in a shape. */
+export const withBegun = (p: Presentation, words: ShapeWords | undefined): Presentation =>
+  words ? updateSlide(p, words.slideId, (s) => withWords(p, s, words.shapeId, words.text)) : p;
+
 export function currentSlide() {
   const s = useEditor.getState();
-  return s.draft ? getSlide(s.draft, s.slideId) : undefined;
+  return slideInEdit(s.draft, s.slideId, s.shapeWords);
 }
 
 export function currentObject(): SlideObject | undefined {

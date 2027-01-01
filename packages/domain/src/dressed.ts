@@ -200,6 +200,18 @@ export function dressing(
   return { art, at };
 }
 
+/**
+ * Whether the deck draws on `s` what the slide does not store: `more` when what is stored lacks it (a layout's objects,
+ * a number still stored as its mark), `number` when it stores the number it had.
+ */
+export function drawsOver(p: Pick<Presentation, 'meta'>, s: Slide): 'more' | 'number' | undefined {
+  const { prerender: _, ...own } = s;
+  if (dressing(p, own).art.length) return 'more';
+  const boxes = s.objects.filter((o) => !!numberIn(o)) as TextObject[];
+  if (!boxes.length) return undefined;
+  return boxes.some((o) => o.text.includes(FILE_NUMBER) || o.text.includes(NUMBER_MARK)) ? 'more' : 'number';
+}
+
 type Made = { layouts: unknown; n: number; slide: Slide };
 const made = new WeakMap<Slide, Made>();
 

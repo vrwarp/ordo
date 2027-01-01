@@ -21,7 +21,8 @@ export type InsertKindId =
   | 'wordart'
   | 'progress'
   | 'chart'
-  | 'countdown';
+  | 'countdown'
+  | 'qr';
 
 export interface InsertKind {
   readonly id: InsertKindId;
@@ -144,6 +145,15 @@ export const INSERT_KINDS: readonly InsertKind[] = [
     keywords: 'timer clock minutes starting soon welcome',
     ships: always,
   }),
+  kind({
+    id: 'qr',
+    tile: 'QR code',
+    icon: 'qr',
+    act: 'gallery',
+    title: 'Insert a QR code that opens a link',
+    keywords: 'link scan phone website url address',
+    ships: always,
+  }),
 ];
 
 /** The words the Ctrl/Cmd+K palette finds entry `k` by, besides its title. */
@@ -245,6 +255,7 @@ export function insertFocusSection(o: SlideObject, panel = false): string {
   if (o.type === 'image') return 'picture';
   if (o.type === 'shape' && o.chart) return 'chart';
   if (o.type === 'shape' && o.table) return 'table';
+  if (o.type === 'shape' && o.qr) return 'qr';
   return panel ? 'shapeContent' : 'shape';
 }
 

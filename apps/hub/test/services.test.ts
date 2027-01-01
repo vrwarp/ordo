@@ -57,7 +57,8 @@ describe('a service and the library', () => {
       await op.fetch(`/trash/${r.id}`, { method: 'DELETE' });
     expect((await op.fetch(`/files/${file}`)).status).toBe(200);
     expect(hub!.lib.services.get(id)).toMatchObject({ name: 'Sunday', playlistId: pl.id });
-    expect(await readServiceCopy(hub!.dir, id)).toEqual(shown);
+    // Written while nothing waits for it (`keepServiceCopy`).
+    await expect.poll(() => readServiceCopy(hub!.dir, id), { timeout: 15_000 }).toEqual(shown);
 
     // A year later the record goes, and its files with it.
     const gone = await hub!.lib.services.expire(hub!.dir, Date.now() + RECORD_KEPT_MS + 1000);
