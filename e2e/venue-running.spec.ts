@@ -162,12 +162,18 @@ for (const [k, hub] of (['here', 'hub'] as const).entries())
     const { v, l, out } = await sunday(4 + k, hub);
     try {
       await goes(l, out, 0);
-      await l.find('john 3:16', 'John 3:16 (WEB-P)');
-      await shows(out, 3);
-      await expect.poll(() => l.page.locator('.pl-pane .vrow', { hasText: 'John 3:16' }).count()).toBe(1);
-      await go(l.page);
-      await shows(out, 0);
       await goes(l, out, 1);
+      await l.bible('john 3:16', 'John 3:16 (WEB-P)');
+      // The one part of the passage, which is no cue and no item of the service.
+      await shows(out, 0);
+      await expect(l.page.locator('.pl-pane .vrow', { hasText: 'John 3:16' })).toHaveCount(0);
+      // Next stays on it: nobody takes it off by a press too many.
+      await l.page.keyboard.press('Space');
+      await pause(500);
+      await shows(out, 0);
+      await l.page.locator('[data-bible-back]').click();
+      await shows(out, 1);
+      await goes(l, out, 2);
     } finally {
       await v.close();
     }
