@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import { type Browser, type BrowserContextOptions, expect, type Page, test } from '@playwright/test';
 import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -18,8 +18,8 @@ const DECKS = `http://decks.localhost:${PORT}`;
 /** The operate PIN reversed (ORDO_DEV_PIN). */
 const EDIT_PIN = '018642';
 
-async function person(browser: Browser, name: string): Promise<Page> {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+async function person(browser: Browser, name: string, options?: BrowserContextOptions): Promise<Page> {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
   const page = await ctx.newPage();
   await page.addInitScript((n) => {
     localStorage.setItem('ordo.test', '1');
@@ -637,3 +637,87 @@ for (const [name, viewport] of [
       hub.kill();
     }
   });
+
+test('the editor could not be downloaded: Try again opens the deck; while a show is on no page is reloaded for it', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const a = await hubApi(PORT);
+    const made = await a.post('presentations', {
+      data: {
+        title: 'Placeholder deck',
+        kind: 'slides',
+        sections: [{ id: 's', label: 'Slides', short: 'S', slides: [{ id: 'p1', objects: [] }] }],
+      },
+    });
+    expect(made.ok(), await made.text()).toBe(true);
+    // No worker, as on a first visit: it would have the file from its own store.
+    const page = await person(browser, 'Maria', { serviceWorkers: 'block' });
+    // Until mended, not once: the build asks for a file ahead of importing it (split-full.spec.ts (g)).
+    const lose = async (name: string) => {
+      const file = new RegExp(`/assets/${name}-[^/]+\\.js$`);
+      let lost = 0;
+      await page.route(file, (route) => {
+        lost++;
+        return route.abort('connectionreset');
+      });
+      return { lost: () => lost, mend: () => page.unroute(file) };
+    };
+    let loads = 0;
+    page.on('load', () => {
+      loads++;
+    });
+    const again = page.getByRole('button', { name: 'Try again' });
+    const title = page.getByLabel('Deck title');
+    const failed = (name: string) => page.locator(`[data-page-error="${name}"]`);
+    const card = page.locator('.deck-card', { hasText: 'Placeholder deck' }).getByRole('link').first();
+
+    const editor = await lose('EditorView');
+    await card.click();
+    await expect(failed('edit')).toBeVisible();
+    expect(editor.lost()).toBeGreaterThan(0);
+    // Its way out is the home page: there is no menu.
+    await expect(failed('edit')).not.toContainText('menu');
+    await page.getByRole('link', { name: 'Back to decks' }).click();
+    await card.click();
+    await expect(failed('edit')).toBeVisible();
+    await editor.mend();
+    await again.click();
+    // Before: the same box again, for this deck and every other, until the page was reloaded by hand.
+    await expect(title).toHaveValue('Placeholder deck', { timeout: 30_000 });
+
+    // A page that fails during a show: this page drives it, so it is not reloaded.
+    const importPage = await lose('ImportPage');
+    const opened = page.context().waitForEvent('page');
+    await page.getByRole('button', { name: 'Where to present' }).click();
+    await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
+    const show = await opened;
+    await expect(page.locator('.presenter')).toBeVisible();
+    await page.evaluate(() => {
+      location.hash = '#/import';
+    });
+    await expect(failed('import')).toBeVisible();
+    const before = loads;
+    await again.click();
+    await expect(page.locator('[data-page-held]')).toContainText('While you’re presenting');
+    expect(loads).toBe(before);
+    expect(show.isClosed()).toBe(false);
+    await importPage.mend();
+    await page.locator('[data-show-chip]').click();
+    const closed = show.waitForEvent('close');
+    await page.getByRole('button', { name: 'End show' }).click();
+    await closed;
+    // The show is over: now it may.
+    await page.evaluate(() => {
+      location.hash = '#/import';
+    });
+    await again.click();
+    await expect(failed('import')).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Import decks' })).toBeVisible();
+  } finally {
+    hub.kill();
+  }
+});
