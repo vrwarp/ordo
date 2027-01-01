@@ -155,6 +155,7 @@ export function sharedSlide(s: Slide, notes: boolean, build = false): Slide {
     objects: sharedObjects(slideContent(s).objects),
     ...(s.backgroundMediaId ? { backgroundMediaId: s.backgroundMediaId } : {}),
     ...(s.clearBackground ? { clearBackground: true } : {}),
+    ...(s.backgroundFromNext ? { backgroundFromNext: true as const } : {}),
     ...(s.prerender ? { prerender: s.prerender } : {}),
     ...(s.imported ? { imported: { fileId: 'shared', page: 0, imageMediaId: s.imported.imageMediaId } } : {}),
     ...(ref

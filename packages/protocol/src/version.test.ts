@@ -302,9 +302,12 @@ import { APP_VERSION } from './index.ts';
 // gone), slides, sections, songs and files have no lights or music, `MidiPreset.step`, `Output.ownLayout` and the settings
 // `serviceParts`; the events `trigger.run` and `lights.step`, and `LiveState.ran` and `stageLook`. A 0.47.0 tab would strip them
 // when it saves, and send the lights by its own rules.
+// 0.49.0 for backgrounds that run on (ADR 0042): entering an item clears no background (`Cue.clearOnEntry` and a
+// playlist item's `keepBackground` are gone), and a slide can show the next slide's (`Slide.backgroundFromNext`,
+// `nextBackground.ts`, read here now). A 0.48.0 tab would clear where the others do not, and strip the field when it saves.
 const RECORDED = {
-  version: '0.48.0',
-  digest: '304e43b254f66361a580a51accc9073ba3f364066636abc1bcd4b5567618c9ed',
+  version: '0.49.0',
+  digest: '979f06bb489dbc9ee1df17072ba11c40ff65291974cab42ba37a1670491d2e10',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
@@ -336,6 +339,7 @@ const SHARED = [
   'packages/domain/src/cues.ts',
   'packages/domain/src/live.ts',
   'packages/domain/src/music.ts',
+  'packages/domain/src/nextBackground.ts',
   'packages/domain/src/schemas.ts',
   'packages/domain/src/schemas/actions.ts',
   'packages/domain/src/schemas/charts.ts',

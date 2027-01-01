@@ -1,5 +1,6 @@
 import { ApiFailure, api } from '@ordo/client';
 import { drawnMediaIds, type Media, type Presentation, type Slide, slideMediaIds } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { stillHash } from '../../services/thumbs.ts';
 
 /** The hub's limit for one picture (guestpictures.ts), and how much of it one request brings: half of what one may, for a slow line. */
@@ -17,8 +18,7 @@ export type ToSend = {
 };
 
 /** The picture behind a slide, if it shows one. */
-const behind = (p: Pick<Presentation, 'backgroundMediaId'>, s: Slide) =>
-  s.clearBackground ? undefined : (s.backgroundMediaId ?? p.backgroundMediaId);
+const behind = (p: Pick<Presentation, 'backgroundMediaId' | 'sections'>, s: Slide) => shownBackground(p, s);
 
 /**
  * What of a deck goes to the church: its slides, each with the background it is shown on (a drop-off takes slides only, not

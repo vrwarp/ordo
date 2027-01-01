@@ -108,14 +108,13 @@ export function goTo(s: LiveState, index: number, at: number): LiveState {
             seq,
             transition: cue.transition,
           };
-      // Entry effects (the background clear, the item's countdown) apply on whichever cue enters the item:
-      // its first slide may be hidden, or the operator may click further in, jump to it, or step back into it.
+      // The item's countdown starts on whichever cue enters the item: its first slide may be hidden, or the
+      // operator may click further in, jump to it, or step back into it.
       const enteringItem = s.live === undefined || s.cues[s.live]?.itemId !== cue.itemId;
-      // Each deck of a loop counts here: one without a background would show that of the deck before it.
-      const enteringDeck = enteringItem || s.cues[s.live!]?.entryId !== cue.entryId;
-      // A drawn countdown belongs to the slide or item it is on, whatever keeps other backgrounds running.
+      // A drawn countdown belongs to the slide or item it is on; any other background runs on behind a slide
+      // that has none, in its item and in the next, until a slide replaces it or something clears it.
       const countdownEnds = !cue.backgroundMediaId && onCountdown(base);
-      if (cue.clearBackground || (cue.clearOnEntry && enteringDeck) || countdownEnds) {
+      if (cue.clearBackground || countdownEnds) {
         // The slide clears the running background (its own playlist item or presentation background
         // would otherwise have been in backgroundMediaId; a clear wins only over what is running).
         if (layers.background.content)

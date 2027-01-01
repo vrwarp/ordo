@@ -1,5 +1,6 @@
 import { ago } from '../lib/ago.ts';
 import { dressedSlide, type Media, type Presentation } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import type { ItemAccess } from '@ordo/protocol';
 import { memo } from 'react';
 import { useAppMode } from '../components/appMode.ts';
@@ -60,7 +61,7 @@ export const DeckCard = memo(function DeckCard(props: {
   const { p, media, locked, phone, access } = props;
   const [ref, visible] = useVisible<HTMLDivElement>();
   const slide = coverSlide(p);
-  const bg = slide?.backgroundMediaId ?? p.backgroundMediaId;
+  const bg = slide ? shownBackground(p, slide) : p.backgroundMediaId;
   const url = useThumb(
     slide && dressedSlide(p, slide),
     {

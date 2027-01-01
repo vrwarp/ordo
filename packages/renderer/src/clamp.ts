@@ -1012,6 +1012,7 @@ export function clampSlide(slide: unknown, profile: ClampProfile = 'live'): Slid
   if (typeof s.lyricObjectId === 'string') out.lyricObjectId = s.lyricObjectId.slice(0, 200);
   if (typeof s.backgroundMediaId === 'string') out.backgroundMediaId = s.backgroundMediaId.slice(0, 200);
   if (s.clearBackground === true) out.clearBackground = true;
+  if (s.backgroundFromNext === true) out.backgroundFromNext = true;
   if (typeof s.bottomThirdText === 'string') out.bottomThirdText = clampText(s.bottomThirdText);
   const audio = clampSlideSound(s.audio);
   if (audio) out.audio = audio;

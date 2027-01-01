@@ -1,6 +1,7 @@
 import { NoteText } from '../components/NoteText.tsx';
 import { api, ApiFailure, setFilesBase } from '@ordo/client';
 import { type Font, type Media, SLIDE_LINK, type Slide, slideWords } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Comment, CommentBox, CommentThread, threads } from '../components/Comments.tsx';
 import { Toasts } from '../components/Toasts.tsx';
@@ -385,7 +386,8 @@ function Picture({ slide, deck, n }: { slide: Slide; deck: Shared; n: number }) 
   const [url, setUrl] = useState<string>();
   const [failed, setFailed] = useState(false);
   // A new reading of the deck is new objects: drawn again only when this slide or its pictures differ.
-  const key = JSON.stringify([slide, deck.pictures, deck.backgroundMediaId]);
+  const whole = { backgroundMediaId: deck.backgroundMediaId, sections: [{ slides: deck.slides }] };
+  const key = JSON.stringify([slide, deck.pictures, shownBackground(whole, slide)]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the slide and its files
   useEffect(() => {
     if (!visible) return;
@@ -396,7 +398,7 @@ function Picture({ slide, deck, n }: { slide: Slide; deck: Shared; n: number }) 
       return hash ? ({ id, kind: 'image', original: { hash } } as unknown as Media) : undefined;
     };
     const scope = deck.fonts.find((f) => f.scope)?.scope ?? '';
-    drawSlide(slide, { id: scope, backgroundMediaId: deck.backgroundMediaId }, media, 1280).then(
+    drawSlide(slide, { id: scope, ...whole }, media, 1280).then(
       (b) => {
         if (!alive) return;
         made = URL.createObjectURL(b);

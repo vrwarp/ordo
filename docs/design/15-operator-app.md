@@ -730,9 +730,20 @@ cells in place of the shape fields).
   first paragraph's style and the formatting of a run over its whole first paragraph, without notes, the
   hidden flag, a scripture reference or the PowerPoint picture; the new slide opens) and a 'Hidden' toggle
   (`aria-pressed`). The Slide panel's Background shows the picture the slide shows and where it comes from
-  (from PowerPoint, this slide only, the presentation's default), 'Replace…' (images and videos) with a
-  scope radio group, 'This slide' or 'All N slides using it', and 'None' or 'Use the default' for a
-  background of its own; the Presentation panel has 'Replace on all slides…' for the deck's background (its
+  (from PowerPoint, this slide only, the next slide's, the presentation's default), 'Replace…' (images and
+  videos) with a scope radio group, 'This slide' or 'All N slides using it'. Over them is the switch of where
+  the background comes from (ADR 0042; `backgroundFrom`, a radio group drawn as one bar): 'Same as before' (the
+  slide has none of its own; it reads 'Default' where the presentation has a background, which then shows),
+  'Same as next' (`Slide.backgroundFromNext`) and 'Its own'. The first two are `slideBackgroundFrom` (one undo
+  step): the slide gives up its own picture or countdown, an unlocked PowerPoint background picture and page
+  colour and a ProPresenter clear, and the section says what it then shows, with a see-through preview where
+  that is no picture. 'Its own' offers the picture and, where the slide shows none, the colour; the slide
+  changes when one is chosen, and a countdown chosen for it makes it its own too. 'All N slides without a
+  background image' leaves the other slides that show the next slide's as they are. It takes the place of
+  'None' and 'Use the default'. Every picture of a slide in its
+  deck alone (the slide list, the canvas, look previews, cards, print, exports, a link) asks `shownBackground`;
+  a playlist item has no "keep the previous background" any more, since every item does. The Presentation panel
+  has 'Replace on all slides…' for the deck's background (its
   default, else the picture most slides show). A replace rewrites every use of the picture: slides' and the
   presentation's `backgroundMediaId` (drawn cover-fit) and `role: 'bg'` pictures, re-cropped by the picture
   replace rule so a picture of another aspect is never distorted; a slide with a solid PowerPoint background

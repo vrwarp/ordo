@@ -8,6 +8,7 @@ import {
   slideMediaIds,
   slideWords,
 } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { API_PREFIX } from '@ordo/protocol';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -217,7 +218,7 @@ function Picture({
   const [url, setUrl] = useState<string>();
   const [failed, setFailed] = useState(false);
   // The library's media list is a new one at every change of it: drawn again only when this slide's pictures differ.
-  const bg = slide.backgroundMediaId ?? deck.backgroundMediaId;
+  const bg = shownBackground(deck, slide);
   const key = [...drawnMediaIds(slide), ...(bg ? [bg] : [])].map((id) => media(id)?.rev ?? '-').join();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the media; a review's slide never changes
   useEffect(() => {

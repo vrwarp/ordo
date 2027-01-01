@@ -17,7 +17,6 @@ export type CapField =
   | 'pptx'
   | 'source'
   | 'loopTiming'
-  | 'keepBackground'
   | 'audioMediaId'
   | 'countdownTimer'
   | 'stageTimer'
@@ -42,7 +41,6 @@ export const FIELD_MESSAGES: Record<CapField, string> = {
   pptx: "A phone cannot change a slide's PowerPoint data.",
   source: 'A phone cannot change where a presentation was imported from.',
   loopTiming: 'A phone cannot change how long a loop shows each slide.',
-  keepBackground: 'A phone cannot change whether an item keeps the background.',
   audioMediaId: "A phone cannot change an item's music.",
   countdownTimer: "A phone cannot change an item's countdown.",
   stageTimer: "A phone cannot change an item's stage timer.",
@@ -132,15 +130,8 @@ function loopKept(it: Extract<Item, { kind: 'loop' }>): unknown {
   const { title: _t, skipped: _s, entries, ...rest } = it;
   const kept = entries.map((e) => {
     if (e.kind === 'media') return e;
-    const {
-      arrangementId: _a,
-      sections: _o,
-      hiddenSlides: _h,
-      backgroundMediaId: _b,
-      keepBackground,
-      ...deck
-    } = e;
-    return { ...deck, keepBackground: keepBackground === true };
+    const { arrangementId: _a, sections: _o, hiddenSlides: _h, backgroundMediaId: _b, ...deck } = e;
+    return deck;
   });
   return { ...rest, entries: kept.sort((a, b) => (a.id < b.id ? -1 : 1)) };
 }
@@ -168,8 +159,6 @@ function itemRefusal(old: Item | undefined, it: Item): FieldRefusal | undefined 
   }
   if (it.kind === 'presentation') {
     const o = old?.kind === 'presentation' ? old : undefined;
-    if ((o?.keepBackground === true) !== (it.keepBackground === true))
-      return { field: 'keepBackground', itemId };
     if (!same(o?.audioMediaId, it.audioMediaId)) return { field: 'audioMediaId', itemId };
     if (!same(o?.countdownTimer, it.countdownTimer)) return { field: 'countdownTimer', itemId };
     if (!same(o?.stageTimer, it.stageTimer)) return { field: 'stageTimer', itemId };
@@ -189,7 +178,7 @@ function itemRefusal(old: Item | undefined, it: Item): FieldRefusal | undefined 
 
 /**
  * Why a capped save of a playlist is refused, or undefined: per item id, a presentation item keeps its
- * `keepBackground`, `audioMediaId`, `countdownTimer`, `stageTimer` and `trigger` (a new one has none), a media item its `loop`,
+ * `audioMediaId`, `countdownTimer`, `stageTimer` and `trigger` (a new one has none), a media item its `loop`,
  * `onEnd`, `audio` and `trigger`; trigger, timer and loop items are not added or removed, and of a loop only what `loopKept` lets change.
  */
 export function playlistRefusal(stored: Playlist | undefined, next: Playlist): FieldRefusal | undefined {

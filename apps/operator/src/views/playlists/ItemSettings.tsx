@@ -536,16 +536,6 @@ export function ItemSettings(props: {
                   disabled={props.disabled}
                 />
               </DeckSwatchesSource.Provider>
-              <Check
-                label={
-                  props.inLoop ? 'Keep the background from before it' : 'Keep the previous item’s background'
-                }
-                value={it.keepBackground ?? false}
-                disabled={props.disabled}
-                onChange={(keepBackground) =>
-                  props.onChange({ ...it, keepBackground: keepBackground || undefined })
-                }
-              />
               {ITEM_MEDIA_ON &&
                 !props.inLoop &&
                 (it.showMedia === true || (effBg && effBg.kind === 'video')) && (

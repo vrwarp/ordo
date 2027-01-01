@@ -145,7 +145,7 @@ describe('per-field caps', () => {
     );
   });
 
-  it("a plan item's countdown, music and keepBackground are refused; a stale plan rev is 409", async () => {
+  it("a plan item's countdown and music are refused; a stale plan rev is 409", async () => {
     const pl = await ipad.json<Playlist>('/playlists', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: 'i1', kind: 'presentation', presentationId: p.id }] },
@@ -158,7 +158,6 @@ describe('per-field caps', () => {
     for (const [extra, field] of [
       [{ countdownTimer: timer }, 'countdownTimer'],
       [{ audioMediaId: 'm1' }, 'audioMediaId'],
-      [{ keepBackground: true }, 'keepBackground'],
     ] as const) {
       const res = await ph.fetch(`/playlists/${pl.id}`, { method: 'PUT', json: add(extra) });
       expect(res.status).toBe(403);

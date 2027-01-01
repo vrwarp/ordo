@@ -127,6 +127,11 @@ export const Slide = z.object({
    * when the slide has a background of its own.
    */
   clearBackground: z.boolean().optional(),
+  /**
+   * "Same as next slide": the slide shows the background that the slide after it will show, in the order the service
+   * plays (`withNextBackgrounds`). Ignored when the slide has a background of its own.
+   */
+  backgroundFromNext: z.literal(true).optional().catch(undefined),
   durationMs: z.number().min(0).max(MAX.ms).optional(),
   notes: z.string().max(MAX.long).optional(),
   bottomThirdText: z.string().max(MAX.long).optional(),

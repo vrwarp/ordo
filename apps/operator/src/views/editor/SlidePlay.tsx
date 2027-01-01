@@ -7,6 +7,7 @@ import {
   slideAtStep,
   type Transition,
 } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { drawParts, fxCode, FxPainter, PS_SIZE } from '@ordo/renderer';
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
@@ -51,7 +52,7 @@ export function SlidePlay(props: {
     let gone = false;
     const used: ImageBitmap[] = [];
     const job = (s: Slide) => {
-      const bg = s.clearBackground ? undefined : (s.backgroundMediaId ?? p.backgroundMediaId);
+      const bg = shownBackground(p, s);
       const scope = thumbs.scopeOf(p.id);
       return thumbs.motion({
         slide: dressedSlide(p, s),

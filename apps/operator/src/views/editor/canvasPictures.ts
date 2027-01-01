@@ -1,4 +1,5 @@
 import { dressedSlide, drawnMediaIds, type Media, type Presentation, type Slide } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 import { stillHash } from '../../services/thumbs.ts';
 import { imageFor, pictureSettled } from './canvas/images.ts';
@@ -48,7 +49,7 @@ export function useReadAhead(p: Presentation | undefined, slideId: string | unde
     if (!p || !slideId) return;
     const t = setTimeout(() => {
       for (const s of slidesNear(p, slideId)) {
-        const bg = s.backgroundMediaId ?? p.backgroundMediaId;
+        const bg = shownBackground(p, s);
         for (const h of pictureHashes(dressedSlide(p, s), bg, media)) imageFor(h);
       }
     }, READ_AHEAD_MS);

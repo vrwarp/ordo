@@ -1,4 +1,5 @@
 import { dressedSlide, type Presentation, type Slide } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { firstText, slideWithNumber } from '@ordo/domain';
 import { useMemo, useState } from 'react';
 import { useMediaLookup, useResetScroll, useVisible } from '../../hooks.ts';
@@ -12,7 +13,7 @@ import { LookPreviews } from './LookPreviews.tsx';
 function StripSlide(props: { p: Presentation; slide: Slide; index: number; selected: boolean }) {
   const media = useMediaLookup();
   const [ref, visible] = useVisible<HTMLButtonElement>();
-  const bgId = props.slide.backgroundMediaId ?? props.p.backgroundMediaId;
+  const bgId = shownBackground(props.p, props.slide);
   const url = useThumb(
     dressedSlide(props.p, props.slide),
     {

@@ -135,14 +135,14 @@ describe("Program's own picture is over the background on air", () => {
     expect(program).toEqual(screen);
   });
 
-  it('the one kept from the item before, and none where the item keeps none', () => {
+  it('the one that runs on from the item before, and none where nothing ran', () => {
     const before = item('grace', { backgroundMediaId: 'chosen' });
-    const kept = both(live([before, item('plain', { keepBackground: true })], go(0), go(1)), LOOK_MAIN);
+    const kept = both(live([before, item('plain')], go(0), go(1)), LOOK_MAIN);
     expect(kept.program.bg).toBe('chosen-file');
     expect(kept.program).toEqual(kept.screen);
-    const cleared = both(live([before, item('plain')], go(0), go(1)), LOOK_MAIN);
-    expect(cleared.program.bg).toBeUndefined();
-    expect(cleared.program).toEqual(cleared.screen);
+    const first = both(live([before, item('plain')], go(1)), LOOK_MAIN);
+    expect(first.program.bg).toBeUndefined();
+    expect(first.program).toEqual(first.screen);
   });
 
   it('a look that hides backgrounds keeps its holding image, or none, and the slide as it is', () => {

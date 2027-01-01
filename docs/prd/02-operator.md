@@ -32,11 +32,10 @@ data at small sizes. Program thumbnails are video streamed from the outputs
   (`hiddenSlides`) on off-air items, and hotfix native text on off-air slides (ADR 0015).
 - Only one playlist is live at a time. "End service" releases the lock and clears all layers
   in a single confirmation click; live playlist adjustments are kept on that service's playlist.
-- A presentation item can keep the running background, play music on its slides (the pre-service loop's)
-  and run a service countdown. Entering the item clears the running background when the slide has none
-  and the item does not keep it, and starts its countdown, whichever slide the item is entered on: past a
+- A presentation item can play music on its slides (the pre-service loop's) and run a service countdown.
+  Entering the item starts its countdown, whichever slide the item is entered on: past a
   hidden first slide with Next, with Next presentation, a go-to-item key or MIDI jump, a click on a later
-  slide in the continuous grid, or Prev back into it. Moving within the item does neither. Music that
+  slide in the continuous grid, or Prev back into it. Moving within the item does not. Music that
   was deleted or is still processing never stops Go live: the item plays without it, and the live view
   says so ("Live with a warning").
 
@@ -95,9 +94,12 @@ and MIDI keep working meanwhile.
 - An image item behaves like a one-slide presentation.
 - An audio item plays through the audio engine with no visual change
   ([prd/06](06-audio.md)).
-- Backgrounds attached to a presentation are on the Background layer and persist across
-  slides of that presentation; they change only when the next presentation has a different
-  background or the operator clears them.
+- A background is on the Background layer and runs on until something replaces or clears it, as in
+  ProPresenter (ADR 0042): a slide or an item without one shows the one that ran before it. It changes when a
+  slide, an item or a presentation brings another, and ends where a slide, a section (Announcements, Sermon) or
+  a trigger clears it, or the operator does.
+- A slide set to "Same as next" (prd/03) shows the background of the slide that follows it, in the next item
+  too, so a lead-in brings a song's background up a step early. It shows the same whichever way it is reached.
 
 ## Layers
 

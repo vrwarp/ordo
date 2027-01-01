@@ -363,20 +363,25 @@ describe('extractPlaylistTiles', () => {
 });
 
 describe('tilesOverRunning', () => {
-  it('shows what ran before a deck that keeps it, and leaves other playlists as they are', () => {
+  it('shows what ran before a deck without a background, and leaves a playlist without decks as it is', () => {
     const song = pres('song', 'Song', 'song', [slide('s-1')], 'sea');
     const lights = pres('lights', 'Lights', 'slides', [slide('l-1')]);
     const presMap = new Map([song, lights].map((p) => [p.id, p]));
-    const items = (keepBackground?: true) => [
+    const items = [
       { id: 'a', kind: 'presentation', presentationId: 'song' },
-      { id: 'b', kind: 'presentation', presentationId: 'lights', keepBackground },
+      { id: 'b', kind: 'presentation', presentationId: 'lights' },
     ];
     const over = (p: unknown) => {
       const tiles = extractPlaylistTiles(p as Playlist, presMap, new Map());
       return { tiles, now: tilesOverRunning(tiles, p as Playlist, presMap, new Map()) };
     };
-    expect(over({ id: 'p', items: items(true) }).now.map((t) => t.bgMediaId)).toEqual(['sea', 'sea']);
-    const plain = over({ id: 'p', items: items() });
+    expect(over({ id: 'p', items }).now.map((t) => t.bgMediaId)).toEqual(['sea', 'sea']);
+    // The other way round there is nothing before the lights.
+    expect(over({ id: 'p', items: [...items].reverse() }).now.map((t) => t.bgMediaId)).toEqual([
+      undefined,
+      'sea',
+    ]);
+    const plain = over({ id: 'p', items: [{ id: 'h', kind: 'header', title: 'Then' }] });
     expect(plain.now).toBe(plain.tiles);
   });
 });

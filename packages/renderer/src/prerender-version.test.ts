@@ -694,7 +694,10 @@ const RECORDED = {
   // Mitred text without spikes (PRERENDER_VERSION unchanged): text/stroke.ts strokes `join: 'miter'` at the limit of 2 in
   // place of 10 (domain textMiter.ts, digested from here on). Every text or table with such an outline carries the mark
   // `textMiter` in its picture's key (`drawnPart`), so its stored pictures are keyed anew; all other text is as before.
-  digest: '1b7753fc8915c9cafd4c5779d4e7395b3308dd43f225eb08b6bdf170f206d2c3',
+  // "Same as next slide" (ADR 0042; same pixels, PRERENDER_VERSION unchanged): clamp.ts `clampSlide` copies the slide's
+  // `backgroundFromNext`, which says whose background runs behind the slide. A picture never holds a background (E8), so
+  // none of its pixels move.
+  digest: '224328dda80ab05a0dd292672b468bf9a38f68676570f654920dcd753e488e3b',
 };
 
 /** The source without comments and layout. */

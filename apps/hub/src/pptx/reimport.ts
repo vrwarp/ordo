@@ -463,6 +463,7 @@ function shape(sl: Slide): string {
  */
 const KEPT = [
   'clearBackground',
+  'backgroundFromNext',
   'durationMs',
   'overrides',
   'hidden',

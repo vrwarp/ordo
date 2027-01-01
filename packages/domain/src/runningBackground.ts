@@ -11,11 +11,8 @@ function behind(c: Cue, was: Shown, media: (id: string) => Media | undefined): s
   // A drawn countdown (design/38) belongs to the item it is on.
   const running = was.id && media(was.id)?.countdown ? undefined : was.id;
   switch (c.kind) {
-    case 'slide': {
-      const entering = was.cue?.itemId !== c.itemId || was.cue.entryId !== c.entryId;
-      if (c.clearBackground || (c.clearOnEntry && entering)) return undefined;
-      return c.backgroundMediaId ?? running;
-    }
+    case 'slide':
+      return c.clearBackground ? undefined : (c.backgroundMediaId ?? running);
     case 'media':
       return c.mediaKind === 'audio' ? was.id : running;
     case 'timer':
@@ -37,8 +34,8 @@ function cleared(items: readonly PlaylistItem[], was: Cue | undefined, c: Cue): 
 
 /**
  * The background media behind each cue when the playlist is played in order, for previews: a slide without one of its own
- * shows what ran before it, when its item keeps that. A hidden slide or a skipped item shows what a jump to it from there
- * would, and leaves nothing for what comes after it. One pass; the result is in the order of `cues`.
+ * shows what ran before it, in its item or in the one before. A hidden slide or a skipped item shows what a jump to it from
+ * there would, and leaves nothing for what comes after it. One pass; the result is in the order of `cues`.
  */
 export function runningBackgrounds(
   cues: readonly Cue[],

@@ -217,7 +217,7 @@ describe('a loop on a phone (design/37 §5)', () => {
     defaultSlideMs: 8000,
     audioMediaId: 'm1',
     entries: [
-      { id: 'e1', kind: 'presentation' as const, presentationId: 'p1', keepBackground: true },
+      { id: 'e1', kind: 'presentation' as const, presentationId: 'p1' },
       { id: 'e2', kind: 'media' as const, mediaId: 'v1' },
       { id: 'e3', kind: 'presentation' as const, presentationId: 'p2' },
     ],
@@ -242,7 +242,6 @@ describe('a loop on a phone (design/37 §5)', () => {
       { ...loop, entries: [e1, e2] },
       { ...loop, entries: [e1, e2, e3, { id: 'e4', kind: 'presentation', presentationId: 'p3' }] },
       { ...loop, entries: [{ ...(e1 as object), presentationId: 'p9' }, e2, e3] },
-      { ...loop, entries: [{ ...(e1 as object), keepBackground: false }, e2, e3] },
       { ...loop, entries: [e1, { ...(e2 as object), audio: { gainDb: 3 } }, e3] },
     ])
       expect(playlistRefusal(plan(loop), plan(next as never)), JSON.stringify(next)).toEqual(no);
@@ -263,7 +262,7 @@ describe('playlistRefusal', () => {
     rev: 2,
     name: 'Sunday',
     items: [
-      { id: 'i1', kind: 'presentation', presentationId: 'p1', audioMediaId: 'm1', keepBackground: true },
+      { id: 'i1', kind: 'presentation', presentationId: 'p1', audioMediaId: 'm1' },
       { id: 'i2', kind: 'media', mediaId: 'v1', loop: true },
       { id: 'i3', kind: 'trigger', title: 'Doors', actions: light },
       { id: 'i4', kind: 'timer', timer: { kind: 'elapsed' } },
@@ -276,16 +275,8 @@ describe('playlistRefusal', () => {
     ['reordered', with_([...stored.items].reverse()), undefined],
     [
       'a presentation item added bare',
-      with_([
-        ...stored.items,
-        { id: 'n', kind: 'presentation', presentationId: 'p2', keepBackground: false },
-      ]),
+      with_([...stored.items, { id: 'n', kind: 'presentation', presentationId: 'p2' }]),
       undefined,
-    ],
-    [
-      'keepBackground changed',
-      with_([{ ...it1, keepBackground: false } as Playlist['items'][0], ...stored.items.slice(1)]),
-      { field: 'keepBackground', itemId: 'i1' },
     ],
     [
       'the music changed',

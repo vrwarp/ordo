@@ -5,10 +5,11 @@ import { initialState, reduce, reduceAll } from './index.ts';
 import { checkInvariants } from './invariants.ts';
 
 /**
- * Item-entry effects (review 2026-11-13): entering a playlist item clears the running background when the
- * item has none (unless it keeps it) and starts the item's service countdown, on whichever cue the GO enters
- * the item by: a hidden first slide skipped by Next, Next item, a go-to-item key or MIDI jump, a click on a
- * later slide, Prev back into an earlier item, a loop started part-way. Moving within the item does neither.
+ * Item-entry effects (review 2026-11-13): entering a playlist item starts the item's service countdown, on
+ * whichever cue the GO enters the item by: a hidden first slide skipped by Next, Next item, a go-to-item key or
+ * MIDI jump, a click on a later slide, Prev back into an earlier item, a loop started part-way. Moving within the
+ * item does not. The running background is not among them: an item without one leaves it on, however it is
+ * entered, until a slide replaces or clears it.
  */
 
 const f = { hash: 'h', bytes: 1, mime: 'x', path: 'p' };
@@ -45,7 +46,7 @@ const COUNTDOWN = { kind: 'countdownTo' as const, timeOfDay: '10:00', label: 'Se
  * Cues:
  *   0 a/a1  1 a/a2  2 a/a3            item 'A': song with background 'bg'
  *   3 b/h*  4 b/b1  5 b/b2  6 b/b3    item 'B': no background, hidden first slide, countdown
- *   7 c/c1  8 c/c2                    item 'C': background 'bg2', keeps nothing special
+ *   7 c/c1  8 c/c2                    item 'C': background 'bg2'
  *   9 l/l1 10 l/l2 11 l/l3            item 'L': a loop, no background, countdown
  */
 function fixture(): ResolvedPlaylist {
@@ -91,10 +92,10 @@ const action = (s: LiveState, id: string, arg?: number, at = 50): LiveEvent => {
 };
 
 describe('item-entry effects on whichever cue enters the item', () => {
-  it('Next past a hidden first slide clears the background and starts the countdown', () => {
+  it('Next past a hidden first slide starts the countdown, and the background runs on', () => {
     const s = live({ k: 'go', cueIndex: 2, at: 10 }, { k: 'next', at: 20 });
     expect(s.live).toBe(4);
-    expect(bg(s)).toBeNull();
+    expect(bg(s)).toBe('bg');
     expect(countdown(s)).toBe('B-timer');
     expect(s.timers['B-timer']).toMatchObject({ running: true, startedAt: 20 });
   });
@@ -108,23 +109,24 @@ describe('item-entry effects on whichever cue enters the item', () => {
     ]) {
       const s = reduce(before, e);
       expect(s.live).toBe(4);
-      expect(bg(s)).toBeNull();
+      expect(bg(s)).toBe('bg');
       expect(countdown(s)).toBe('B-timer');
     }
   });
 
   it('a click on a later slide of the item (the continuous grid) does too', () => {
     const s = live({ k: 'go', cueIndex: 0, at: 10 }, { k: 'go', cueIndex: 6, at: 20 });
-    expect(bg(s)).toBeNull();
+    expect(bg(s)).toBe('bg');
     expect(countdown(s)).toBe('B-timer');
     expect(s.timers['B-timer']?.startedAt).toBe(20);
   });
 
   it('Prev back into an earlier item does too', () => {
-    // From C (background bg2) back into B's last slide: B has no background and starts its countdown again.
+    // From C (background bg2) back into B's last slide: B has no background, so C's stays, and its countdown
+    // starts again.
     const s = live({ k: 'go', cueIndex: 7, at: 10 }, { k: 'prev', at: 20 });
     expect(s.live).toBe(6);
-    expect(bg(s)).toBeNull();
+    expect(bg(s)).toBe('bg2');
     expect(countdown(s)).toBe('B-timer');
     // Back into the first item, which has its own background: it is shown again.
     const back = reduce(live({ k: 'go', cueIndex: 4, at: 10 }), { k: 'prev', at: 30 });
@@ -136,7 +138,7 @@ describe('item-entry effects on whichever cue enters the item', () => {
 
   it('a loop started part-way shows its countdown', () => {
     const s = live({ k: 'go', cueIndex: 7, at: 10 }, { k: 'go', cueIndex: 10, at: 20 });
-    expect(bg(s)).toBeNull();
+    expect(bg(s)).toBe('bg2');
     expect(countdown(s)).toBe('L-timer');
     // The loop wraps back to its first slide inside the item: the countdown keeps its start.
     const wrapped = reduceAll(s, [
@@ -150,7 +152,7 @@ describe('item-entry effects on whichever cue enters the item', () => {
   it('moving within an item clears nothing and does not restart the countdown', () => {
     let s = live({ k: 'go', cueIndex: 4, at: 10 });
     expect(s.timers['B-timer']?.startedAt).toBe(10);
-    // The operator starts a background by hand within B (the clear on entry is past).
+    // The operator starts a background by hand within B.
     s = {
       ...s,
       layers: {
@@ -167,15 +169,21 @@ describe('item-entry effects on whichever cue enters the item', () => {
     expect(s.timers['B-timer']?.startedAt).toBe(10);
   });
 
-  it('an item that keeps the running background never clears it, whichever cue enters it', () => {
+  it('a slide that clears the background does, on the way into its item and within it', () => {
     const r = fixture();
-    r.playlist.items[1] = { ...r.playlist.items[1]!, keepBackground: true } as (typeof r.playlist.items)[1];
-    let s = reduce(initialState(), { k: 'goLive', resolved: r });
-    s = reduceAll(s, [
-      { k: 'go', cueIndex: 0, at: 10 },
-      { k: 'go', cueIndex: 5, at: 20 },
-    ]);
-    expect(bg(s)).toBe('bg');
-    expect(countdown(s)).toBe('B-timer');
+    const b = r.presentations.b!;
+    const slides = b.sections[0]!.slides.map((x) => (x.id === 'b2' ? { ...x, clearBackground: true } : x));
+    r.presentations.b = { ...b, sections: [{ ...b.sections[0]!, slides }] };
+    const at = (...cues: number[]) =>
+      reduceAll(
+        reduce(initialState(), { k: 'goLive', resolved: r }),
+        cues.map((cueIndex, i): LiveEvent => ({ k: 'go', cueIndex, at: (i + 1) * 10 })),
+      );
+    expect(bg(at(0, 4))).toBe('bg');
+    expect(bg(at(0, 5))).toBeNull();
+    expect(bg(at(0, 4, 5))).toBeNull();
+    // Nothing brings it back until a slide starts one.
+    expect(bg(at(0, 5, 6))).toBeNull();
+    expect(bg(at(0, 5, 7))).toBe('bg2');
   });
 });

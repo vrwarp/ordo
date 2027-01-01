@@ -329,6 +329,7 @@ export function slideOf(p: Presentation, id: string, words: LayoutText = {}, gro
     }),
     ...(from.backgroundMediaId ? { backgroundMediaId: from.backgroundMediaId } : {}),
     ...(from.clearBackground ? { clearBackground: true } : {}),
+    ...(from.backgroundFromNext ? { backgroundFromNext: true as const } : {}),
     layout: id,
     ...(theme ? { theme } : {}),
   };
@@ -555,7 +556,10 @@ function sameBackground(a: Slide, b: Slide, shared?: string): boolean {
     backgroundOf(s).map(({ id: _i, origin: _o, locked: _l, alt: _a, ...o }) =>
       Object.entries(o).sort(([x], [y]) => (x < y ? -1 : 1)),
     );
-  const media = (s: Slide) => s.backgroundMediaId ?? (s.clearBackground ? '' : (shared ?? ''));
+  const media = (s: Slide) =>
+    s.backgroundMediaId === undefined && s.backgroundFromNext
+      ? 'next'
+      : `is ${s.backgroundMediaId ?? (s.clearBackground ? '' : (shared ?? ''))}`;
   if (media(a) !== media(b)) return false;
   const [oa, ob] = [of(a), of(b)];
   return pa && pb && oa.length === 1 && ob.length === 1 ? equal(pa.fill, pb.fill) : equal(oa, ob);
@@ -575,7 +579,13 @@ export function hidesBackground(was: Slide, now: Slide, shared?: string): boolea
 
 /** `s` on the background of `from`. */
 function onBackgroundOf(s: Slide, from: Slide): Slide {
-  const { backgroundMediaId: _m, backgroundBefore: _b, clearBackground: _c, ...rest } = s;
+  const {
+    backgroundMediaId: _m,
+    backgroundBefore: _b,
+    clearBackground: _c,
+    backgroundFromNext: _n,
+    ...rest
+  } = s;
   return {
     ...rest,
     objects: [
@@ -584,6 +594,7 @@ function onBackgroundOf(s: Slide, from: Slide): Slide {
     ],
     ...(from.backgroundMediaId ? { backgroundMediaId: from.backgroundMediaId } : {}),
     ...(from.clearBackground ? { clearBackground: true } : {}),
+    ...(from.backgroundFromNext ? { backgroundFromNext: true as const } : {}),
   };
 }
 

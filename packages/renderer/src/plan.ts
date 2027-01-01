@@ -19,6 +19,7 @@ import {
   withoutBackdrops,
   shownPresentations,
 } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { CLAMP, clampLook, clampSlide, clampText } from './clamp.ts';
 import { drawableContent } from './content.ts';
 import { lyricTextFor, stagePreview } from './text2d.ts';
@@ -605,14 +606,10 @@ export function planPreview(
       fadeMs,
     };
   }
-  // The slide's own background wins over the presentation's, as expandCues does for live cues.
+  // The slide's own background wins over the presentation's, as expandCues does for live cues; one that shows the
+  // next slide's takes it from the deck's own order.
   const bgId = look.layers.background.visible
-    ? (slide.backgroundMediaId ??
-      (slide.clearBackground
-        ? undefined
-        : typeof presentation.backgroundMediaId === 'string'
-          ? presentation.backgroundMediaId
-          : undefined))
+    ? shownBackground({ sections: [{ slides }], backgroundMediaId: presentation.backgroundMediaId }, slide)
     : look.holdingMediaId;
   const m = bgId ? opts.media?.(bgId) : undefined;
   const f = m ? playableFile(m) : undefined;

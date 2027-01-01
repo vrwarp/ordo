@@ -8,6 +8,7 @@ import {
   shownDeck,
   withSongTitleSlide,
 } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 
 const KIND_ORDER: Record<Look['kind'], number> = { main: 0, lowerThird: 1, stream: 2, stage: 3, custom: 4 };
 
@@ -75,5 +76,5 @@ export function lookBackgroundId(
   onAir?: OnAirBackground,
 ): string | undefined {
   if (!look.layers.background.visible) return look.holdingMediaId;
-  return onAir ? onAir.mediaId : (slide.backgroundMediaId ?? p.backgroundMediaId);
+  return onAir ? onAir.mediaId : shownBackground(p, slide);
 }

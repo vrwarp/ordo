@@ -220,6 +220,7 @@ const SLIDE_FIELDS: Record<string, string> = {
   backgroundMediaId: 'the background',
   backgroundBefore: 'the background',
   clearBackground: 'whether it clears the background',
+  backgroundFromNext: 'whether it shows the next slide’s background',
   durationMs: 'the timing',
   notes: 'the notes',
   overrides: 'what differs from the theme',
