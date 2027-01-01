@@ -273,6 +273,10 @@ test('edit a text box by touch: move, resize, rotate, double-tap, nudge, undo, s
     const toolbar = page.locator('.editor > .toolbar');
     expect((await toolbar.boundingBox())!.height).toBeLessThan(64);
     await expect(page.locator('.ed-objtools')).toHaveCount(0);
+    // A slide's picture fits in the slide list, upright too.
+    const list = (await page.locator('.ed-slides').boundingBox())!;
+    const pic = (await page.locator('.ed-slide-thumb-wrap').first().locator('img, .ph').boundingBox())!;
+    expect(pic.x + pic.width).toBeLessThanOrEqual(list.x + list.width);
     await shot(page, 'editor-unselected');
 
     // Tap selects the box; the Object tab shows its geometry.
