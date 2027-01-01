@@ -34,7 +34,13 @@ describe('ci-select', () => {
     const own = specs.filter((s) => ['ipad', 'shell', 'arms'].includes(areaOf(s)));
     expect([...CORE, ...CORE_PHONE, ...all.desktop, ...all.phone, ...own].sort()).toEqual(specs);
     expect(all).toMatchObject({ full: true, core: true, arms: true, tablet: true });
-    expect(outputs(all)).toMatchObject({ area_shards: '[1,2]', vm: 'true', pages: 'true', phones: 'true' });
+    expect(outputs(all)).toMatchObject({
+      area_shards: '[1,2,3,4]',
+      area_shard_count: '4',
+      vm: 'true',
+      pages: 'true',
+      phones: 'true',
+    });
   });
 
   it('documents alone need no browser', () => {

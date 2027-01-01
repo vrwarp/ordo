@@ -116,6 +116,9 @@ header {
 .tt h1 {
   font-size: 1.5rem;
   line-height: 1.15;
+  /* Room under the last line for a g or a y in a font taller than its line (Noto Sans), which overflow would cut. */
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
   overflow: hidden;
   text-overflow: ellipsis;
   display: -webkit-box;

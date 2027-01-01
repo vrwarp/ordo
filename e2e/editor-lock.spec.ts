@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import pptxgen from 'pptxgenjs';
+import { closeContextsAfterEach } from './contexts.ts';
 import {
   canvasPoint,
   churchDeck,
@@ -53,6 +54,7 @@ let hub: HubProcess;
 let deck: string;
 
 test.describe.configure({ mode: 'serial' });
+closeContextsAfterEach(test);
 
 test.beforeAll(async () => {
   rmSync(OUT, { recursive: true, force: true });
@@ -627,27 +629,23 @@ test('touch: a one-finger drag from a Lock, ending on it, box-selects; a tap sel
 }) => {
   const context = await browser.newContext({ hasTouch: true, viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
-  try {
-    await openEditor(page, PORT, await deckOnLock());
+  await openEditor(page, PORT, await deckOnLock());
+  await frames(page);
+  const from = await canvasPoint(page, 400, 320);
+  const to = await canvasPoint(page, 1400, 650);
+  await expect(async () => {
+    await page.touchscreen.tap(from.x, from.y);
     await frames(page);
-    const from = await canvasPoint(page, 400, 320);
-    const to = await canvasPoint(page, 1400, 650);
-    await expect(async () => {
-      await page.touchscreen.tap(from.x, from.y);
-      await frames(page);
-      expect(await ids(page)).toEqual(['big']);
-    }).toPass({ timeout: 15_000 });
-    const cdp = await context.newCDPSession(page);
-    const at = (k: number) => [{ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, id: 1 }];
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
-    for (let i = 1; i <= 12; i++)
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i / 12) });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await frames(page);
-    await expect.poll(() => sortedIds(page)).toEqual(['a', 'b']);
-    await page.waitForTimeout(600);
-    expect(await sortedIds(page), 'no late tap or long press takes the Lock').toEqual(['a', 'b']);
-  } finally {
-    await context.close();
-  }
+    expect(await ids(page)).toEqual(['big']);
+  }).toPass({ timeout: 15_000 });
+  const cdp = await context.newCDPSession(page);
+  const at = (k: number) => [{ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, id: 1 }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+  for (let i = 1; i <= 12; i++)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i / 12) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await frames(page);
+  await expect.poll(() => sortedIds(page)).toEqual(['a', 'b']);
+  await page.waitForTimeout(600);
+  expect(await sortedIds(page), 'no late tap or long press takes the Lock').toEqual(['a', 'b']);
 });
