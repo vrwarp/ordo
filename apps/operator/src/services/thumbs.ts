@@ -311,8 +311,11 @@ class Thumbs {
     // A thumbnail drawn with a deck's embedded faces is another picture than the library's (B3).
     const scoped = job.fontScope ? `:scope=${job.fontScope}` : '';
     // 0.16.0 SO-5: a look preview with props (LOOK_PROPS_ON only) is another picture when its logo's picture changes.
-    const logo = job.props?.logoMediaId;
-    const propsKey = job.props ? `:props=${logo ? `${logo}=${job.images[logo] ?? ''}` : ''}` : '';
+    const logo = job.propsNow ? job.propsNow.logo?.mediaId : job.props?.logoMediaId;
+    const propsKey =
+      job.props || job.propsNow
+        ? `:props=${logo ? `${logo}=${job.images[logo] ?? ''}` : ''}${job.propsNow ? `:now=${job.propsNow.key}` : ''}`
+        : '';
     return `${slideHash(job.slide)}:${job.bg ?? ''}:${job.look?.id ?? 'authored'}:${job.width}:${this.version}:${this.kind()}${extra}${scoped}${propsKey}`;
   }
 

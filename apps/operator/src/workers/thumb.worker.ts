@@ -11,6 +11,7 @@ import {
   installFontEnv,
   lineRect,
   planBuild,
+  type PropsModel,
   rasterProps,
   withFontScope,
 } from '@ordo/renderer';
@@ -47,6 +48,8 @@ export type ThumbJob = {
    * instant (`lib/lookPropsSample.ts`). Absent (every ordinary thumbnail): drawn exactly as before.
    */
   props?: PropsSample;
+  /** A slide on air (Program): the props the service shows now, drawn over the slide in place of a sample. */
+  propsNow?: PropsModel;
   /** Optional Cache API store override (e.g. 'ordo-guest-files' for Guest Mode / ClaimDialog). */
   cacheName?: string;
   /** When true, never fall back to network fetch('/api/v1/files/...') on cache miss. */
@@ -295,7 +298,8 @@ async function paint(
       nextSlide: job.nextSlide,
     }),
   );
-  if (job.props && job.look) drawPropsOver(ctx, job.look, job.props, scale, (id) => bms.get(id));
+  const props = job.propsNow ?? (job.props && job.look ? samplePropsModel(job.look, job.props) : undefined);
+  if (props) drawPropsOver(ctx, props, scale, (id) => bms.get(id));
   return { canvas, bms, flat };
 }
 
@@ -341,12 +345,10 @@ async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
  */
 function drawPropsOver(
   ctx: OffscreenCanvasRenderingContext2D,
-  look: Look,
-  sample: PropsSample,
+  model: PropsModel,
   scale: number,
   images: (id: string) => ImageBitmap | undefined,
 ): void {
-  const model = samplePropsModel(look, sample);
   if (model.empty) return;
   const layer = new OffscreenCanvas(ctx.canvas.width, ctx.canvas.height);
   const lctx = layer.getContext('2d');

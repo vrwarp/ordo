@@ -2,6 +2,7 @@ import {
   DEFAULT_LYRIC_STYLE,
   LOOK_LOWER_THIRD,
   LOOK_MAIN,
+  LOOK_STAGE,
   LOOK_STREAM,
   type LiveEvent,
   type LiveState,
@@ -14,6 +15,8 @@ import {
 } from '@ordo/domain';
 import { initialState, reduce, reduceAll } from '@ordo/live-state';
 import { planFrame } from '@ordo/renderer/plan.ts';
+import { propsModel } from '@ordo/renderer/props.ts';
+import { thumbs } from '../src/services/thumbs.ts';
 import { describe, expect, it } from 'vitest';
 import { onAirBackground } from '../src/lib/lookPreviews.ts';
 import { lookPreviewJob } from '../src/views/editor/LookPreviews.tsx';
@@ -154,5 +157,44 @@ describe("Program's own picture is over the background on air", () => {
       expect(program.bg).toBe(screen.bg);
       expect(program.objects).toEqual(['g1-colour', 'g1-words']);
     }
+  });
+});
+
+describe("Program's own picture has the props on air, not a look preview's made-up ones", () => {
+  const AT = Date.UTC(2027, 0, 3, 10, 30);
+  const job = (state: LiveState, now = AT) =>
+    lookPreviewJob({
+      look: LOOK_STAGE,
+      presentation: presentations.grace,
+      slide: presentations.grace.sections[0]!.slides[0]!,
+      media: (id) => library[id],
+      width: 480,
+      onAir: onAirBackground(state),
+      propsNow: propsModel(state, LOOK_STAGE, { now, timeZone: 'UTC', clock24h: true }),
+    });
+  const texts = (j: ReturnType<typeof job>) => j.propsNow?.items.map((i) => [i.id, i.text]);
+
+  it('only the clock when nothing else is up on the stage', () => {
+    const j = job(live([item('grace')], go(0)));
+    expect(j.props).toBeUndefined();
+    expect(texts(j)).toEqual([['clock', '10:30']]);
+  });
+
+  it('the words of the message that is up, until it is gone', () => {
+    const state = live([item('grace')], go(0), {
+      k: 'message.send',
+      id: 'm1',
+      text: 'Placeholder message',
+      ttlMs: 60_000,
+      at: AT,
+    });
+    expect(texts(job(state))).toContainEqual(['message', 'Placeholder message']);
+    expect(texts(job(state, AT + 61_000))?.map(([id]) => id)).toEqual(['clock']);
+  });
+
+  it('another picture when what is up changes', () => {
+    const state = live([item('grace')], go(0));
+    expect(thumbs.keyOf(job(state))).toBe(thumbs.keyOf(job(state, AT + 1000)));
+    expect(thumbs.keyOf(job(state))).not.toBe(thumbs.keyOf(job(state, AT + 60_000)));
   });
 });

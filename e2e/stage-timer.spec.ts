@@ -51,6 +51,28 @@ test('a stage timer runs past zero on the stage alone', async ({ page, context }
     await page.evaluate(() => {
       location.hash = '#/live';
     });
+    // The Stage tile under Program has what the stage has: no message box until there is a message (on red there).
+    const tile = page.locator('.pv', { hasText: st.name }).locator('.pv-screen img');
+    const redBox = () =>
+      tile.evaluate(async (img: HTMLImageElement) => {
+        const c = new OffscreenCanvas(480, 270).getContext('2d')!;
+        c.drawImage(await createImageBitmap(img), 0, 0, 480, 270);
+        const d = c.getImageData(200, 240, 80, 28).data;
+        let red = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i]! > 120 && d[i + 1]! < 80 && d[i + 2]! < 80) red++;
+        return red;
+      });
+    await expect(tile).toBeVisible({ timeout: 20_000 });
+    expect(await redBox()).toBe(0);
+    await info.attach('booth-tile', { body: await tile.screenshot(), contentType: 'image/png' });
+    const say = (event: object) =>
+      page.request.post(`${api}/live/events`, { data: { id: `st-${JSON.stringify(event)}`, event } });
+    await say({ k: 'message.send', id: 'm1', text: 'Placeholder message', at: Date.now() });
+    await expect.poll(redBox).toBeGreaterThan(100);
+    await info.attach('booth-tile-message', { body: await tile.screenshot(), contentType: 'image/png' });
+    await say({ k: 'message.clear' });
+    await expect.poll(redBox).toBe(0);
+
     const tab = page.getByRole('tab', { name: /^Timers/ });
     await tab.click();
     const card = page.locator('[data-stage-timer]');
