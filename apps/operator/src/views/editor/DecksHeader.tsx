@@ -28,6 +28,7 @@ import { CommentsButton } from './CommentsPanel.tsx';
 import type { Closed } from './deckAccess.ts';
 import { layOutSlide, LayoutMenu, newSlideOf, PeopleHere } from './DeckTools.tsx';
 import { change, type EditorUiState, redo, selectObjects, undo, useEditor } from './editorStore.ts';
+import { composing } from './editorKeys.ts';
 import { useEditorTools } from './editorTools.ts';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
 import type { InsertKind, InsertKindId } from './insertKinds.ts';
@@ -578,6 +579,9 @@ export function DecksHeader(h: DecksHeaderProps) {
               style={{ width: `${titleWidth(p.title)}ch` }}
               disabled={deckLocked}
               onChange={(e) => change((q) => ({ ...q, title: e.target.value }), 'pres:title')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !composing(e)) e.currentTarget.blur();
+              }}
             />
             <button
               type="button"
