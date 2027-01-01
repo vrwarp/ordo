@@ -11,7 +11,7 @@ import { controller } from '../services/controller.ts';
 import { reopen, showScreens, useShow } from '../services/show.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
-import { useScreenOn } from './PracticeClock.tsx';
+import { MobilePracticeBar, MobilePracticeTotal, useScreenOn } from './PracticeClock.tsx';
 import {
   type MobilePresenterFocus,
   type PresenterPrefs,
@@ -31,6 +31,7 @@ const whatItIs = (p: Presentation): string =>
 /**
  * Mobile presenter view (<= 760px / phone):
  * - Fixed top bar (one-tap End, compact clock·elapsed, slide counter, ⋯ menu for Black / Hide text)
+ * - In Practice, a fixed row below it: time left, this slide's time, Start over, Pause / Resume
  * - Non-shifting floating overlay pills for Cast/disconnect/update notices
  * - Fixed-height middle region with 3 views: Slides (remote), Notes (podium), and Grid (all slides)
  * - Fixed bottom region across all views: asymmetric Back (28%) / Next (72%) thumb dock ABOVE the 3-mode tab bar
@@ -301,7 +302,7 @@ export function MobilePresenterView(props: {
           <span>End</span>
         </button>
 
-        <MobileClock practice={practice} />
+        {practice ? <MobilePracticeTotal /> : <MobileClock />}
 
         <div className="mp-top-right">
           <span className="mp-count" data-count>
@@ -329,6 +330,12 @@ export function MobilePresenterView(props: {
           />
         </div>
       </header>
+
+      {practice && (
+        <MobilePracticeBar slideId={slideId}>
+          <MobileVideoLeft />
+        </MobilePracticeBar>
+      )}
 
       {/* Non-shifting floating notice overlay */}
       {showNotice && (
@@ -573,12 +580,23 @@ export function MobilePresenterView(props: {
   );
 }
 
+/** What is left of a playing video. */
+function MobileVideoLeft() {
+  const state = useLive((s) => s.state);
+  const left = videoRemainingText(state, useHubNow(250));
+  if (!left) return null;
+  return (
+    <span className="mp-video" data-video-left>
+      <Icon name="play" size={12} />
+      {left}
+    </span>
+  );
+}
+
 /** Compact clock + elapsed time (and video remaining if playing), keeping screen awake via Wake Lock. */
-function MobileClock({ practice }: { practice: boolean }) {
+function MobileClock() {
   useScreenOn();
   const startedAt = useShow((s) => s.startedAt);
-  const state = useLive((s) => s.state);
-  const videoLeft = videoRemainingText(state, useHubNow(250));
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
@@ -593,7 +611,6 @@ function MobileClock({ practice }: { practice: boolean }) {
 
   return (
     <div className="mp-clock" aria-label="Time">
-      {practice && <span className="mp-practice-dot">Practice</span>}
       <time data-clock>{formatTime(now)}</time>
       {startedAt !== undefined && (
         <>
@@ -605,12 +622,7 @@ function MobileClock({ practice }: { practice: boolean }) {
           </span>
         </>
       )}
-      {videoLeft && (
-        <span className="mp-video" data-video-left>
-          <Icon name="play" size={12} />
-          {videoLeft}
-        </span>
-      )}
+      <MobileVideoLeft />
     </div>
   );
 }

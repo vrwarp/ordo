@@ -291,6 +291,8 @@ prevents loss, so a lock that fails never costs work.
   - It runs a copy of the deck without the slides' own times, so every slide waits for the speaker.
   - The clock is a pure module (`decks/practiceTimes.ts`). It starts with the first slide, adds up second visits, and stands while paused.
     The run so far is in the tab's storage, so a page that is loaded again goes on, paused.
+  - A narrow window and a phone (`MobilePresenterView.tsx`) show the same clock: the total in the top bar, with "Paused" below it in place of
+    "Practice", and in a row of fixed height below the bar the time left, this slide's time, Start over and Pause or Resume.
   - The last whole run and the target of 50 decks stay on the device, as times under the person's scope and the deck's id.
   - "Use these times in the deck" is one ordinary save, so Version history takes it back.
 - **Handouts** (three slides to a page with lines to write on, or six; prd/11 J12.1 to J12.3). Built 2026-12-30: `decks/PrintPage.tsx`.

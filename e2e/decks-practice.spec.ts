@@ -75,7 +75,7 @@ async function speaker(browser: Browser, viewport = { width: 1180, height: 820 }
 const card = (page: Page) => page.locator('.deck-card', { hasText: 'Youth night' }).first();
 const total = (page: Page) => page.locator('[data-practice-total]');
 const up = (page: Page, id: string) =>
-  expect(page.locator(`.presenter-slide[data-live-slide="${id}"]`)).toBeVisible();
+  expect(page.locator(`:is(.presenter-slide, .mp-slide-lg)[data-live-slide="${id}"]`)).toBeVisible();
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const pass = (page: Page, ms: number) => page.clock.fastForward(ms);
 const row = (page: Page, n: number) => page.locator(`[data-practice-row="${n}"]`);
@@ -104,10 +104,10 @@ async function ends(page: Page): Promise<void> {
   await button(page, 'End practice').click();
   await expect(page.locator('[data-practice-result]')).toBeVisible();
 }
-/** "03:05" in seconds: the test's own work takes a few. */
+/** "03:05" or "1:03:05" in seconds: the test's own work takes a few. */
 const seconds = async (l: ReturnType<Page['locator']>) => {
-  const m = /(\d+):(\d\d)/.exec((await l.textContent()) ?? '');
-  return m ? Number(m[1]) * 60 + Number(m[2]) : Number.NaN;
+  const m = /(?:(\d+):)?(\d+):(\d\d)/.exec((await l.textContent()) ?? '');
+  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : Number.NaN;
 };
 async function about(l: ReturnType<Page['locator']>, s: number, off = 12): Promise<void> {
   await expect.poll(async () => Math.abs((await seconds(l)) - s)).toBeLessThanOrEqual(off);
@@ -236,6 +236,70 @@ test('J10.3 Get interrupted and carry on', async ({ browser }) => {
   await ends(page);
   await expect(page.locator('[data-practice-row]')).toHaveCount(1);
   await expect(page.locator('[data-practice-missed]')).toHaveText('2 slides were not shown.');
+});
+
+test('J10.3 in a narrow window too: paused is seen, a reload loses nothing, and all of it fits', async ({
+  browser,
+}) => {
+  const page = await speaker(browser, { width: 744, height: 992 });
+  await opens(page);
+  await starts(page, '5');
+  await expect(page.locator('[data-mobile-presenter]')).toBeVisible();
+  const paused = page.locator('.m-presenter .paused');
+  const left = page.locator('[data-practice-left]');
+  const dock = async () => (await button(page, 'Next').boundingBox())!.y;
+  const y = await dock();
+  await expect(paused).toHaveCount(0);
+  await pass(page, MIN);
+  await about(total(page), 60);
+  await about(left, 4 * 60);
+
+  // The page is loaded again: the same slide and the time so far. It says that it is paused, and the clock stands.
+  await page.reload();
+  await up(page, 'one');
+  await expect(paused).toHaveText('Paused');
+  expect(await dock()).toBe(y);
+  await pass(page, 10 * MIN);
+  await about(total(page), 60);
+  await shot(page, 'J10.3-narrow');
+
+  await button(page, 'Resume').click();
+  await expect(paused).toHaveCount(0);
+  await pass(page, MIN);
+  await button(page, 'Next').click();
+  await up(page, 'two');
+  await pass(page, 65 * MIN);
+  await about(page.locator('[data-practice-slide]'), 65 * 60);
+  await expect(left).toContainText('over');
+
+  // Long times on the smallest phones, running and paused.
+  for (const name of ['Pause', 'Resume']) {
+    for (const width of [320, 360, 744]) {
+      await page.setViewportSize({ width, height: 640 });
+      await expect(button(page, name)).toBeInViewport({ ratio: 0.99 });
+      await expect(button(page, 'Start over')).toBeInViewport({ ratio: 0.99 });
+      await expect(button(page, 'Next')).toBeInViewport({ ratio: 0.99 });
+      expect(await auditTargets(page, `practice at ${width}`, '.mp-practice', [])).toEqual([]);
+      const cut = await page
+        .locator('.mp-top, .mp-clock, .mp-practice, .mp-practice-times')
+        .evaluateAll((all) =>
+          all
+            .filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight)
+            .map((e) => e.className),
+        );
+      expect(cut, `cut off at ${width}`).toEqual([]);
+    }
+    await button(page, name).click();
+  }
+
+  await page.setViewportSize({ width: 744, height: 992 });
+  const clock = await seconds(total(page));
+  await ends(page);
+  await about(page.locator('[data-practice-result]'), clock);
+  await expect(page.locator('[data-practice-row]')).toHaveCount(2);
+  await about(row(page, 1).locator('.time'), 2 * 60);
+  await about(row(page, 2).locator('.time'), 65 * 60, 20);
+  await expect(page.locator('[data-practice-missed]')).toHaveText('1 slide was not shown.');
 });
 
 test('J10.4 Do better than last time', async ({ browser }) => {
