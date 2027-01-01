@@ -58,9 +58,22 @@
   padding: 16px 24px 20px;
 }
 .decks-start h2 {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 16px;
   font-weight: 500;
+}
+/* On a narrow phone the code's button goes below the heading. */
+.decks-start-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+}
+/* The shared dialog is at least 380 px wide, more than a small phone has. */
+.dialog:has([data-pair-dialog]) {
+  min-width: min(380px, 94vw);
 }
 .decks-starters {
   display: grid;

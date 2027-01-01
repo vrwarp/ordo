@@ -538,7 +538,12 @@ itself (LibreOffice and python-pptx open it); more than two people in a deck.
   Slide, Arrange), one toolbar that shows the chosen object's own controls, the slide strip with plain numbers on the
   left, and the notes as a plain page under the slide. Booth's toolbar is untouched. A tablet keeps the touch toolbar.
 - **Home**: a strip to start a deck (Blank deck, Sermon, Announcements, Lesson; one click makes it), search in the
-  top bar, and cards with Present and a menu.
+  top bar, and cards with Present and a menu. Beside the strip's heading is **Open with presentation code** (`#/pair`), the same
+  button the sign-in screen has: a room computer that somebody is signed in on takes a code too. A guest (Guest Decks) has it
+  on the sign-in screen only.
+- **Present on another computer (code)…** (`decks/guest/PairDialog.tsx`) is the shared dialog: Escape and the browser's Back close
+  it, the focus stays in it and goes back to the button it was opened from. It closes when the page changes, as it is about the
+  deck on that page.
 - **Light and dark** follow the computer's setting (`decks/look.css`; every color is a token with both values, and
   `styles.test.ts` holds their contrast at 4.5:1). Presenting is always dark. Booth stays dark.
 - **Layouts change a slide too**: Layout on the toolbar gives an existing slide another layout and keeps its words
