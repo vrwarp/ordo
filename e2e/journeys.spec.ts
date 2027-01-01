@@ -274,7 +274,7 @@ test('J4 A speaker’s PowerPoint from a stick: on screen, with its problems nam
     expect(says).toContain('slide 6: a picture is in a format this computer cannot show');
     expect(says).toContain(TALK.font);
     await shot(info, l.page, 'The import, made by the browser itself. What needs a look is named by slide.');
-    await l.addToPlaylist(ids[2]!, TALK.title);
+    await l.addToPlaylist(ids[2]!, TALK.title, true);
     await shot(info, l.page, 'The talk is in the playlist like any other.');
     const out = await l.launch();
     await l.openPlaylist(ids[2]!);
@@ -296,7 +296,7 @@ test('J5 The set changes: a song typed in goes live at once', async ({ browserNa
     await l.newSong(
       'Be Thou My Vision\n\nVerse 1\nBe Thou my vision\nO Lord of my heart\n\nVerse 2\nNaught be all else to me\nSave that Thou art',
     );
-    await l.addToPlaylist(ids[0]!, 'Be Thou My Vision');
+    await l.addToPlaylist(ids[0]!, 'Be Thou My Vision', true);
     await l.addToPlaylist(ids[0]!, 'It Is Well');
     await expect.poll(() => l.changes()).toMatch(/wait/);
     await shot(

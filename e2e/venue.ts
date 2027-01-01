@@ -314,8 +314,10 @@ export class Laptop {
   }
 
   /** Adds this deck or song to the end of the playlist, from what "Add to playlist" opens. */
-  async addToPlaylist(id: string, title: string): Promise<void> {
+  /** At the end, or after the first item when that one is chosen (`afterFirst`). */
+  async addToPlaylist(id: string, title: string, afterFirst = false): Promise<void> {
     await this.openPlaylist(id);
+    if (afterFirst) await this.page.locator('.pl-item').first().click();
     await this.page.getByRole('button', { name: 'Add to playlist' }).click();
     const list = this.page.locator('[data-add-popover]');
     const row = list.locator('.vrow', { hasText: title }).first();

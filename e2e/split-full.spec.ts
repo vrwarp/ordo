@@ -119,6 +119,7 @@ test('(d) every regular chunk has loaded before the Shell first paints', async (
   const names = (at ?? []).map((p) => p.name).sort();
   expect(names).toEqual(
     [
+      'after',
       'compact',
       'edit',
       'find',

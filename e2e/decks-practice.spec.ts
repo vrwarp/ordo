@@ -64,7 +64,11 @@ async function talk(a: APIRequestContext): Promise<Deck> {
 async function speaker(browser: Browser, viewport = { width: 1180, height: 820 }): Promise<Page> {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: SHOTS ? 2 : 1 });
   const page = await ctx.newPage();
-  await page.addInitScript(() => localStorage.setItem('ordo.test', '1'));
+  await page.addInitScript(() => {
+    localStorage.setItem('ordo.test', '1');
+    // Nobody is asked for a name: that question would be over the slide.
+    localStorage.setItem('ordo.myName', 'Speaker');
+  });
   await page.clock.install();
   await page.goto(`${DECKS}/`);
   await page.locator('input.pin').fill(EDIT_PIN);

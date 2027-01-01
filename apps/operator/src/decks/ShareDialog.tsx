@@ -694,6 +694,8 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number | undefined) 
         json: { can, notes, days },
       });
       setLinks((v) => [...(v ?? []), l]);
+      // Said at once: what the window says about the links grows before the new one is brought into sight.
+      onCount?.((links?.length ?? 0) + 1);
       setMade({ id: l.id, url: sharedUrl(l.id, secret) });
     } catch (e) {
       toast(`The link was not made: ${errorText(e)}`, 'error');

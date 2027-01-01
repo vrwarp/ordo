@@ -495,7 +495,8 @@ test('a narrow phone: everything in the header and in the questions of Done and 
     ] as const) {
       await p.setViewportSize({ width, height });
       const at = `${width} wide`;
-      expect(await layoutChecks(p, at)).toEqual([]);
+      // The page takes the new height once the browser has told it (viewport.ts).
+      await expect.poll(() => layoutChecks(p, at)).toEqual([]);
       await shot(p, `narrow-${width}`);
       await tap(p, 'Done');
       await expect(p.getByRole('dialog', { name: 'Save to deck?' })).toBeVisible();
