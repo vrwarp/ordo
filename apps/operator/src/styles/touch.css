@@ -246,7 +246,8 @@
     border-left: 0;
     border-top: 1px solid var(--line);
   }
-  .ed-slide-thumb-wrap {
+  /* The card in front: panels.css, loaded later, gives the same box "flex: none". */
+  .ed-slide-card .ed-slide-thumb-wrap {
     flex: 1;
     min-width: 0;
   }
