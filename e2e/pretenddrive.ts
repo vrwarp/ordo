@@ -47,7 +47,7 @@ const PICKER = `window.google = window.google || {};
         setOrigin: (v) => (set.origin = v, b), addView: (v) => (views.push(v.set), b), enableFeature: (v) => (features.push(v), b),
         setCallback: (f) => (tell = f, b),
         build: () => {
-          window.pretendPicker = { ...set, features, types: views[0].setMimeTypes[0] };
+          window.pretendPicker = { ...set, features, views };
           const f = document.createElement('iframe');
           f.title = 'Google picker'; f.className = 'pretend-picker';
           f.style.cssText = 'position:fixed;inset:15% 25%;width:50%;height:70%;z-index:1001;background:#fff;border:0';

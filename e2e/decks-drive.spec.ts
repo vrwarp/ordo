@@ -107,6 +107,18 @@ test('Decks: files chosen in Google’s picker are imported into the chosen fold
       origin: `http://decks.localhost:${PORT}`,
       features: ['drives', 'several'],
     });
+    const { views } = (await pretend(page, 'pretendPicker')) as { views: Record<string, unknown[]>[] };
+    // Every tab lists only what can be imported; the first has no folders in the way.
+    expect(new Set(views.map((v) => String(v.setMimeTypes)))).toEqual(
+      new Set([expect.stringContaining(SLIDES)]),
+    );
+    expect(views.map(({ setMimeTypes: _, setMode: _mode, ...v }) => v)).toEqual([
+      { setLabel: ['Recent'] },
+      { setLabel: ['My Drive'], setIncludeFolders: [true], setParent: ['root'] },
+      { setLabel: ['Shared with me'], setIncludeFolders: [true], setOwnedByMe: [false] },
+      { setLabel: ['Starred'], setIncludeFolders: [true], setStarred: [true] },
+      { setLabel: ['Shared drives'], setIncludeFolders: [true], setEnableDrives: [true] },
+    ]);
     await g.choose('Winter camp', 'Retreat.pptx', 'Photo night', 'Big deck');
 
     // Three come; the one that Google hands to nobody else says how to have it.
