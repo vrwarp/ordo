@@ -150,7 +150,10 @@ export function select(files, specs = allSpecs()) {
 
 /** The job outputs of a selection, all strings. */
 export function outputs(sel) {
-  const shards = sel.desktop.length > 20 ? [1, 2] : [1];
+  // One runner has 90 minutes, set-up and retries included. Everything is about 135 minutes of tests (2027-01-01), and
+  // Playwright splits by the number of tests, not by their time: of two shards the second took over 80 and was cut off.
+  const n = sel.desktop.length;
+  const shards = n > 80 ? [1, 2, 3, 4] : n > 20 ? [1, 2] : [1];
   return {
     full: String(sel.full),
     core: String(sel.core),
