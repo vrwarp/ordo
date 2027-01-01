@@ -242,6 +242,129 @@ new`);
     expect(labels).toHaveLength(5);
   });
 
+  describe('credit lines', () => {
+    const body = 'Verse 1\nPlaceholder line one\nPlaceholder line two\n\nVerse 2\nPlaceholder line three';
+    const sung = ['Placeholder line one', 'Placeholder line two', 'Placeholder line three'];
+    const read = (text: string) => {
+      const s = parseLyrics(text);
+      return { ...s, words: s.sections.flatMap((x) => x.stanzas.flat()) };
+    };
+    const TAIL = 'CCLI Song # 1234567\n© 2020 Some Publisher\nCCLI License # 99999';
+
+    it.each([
+      ['Words and Music by Somebody', 'Somebody'],
+      ['Words & Music by Ann Example and Bo Example', 'Ann Example and Bo Example'],
+      ['Written by Ann Example', 'Ann Example'],
+      ['By Ann Example', 'Ann Example'],
+      ['Written By Somebody', 'Somebody'],
+      ['WORDS AND MUSIC BY ANN EXAMPLE', 'ANN EXAMPLE'],
+      ['Words: Ann Example, 1850', 'Words: Ann Example, 1850'],
+      ['Words by Ann Example\nMusic by Bo Example', 'Words by Ann Example | Music by Bo Example'],
+      ['Ann Example | Bo Example', 'Ann Example | Bo Example'],
+      ['Author: Ann Example', 'Ann Example'],
+    ])('under the title: %s', (line, author) => {
+      for (const text of [`My Song\n${line}\n\n${body}`, `My Song\n\n${line}\n${body}`]) {
+        const s = read(text);
+        expect([s.title, s.author]).toEqual(['My Song', author]);
+        expect(s.order).toEqual(['Verse 1', 'Verse 2']);
+        expect(s.words).toEqual(sung);
+      }
+    });
+
+    it.each([
+      ['Fake Author | Another Fake', 'Fake Author | Another Fake'],
+      ['Written by Ann Example', 'Ann Example'],
+      ['Words and Music by Ann Example', 'Ann Example'],
+    ])('over the CCLI line: %s', (line, author) => {
+      for (const gap of ['\n', '\n\n']) {
+        const s = read(`My Song\n\n${body}${gap}${line}\n${TAIL}`);
+        expect([s.author, s.ccli, s.copyright]).toEqual([author, '1234567', '2020 Some Publisher']);
+        expect(s.words).toEqual(sung);
+      }
+      const s = read(`My Song\n\n${body}\n\n${line}\n© 2020 Some Publisher`);
+      expect([s.author, s.copyright]).toEqual([author, '2020 Some Publisher']);
+      expect(s.words).toEqual(sung);
+    });
+
+    it('takes the copyright too, and keeps who is named in both places', () => {
+      const s = read(
+        `My Song\n© 2019 Some Publisher\nWords by Ann Example\n\n${body}\n\nCCLI Song # 1234567\nBo Example`,
+      );
+      expect([s.author, s.copyright]).toEqual(['Bo Example | Words by Ann Example', '2019 Some Publisher']);
+      expect(
+        read(`{title: My Song}\nWritten by Ann Example\n{c: Verse 1}\nPlaceholder line one`),
+      ).toMatchObject({
+        author: 'Ann Example',
+        order: ['Verse 1'],
+      });
+      expect(read(`Words and Music by Ann Example\n\n${body}`)).toMatchObject({
+        author: 'Ann Example',
+        words: sung,
+      });
+    });
+
+    it.each([
+      'Ann Example',
+      'Written by Your hand',
+      'Written By Your Hand',
+      'Music by Night',
+      'WRITTEN BY HAND',
+      'Music by the river',
+      'Words and music by the river',
+      'By the river',
+      'Words are not enough',
+      'Written on a wall',
+      'Placeholder one, music and words',
+      'Somebody | somewhere',
+    ])('keeps what could be sung: %s', (line) => {
+      expect(read(`My Song\n\n${line}\n\n${body}`).words).toEqual([line, ...sung]);
+      const end = read(`My Song\n\n${body}\n${line}\n${TAIL}`);
+      expect(end.words).toEqual([...sung, line]);
+      expect(end.author).toBeUndefined();
+    });
+
+    it('is one in brackets, and over the title, and not with chords', () => {
+      expect(read(`My Song\n(Words & Music by Ann Example)\n\n${body}`)).toMatchObject({
+        title: 'My Song',
+        author: 'Ann Example',
+        order: ['Verse 1', 'Verse 2'],
+      });
+      expect(read(`Words and Music by Ann Example\nMy Song\n\n${body}`)).toMatchObject({
+        title: 'My Song',
+        author: 'Ann Example',
+        words: sung,
+      });
+      const s = read(`My Song\n\nMusic: [G]fills the [C]air\n\n${body}`);
+      expect(s.author).toBeUndefined();
+      expect(s.words).toEqual(['Music: fills the air', ...sung]);
+    });
+
+    it('leaves the verses their numbers when other words stand before them', () => {
+      const s = read(`My Song\nAnn Example\n\n${body}`);
+      expect(s.sections.map((x) => x.label)).toEqual(['Intro', 'Verse 1', 'Verse 2']);
+      const names = (t: string) => read(t).sections.map((x) => x.label);
+      expect(names('{title: T}\nPlaceholder\n\n{sov}\nOne\n{eov}')).toEqual(['Intro', 'Verse 1']);
+      expect(names('My Song\nPlaceholder\n\nVerse 1\na\n\nIntro\nb')).toEqual(['Misc', 'Verse 1', 'Intro']);
+      expect(names('My Song\n\nPlaceholder\n\nChorus\nb')).toEqual(['Verse 1', 'Chorus']);
+    });
+
+    it('keeps a last line with capitals all over', () => {
+      for (const line of ['Written By Placeholder Alone', 'Written by Placeholder', 'By Placeholder Alone'])
+        expect(read(`My Song\n\n${body}\n${line}\n${TAIL}`).words).toEqual([...sung, line]);
+    });
+
+    it('stops at a dozen', () => {
+      const s = read(`My Song\n${'Words by Ann Example\n'.repeat(60)}Placeholder line one`);
+      expect(s.words).toHaveLength(49);
+    });
+
+    it('leaves a credit-like line in the middle, and a title, alone', () => {
+      expect(read('My Song\n\nVerse 1\nWritten by Ann\nPlaceholder line one').words).toHaveLength(2);
+      expect(read(`Words by Heart\n\n${body}`)).toMatchObject({ title: 'Words by Heart', words: sung });
+      expect(read(`My Song\nBy Placeholder Hand\nPlaceholder line one`).words).toHaveLength(2);
+    });
+  });
+
   it('treats unlabelled text as Verse 1', () => {
     const s = parseLyrics('\n\n\nfirst\nsecond\n\nthird');
     expect(s.sections[0]!.label).toBe('Verse 1');
