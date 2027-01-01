@@ -555,7 +555,7 @@ itself (LibreOffice and python-pptx open it); more than two people in a deck.
   one; a click that follows at once keeps it open. Enter in the title gives the keys back to the slide, and so does a press on
   the canvas, by mouse, finger or script.
 - **Home**: a strip to start a deck (Blank deck, Sermon, Announcements, Lesson; one click makes it), search in the
-  top bar, and cards with Present and a menu. Beside the strip's heading is **Open with presentation code** (`#/pair`), the same
+  top bar, and cards with Present, a menu and the number of slides shown, with the hidden ones beside it. Beside the strip's heading is **Open with presentation code** (`#/pair`), the same
   button the sign-in screen has: a room computer that somebody is signed in on takes a code too. A guest (Guest Decks) has it
   on the sign-in screen only.
 - **Present on another computer (code)…** (`decks/guest/PairDialog.tsx`) is the shared dialog: Escape and the browser's Back close
