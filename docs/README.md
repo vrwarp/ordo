@@ -22,6 +22,8 @@ an ADR.
 4. [milestones.md](milestones.md) turns the above into three rehearsal-gated milestones
    with task lists sized for Claude Code sessions.
 5. [adr/](adr/) records every decision that constrains implementation, with its reasons.
+6. [roadmap.md](roadmap.md) proposes the five years after the first service, 2027 to 2031,
+   each year ending in a measured gate.
 
 ## Documents
 
