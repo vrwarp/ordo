@@ -1,4 +1,4 @@
-import { bandUsed, openOf } from '../lib/bandPlan.ts';
+import { bandUsed, openCount } from '../lib/bandPlan.ts';
 import { parseRoute } from '../lib/route.ts';
 import { useBand } from '../state/band.ts';
 import { useLibrary } from '../state/library.ts';
@@ -26,9 +26,10 @@ export function watchEnd(): () => void {
       .left.filter((l) => l.plan === plan && !known.has(l.id) && Date.now() - l.at < NEWS_MS);
     if (!mine.length) return;
     ended = undefined;
-    if (!bandUsed(useLibrary.getState().data.presentations)) return;
-    const differs = mine.some((l) => openOf(l).length);
-    if (rehearsal && !differs) return;
+    const { presentations, playlists } = useLibrary.getState().data;
+    const differs = openCount(mine, playlists) > 0;
+    // A rehearsal keeps nothing of the plan by itself, so a church without charts hears of it too.
+    if (rehearsal ? !differs : !bandUsed(presentations)) return;
     const open = () => useBand.setState({ after: plan });
     // On another page somebody is at work already: a window of its own would be in the way.
     if (rehearsal && onLive()) return open();

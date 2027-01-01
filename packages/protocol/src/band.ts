@@ -112,6 +112,8 @@ export type BandLeft = {
   rehearsal: boolean;
   played: BandRecord['played'];
   tried: BandTried[];
+  /** What a rehearsal skipped (the record's own); settled as `skip:` and the item. */
+  skips?: BandRecord['skips'];
   /** The items somebody has kept or let go. */
   settled: string[];
 };

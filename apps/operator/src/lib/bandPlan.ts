@@ -1,4 +1,5 @@
 import {
+  type BandSkip,
   type BandSong,
   type BandTried,
   hasSongChart,
@@ -6,12 +7,14 @@ import {
   lacksOf,
   type PlannedSong,
   type PlaylistItem,
+  type Playlist,
   planSong,
   sameKey,
   type Presentation,
   type SongItem,
   songOf,
   type ToldSong,
+  withSkip,
 } from '@ordo/domain';
 import type { BandLeft } from '@ordo/protocol';
 
@@ -86,6 +89,25 @@ export type Told = readonly ToldSong[];
 
 /** What nobody has answered yet. */
 export const openOf = (l: BandLeft): BandTried[] => l.tried.filter((t) => !l.settled.includes(t.item));
+/** How a record says that the skips of this item are settled: apart from what was tried in it. */
+export const skipKey = (s: BandSkip): string => `skip:${s.item}`;
+/** What a rehearsal skipped and nobody has answered yet: of items the plan still has, where it does not say so already. */
+export function skipsOpen(l: BandLeft, plan: Playlist | undefined): BandSkip[] {
+  if (!plan || !l.skips) return [];
+  return l.skips.filter((s) => !l.settled.includes(skipKey(s)) && withSkip(plan, s) !== plan);
+}
+/** How many things wait to be kept or let go. */
+export const openCount = (left: readonly BandLeft[], plans: readonly Playlist[]): number =>
+  left.reduce(
+    (n, l) =>
+      n +
+      openOf(l).length +
+      skipsOpen(
+        l,
+        plans.find((p) => p.id === l.plan),
+      ).length,
+    0,
+  );
 
 /** What is kept of what was tried, as a change of the plan's item. `own`: the song's own key, which a plan does not repeat. */
 export const asChange = (item: string, t: BandTried, own: string | undefined) => ({

@@ -114,6 +114,7 @@ export async function bandAnswer(
       rehearsal: !!record.rehearsal,
       played: record.played,
       tried: record.tried,
+      ...(record.skips ? { skips: record.skips } : {}),
       settled: [],
     };
     await keep({
