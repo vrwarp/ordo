@@ -10,7 +10,7 @@ import {
 } from '@ordo/domain';
 import { useEffect, useMemo, useState } from 'react';
 import type { Open } from './Chart.tsx';
-import { leaders } from './follow.ts';
+import { leaders, songAt } from './follow.ts';
 import type { Go } from './App.tsx';
 import { band, today, useBand } from './store.ts';
 import { dayText, Say, when } from './ui.tsx';
@@ -57,6 +57,14 @@ export function SetPage(p: {
   const { changes, fresh } = useNews(plan);
   const { service, lead } = leaders(b, plan.id);
   const pos = service?.pos ?? lead?.pos;
+  const follow = () =>
+    p.onOpen({
+      plan: plan.id,
+      item:
+        (pos && (songs.some((x) => x.item === pos.item) ? pos.item : songAt(b.now.live, pos.item))) ??
+        songs[0]?.item ??
+        '',
+    });
   const guest = !!b.me?.guest;
   const past = !!plan.serviceDate && plan.serviceDate < today();
   const [first, setFirst] = useState(false);
@@ -264,30 +272,12 @@ export function SetPage(p: {
       </footer>
       {b.askRoom().length > 0 && <WhichRoom />}
       {service && !b.askRoom().length && (
-        <Say
-          id="booth"
-          tone="ok"
-          acts={[
-            [
-              'Follow the booth',
-              () => p.onOpen({ plan: plan.id, item: service.pos?.item ?? songs[0]?.item ?? '' }),
-            ],
-          ]}
-        >
+        <Say id="booth" tone="ok" acts={[['Follow the booth', follow]]}>
           {service.rehearsal ? 'The booth rehearses this set.' : 'The booth runs this set now.'}
         </Say>
       )}
       {lead && !b.leading() && !service && (
-        <Say
-          id="lead"
-          tone="ok"
-          acts={[
-            [
-              `Go to ${lead.by}`,
-              () => p.onOpen({ plan: plan.id, item: lead.pos?.item ?? songs[0]?.item ?? '' }),
-            ],
-          ]}
-        >
+        <Say id="lead" tone="ok" acts={[[`Go to ${lead.by}`, follow]]}>
           {lead.by} is leading.
         </Say>
       )}
