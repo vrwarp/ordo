@@ -15,6 +15,11 @@ const area = (b: Box) => b.w * b.h;
 /** The words for box `o`, the longest first. A page of many small titles or subtitles has one title and no subtitle. */
 function wordsOf(o: TextObject, s: Pick<Slide, 'objects'>): readonly string[] {
   const ph = o.origin?.ph ?? '';
+  if (ph === 'title:number') return ['Double-click to add a number', 'Number'];
+  if (/^body:when\d$/.test(ph)) return ['Date'];
+  if (/^body:what\d$/.test(ph)) return ['What happens', 'Words'];
+  const step = /^body:step(\d)$/.exec(ph)?.[1];
+  if (step) return [['First', 'Second', 'Third'][Number(step) - 1] ?? 'Next'].map((n) => `${n} step`);
   if (isTitleBox(o)) {
     const larger = s.objects.some((x) => isTitleBox(x) && area(x.box) > area(o.box));
     return larger ? WORDS : ['Double-click to add a title', 'Title'];
@@ -25,7 +30,8 @@ function wordsOf(o: TextObject, s: Pick<Slide, 'objects'>): readonly string[] {
   }
   if (ph === 'body:quote') return ['The words'];
   if (ph === 'body:ref') return ['Where it is from'];
-  if (ph === 'body:caption') return ['Caption'];
+  if (ph === 'body:caption')
+    return s.objects.some((x) => x.origin?.ph === 'title:number') ? ['What it stands for'] : ['Caption'];
   return WORDS;
 }
 

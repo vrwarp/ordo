@@ -103,6 +103,7 @@ import { type UserLock, userLockOf } from './ops/userLock.ts';
 import { writeObject } from './objectWrite.ts';
 import { typeInShape } from './actions/shapeText.ts';
 import { holdsWords, pairSelected, wordsOf } from './ops/shapeText.ts';
+import { isQrPlace } from './ops/qrPlace.ts';
 import { editQr } from './qrEdit.ts';
 import { type AlignTo, placementArea, presetIn } from './placement.ts';
 import { deleteSlideAction, duplicateSlideAction } from './slideActions.ts';
@@ -323,6 +324,7 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
     !!o.qr && { kind: 'separator' },
     ...clipboardEntries(args),
     { kind: 'separator' },
+    isQrPlace(o) && { label: 'Add a QR code…', disabled: readOnly, onSelect: () => editQr(o.id) },
     isPictureFrame(o) &&
       !openLayout(useEditor.getState().draft, slide.id) && {
         label: 'Add an image…',

@@ -129,6 +129,7 @@ import { openPanelSection } from './panelFolds.ts';
 import { QrDialog } from './editorParts.tsx';
 import { typeInShape, wordsIn } from './actions/shapeText.ts';
 import { holdsWords, wordsOf } from './ops/shapeText.ts';
+import { isQrPlace } from './ops/qrPlace.ts';
 import { editQr, qrEditable, useQrEdit } from './qrEdit.ts';
 import { BoothBar } from './page/BoothBar.tsx';
 import { MediaPickers } from './page/MediaPickers.tsx';
@@ -1193,7 +1194,12 @@ export function EditorView({
                           onGuides: deckLocked
                             ? undefined
                             : (guides) => change((q) => ({ ...q, meta: { ...q.meta, guides } })),
-                          onPickPicture: layout ? undefined : setReplacePicId,
+                          onPickPicture: layout
+                            ? undefined
+                            : (id) =>
+                                isQrPlace(slide?.objects.find((o) => o.id === id))
+                                  ? editQr(id)
+                                  : setReplacePicId(id),
                           onDropFiles: (files, at) => void dropFiles(files, at),
                           spelling: !layout,
                         }

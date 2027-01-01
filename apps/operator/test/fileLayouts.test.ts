@@ -243,7 +243,7 @@ describe('the layouts offered', () => {
     expect(layoutGroups(old)).toEqual([]);
     expect(deckLayouts(old).map((l) => l.id)[1]).toBe('points');
     expect(nextLayout(old, undefined)).toBe('points');
-    expect(withLayouts(old).meta.layouts).toHaveLength(8);
+    expect(withLayouts(old).meta.layouts).toHaveLength(13);
   });
   it('have a group for slides of the ready-made layouts', () => {
     const p = deck([imported('s'), { id: 'q', objects: [], layout: 'quote' }]);
@@ -601,7 +601,7 @@ describe('the list of layouts being edited', () => {
   it('has them all, and no themes, in a deck made here', () => {
     const html = panel(withLayouts({ ...deck(), meta: { tags: [] } } as Presentation), 'points');
     expect(html).not.toContain('<select');
-    expect(html.split('class="layout-tile').length - 1).toBe(8);
+    expect(html.split('class="layout-tile').length - 1).toBe(13);
   });
 });
 

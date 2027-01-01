@@ -18,9 +18,31 @@ const FILE_NUMBER = '‹#›';
 export const isPictureFrame = (o: SlideObject): o is ShapeObject =>
   o.type === 'shape' && o.origin?.role === 'picture';
 
-/** A slide without its empty picture places: only an editor shows them. */
+/**
+ * Something a ready-made layout draws: a step's number, a line, the shade under a title. The slide stores it as its own,
+ * so that a build without that layout shows it too, and `origin.shapeId` says which step or point it is of.
+ */
+export const isLayoutPart = (o: SlideObject): boolean =>
+  o.origin?.src === 'ordo' && o.origin.role === 'deco' && !o.origin.ph;
+
+/** Whether part `o` stands beside nothing: its step or point (without one: the whole layout) has no words yet. */
+function bare(s: Slide, o: SlideObject): boolean {
+  const k = o.origin?.shapeId;
+  let boxes = 0;
+  for (const x of s.objects) {
+    if (x.type !== 'text' || x.origin?.src !== 'ordo' || !x.origin.ph) continue;
+    if (k !== undefined && /\D(\d+)$/.exec(x.origin.ph)?.[1] !== String(k)) continue;
+    if (x.text.trim()) return false;
+    boxes++;
+  }
+  return boxes > 0;
+}
+const unfilled = (s: Slide) => (o: SlideObject) => isPictureFrame(o) || (isLayoutPart(o) && bare(s, o));
+
+/** A slide without its empty picture places, and without what its layout draws for words not written: only an editor shows them. */
 export function withoutFrames(s: Slide): Slide {
-  return s.objects.some(isPictureFrame) ? { ...s, objects: s.objects.filter((o) => !isPictureFrame(o)) } : s;
+  const empty = unfilled(s);
+  return s.objects.some(empty) ? { ...s, objects: s.objects.filter((o) => !empty(o)) } : s;
 }
 
 /** A full-slide shape or picture: what a layout's things are drawn over, not under. */
@@ -39,11 +61,16 @@ export function backgroundOf(s: Pick<Slide, 'objects'>): SlideObject[] {
   return n < 0 ? s.objects : s.objects.slice(0, n);
 }
 
-/** What a layout adds to its slides: all but its boxes to fill in and its background. */
+/** What a layout adds to its slides: all but its boxes to fill in, its background and what its slides store themselves. */
 export function layoutArt(s: Slide): SlideObject[] {
   const under = backgroundOf(s).length;
   return s.objects.filter(
-    (o, i) => !o.origin?.ph && o.origin?.role !== 'picture' && i >= under && !(i === 0 && backs(o)),
+    (o, i) =>
+      !o.origin?.ph &&
+      o.origin?.role !== 'picture' &&
+      !isLayoutPart(o) &&
+      i >= under &&
+      !(i === 0 && backs(o)),
   );
 }
 
@@ -250,7 +277,7 @@ export function dressedSlide(p: Pick<Presentation, 'meta' | 'sections'>, s: Slid
 
 /** What a screen is given of a deck: its slides as they are shown, without what only its editors need. */
 export function shownDeck(p: Presentation): Presentation {
-  const frames = p.sections.some((sec) => sec.slides.some((s) => s.objects.some(isPictureFrame)));
+  const frames = p.sections.some((sec) => sec.slides.some((s) => s.objects.some(unfilled(s))));
   // Without layouts only a slide's own number is put in: that of a file's slide, or of one pasted from another deck.
   if (!p.meta.layouts && !p.meta.themes && !p.meta.guides && !frames) return dressedDeck(p);
   const { layouts: _l, themes: _t, guides: _g, ...meta } = p.meta;

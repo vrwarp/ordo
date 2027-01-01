@@ -92,6 +92,13 @@
   background: none;
   font-size: 14px;
 }
+/* All seven in one row where there is room, else four and three. */
+@media (min-width: 1000px) {
+  .decks-starters {
+    grid-template-columns: repeat(7, minmax(0, 200px));
+    gap: 16px;
+  }
+}
 /* On a phone the four cards are narrower than the longest name. */
 .starter > span:last-child {
   max-width: 100%;

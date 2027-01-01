@@ -728,6 +728,21 @@ the network or loads the page again in the middle of a talk. None of that ends t
 - **A reload takes the room up again**, from the show's mark in the tab. A clicker's keys from before are not done again.
 - **End show** ends the pairing, and keeps trying for about a minute where the network is away.
 
+### 4.8b More layouts and starting decks, as built (2027-01-01)
+
+- **Five layouts more** (`ops/layouts.ts`): Image with text, Full-screen image, Big number, Steps (three) and Timeline (four points). Twelve
+  in all, three in a row in the picker, two on a phone.
+- **What a layout draws** (a step's number, the line of a timeline, the shade under a title on a picture) is stored on the slide, so an older
+  build shows it too: an object with `origin` `{ src: 'ordo', role: 'deco' }` and no `ph` (`isLayoutPart`), its `shapeId` the step or point it
+  is of. A screen shows it only beside words (`withoutFrames`). It takes the theme's first accent that can be read (`accentOf`), follows a change
+  of theme, and goes when the slide gets another layout. An older build leaves it there then, and takes the new layouts for a blank one.
+- **Layout** keeps every word: a list is shared out over steps and points, and a date joins what happened then ("1998: We moved here"). Words
+  take the look of the layout they come to where they still had that of the one before. A picture goes from picture place to picture place.
+- **A deck that stores layouts of its own** (edited ones, or slide numbers) keeps the list it has; the new ones are not put into it.
+- **Starting decks**: Worship night, Youth night and Giving too. All but Blank and Sermon store a theme (`meta.look`), each another one. Speaker
+  notes say where songs and passages come from. Giving has no code but a marked place for one (`ops/qrPlace.ts`: a picture place with `ph`
+  `qr`, "Add a QR code" on the slide); Insert, QR code fills it too.
+
 ### 4.9 What is left, and in which order (2026-12-29)
 
 **To build:**

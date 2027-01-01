@@ -576,7 +576,7 @@ test('slides: several at once, side by side, and the deck’s own layouts', asyn
 
     // Slide numbers, then a logo on every slide, and a title moved in its layout.
     await menu(page, 'Insert', 'Slide numbers');
-    await expect.poll(async () => (await draft(page)).meta.layouts?.length).toBe(8);
+    await expect.poll(async () => (await draft(page)).meta.layouts?.length).toBe(13);
     await menu(page, 'Slide', 'Edit layouts');
     await expect(page.getByRole('complementary', { name: 'Layouts' })).toBeVisible();
     await page.getByRole('button', { name: 'Every slide' }).click();
@@ -1610,6 +1610,65 @@ test('words in a shape, and a QR code: on the slide, in the show and on a shared
     await expect
       .poll(async () => readQr(await show.screenshot()), { timeout: 20_000 })
       .toBe(`http://decks.localhost:${PORT}/?kids`);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a layout drawn for what is said: a big number, steps and a timeline, and a picture place for a QR code', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Giving/);
+    await expect(cards(page)).toHaveCount(6);
+    await shot(page, 'starter-giving');
+
+    // The place for the code is filled from the slide, and no code came with the deck.
+    expect(JSON.stringify(await slides(page))).not.toContain('"qr":"http');
+    await cards(page).nth(4).click();
+    await page.getByRole('button', { name: 'Add a QR code' }).click();
+    await page.getByLabel('Link', { exact: true }).fill('church.example/give');
+    await page.getByRole('button', { name: 'Add QR code' }).click();
+    await expect
+      .poll(async () => (await openSlide(page)).objects.at(-1))
+      .not.toMatchObject({ origin: { role: 'picture' } });
+    const code = (await openSlide(page)).objects.find((o) => 'qr' in o)!;
+    expect(code.box).toMatchObject({ x: 1080, y: 190, w: 700, h: 700 });
+    await expect.poll(async () => readQr(await page.screenshot())).toBe('https://church.example/give');
+    await page.keyboard.press('Escape');
+
+    // A list becomes steps, and a list again.
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Title and points' }).click();
+    await expect(cards(page)).toHaveCount(7);
+
+    const spot = page.locator('.ed-canvas canvas, canvas').first();
+    const b = (await spot.boundingBox())!;
+
+    await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height * 0.6);
+    await page.keyboard.type('Come');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Stay');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Serve');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await menu(page, 'Slide', 'Apply layout', 'Steps');
+    const steps = async () =>
+      (await openSlide(page)).objects.filter((o) => /^body:step/.test(o.origin?.ph ?? '')).map((o) => o.text);
+    await expect.poll(steps).toEqual(['Come', 'Stay', 'Serve']);
+    await shot(page, 'layout-steps');
+    await page.keyboard.press('Control+m');
+    await expect.poll(async () => (await openSlide(page)).layout).toBe('steps');
+    await expect.poll(steps).toEqual(['', '', '']);
+    await cards(page).nth(5).click();
+    await menu(page, 'Slide', 'Apply layout', 'Title and points');
+    await expect
+      .poll(async () => (await openSlide(page)).objects.find((o) => o.origin?.ph === 'body')?.text)
+      .toBe('Come\nStay\nServe');
   } finally {
     hub.kill();
   }

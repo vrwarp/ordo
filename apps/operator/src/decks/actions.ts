@@ -48,7 +48,7 @@ export async function newDeck(starter: StarterId, wanted?: string, team?: string
     rev: 1,
     title: s.title,
     kind: 'slides',
-    meta: { tags: [] },
+    meta: { tags: [], ...(s.look ? { look: s.look } : {}) },
     ...(folderId ? { folderId } : {}),
     sections: [{ id: newId(), label: 'Slides', short: 'S', slides: s.slides }],
     arrangements: [],

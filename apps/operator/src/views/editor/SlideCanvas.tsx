@@ -39,6 +39,7 @@ import { isTypingTarget, releaseBackingField } from './editorKeys.ts';
 import { TEXT_FIELD_ID } from './fieldSelection.ts';
 import { dragSelection, transformSelection } from './actions.ts';
 import { updateObject, updateSlide } from './ops.ts';
+import { isQrPlace } from './ops/qrPlace.ts';
 import { fillableFrame, heldIds, lockBadges, userLockOf } from './ops/userLock.ts';
 import {
   boxFromCorner,
@@ -1311,7 +1312,8 @@ export function SlideCanvas(props: {
           >
             {props.onPickPicture && !props.readOnly && fillableFrame(o, { objectLock: lockOn }) && (
               <button type="button" onClick={() => props.onPickPicture?.(o.id)}>
-                <Icon name="image" size={16} /> Add an image
+                <Icon name={isQrPlace(o) ? 'qr' : 'image'} size={16} />{' '}
+                {isQrPlace(o) ? 'Add a QR code' : 'Add an image'}
               </button>
             )}
           </div>

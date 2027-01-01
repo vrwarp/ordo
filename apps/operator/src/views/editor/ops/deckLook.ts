@@ -5,6 +5,8 @@ import {
   type DeckTheme,
   dressedSlide,
   hexToRgba,
+  isLayoutPart,
+  isPictureFrame,
   newId,
   NUMBER_ROLE,
   type Presentation,
@@ -143,8 +145,11 @@ function shown(o: TextObject): { font: string; color: Rgba } {
 /** The deck's look: the stored one, else what most of its placeholder boxes and plain backgrounds use. */
 export function lookOf(p: Presentation): DeckLook {
   if (p.meta.look) return p.meta.look;
-  const slides = p.sections.flatMap((s) => s.slides);
-  const texts = slides.flatMap((s) => s.objects.filter((o): o is TextObject => o.type === 'text'));
+  // What a layout sets in white on a picture, or in the accent colour, is not what the deck's words look like.
+  const slides = p.sections.flatMap((s) => s.slides).filter((s) => s.layout !== 'photo');
+  const texts = slides.flatMap((s) =>
+    s.objects.filter((o): o is TextObject => o.type === 'text' && !isAccentBox(o)),
+  );
   const titles = texts.filter(isTitleBox).map(shown);
   const bodies = texts.filter(isBodyBox).map(shown);
   return {
@@ -233,6 +238,21 @@ export const lookColors = (look: LookColours, accents: readonly Rgba[] = []): Co
     ...accents.map((c, i) => [`Theme accent ${i + 1}`, c] as const),
   ]);
 
+/**
+ * The colour a layout sets a number or a date in: the first accent of the theme `look` was taken from that can be read on
+ * its background, else the colour of its titles.
+ */
+export function accentOf(look: DeckLook, p?: Pick<Presentation, 'meta'>): Rgba {
+  const t = p?.meta.themes?.find((x) => sameColours(themeLook(x), look))?.colors;
+  const accents = t
+    ? [t.accent1, t.accent2, t.accent3, t.accent4, t.accent5, t.accent6]
+    : (LOOK_PRESETS.find((x) => sameColours(x.look, look))?.accents ?? []);
+  return accents.find((c) => contrastRatio(c, look.background) >= 3) ?? look.title;
+}
+/** The boxes a layout sets in the accent colour. */
+export const isAccentBox = (o: SlideObject): boolean =>
+  o.origin?.src === 'ordo' && /^(title:number|body:when\d)$/.test(o.origin.ph ?? '');
+
 /** The colours of the theme that look `look` was taken from, one of the deck's or a ready-made one; else its own. */
 export function colorsOfLook(p: Presentation, look: DeckLook, s?: Slide): ColorSwatch[] {
   const mine = deckThemeOf(p, s);
@@ -318,13 +338,40 @@ function dress(p: Presentation, s: Slide, looks: readonly DeckLook[], to: DeckLo
   const backed = back ? { ...s, objects: [{ ...own, fill: to.background }, ...s.objects.slice(1)] } : s;
   const seen = dressedSlide(p, backed);
   let changed = back;
+  const accents = looks.map((l) => accentOf(l, p));
+  const accent = accentOf(to, p);
+  /** What a layout drew in the old look, in the new one; the same strength. */
+  const drawn = (c: Rgba): Rgba => {
+    const like = (x: Rgba) => same({ ...x, a: c.a }, c);
+    const next = accents.some(like) ? accent : looks.some((l) => like(l.body)) ? to.body : c;
+    return same({ ...next, a: c.a }, c) ? c : { ...next, a: c.a };
+  };
   const objects = backed.objects.map((o): SlideObject => {
+    if (isPictureFrame(o) && o.origin?.src === 'ordo' && !o.locked) {
+      const [fill, line] = [o.fill && drawn(o.fill), o.stroke && drawn(o.stroke.color)];
+      if (fill === o.fill && line === o.stroke?.color) return o;
+      changed = true;
+      return { ...o, ...(fill ? { fill } : {}), ...(line ? { stroke: { ...o.stroke!, color: line } } : {}) };
+    }
+    if (isLayoutPart(o) && !o.locked) {
+      const next =
+        o.type === 'text'
+          ? restyle(o, (f) => (looks.some((l) => l.titleFont === f) ? to.titleFont : f), drawn)
+          : o.type === 'shape' && o.fill && !o.gradient && drawn(o.fill) !== o.fill
+            ? { ...o, fill: drawn(o.fill) }
+            : o;
+      if (next !== o) changed = true;
+      return next;
+    }
     if (o.locked || o.type !== 'text') return o;
     const title = isTitleBox(o);
     const box = title || isBodyBox(o);
+    const pointed = isAccentBox(o);
     // Words that are no box of a layout change only where the new background would hide them.
     if (!box && !back) return o;
-    const [font, color] = title ? [to.titleFont, to.title] : [to.bodyFont, to.body];
+    const bold = title || pointed;
+    const font = bold ? to.titleFont : to.bodyFont;
+    const color = pointed ? accent : title ? to.title : to.body;
     const on = under(p, seen, o);
     // Words over a picture, or on another colour the new one cannot be read on, keep their colour.
     const reads = !!on?.every((bg) => same(bg, to.background) || contrastRatio(color, bg) >= 3);
@@ -332,9 +379,10 @@ function dress(p: Presentation, s: Slide, looks: readonly DeckLook[], to: DeckLo
       back && !!on?.some((bg) => same(bg, to.background)) && on.every((bg) => contrastRatio(c, bg) < 3);
     const next = restyle(
       o,
-      (f) => (box && looks.some((l) => (title ? l.titleFont : l.bodyFont) === f) ? font : f),
+      (f) => (box && looks.some((l) => (bold ? l.titleFont : l.bodyFont) === f) ? font : f),
       (c) => {
-        const follows = box && reads && looks.some((l) => same(title ? l.title : l.body, c));
+        const old = pointed ? accents : looks.map((l) => (title ? l.title : l.body));
+        const follows = box && reads && old.some((x) => same(x, c));
         return (follows || hidden(c)) && !same(c, color) ? color : c;
       },
     );
@@ -344,9 +392,20 @@ function dress(p: Presentation, s: Slide, looks: readonly DeckLook[], to: DeckLo
   return changed ? { ...s, objects } : s;
 }
 
+/** The ready-made theme slide `s` is in by its own colours: one copied from a deck in another theme. */
+function readyLookOf(s: Slide): DeckLook[] {
+  const fill = plainBackdrop(s)?.fill;
+  const words = s.objects.filter((o): o is TextObject => o.type === 'text' && !!o.origin?.ph);
+  return LOOK_PRESETS.filter(
+    ({ look }) =>
+      same(fill, look.background) &&
+      words.some((o) => same(o.style.color, isTitleBox(o) ? look.title : look.body)),
+  ).map(({ look }) => ({ ...DEFAULT_LOOK, ...look }));
+}
+
 /**
  * The deck with look `to`; one undo step. Slides and layouts of a file change from their own theme's look, or from what
- * most of the deck looks like; the themes themselves stay, to be chosen again.
+ * most of the deck looks like, or the ready-made one they came in; the themes themselves stay, to be chosen again.
  */
 export function applyDeckLook(p: Presentation, to: DeckLook): Presentation {
   // New slides were made in the look that can be read, which may be another than the one stored.
@@ -365,7 +424,9 @@ export function applyDeckLook(p: Presentation, to: DeckLook): Presentation {
         : {}),
     },
     sections: p.sections.map((sec) => {
-      const slides = sec.slides.map((s) => dress(p, s, looks(deckThemeOf(p, s)?.id), to));
+      const slides = sec.slides.map((s) =>
+        dress(p, s, [...looks(deckThemeOf(p, s)?.id), ...readyLookOf(s)], to),
+      );
       return slides.some((s, i) => s !== sec.slides[i]) ? { ...sec, slides } : sec;
     }),
   };

@@ -265,9 +265,9 @@ service ([prd/05](05-library-media-import.md)).
 
 **The journey.**
 
-1. New deck: pick a starting point (blank, sermon, announcements, lesson, photo story).
-2. New slide: pick a layout (title; title and points; section; quote or scripture; picture with caption;
-   two columns; blank) and type into its boxes.
+1. New deck: pick a starting point (blank, sermon, announcements, lesson, worship night, youth night, giving).
+2. New slide: pick a layout (title; title and points; section; quote or scripture; image with caption; image
+   with text; full-screen image; two columns; big number; steps; timeline; blank) and type into its boxes.
 3. Change the deck's look in one place (fonts, colors, background); every slide follows.
 4. Reorder, duplicate, hide, group into sections; bring slides over from another deck.
 

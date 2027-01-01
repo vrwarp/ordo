@@ -1,10 +1,11 @@
 import { type ReactNode, useId, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
-import { change, currentSlide } from './editorStore.ts';
+import { change, currentSlide, selectObject } from './editorStore.ts';
 import type { GalleryProps } from './InsertGalleries.tsx';
 import type { ObjectSectionContext } from './objectSections.ts';
 import { isQr, newQr, qrRefusal, qrTextOf, withQr } from './ops/qr.ts';
-import { updateObject } from './ops.ts';
+import { isQrPlace, qrIntoPlace } from './ops/qrPlace.ts';
+import { updateObject, updateSlide } from './ops.ts';
 import { editQr } from './qrEdit.ts';
 
 /* The QR code of a slide: putting one in, and what it opens (ops/qr.ts). */
@@ -76,15 +77,16 @@ export function QrGallery({ onInsert }: GalleryProps) {
   );
 }
 
-/** Another link for the code `id` of the open slide, one undo step. */
+/** Another link for the code `id` of the open slide, or the code for the empty place `id`; one undo step. */
 export function QrDialog({ id, onClose }: { id: string; onClose: () => void }): ReactNode {
   const [o] = useState(() => currentSlide()?.objects.find((x) => x.id === id));
   const link = useLink(isQr(o) ? o.qr : '');
   const form = useId();
-  if (!isQr(o)) return null;
+  const place = isQrPlace(o);
+  if (!isQr(o) && !place) return null;
   return (
     <Dialog
-      title="Change the QR code’s link"
+      title={place ? 'Add a QR code' : 'Change the QR code’s link'}
       onClose={onClose}
       width={460}
       footer={
@@ -93,7 +95,7 @@ export function QrDialog({ id, onClose }: { id: string; onClose: () => void }): 
             Cancel
           </button>
           <button type="submit" form={form} className="primary">
-            Save
+            {place ? 'Add QR code' : 'Save'}
           </button>
         </>
       }
@@ -106,7 +108,11 @@ export function QrDialog({ id, onClose }: { id: string; onClose: () => void }): 
           const typed = link.take();
           const slide = currentSlide();
           if (typed === undefined || !slide) return;
-          change((p) => updateObject(p, slide.id, id, (x) => withQr(x, typed)));
+          if (place) {
+            const code = newQr(typed);
+            change((p) => updateSlide(p, slide.id, (s) => qrIntoPlace(s, code, id) ?? s));
+            selectObject(code.id);
+          } else change((p) => updateObject(p, slide.id, id, (x) => withQr(x, typed)));
           onClose();
         }}
       >
