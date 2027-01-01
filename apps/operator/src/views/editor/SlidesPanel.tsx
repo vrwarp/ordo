@@ -28,6 +28,7 @@ import { flatSlideMove } from '../../components/sortableMath.ts';
 import { useMediaLookup, useVisible } from '../../hooks.ts';
 import { stillHash, useThumb } from '../../services/thumbs.ts';
 import { sectionCode } from '../../lib/arrangement.ts';
+import { clipNotice } from '../../lib/slideMedia.ts';
 import { useLibrary } from '../../state/library.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { LayoutMenu, SlidePic } from './DeckTools.tsx';
@@ -66,6 +67,8 @@ function SlideItem(props: {
   /** Picked with others, without being the open one. */
   picked: boolean;
   onOpen?: () => void;
+  /** Its sound was clicked: what it does is in the Slide panel. */
+  onSound?: () => void;
   p: Presentation;
   /** 1-based, over the whole presentation. */
   number: number;
@@ -108,7 +111,11 @@ function SlideItem(props: {
   const dim = hidden ? HIDDEN_DIM : undefined;
   const { decks } = useAppMode();
   const hiddenAs = props.slide.secondOf ? `${props.slide.secondOf.by}’s version` : 'Hidden';
-  const hasAudio = !!props.slide.audio;
+  const sound = props.slide.audio;
+  const soundFile = sound && media(sound.mediaId);
+  const soundSays =
+    (sound && clipNotice('sound', soundFile)) ??
+    `Plays a sound: ${soundFile?.name}${sound?.muted ? ' (muted)' : ''}`;
   const clicks = buildTimeline(props.slide).clicks;
   const moves =
     !!props.slide.build?.length ||
@@ -179,7 +186,7 @@ function SlideItem(props: {
               {holder.name || 'Someone'}
             </span>
           )}
-          {(countdown || hasNotes || hasAudio || moves || loopSec !== undefined) && (
+          {(countdown || hasNotes || sound || moves || loopSec !== undefined) && (
             <div className="ed-slide-cue-badges">
               {countdown && (
                 <span
@@ -210,9 +217,16 @@ function SlideItem(props: {
                   {clicks > 0 && clicks}
                 </span>
               )}
-              {hasAudio && (
-                <span className="ed-cue-badge" title="Has slide sound">
-                  <Icon name="audio" size={12} />
+              {sound && (
+                <span
+                  className="ed-cue-badge sound"
+                  role="img"
+                  aria-label={soundSays}
+                  title={soundSays}
+                  onClick={props.onSound}
+                  data-slide-sound
+                >
+                  <Icon name={sound.muted ? 'volumeMute' : 'audio'} size={14} />
                 </span>
               )}
               {loopSec !== undefined && (
@@ -317,6 +331,7 @@ export function SlidesPanel({
   plain = false,
   grid = false,
   onOpen,
+  onSound,
   songTools = SONG_TOOLS_ON,
 }: {
   p: Presentation;
@@ -334,6 +349,8 @@ export function SlidesPanel({
   grid?: boolean;
   /** A double click on a slide, in the grid. */
   onOpen?: () => void;
+  /** The speaker on a slide was clicked; that slide is open by then. */
+  onSound?: () => void;
   /** B4 song tools (default `SONG_TOOLS_ON`): the Split reveal menu item; injected so both ways are tested. */
   songTools?: boolean;
 }) {
@@ -534,6 +551,7 @@ export function SlidesPanel({
                     several={plain}
                     picked={sl.id !== slideId && picked.includes(sl.id)}
                     onOpen={onOpen}
+                    onSound={onSound}
                     p={p}
                     number={numbers.get(sl.id)!}
                     selected={sl.id === slideId}
@@ -580,6 +598,7 @@ export function SlidesPanel({
                         several={plain}
                         picked={sl.id !== slideId && picked.includes(sl.id)}
                         onOpen={onOpen}
+                        onSound={onSound}
                         p={p}
                         number={numbers.get(sl.id)!}
                         selected={sl.id === slideId}

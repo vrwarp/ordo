@@ -1163,7 +1163,8 @@ the picture bar; the context menu's Change shape and Flip use the same writes. T
 `Insert > Sound…` (in Booth too: both edit the same decks) is no object: it picks an audio file for `Slide.audio`, as one
 undo step, and then opens the Slide panel at its Sound section. A slide that has a sound goes straight there. The entry is
 the last one, so on Booth's toolbar, where a playlist has its own music, it folds into `More…` first. It is not there
-while a layout is open.
+while a layout is open. In the slide list and the grid a slide with a sound has a speaker, which names the file, is
+crossed out when the sound is muted, and opens the same section.
 
 ### QR codes (ADR 0043)
 

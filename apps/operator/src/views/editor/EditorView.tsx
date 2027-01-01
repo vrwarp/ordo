@@ -1138,6 +1138,10 @@ export function EditorView({
               plain={app.decks}
               grid={showGrid}
               onOpen={app.decks ? () => setGrid(false) : undefined}
+              onSound={() => {
+                setGrid(false);
+                openSound();
+              }}
             />
           )}
           <div className={`stagewrap${ed.songEdit && !ed.songEdit.alone ? ' song-repeats' : ''}`}>
