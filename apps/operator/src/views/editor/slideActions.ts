@@ -15,6 +15,7 @@ import {
   mergeWithNext,
   themeOf,
 } from './ops.ts';
+import { sectionSlide } from './ops/layouts.ts';
 import { deleteSlides, KEEP_ONE_SLIDE } from './slidePicks.ts';
 
 /*
@@ -86,8 +87,9 @@ export function freeLabel(label: string, p: Pick<Presentation, 'kind' | 'section
 /**
  * A new section named `label` (`freeLabel`) with one empty slide, opened, last in the slide list and in the default
  * arrangement. A second 'Blank' of a song is one more step of the arrangement, not a section.
+ * `decks`: a deck's section begins with a slide in the deck's look, as its other new slides are.
  */
-export function addSectionAction(label: string): string | undefined {
+export function addSectionAction(label: string, decks = false): string | undefined {
   const p = useEditor.getState().draft;
   const t = label.trim();
   if (!p || !t) return undefined;
@@ -101,7 +103,15 @@ export function addSectionAction(label: string): string | undefined {
     return undefined;
   }
   const name = freeLabel(parseSectionLabel(t)?.label ?? t, p);
-  return openMade((q) => addSection(q, name, freeCode(sectionCode(name), q), themeNow(q)));
+  return openMade((q) =>
+    addSection(
+      q,
+      name,
+      freeCode(sectionCode(name), q),
+      themeNow(q),
+      decks && q.kind !== 'song' ? sectionSlide(q) : undefined,
+    ),
+  );
 }
 
 export function duplicateSectionAction(sectionId: string): string | undefined {
