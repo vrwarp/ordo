@@ -43,10 +43,11 @@ export function isLocked(o: Pick<SlideObject, 'locked'>): boolean {
 
 /**
  * Whether resizing keeps the object's aspect: a locked picture (LibreOffice's art for a chart, SmartArt or
- * WordArt, drawn stretched to its box), which a free resize would distort (design/27 §11 "Locked objects").
+ * WordArt, drawn stretched to its box), which a free resize would distort (design/27 §11 "Locked objects"), and a QR
+ * code, which is square.
  */
-export function keepsAspect(o: Pick<SlideObject, 'locked' | 'type'>): boolean {
-  return isLocked(o) && o.type === 'image';
+export function keepsAspect(o: Pick<SlideObject, 'locked' | 'type'> & { qr?: string }): boolean {
+  return (isLocked(o) && o.type === 'image') || (o.type === 'shape' && !!o.qr);
 }
 
 /** Whether any of `objects` belongs to a group ('Ungroup' applies). */
@@ -362,7 +363,7 @@ const sameBox = (a: Box, b: Box) =>
  * (scaled about the group box, turned about the group centre), its size scaled along its own axes (a
  * rotated member scales by the group's scale seen along its axes), its rotation turned with the group.
  * Font sizes, insets and stroke widths are not boxes: they do not scale. A locked object keeps its rotation
- * (its centre still follows the group), and a locked picture its aspect.
+ * (its centre still follows the group), and a locked picture and a QR code their aspect.
  */
 export function transformMember(o: Pick<SlideObject, 'box' | 'locked' | 'type'>, from: Box, to: Box): Box {
   const b = o.box;

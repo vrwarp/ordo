@@ -102,6 +102,7 @@ import { canChangeShape, canFlip, withFlip, withPreset } from './ops/shapes.ts';
 import { coversSlide, similarObjects } from './ops/slides.ts';
 import { type UserLock, userLockOf } from './ops/userLock.ts';
 import { writeObject } from './objectWrite.ts';
+import { editQr } from './qrEdit.ts';
 import { type AlignTo, placementArea, presetIn } from './placement.ts';
 import { deleteSlideAction, duplicateSlideAction } from './slideActions.ts';
 import { fitTable } from './tableFit.ts';
@@ -310,6 +311,8 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
   return normalizeContextMenuEntries([
     !!o.chart && { label: 'Edit data', disabled: readOnly, onSelect: () => openChartGrid(o.id) },
     !!o.chart && { kind: 'separator' },
+    !!o.qr && { label: 'Change link…', shortcut: 'Enter', disabled: readOnly, onSelect: () => editQr(o.id) },
+    !!o.qr && { kind: 'separator' },
     ...clipboardEntries(args),
     { kind: 'separator' },
     isPictureFrame(o) &&

@@ -79,6 +79,7 @@ import { deleteSlides, duplicateSlides, pickAllSlides, pickedSlides, pickSlide }
 import { stopPaint, usePaint } from '../textCommands.ts';
 import { verseKey } from '../verseTools.ts';
 import type { EditorTools } from '../editorTools.ts';
+import { editQr, qrEditable } from '../qrEdit.ts';
 import { chartGridOpen, closeChartGrid } from '../chartGrid.tsx';
 import { setNotesDockOpen } from './editorUi.ts';
 
@@ -481,6 +482,10 @@ export function useEditorKeys({
       if (e.key === 'Enter' && o.type === 'text') {
         e.preventDefault();
         startInlineEditing(o.id);
+      }
+      if (e.key === 'Enter' && qrEditable(o)) {
+        e.preventDefault();
+        editQr(o.id);
       }
       if (e.key === 'Escape') {
         if (usePaint.getState().paint) {

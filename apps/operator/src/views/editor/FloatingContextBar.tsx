@@ -37,6 +37,7 @@ import {
 import { coversSlide } from './ops/slides.ts';
 import { type UserLock, userLockOf } from './ops/userLock.ts';
 import type { AlignTo } from './placement.ts';
+import { editQr } from './qrEdit.ts';
 import { ShapeBarChangeShape } from './editorParts.tsx';
 import { TextFloatingControls, textObjectStyle } from './TextControls.tsx';
 // Tracks S, W and E register `Crop to shape ▾`, `Bend ▾` and `Effects ▾` on the bars (bar slot registry) in
@@ -494,6 +495,30 @@ function NeutralBar({ o, off, tailActions }: ObjectBarContext) {
   );
 }
 
+/** A QR code: what it opens, and changing it. Its look is fixed, so that it scans. */
+function QrBar({ o, off, tailActions }: ObjectBarContext) {
+  if (o.type !== 'shape' || !o.qr) return null;
+  return (
+    <div className="ed-floating-inner">
+      <BarGroup>
+        <span className="ed-fbar-name qr-bar-link" title={o.qr}>
+          {o.qr.replace(/^https?:\/\//i, '')}
+        </span>
+        <button
+          type="button"
+          className="small ghost"
+          disabled={off}
+          title="What a phone opens when it scans the code"
+          onClick={() => editQr(o.id)}
+        >
+          Change link…
+        </button>
+      </BarGroup>
+      {tailActions}
+    </div>
+  );
+}
+
 /** A plain shape: no table, chart or decoration (each draws instead of the shape's legacy fields), unlocked. */
 const plainShape = (o: SlideObject) => o.type === 'shape' && !o.table && !o.chart && !o.decor && !isLocked(o);
 const B = OBJECT_BAR_ORDER;
@@ -503,6 +528,12 @@ export const BUILTIN_BARS: readonly ObjectBar[] = [
   { id: 'multi', order: B.multi, selection: 'many', applies: () => true, Component: MultiBar },
   { id: 'text', order: B.text, applies: (o) => o.type === 'text' && !isLocked(o), Component: TextBar },
   { id: 'shape', order: B.shape, applies: plainShape, Component: ShapeBar },
+  {
+    id: 'qr',
+    order: B.qr,
+    applies: (o) => o.type === 'shape' && !!o.qr && !isLocked(o),
+    Component: QrBar,
+  },
   {
     id: 'picture',
     order: B.picture,

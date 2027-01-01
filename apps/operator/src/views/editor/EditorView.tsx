@@ -124,6 +124,8 @@ import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
 import { setEditorFontScope } from '../../services/fonts.ts';
 import './groupSelectionAction.tsx';
 import { openPanelSection } from './panelFolds.ts';
+import { QrDialog } from './editorParts.tsx';
+import { editQr, qrEditable, useQrEdit } from './qrEdit.ts';
 import { BoothBar } from './page/BoothBar.tsx';
 import { MediaPickers } from './page/MediaPickers.tsx';
 import { ModeSwitch } from './page/ModeSwitch.tsx';
@@ -414,6 +416,8 @@ export function EditorView({
     [],
   );
   // Track I: the Insert panel (coarse Add, the palette's gallery entries) and the stage-text note (§4.5).
+  const qrId = useQrEdit((s) => s.id);
+  useEffect(() => () => editQr(undefined), []);
   const [insertPanel, setInsertPanel] = useState<{ initial?: InsertKindId } | undefined>();
   const addBtn = useRef<HTMLButtonElement>(null);
   const islandAnchor = useRef<HTMLElement | null>(null);
@@ -835,6 +839,11 @@ export function EditorView({
         {obj.type === 'text' && (
           <button type="button" onClick={() => editText()}>
             Edit text
+          </button>
+        )}
+        {qrEditable(obj) && (
+          <button type="button" onClick={() => editQr(obj.id)}>
+            Change link
           </button>
         )}
         <button type="button" onClick={() => selectObject(undefined)}>
@@ -1306,6 +1315,7 @@ export function EditorView({
           )}
         </>
       )}
+      {qrId && !readOnly && <QrDialog key={qrId} id={qrId} onClose={() => editQr(undefined)} />}
       {app.decks && deckTool === 'link' && <LinkDialog onClose={() => setDeckTool(undefined)} />}
       {app.decks && deckTool === 'alt' && <AltDialog onClose={() => setDeckTool(undefined)} />}
       {app.decks && deckTool === 'shortcuts' && <ShortcutsDialog onClose={() => setDeckTool(undefined)} />}

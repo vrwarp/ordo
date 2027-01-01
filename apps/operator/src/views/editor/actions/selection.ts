@@ -307,7 +307,7 @@ export function moveSelectionUnits(
 
 /**
  * ed1 EO-5: every selected object's opacity (0..1), one undo step per key (a drag: its gesture key). A locked object
- * keeps its own (move, resize, delete and z-order only, as its own panel; review editor-7).
+ * keeps its own (move, resize, delete and z-order only, as its own panel; review editor-7), and a QR code stays black on white.
  */
 export function setSelectionOpacity(
   ids: readonly string[],
@@ -319,7 +319,8 @@ export function setSelectionOpacity(
   if (!slideId) return;
   const v = Math.max(0, Math.min(1, opacity));
   // Follow-up 0.17.0 item 2: a Lock keeps its own too (Lock position only is content, so it changes).
-  const free = (o: SlideObject) => o.locked !== true && userLockOf(o, tools) !== 'all';
+  const free = (o: SlideObject) =>
+    o.locked !== true && userLockOf(o, tools) !== 'all' && !(o.type === 'shape' && o.qr);
   lockedWrite(() =>
     change(
       (p) =>

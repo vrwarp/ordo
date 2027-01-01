@@ -9,6 +9,7 @@ import { stillHash } from '../../../services/thumbs.ts';
 import { inNodeFrame } from '../effects.ts';
 import { EFFECTS_EDIT_ON, useEditorTools } from '../editorTools.ts';
 import { type CanvasTextSelection, openChartGrid, selectCell } from '../editorStore.ts';
+import { editQr, qrEditable } from '../qrEdit.ts';
 import { isLocked } from '../ops/group.ts';
 import { flatWhileEditing } from '../textRaster.ts';
 import { alignCacheRect } from '../wholeDraw.ts';
@@ -372,6 +373,7 @@ export function ObjectNode(props: {
         }
         // A chart's data, the one thing there is to type into it.
         if (!props.readOnly && isEditableChart(o) && !props.coarse && props.selected) openChartGrid(o.id);
+        if (!props.readOnly && qrEditable(o) && props.selected) editQr(o.id);
         // A table's cell: double-click edits it, the caret where the click landed (design/15 "Table editing").
         if (!props.readOnly && isTable(o) && !isLocked(o) && !props.coarse && props.selected) {
           const pos = pointerOnSlide(e.target.getStage(), props.scale);
@@ -395,6 +397,7 @@ export function ObjectNode(props: {
           if (cell >= 0) selectCell(o.id, cell);
         }
         if (!props.readOnly && isEditableChart(o)) openChartGrid(o.id);
+        else if (!props.readOnly && qrEditable(o)) editQr(o.id);
         else props.onEditText?.();
       }}
       onDragStart={(e) => on.dragStart(o, e)}

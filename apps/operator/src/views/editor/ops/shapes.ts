@@ -449,10 +449,10 @@ export function withMask(o: ImageObject, preset: string | undefined): ImageObjec
 /**
  * Whether flips draw on `o` (review finding ux-3): a picture or a shape, but not a table or a chart, whose drawers
  * ignore `flipH`/`flipV` (a flip there would be an invisible write, an unsaved draft and an undo step that seems to
- * do nothing).
+ * do nothing). Nor a QR code: a mirrored one is not read.
  */
 export function canFlip(o: SlideObject): boolean {
-  return o.type === 'image' || (o.type === 'shape' && !o.table && !o.chart);
+  return o.type === 'image' || (o.type === 'shape' && !o.table && !o.chart && !o.qr);
 }
 
 /** Whether Change shape changes `o`: a shape that is not a table, a chart or a decoration (`withPreset` keeps those). */
