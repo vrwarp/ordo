@@ -28,6 +28,7 @@ import { sortFiles, useFileDrop } from '../../lib/fileDrop.ts';
 import { LockBar, NameDialog, SlideFinder } from './DeckTools.tsx';
 import { useClosed, useDeckLocks, useDeckSaving, useStillThere } from './useDeckEditing.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
+import { useHubSaid } from '../../state/hubSaid.ts';
 import { useLive } from '../../state/live.ts';
 import { useCoarsePointer, useMedia } from '../../components/pointer.ts';
 import { useLiveIds, useMediaLookup } from '../../hooks.ts';
@@ -305,7 +306,8 @@ export function EditorView({
   presentRef.current = app.present
     ? (fromHere) => app.present?.(id, fromHere ? useEditor.getState().slideId : undefined)
     : undefined;
-  const hubConnected = useLive((s) => s.hubConnected);
+  const reached = useLive((s) => s.hubConnected || !!s.hubAnswers);
+  const said = useHubSaid();
   const [step, setStep] = useState<(typeof STEPS)[number]>(10);
   // Look previews: open by default on a touch device in landscape, collapsed in narrow portrait and on
   // the desktop (where the slide canvas keeps its full height until someone opens them).
@@ -335,8 +337,8 @@ export function EditorView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the connection changes
   useEffect(() => {
     const { loadError, refused } = useEditor.getState();
-    if (hubConnected && loadError && !refused[id]) void enterPresentation(id, libP);
-  }, [hubConnected]);
+    if (reached && loadError && !refused[id]) void enterPresentation(id, libP);
+  }, [reached]);
   // The side panel follows the selection (Object while something is selected) and goes back to the panel the user had
   // open. Stepping through Find's matches selects their boxes and leaves the panel alone.
   const backTab = useRef<EditorUiState['tab'] | undefined>(undefined);
@@ -601,8 +603,10 @@ export function EditorView({
         : 'View only'
     : app.decks && ed.dirty && !role && !isLocalTransport()
       ? 'Signed out: not saved yet'
-      : app.decks && ed.dirty && !hubConnected && !isLocalTransport()
-        ? 'Offline: not saved yet'
+      : said === 'offline'
+        ? ed.dirty
+          ? 'Offline · Not saved yet'
+          : 'Offline'
         : ed.saving
           ? 'Saving…'
           : ed.dirty && ed.notYours === ed.draft
@@ -611,7 +615,10 @@ export function EditorView({
               ? app.decks
                 ? 'Saving…'
                 : 'Save'
-              : 'Saved';
+              : said === 'paused'
+                ? 'Saved · Updates paused'
+                : 'Saved';
+  const saidOff = !!closed || (ed.dirty && !role);
   // A song in the Lyric Script or a deck in the Speaker Notes view has no stage pane.
   const song = p.kind === 'song';
   const deckNotesStudio = !song && deckMode === 'notes';
@@ -944,6 +951,7 @@ export function EditorView({
           readOnly={readOnly}
           remove={remove}
           saveWord={saveWord}
+          saidOff={saidOff}
           scriptStudio={scriptStudio}
           setComments={setComments}
           setFinding={setFinding}
@@ -965,6 +973,7 @@ export function EditorView({
           closed={closed}
           readOnly={readOnly}
           saveWord={saveWord}
+          saidOff={saidOff}
           canSave={!deckLocked && ed.dirty && !ed.saving}
           onSave={() => void save()}
           onBack={onBackClick}

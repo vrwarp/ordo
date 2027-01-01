@@ -376,7 +376,10 @@ test_(
     await expect(card(page)).toBeVisible({ timeout: 20_000 });
     await expect(tag(page)).toHaveText('On this computer');
     await away(page);
-    await expect(page.locator('[data-hub-away]')).toContainText('Decks marked “On this computer”');
+    await page.locator('[data-hub-away]').getByRole('button', { name: 'what this means' }).click();
+    const why = page.getByRole('dialog', { name: 'You’re offline' });
+    await expect(why).toContainText('Decks marked “On this computer” can be presented');
+    await why.getByRole('button', { name: 'OK' }).click();
     await expect(card(page).locator('.deck-cover img')).toBeVisible({ timeout: 20_000 });
     await shot(
       info,
