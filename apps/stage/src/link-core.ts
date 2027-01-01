@@ -348,13 +348,16 @@ export class StageLinkCore {
           () => {
             this.flipTimer = null;
             if (this.clock.now() - this.pendingAt > 50) this.lateFlips++;
-            this.shown = content;
+            // As the state has it now: the order may have changed since the GO.
+            this.shown = this.good.layers.slide.content;
             this.publish();
           },
           Math.min(delay, 10_000),
         );
       }
     }
+    // The same slide at another place, after a change of the order (`carry` in live-state moves its cue index).
+    else if (!this.flipTimer) this.shown = layer.content;
     if (this.shown && !s.cues[this.shown.cueIndex]) this.shown = null;
     this.ensureFonts();
     this.publish();
