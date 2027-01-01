@@ -190,6 +190,55 @@ test('Go live again during a service with a slow library: GO flips on time, the 
   }
 });
 
+test('Live shows the playlist that is getting ready, not the one picked there before', async ({ page }) => {
+  test.setTimeout(120_000);
+  const port = portOf('golive-prepare', 2);
+  const hub = HubProcess.fresh(port);
+  const flag = resolve(`${hub.dataDir}.slow`);
+  hub.env.NODE_OPTIONS = `--import ${pathToFileURL(resolve('e2e/slow-library.mjs')).href}`;
+  hub.env.ORDO_E2E_SLOW_GOLIVE_FLAG = flag;
+  hub.env.ORDO_E2E_SLOW_GOLIVE_MS = '8000';
+  await hub.start();
+  try {
+    const a = await api(port);
+    const wanted = await playlistOf(a, 'The one asked for');
+    const before = await playlistOf(a, 'Picked before');
+    writeFileSync(flag, '1');
+    await signIn(page, port);
+    const picker = page.locator('.pl-pane .pl-select');
+    const goLive = page.locator('.pl-golive .btn-golive');
+    await expect(picker).toBeVisible({ timeout: 20_000 });
+    const shown = picker.locator('option:checked');
+    const pick = async (id: string) => {
+      await picker.selectOption(id);
+      await expect(picker).toHaveValue(id);
+    };
+    await pick(before.id);
+
+    await page.goto(`http://op.localhost:${port}/?test=1#/playlists/${wanted.id}`);
+    await page.getByRole('button', { name: 'Go live', exact: true }).click();
+    await expect(page).toHaveURL(/#\/live/);
+    await expect(shown).toContainText('The one asked for');
+    await expect(goLive).toHaveText('Getting ready to go live…');
+    await expect(goLive).toBeDisabled();
+    expect((await hubLive(a)).resolved).toBeUndefined();
+
+    // Another one picked on purpose can still go live.
+    await pick(before.id);
+    await expect(goLive).toHaveText('Go live with this playlist');
+    await expect(goLive).toBeEnabled();
+    await pick(wanted.id);
+
+    await expect
+      .poll(async () => (await hubLive(a)).resolved?.playlist.id, { timeout: 30_000 })
+      .toBe(wanted.id);
+    await expect(page.locator('.pl-golive')).toContainText('This playlist is live');
+  } finally {
+    hub.kill();
+    rmSync(flag, { force: true });
+  }
+});
+
 test('a service past the size ceiling is refused with W58', async ({ page }) => {
   test.setTimeout(180_000);
   const port = portOf('golive-prepare', 1);

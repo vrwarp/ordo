@@ -237,9 +237,10 @@ export class GoingLive {
 
   /** Forget the Go live being prepared (sent, given up, or End service pressed): W41's toast closes. */
   endPrep(): void {
-    if (!this.prep) return;
-    this.prep = undefined;
-    this.token++;
+    if (this.prep) {
+      this.prep = undefined;
+      this.token++;
+    }
     this.d.post({ t: 'ui', e: { k: 'goLivePrepare' } });
   }
 }

@@ -51,6 +51,11 @@ export type LiveStore = {
   screensSaved: Record<string, true>;
   /** Why the hub refused the last goLive, shown in a dialog. */
   goLiveError?: string;
+  /**
+   * The playlist somebody pressed Go live on, from the press until it was sent, refused or given up. Live shows it meanwhile,
+   * and does not offer to go live with it a second time.
+   */
+  goingLive?: string;
   /** A Go live the hub is preparing beside the running service (W41's toast, design/29 M8). */
   goLivePrepare?: GoLivePrepare;
   /** This PC started the live service without the hub and holds it until End service. */
