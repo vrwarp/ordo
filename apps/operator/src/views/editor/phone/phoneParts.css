@@ -133,8 +133,32 @@
   color: #4ade80;
   opacity: 1;
 }
+/* What gives up its place in a row of a very narrow phone is a tap deeper there (`.ph-narrow`), still 44 px. */
+.ph-narrow {
+  display: none;
+}
+@media (max-width: 389px) {
+  .ph-top {
+    gap: 0;
+  }
+  .ph-ed button.ph-done {
+    width: 76px;
+    min-width: 76px;
+    padding-inline: 4px;
+    margin-inline: 0 2px;
+  }
+}
+@media (max-width: 359px) {
+  .ph-narrow {
+    display: inline-flex;
+  }
+  .ph-ed .ph-wide {
+    display: none;
+  }
+}
 .ph-confirm-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;

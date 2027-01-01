@@ -363,14 +363,20 @@ function Shell({
     };
   }, [bible, still, moves, kept, guest, cast]);
 
+  // The phone's editor fills the screen, over what the page says: it takes the line about the hub in.
+  const waiting = !attempted && !timedOut;
+  const phoneEditor = !waiting && route.name === 'edit' && phone;
+  const hubAway = !signedOut && !guest && route.name !== 'present' && route.name !== 'print' && (
+    <HubAway home={route.name === 'home'} phone={phone} />
+  );
   let body: ReactNode;
-  if (!attempted && !timedOut)
+  if (waiting)
     body = (
       <Centre>
         <span className="muted">Loading decks…</span>
       </Centre>
     );
-  else if (route.name === 'edit' && phone) body = <PhoneEditor key={route.id} id={route.id} />;
+  else if (phoneEditor) body = <PhoneEditor key={route.id} id={route.id} notice={hubAway} />;
   else if (route.name === 'people' && phone)
     body = (
       <Centre>
@@ -418,9 +424,7 @@ function Shell({
             ● Presenting now. Return to presenter view
           </a>
         )}
-        {!signedOut && !guest && route.name !== 'present' && route.name !== 'print' && (
-          <HubAway home={route.name === 'home'} />
-        )}
+        {!phoneEditor && hubAway}
         <div className="page">
           <ErrorBoundary
             key={route.name}
