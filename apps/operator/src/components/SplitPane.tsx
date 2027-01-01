@@ -5,8 +5,8 @@ export type SplitPanel = {
   /** Initial pixel size. Omit (or pass undefined) for the flexible `1fr` center panel. */
   size?: number;
   /**
-   * The least it is dragged to. With one on the flexible panel too, the sized panels give way, down to theirs,
-   * where the window is too narrow for all of them.
+   * The least it is dragged to, px. With one on the flexible panel too, the sized panels give way to keep it, down
+   * to theirs, where there is not room for all of them.
    */
   min?: number;
   max?: number;
@@ -102,8 +102,14 @@ export function SplitPane({
     setDraggingIdx(idx);
 
     const startPos = direction === 'horizontal' ? e.clientX : e.clientY;
-    const startLeft = leftFixed ? (sizeOf(left) ?? left.size!) : 0;
-    const startRight = rightFixed ? (sizeOf(right) ?? right.size!) : 0;
+    // The size it is drawn at: less than its own where the flexible panel's `min` takes the room.
+    const drawn = (cell: Element | null | undefined, p: SplitPanel) => {
+      const box = cell?.getBoundingClientRect();
+      const px = box && (direction === 'horizontal' ? box.width : box.height);
+      return px ? Math.round(px) : (sizeOf(p) ?? p.size!);
+    };
+    const startLeft = leftFixed ? drawn(el.previousElementSibling, left) : 0;
+    const startRight = rightFixed ? drawn(el.parentElement?.nextElementSibling?.firstElementChild, right) : 0;
 
     const onMove = (ev: PointerEvent) => {
       const delta = (direction === 'horizontal' ? ev.clientX : ev.clientY) - startPos;
@@ -162,7 +168,7 @@ export function SplitPane({
                 minHeight: 0,
                 ...(gives ? { [least]: p.min ?? 120 } : {}),
               }
-            : { flex: '1 1 0%', minWidth: 0, minHeight: 0, ...(gives ? { [least]: p.min ?? 0 } : {}) };
+            : { flex: '1 1 0%', minWidth: 0, minHeight: 0, ...(gives ? { [least]: p.min } : {}) };
         const nextPanel = panels[i + 1];
         return (
           <div key={p.id} style={{ display: 'contents' }}>
