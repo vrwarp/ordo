@@ -26,7 +26,7 @@ import {
 } from './actions.ts';
 import { CommentsButton } from './CommentsPanel.tsx';
 import type { Closed } from './deckAccess.ts';
-import { layOutSlide, LayoutMenu, newSlideOf, PeopleHere } from './DeckTools.tsx';
+import { EDIT_LAYOUTS, layOutSlide, LayoutMenu, newSlideOf, PeopleHere } from './DeckTools.tsx';
 import { change, type EditorUiState, redo, selectObjects, undo, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
@@ -467,7 +467,7 @@ export function DecksHeader(h: DecksHeaderProps) {
           disabled: !!h.insertBlocked || h.layouts,
           items: layouts.map((l) => ({ label: l.name, onSelect: () => layOutSlide(l.id, group) })),
         },
-        { label: 'Edit layouts', disabled: deckLocked || h.layouts, onSelect: () => editLayouts() },
+        { label: EDIT_LAYOUTS, disabled: noSlides, onSelect: () => editLayouts() },
         { label: 'Change background…', disabled: readOnly || !slide, onSelect: h.onBackground },
         { label: 'Change theme…', disabled: deckLocked, onSelect: () => h.onTool('look') },
         {
@@ -599,7 +599,13 @@ export function DecksHeader(h: DecksHeaderProps) {
       </div>
       {!h.allNotes && (
         <div className="gs-tools" role="toolbar" aria-label="Tools">
-          <LayoutMenu p={p} disabled={noSlides} icon onFind={() => h.onTool('find')} />
+          <LayoutMenu
+            p={p}
+            disabled={noSlides}
+            icon
+            onFind={() => h.onTool('find')}
+            onLayouts={noSlides ? undefined : () => editLayouts()}
+          />
           <span className="gs-sep" />
           <button
             type="button"
@@ -671,7 +677,12 @@ export function DecksHeader(h: DecksHeaderProps) {
               >
                 Background
               </button>
-              <LayoutMenu p={p} disabled={!!h.insertBlocked || h.layouts} apply />
+              <LayoutMenu
+                p={p}
+                disabled={!!h.insertBlocked || h.layouts}
+                apply
+                onLayouts={noSlides ? undefined : () => editLayouts()}
+              />
               <button
                 type="button"
                 className="small ghost"

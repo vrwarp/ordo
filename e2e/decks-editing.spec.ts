@@ -340,8 +340,21 @@ test('slides: several at once, side by side, and the deck’s own layouts', asyn
     // Slide numbers, then a logo on every slide, and a title moved in its layout.
     await menu(page, 'Insert', 'Slide numbers');
     await expect.poll(async () => (await draft(page)).meta.layouts?.length).toBe(8);
-    await menu(page, 'Slide', 'Edit layouts');
-    await expect(page.getByRole('complementary', { name: 'Layouts' })).toBeVisible();
+    // The layouts open from the Slide menu and from both pickers of a layout.
+    const panel = page.getByRole('complementary', { name: 'Layouts' });
+    await menu(page, 'Slide', 'Edit layouts (slide master)');
+    await expect(panel).toBeVisible();
+    for (const picker of ['Layout', 'New slide']) {
+      const button = page
+        .getByRole('toolbar', { name: 'Tools' })
+        .getByRole('button', { name: picker, exact: true });
+      await expect(button).toBeDisabled();
+      await page.getByRole('button', { name: 'Done' }).click();
+      await button.click();
+      await shot(page, `picker-${picker}`);
+      await page.getByRole('button', { name: 'Edit layouts (slide master)' }).click();
+      await expect(panel).toBeVisible();
+    }
     await page.getByRole('button', { name: 'Every slide' }).click();
     await shot(page, 'layouts');
     await menu(page, 'Insert', 'Text box');

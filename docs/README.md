@@ -101,6 +101,7 @@ an ADR.
 | [design/47-sections-and-triggers.md](design/47-sections-and-triggers.md)                               | Built. A heading in the playlist is a section    that sets lights, stage layout, timer and music as it starts; the trigger underneath, and ProPresenter's trigger slides                                                                                  |
 | [design/48-google-drive.md](design/48-google-drive.md)                                                 | Built; not yet tried with a real Google account. Files from Google Drive in Decks and Booth: Google’s own picker, one file at a time, and large Google Slides decks by way of the hub                                                                     |
 | [design/49-live-bible-passage.md](design/49-live-bible-passage.md)                                     | Built. A Bible passage over a running service from Booth's **Bible** button: looked up, in parts, and back to the slide                                                                                                                                   |
+| [design/50-deck-templates.md](design/50-deck-templates.md)                                             | Planned. Deck templates: saving, editing and starting from one, who has them, the admin's default sharing, and files between churches                                                                                                                     |
 
 ## Glossary
 
