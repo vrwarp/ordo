@@ -88,9 +88,8 @@ describe('whether Try again may reload Decks', () => {
   });
 
   it('the presenter view: where the show goes on after a reload, and not where it would end', () => {
-    for (const where of ['other', 'window', 'tv'] as const)
+    for (const where of ['other', 'window', 'tv', 'pair'] as const)
       expect(reloadSafe('present', { deckId: 'd', where }), where).toBe(true);
-    for (const where of ['here', 'pair'] as const)
-      expect(reloadSafe('present', { deckId: 'd', where }), where).toBe(false);
+    expect(reloadSafe('present', { deckId: 'd', where: 'here' })).toBe(false);
   });
 });

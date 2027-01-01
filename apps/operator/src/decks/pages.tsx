@@ -12,8 +12,8 @@ import { useImporting } from './importing.ts';
  * and Try again changed nothing. Each is a component of its own name, as if it were imported.
  */
 
-/** The shows that go on after this page is loaded again (services/show.ts `resumeShow`, castShow.ts `resumeTv`). */
-const GOES_ON: readonly ShowState['where'][] = ['other', 'window', 'tv'];
+/** The shows that go on after this page is loaded again (services/show.ts `resumeShow`, castShow.ts `resumeTv`, pairShow.ts `resumePair`). */
+const GOES_ON: readonly ShowState['where'][] = ['other', 'window', 'tv', 'pair'];
 
 /**
  * Whether Decks may reload to load `page` again: not while a show is on, which a reload ends where the slides lie over
