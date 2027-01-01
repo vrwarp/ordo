@@ -249,13 +249,15 @@ export class BandRoom {
     const playing = main.pos && main.items.find((x) => x.id === main.pos!.item)?.song;
     const next: BandNext | undefined =
       this.next?.next && this.next.next.song !== playing && (!this.next.run || this.next.run === run)
-        ? { ...this.next.next, by: this.next.by, id: this.next.id }
+        ? { ...this.next.next, by: this.next.by, dev: this.next.dev, id: this.next.id }
         : undefined;
     return {
       live: {
         ...main,
         ...(next ? { next } : {}),
-        ...(last ? { said: { by: last.by, item: last.item, what: whatOf(last.change), id: last.id } } : {}),
+        ...(last
+          ? { said: { by: last.by, dev: last.dev, item: last.item, what: whatOf(last.change), id: last.id } }
+          : {}),
       },
       ...(runs && led ? { led } : {}),
       ...(runs && this.far(at) ? { far: true as const } : {}),

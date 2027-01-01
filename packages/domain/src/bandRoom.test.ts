@@ -109,6 +109,15 @@ describe('the words of the band', () => {
     expect(r.now(6).led).toBeUndefined();
   });
 
+  it('say which device spoke: two people can have one name, and with a PIN alone nobody has any', () => {
+    const r = new BandRoom();
+    const by = 'Somebody';
+    r.hear([word('hub', 1, { k: 'live', seq: 1, live: service() })]);
+    r.hear([word('ipad1', 2, { k: 'next', next: { song: 's9', title: 'Doxology' }, by })]);
+    r.hear([word('ipad2', 3, { k: 'change', run: 'sunday', item: 'i1', change: { key: 'A' }, by })]);
+    expect(r.now(3).live).toMatchObject({ next: { by, dev: 'ipad1' }, said: { by, dev: 'ipad2' } });
+  });
+
   it('go on after what was heard, even by a clock that is behind', () => {
     const r = new BandRoom();
     r.hear([word('ahead', 9000, { k: 'here' })]);

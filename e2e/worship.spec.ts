@@ -2,6 +2,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { type Browser, expect, type Page, test } from '@playwright/test';
+import { chart, first, keyOn, live, openSong, pill, say, setKey } from './bandweek.ts';
 import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi, login } from './linkhelpers.ts';
@@ -471,6 +472,92 @@ test('W5 and W9 Two people have the plan open', async ({ browser }) => {
       await expect.poll(() => songs(leah)).toEqual(['Holy, Holy, Holy', 'Come Thou Fount']);
       await shot(leah, 'W9.2');
     });
+  } finally {
+    await hub.kill();
+  }
+});
+
+test('W28 and W15 With a PIN alone everybody is "Somebody": a tablet knows its own words all the same', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const port = portOf('worship', 1);
+  const url = `http://localhost:${port}`;
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  try {
+    const a = await hubApi(port);
+    const items = [];
+    for (const title of ['It Is Well', 'Amazing Grace', 'Come Thou Fount']) {
+      const text = WELL.replace('It Is Well', title);
+      const { id } = (await (await a.post('import/songselect', { data: { text } })).json()) as { id: string };
+      if (title !== 'Come Thou Fount')
+        items.push({ id: `item${items.length}`, kind: 'presentation', presentationId: id });
+    }
+    const r = await a.post('playlists', { data: { name: 'Sunday', serviceDate: '2099-01-04', items } });
+    expect(r.ok(), await r.text()).toBe(true);
+    const page = async (size: typeof IPAD, to: string) => {
+      const touch = size === IPAD;
+      const ctx = await browser.newContext({ viewport: size, screen: size, hasTouch: touch });
+      // Else each says first that its screen goes dark.
+      await ctx.addInitScript(() => {
+        Object.defineProperty(navigator, 'wakeLock', {
+          value: { request: async () => ({ release: async () => {}, addEventListener: () => {} }) },
+        });
+      });
+      const p = await ctx.newPage();
+      p.setDefaultTimeout(15_000);
+      await login(p, url);
+      if (to) await p.goto(url + to);
+      return p;
+    };
+    const vic = await page(BOOTH, '');
+    await live(vic, 'Sunday');
+    await vic.getByRole('button', { name: 'Go live with this playlist', exact: true }).click();
+    await first(vic, 'It Is Well');
+    const ipad = async () => {
+      const p = await page(IPAD, '/band/');
+      await p.getByRole('button', { name: 'Guitar', exact: true }).click();
+      await openSong(p, 'It Is Well');
+      await expect(pill(p)).toContainText('With the band');
+      return p;
+    };
+    const [grace, leah, jo] = [await ipad(), await ipad(), await ipad()];
+    await step('W28.1', 'one sends the next song, and every other tablet says so', async () => {
+      await grace.getByRole('button', { name: '☰ Set' }).click();
+      await grace.getByRole('button', { name: 'Find any song' }).click();
+      await grace.getByRole('searchbox').fill('Come Thou');
+      await grace
+        .locator('.checks li', { hasText: 'Come Thou Fount' })
+        .getByRole('button', { name: 'Next, for everyone' })
+        .click();
+      for (const p of [leah, jo])
+        await expect(say(p, 'next')).toContainText('Next: Come Thou Fount, in D. From Somebody.');
+    });
+    await step('W15.b', 'a new key waits for a touch on the others, and not where it was set', async () => {
+      // A chart that has just been opened takes what comes at once.
+      await jo.waitForTimeout(1600);
+      await setKey(leah, 'A');
+      await expect(keyOn(leah)).toHaveAttribute('data-key', 'A');
+      await expect(say(jo, 'key')).toContainText('Now in A for everyone');
+      await expect(keyOn(jo)).toHaveAttribute('data-key', 'D');
+      await expect(say(leah, 'key')).toHaveCount(0);
+      await say(jo, 'key').getByRole('button', { name: 'Show it' }).click();
+      await expect(keyOn(jo)).toHaveAttribute('data-key', 'A');
+    });
+    await step(
+      'W28.1',
+      'whoever sent it is not told of it, also after the page is opened again',
+      async () => {
+        await grace.goto('about:blank');
+        await grace.goto(`${url}/band/`);
+        if (!(await chart(grace).isVisible())) await openSong(grace, 'It Is Well');
+        await expect(pill(grace)).toContainText('With the band');
+        await jo.waitForTimeout(500);
+        await expect(say(grace, 'next')).toHaveCount(0);
+        await expect(say(jo, 'next')).toBeVisible();
+      },
+    );
   } finally {
     await hub.kill();
   }

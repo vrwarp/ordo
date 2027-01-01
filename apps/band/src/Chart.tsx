@@ -233,7 +233,7 @@ function OneSong(p: {
   const shownKey = useRef(p.s.key);
   const woke = useRef(Date.now());
   if (p.s.key !== shownKey.current && !held) {
-    const mineIt = b.now.live.said?.by === b.name();
+    const mineIt = !!b.now.live.said && b.saidHere(b.now.live.said);
     if (strict && !mineIt && document.visibilityState === 'visible' && Date.now() - woke.current > 1500)
       setHeld({ key: shownKey.current, mine: false });
     else shownKey.current = p.s.key;
@@ -1008,7 +1008,7 @@ function OneSong(p: {
         >
           The booth runs {b.now.live.name || 'another set'}.
         </Say>
-      ) : next && next.by !== b.name() && next.song !== s.song ? (
+      ) : next && !b.saidHere(next) && next.song !== s.song ? (
         <Say
           id="next"
           tone="ok"
