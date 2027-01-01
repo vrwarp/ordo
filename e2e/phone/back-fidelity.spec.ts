@@ -171,7 +171,9 @@ test('Phone Booth compact: native Back unwinds bottom sheets and nested detail r
     const [date, time] = await sheet
       .locator('input[type="date"], input[type="time"]')
       .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
-    expect(Math.abs(date!.y - time!.y)).toBeLessThan(2);
+    // On one line: WebKit's two fields are not equally high.
+    const middle = (r: DOMRect) => r.y + r.height / 2;
+    expect(Math.abs(middle(date!) - middle(time!))).toBeLessThan(date!.height / 4);
     expect(time!.x).toBeGreaterThanOrEqual(date!.right);
     await p.goBack();
     await expect(p.getByRole('dialog')).toBeHidden();
