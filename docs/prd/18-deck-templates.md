@@ -230,7 +230,7 @@ _Today:_ the background on "Every slide" changes nothing. A box added to a layou
 
 **Who and when.** Paul saw Romans at a conference. Nina sends it to him.
 
-1. On the template's card she chooses **Save as file**. The window lists its fonts: "Montserrat comes with ordo. **Gotham** was uploaded by your
+1. On the template's card she chooses **Save as file**. The window lists its fonts: "Caladea comes with ordo. **Gotham** was uploaded by your
    church. Its license may not let you pass it on." She takes the tick from Gotham and saves "Romans.ordo".
 2. Paul drops the file on his Decks. It asks **Add to templates** or **Make a deck**. He adds it, for everyone in his church.
 3. It says: "The font Gotham is not in the file. Titles are shown in Inter until you choose another."
