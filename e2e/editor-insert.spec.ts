@@ -361,6 +361,9 @@ test('a QR code: what it says of a link, another link later, and read off the li
     await out.bringToFront();
     return readQr(await out.screenshot());
   };
+  // The test before this one leaves its service on.
+  const { state } = await apiJson<{ state: { mode: string } }>(a, 'live');
+  if (state.mode === 'live') await liveEvent(a, { k: 'endService', at: Date.now() });
   await liveEvent(a, { k: 'goLive', playlistId: list.id });
   await liveEvent(a, { k: 'go', cueIndex: 0, at: Date.now() });
   await expect.poll(onScreen, { timeout: 30_000 }).toBe('https://church.example.org/give');
