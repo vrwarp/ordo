@@ -599,9 +599,37 @@ describe('an edit link and the slide it changes', () => {
     const s = setup({ layout: 'lay', objects: [plain] } as never, { layouts: [layout] } as never);
     const v = s.sharing.view(s.l()).deck;
     expect(JSON.stringify(v.slides)).toContain('Our church');
-    expect(v.editable).toEqual({ [s.id]: 'own' });
+    expect(v.editable).toEqual({ [s.id]: ['own'] });
     s.sharing.guestSaveSlide(s.l(), s.id, { objects: typed(v.slides[0]!, 'own', 'Yours') }, 'Sam');
     expect(s.slide().objects.map((o) => o.id)).toEqual(['own']);
+  });
+
+  it('offers every text box of a slide in its order, an empty title too, and not its footer', () => {
+    const box = (id: string, text: string, ph?: string) =>
+      ({
+        ...textObject(id, text),
+        ...(ph ? { origin: { src: 'ordo', role: 'body', ph } } : {}),
+      }) as unknown as Slide['objects'][number];
+    const s = setup({
+      objects: [
+        box('title', '', 'title'),
+        box('points', 'Placeholder one\nPlaceholder two', 'body'),
+        box('foot', 'Placeholder footer', 'ftr:0'),
+        box('more', 'Placeholder three'),
+      ],
+    });
+    const v = s.sharing.view(s.l()).deck;
+    expect(v.editable).toEqual({ [s.id]: ['title', 'points', 'more'] });
+    const objects = typed(v.slides[0]!, 'points', 'Placeholder four').map((o) =>
+      o.id === 'more' ? { ...o, text: 'Placeholder five' } : o,
+    ) as Slide['objects'];
+    s.sharing.guestSaveSlide(s.l(), s.id, { objects, rev: v.rev }, 'Sam');
+    expect(s.slide().objects.map((o) => (o as { text: string }).text)).toEqual([
+      '',
+      'Placeholder four',
+      'Placeholder footer',
+      'Placeholder five',
+    ]);
   });
 
   it('does not type over what somebody else changed since', () => {
@@ -639,7 +667,7 @@ describe('an edit link and the slide it changes', () => {
   it('does not change a locked box, and puts words on a slide that has none', () => {
     const s = setup({ objects: [{ ...textObject('own', 'One'), locked: true }] });
     const v = s.sharing.view(s.l()).deck;
-    expect(v.editable).toEqual({ [s.id]: null });
+    expect(v.editable).toEqual({ [s.id]: [] });
     const save = (objects: Slide['objects']) => s.sharing.guestSaveSlide(s.l(), s.id, { objects }, 'Sam');
     expect(() => save(typed(v.slides[0]!, 'own', 'Two'))).toThrow(/cannot be changed/);
     save([...v.slides[0]!.objects, textObject('new', 'Added')]);

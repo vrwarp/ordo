@@ -83,10 +83,10 @@ export type SharedDeck = {
   pictures: Record<string, string>;
   fonts: Font[];
   /**
-   * Of an edit link: the slides whose words it changes, each with the text box the page offers; null: it has none, and the
-   * words go into a new one.
+   * Of an edit link: the slides whose words it changes, each with the text boxes the page offers, in the slide's order;
+   * without any, the words go into a new one.
    */
-  editable?: Record<string, string | null>;
+  editable?: Record<string, string[]>;
   /** Of an edit link: the look (fonts and colours) of each slide whose words go into a new box, where the deck names one. */
   looks?: Record<string, DeckLook>;
   /** Guest Decks is on (`settings.guests`): the page offers a copy of the deck in this browser. */
@@ -523,14 +523,16 @@ export class Sharing {
       pictures[id] = f.hash;
       files.set(f.hash, f);
     }
-    const editable: Record<string, string | null> = {};
+    const editable: Record<string, string[]> = {};
     const looks: Record<string, DeckLook> = {};
     if (l.can === 'edit')
       for (const s of p.sections.flatMap((x) => x.slides)) {
         const boxes = !s.hidden && !s.secondOf && guestTexts(s);
         if (!boxes) continue;
-        editable[s.id] = boxes[0]?.id ?? null;
-        const look = !boxes.length && namedLook(p, s);
+        // A date, a footer or a number is the page's, not what the slide says.
+        const ids = boxes.flatMap((o) => (/^(dt|ftr|hdr|sldNum)\b/.test(o.origin?.ph ?? '') ? [] : [o.id]));
+        editable[s.id] = ids;
+        const look = !ids.length && namedLook(p, s);
         if (look) looks[s.id] = look;
       }
     const deck: SharedDeck = {
