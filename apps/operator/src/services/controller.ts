@@ -27,6 +27,7 @@ import {
 import { saveSettingsFields } from '../state/settingsDrafts.ts';
 import { errorText, toast } from '../state/toasts.ts';
 import { rememberMessage, useUi } from '../state/ui.ts';
+import { navigate } from '../useRoute.ts';
 import { deviceProfile } from '../lib/capabilities.ts';
 import { RecoveringGate } from '../lib/recovering.ts';
 import { holdBakesForGoLive } from './bakeHold.ts';
@@ -56,6 +57,9 @@ const SUPERVISION_MS = 500;
 /** After a restart of the hub its pages ask who they are over this long, not all at once. */
 const ASK_WITHIN_MS = 3000;
 const ASK_AGAIN_MS = 10_000;
+
+/** What "Show logo" says, by any button or key, before a logo is chosen. */
+export const NO_LOGO_TEXT = 'No logo is chosen yet, so nothing changed on the screens.';
 
 type Hooks = {
   launch?: () => void;
@@ -358,6 +362,16 @@ export class Controller {
       case 'relaunchOutputs':
         this.hooks.relaunch?.();
         return;
+      case 'logo':
+        // The screens would stay as they are while Booth says that the logo is up.
+        if (this.noLogoToShow()) {
+          toast(NO_LOGO_TEXT, 'warn', 8000, {
+            label: 'Choose a logo',
+            run: () => navigate('#/settings/general'),
+          });
+          return;
+        }
+        break;
       case 'audioMute':
         void this.toggleMute();
         return;
@@ -373,6 +387,17 @@ export class Controller {
     }
     this.core.action(a, source);
   };
+
+  /** The logo is asked for and none is chosen, by the rule of the screens (apps/output props-layer.ts). */
+  private noLogoToShow(): boolean {
+    const { loaded, data } = useLibrary.getState();
+    return (
+      loaded &&
+      this.state.mode === 'live' &&
+      !this.state.props.logo &&
+      !(data.settings.general.logoMediaId ?? this.state.resolved?.logoMediaId)
+    );
+  }
 
   private call(name: CallName, ...args: unknown[]): void {
     if (this.role !== 'operate') return;
