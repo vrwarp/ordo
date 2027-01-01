@@ -344,6 +344,9 @@ test('outputs outlive the operator window', async () => {
 
 test('an output whose renderer crashed is reloaded in its window', async () => {
   const { app } = await launched();
+  // Up, with the full screen held by the page: what a crash takes with it.
+  for (const page of outputPages(app))
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
   const before = (await windowsOf(app)).filter((w) => isOutput(w.url));
   const victim = before[0]!;
   await app.evaluate(({ BrowserWindow }, url) => {
