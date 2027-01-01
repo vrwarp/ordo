@@ -84,7 +84,7 @@ whatever the boxes say. The window shows the slides that will be in the template
 | The slides                                         | What a new deck has in it at the beginning   | The slides, as in any deck |
 
 - **A band across the top** says what this is: "Template. Changes show in decks made from now on." When others have it: "Everyone in Decks uses it."
-  It has the buttons **Edit layouts** and **Use template**, which makes a deck to try it with.
+  It has the buttons **Edit layouts**, **Save as new template** and **Use template**, which makes a deck to try it with.
 - **It opens on the slides**, since that is what people get, with the layouts one click away. Somebody who wants to change one word of a sample does
   not land in the master.
 - **Present, Send to Booth and the links for an audience are not offered.** Practice and print are.
@@ -98,8 +98,13 @@ Save as template looks for an object that is the same and in the same place on m
 slides, but new slides won't have it" and offers **Put it on every slide**, which moves it to the master and takes away the copies. One
 undo step, and never done unasked.
 
-**Saved as one works.** Decks saves by itself, so a deck started while somebody changes the template has the template as it was at that moment.
-Nothing is published. With few templates and few who edit them this is enough; History brings back what was there before.
+**The same template, or a new one.** Changes go into the open template as one works, as Decks saves every deck. To keep it as it was, there is
+**Save as new template**, in the band and in the File menu: it asks for a name and who can use it, and opens the new one.
+
+- Whoever presses it after changing something has changed the first one already. The window then has a box, **Put “Sermon” back as it was when
+  you opened it**, on at first. It is not offered when somebody else has changed the template meanwhile, since their work would go too.
+- A deck started while somebody changes the template has the template as it was at that moment. Nothing is published. With few templates and few
+  who edit them this is enough; History brings back what was there before.
 
 ## 5. Who may do what
 
