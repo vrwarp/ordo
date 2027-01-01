@@ -33,17 +33,41 @@ export function buildOf(slide: Pick<Slide, 'build' | 'pptx'> | undefined): reado
 
 const span = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
+/** Whether an effect is on blank lines alone: there is nothing of it to see, not a bullet either. */
+function onBlank(slide: Partial<Pick<Slide, 'objects'>> | undefined, e: BuildEffect): boolean {
+  if (!e.target?.paras) return false;
+  const o = slide?.objects?.find((x) => x.id === e.target!.objectId);
+  const range = effectParas(e, o);
+  if (!range || o?.type !== 'text') return false;
+  const lines = o.text.split('\n');
+  for (let i = range[0]; i <= range[1]; i++) if (lines[i]?.trim()) return false;
+  return true;
+}
+
 /**
  * When each effect plays. As PowerPoint: `click` opens a step; `with` starts with the effect before it; `after`
  * starts when everything so far in the step has ended. A delay is added to each.
+ *
+ * An effect on a blank line takes no click and no time: it waits for words (`buildAfterEdit` gives it to every new
+ * line). What plays with it takes its click over.
  */
-export function buildTimeline(slide: Pick<Slide, 'build' | 'pptx'> | undefined): BuildTimeline {
+export function buildTimeline(
+  slide: (Pick<Slide, 'build' | 'pptx'> & Partial<Pick<Slide, 'objects'>>) | undefined,
+): BuildTimeline {
   const effects: TimedEffect[] = [];
   const stepMs = [0];
   let step = 0;
   let group = 0;
+  let owed = false;
   buildOf(slide).forEach((e, index) => {
-    if (e.start === 'click') {
+    if (onBlank(slide, e)) {
+      owed ||= e.start === 'click';
+      effects.push({ step, from: 0, ms: 0, index, e });
+      return;
+    }
+    const click = owed || e.start === 'click';
+    owed = false;
+    if (click) {
       step++;
       stepMs.push(0);
       group = 0;
