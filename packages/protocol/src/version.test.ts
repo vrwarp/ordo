@@ -307,9 +307,11 @@ import { APP_VERSION } from './index.ts';
 // `nextBackground.ts`, read here now). A 0.48.0 tab would clear where the others do not, and strip the field when it saves.
 // Recorded again at the same version for what a rehearsal skipped: bandLive.ts adds `skips` to the record that the hub
 // alone writes as a service ends. No client computes a state otherwise, and an older one reads past the new list.
+// 0.49.1 for the name banner above the words (plan.ts `planFrame`): a 0.49.0 tab would draw it over them, where the others do
+// not. The digest holds the band's fixes of the same day as well (bandLive.ts).
 const RECORDED = {
-  version: '0.49.0',
-  digest: '0047ba18f40c2aa794733ed4b069aa70776bb5d613d1a971c51daade02af26bf',
+  version: '0.49.1',
+  digest: '506253b0a6ea76952e8cb979740952504bddf5736f57a73b3d9ccaa9360478be',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
