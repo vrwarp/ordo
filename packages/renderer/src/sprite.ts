@@ -248,7 +248,7 @@ type Effects = {
 };
 
 /** How far a style's or run's shadow, outline and glow reach past the glyphs (logical px). */
-function effectReach(e: Effects | undefined | null): number {
+export function effectReach(e: Effects | undefined | null): number {
   if (!e) return 0;
   let m = 0;
   const f = (v: unknown) => num(v, -CLAMP.maxEffectPx, CLAMP.maxEffectPx, 0);
@@ -661,8 +661,13 @@ export function slideReach(
 }
 
 /** The lower-third layer (`rasterLowerThird`). */
-export function lowerThirdReach(ctx: Ctx2D, text: string, look: Look, scale: number): Reach {
-  const { style, band } = lowerThirdStyle(look);
+export function lowerThirdReach(
+  ctx: Ctx2D,
+  text: string,
+  look: Look,
+  scale: number,
+  { style, band }: { style: TextStyle; band: Box } = lowerThirdStyle(look),
+): Reach {
   return bandReach(ctx, text, style, band, scale);
 }
 

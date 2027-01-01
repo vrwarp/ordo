@@ -34,6 +34,11 @@ A look is a per-output configuration:
 - The Lower third look's per-item media option (0.16.0, `ITEM_MEDIA_ON`): a media or presentation item can say
   "Show on lower-third screens too"; the built-in Lower third look honors it, the Stream look never does.
 - The Main look renders the slide as authored, every object.
+- On the Lower third and Stream looks the name banner and the words have the same band. While words are up, the
+  banner goes just above that band, so neither covers the other, and stays there as slides change; above the words
+  themselves where they run out of the band's top or the band is too tall for a banner over it. It never leaves the
+  picture. While no words are up (blanked, cleared, a slide without text), it is in the band. It moves with the
+  slide's own crossfade. The same goes for any other lyric-only look but a stage one.
 - Lyric-only looks read the slide's lyric box text and typeset it with the look's own
   style (font, size, color, outline, band geometry). Non-song slides in those looks show
   the slide's first text box, or nothing if the slide has no text (configurable per look:

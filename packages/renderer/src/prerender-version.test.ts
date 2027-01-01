@@ -40,6 +40,7 @@ const MOTION = 'a generated background (design/32): a slide only ever draws its 
  * the bundler would tree-shake it: a false inclusion costs one record, a false exclusion ships stale pictures.
  */
 const NOT_PIXELS: Record<string, string> = {
+  'banner.ts': 'where a screen draws the name banner (a live layer)',
   'canvas2d.ts': 'the Canvas 2D presenter',
   'compositor.ts': 'layer compositing and presentation on a screen',
   'cue-flip.ts': 'the B1 cue flip on the live layer stacks and the flip ring (presentation)',
@@ -697,7 +698,10 @@ const RECORDED = {
   // "Same as next slide" (ADR 0042; same pixels, PRERENDER_VERSION unchanged): clamp.ts `clampSlide` copies the slide's
   // `backgroundFromNext`, which says whose background runs behind the slide. A picture never holds a background (E8), so
   // none of its pixels move.
-  digest: '224328dda80ab05a0dd292672b468bf9a38f68676570f654920dcd753e488e3b',
+  // The banner above the words (prd/04; same pixels, PRERENDER_VERSION unchanged): raster.ts `rasterLowerThird` and
+  // sprite.ts `lowerThirdReach` take the place to draw the name banner at, its usual one when none is given, and
+  // `effectReach` is exported. The banner is a live layer; no picture of a slide holds it.
+  digest: 'a101d64f5e5f2fa014e8f8308f3edacfca881b262dfb7ddf53223b752b19c971',
 };
 
 /** The source without comments and layout. */

@@ -30,6 +30,7 @@ import {
   planBuild,
   spriteCache,
 } from '@ordo/renderer';
+import { bannerPlace } from '@ordo/renderer/banner.ts';
 import { frameStats, frameWorkBytes } from '@ordo/renderer/frame.ts';
 import { unitCache, unitWork } from '@ordo/renderer/units.ts';
 import { LOGICAL_WIDTH, type Slide, standInSlide } from '@ordo/domain';
@@ -277,8 +278,11 @@ export async function run(job: AssetJob, steps: Steps, role?: JobRole): Promise<
       });
     } else if (job.kind === 'lowerThird') {
       draw = () => {
-        const reach = lowerThirdReach(measure(), job.text, job.look, scale);
-        return { main: sprite(reach, scale, out, (c) => rasterLowerThird(c, job.text, job.look, scale)) };
+        const place = bannerPlace(measure(), job.text, job.look, scale, job.words);
+        const reach = lowerThirdReach(measure(), job.text, job.look, scale, place);
+        return {
+          main: sprite(reach, scale, out, (c) => rasterLowerThird(c, job.text, job.look, scale, place)),
+        };
       };
     } else {
       const pre = await preload(job.images, undefined, out, steps);
