@@ -188,6 +188,47 @@ test('make a music playlist, and change it', async ({ page }) => {
 let planId = '';
 const items = async (page: Page) => (await get<{ items: Item[] }>(page, `playlists/${planId}`)).items;
 
+test('the panel of a sound or video file in Media shows all of its volume, at its own width and its least', async ({
+  browser,
+}) => {
+  const touch = { hasTouch: true, isMobile: true, viewport: { width: 1280, height: 800 } };
+  for (const size of [
+    { viewport: { width: 1440, height: 900 } },
+    { viewport: { width: 1280, height: 720 } },
+    touch,
+  ]) {
+    const context = await browser.newContext(size);
+    const page = await context.newPage();
+    await signIn(page, '#/library/media');
+    const props = page.locator('.media-props');
+    const rights = (sel: string) =>
+      props.locator(sel).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().right));
+    const fits = async () => {
+      const edge = (await props.boundingBox())!;
+      for (const right of await rights('.num-field > *, .prop-row button'))
+        expect(right).toBeLessThan(edge.x + edge.width - 8);
+      expect(
+        await page
+          .locator('.pl-pane-scroll:has(.media-props)')
+          .evaluate((e) => e.scrollWidth - e.clientWidth),
+      ).toBe(0);
+    };
+    for (const name of ['Silent Night', 'Camp video']) {
+      await page.getByText(name, { exact: true }).first().click();
+      await expect(props.getByText('dB', { exact: true })).toBeVisible();
+      await fits();
+    }
+    const { x, y } = (await props.boundingBox())!;
+    await page.mouse.move(x - 2, y + 40);
+    await page.mouse.down();
+    await page.mouse.move(x + 200, y + 40, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => (await props.boundingBox())!.width).toBeLessThan(280);
+    await fits();
+    await context.close();
+  }
+});
+
 test('put Pre-service and Post-service into the plan', async ({ page }) => {
   const plan = await (async () => {
     await page.goto(op);
