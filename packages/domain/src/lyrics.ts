@@ -358,8 +358,10 @@ function onlyNames(s: string, capitals = false): boolean {
  * A name alone is none: it could be sung. At an edge of the song (`names`), `Ann Example | Bo Example` is one too.
  */
 export function songCredit(line: string, names = false): { author?: string; copyright?: string } | null {
-  const t = line.trim();
-  if (!t || t.length > LYRIC_META_MAX || parseSectionLabel(t)) return null;
+  const whole = line.trim();
+  const t = /^\(([^()]+(?:\([^()]*\)[^()]*)*)\)$/.exec(whole)?.[1]?.trim() ?? whole;
+  // With chords over it, it is sung: `Music: [G]fills the air`.
+  if (!t || t.length > LYRIC_META_MAX || parseSectionLabel(t) || hasBracketChord(t)) return null;
   if (/^(?:©|\(c\)\s*\d{4}|copyright\s*(?:©|\(c\)|:|\d{4}))/i.test(t))
     return { copyright: t.replace(/^©\s*/, '') };
   const both = CREDIT_BOTH.exec(t);
@@ -397,7 +399,13 @@ function takeCredits(
     lines.splice(i, 1);
     return true;
   };
-  const sectionNext = (i: number) => !!parseSectionLabel(lines.slice(i + 1).find((l) => l.trim()) ?? '');
+  const after = (i: number) => lines.slice(i + 1).filter((l) => l.trim());
+  const sectionNext = (i: number) => !!parseSectionLabel(after(i)[0] ?? '');
+  /** Over the title: a section follows, or one line (the title, or one more credit) and then a section. */
+  const overTitle = (i: number) => {
+    const next = after(i);
+    return next.slice(0, 2).some((l) => parseSectionLabel(l));
+  };
   let title = titled;
   for (let i = 0; i < lines.length; ) {
     const t = lines[i]!.trim();
@@ -406,7 +414,7 @@ function takeCredits(
     else if (t.startsWith('{')) {
       title ||= /^\{\s*(?:title|t)\b/i.test(t);
       i++;
-    } else if (!title && !(songCredit(t) && CREDIT_BOTH.test(t) && sectionNext(i))) {
+    } else if (!title && !(songCredit(t) && CREDIT_BOTH.test(t) && overTitle(i))) {
       title = true;
       i++;
     } else if (!take(i, true)) {
@@ -543,6 +551,25 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
     }
     for (let i = 0; i < cur._repeat; i++) song.order[cur._orderIndex + i] = label;
   };
+  /** The name of the section that a line begins, if it begins one. */
+  const begins = (raw: string): string | undefined => {
+    const line = raw.trim();
+    const alone = /^\[([^\][]+)\]$/.exec(line)?.[1];
+    if (alone && lettersAreChords && knowsChord(alone)) return undefined;
+    const name = parseSectionLabel(line)?.label;
+    const dir = name ? null : parseDirective(line);
+    const key = dir && (CHORDPRO_SECTION_DIRECTIVES[dir.name] ?? dir.name);
+    if (!dir || !key?.startsWith('start_of_')) return name;
+    const kind = key.slice('start_of_'.length);
+    const named = /^label\s*=\s*["'](.*)["']/i.exec(dir.val)?.[1] ?? dir.val;
+    return parseSectionLabel(named || (kind === 'verse' ? 'Verse 1' : kind))?.label;
+  };
+  const given = new Set(lines.flatMap((l) => begins(l) ?? []));
+  /** Words before the first label: they take no name that the text gives to others, so Verse 1 stays Verse 1. */
+  const startUnnamed = () => {
+    const free = ['Verse 1', 'Intro', 'Misc'].find((x) => !given.has(x)) ?? nextFreeLabel('Misc', [...given]);
+    startSection(free, parseSectionLabel(free)!.short);
+  };
   const startSection = (label: string, short: string, repeat = 1) => {
     flush();
     settle();
@@ -625,7 +652,7 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
     // `{words: A}`: somebody said that this line is no chord (songMerge.ts `lineIsWords`).
     const sung = /^\{words:\s?(.+)\}$/i.exec(line.trim())?.[1];
     if (sung) {
-      if (!ctx.current) startSection('Verse 1', 'V1');
+      if (!ctx.current) startUnnamed();
       const cur = ctx.current as unknown as Cur;
       const read =
         over === undefined ? { text: clip(sung, LYRIC_LINE_MAX), chords: [] } : overWords(over, sung, knows);
@@ -713,7 +740,7 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
       song.title = clip(line.trim(), LYRIC_META_MAX);
       continue;
     }
-    if (!ctx.current) startSection('Verse 1', 'V1');
+    if (!ctx.current) startUnnamed();
     const cur = ctx.current as unknown as Cur;
     const aside = chordChart ? directionBehind(line) : null;
     const played = aside && isChordLine(aside.chords, false, knows) ? aside.chords : line;

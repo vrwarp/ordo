@@ -298,6 +298,31 @@ new`);
       expect(end.author).toBeUndefined();
     });
 
+    it('is one in brackets, and over the title, and not with chords', () => {
+      expect(read(`My Song\n(Words & Music by Ann Example)\n\n${body}`)).toMatchObject({
+        title: 'My Song',
+        author: 'Ann Example',
+        order: ['Verse 1', 'Verse 2'],
+      });
+      expect(read(`Words and Music by Ann Example\nMy Song\n\n${body}`)).toMatchObject({
+        title: 'My Song',
+        author: 'Ann Example',
+        words: sung,
+      });
+      const s = read(`My Song\n\nMusic: [G]fills the [C]air\n\n${body}`);
+      expect(s.author).toBeUndefined();
+      expect(s.words).toEqual(['Music: fills the air', ...sung]);
+    });
+
+    it('leaves the verses their numbers when other words stand before them', () => {
+      const s = read(`My Song\nAnn Example\n\n${body}`);
+      expect(s.sections.map((x) => x.label)).toEqual(['Intro', 'Verse 1', 'Verse 2']);
+      const names = (t: string) => read(t).sections.map((x) => x.label);
+      expect(names('{title: T}\nPlaceholder\n\n{sov}\nOne\n{eov}')).toEqual(['Intro', 'Verse 1']);
+      expect(names('My Song\nPlaceholder\n\nVerse 1\na\n\nIntro\nb')).toEqual(['Misc', 'Verse 1', 'Intro']);
+      expect(names('My Song\n\nPlaceholder\n\nChorus\nb')).toEqual(['Verse 1', 'Chorus']);
+    });
+
     it('keeps a last line with capitals all over', () => {
       for (const line of ['Written By Placeholder Alone', 'Written by Placeholder', 'By Placeholder Alone'])
         expect(read(`My Song\n\n${body}\n${line}\n${TAIL}`).words).toEqual([...sung, line]);
