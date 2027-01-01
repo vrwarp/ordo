@@ -551,6 +551,8 @@ itself (LibreOffice and python-pptx open it); more than two people in a deck.
   Slide, Arrange), one toolbar that shows the chosen object's own controls (in
   a second row where the window is too narrow for them), the slide strip with plain numbers on the
   left, and the notes as a plain page under the slide. Booth's toolbar is untouched. A tablet keeps the touch toolbar.
+  With a menu open the pointer opens another once it has rested on its name for a moment, so that the way to an item may cross
+  one; a click that follows at once keeps it open.
 - **Home**: a strip to start a deck (Blank deck, Sermon, Announcements, Lesson; one click makes it), search in the
   top bar, and cards with Present and a menu. Beside the strip's heading is **Open with presentation code** (`#/pair`), the same
   button the sign-in screen has: a room computer that somebody is signed in on takes a code too. A guest (Guest Decks) has it

@@ -1,5 +1,5 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { accessTo, mayManage, useHasOwners } from '../../lib/access.ts';
 import { setSpelling, spellingOn } from '../../spelling/spelling.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -87,11 +87,21 @@ function free(taken: readonly number[], at: number): number {
   return v;
 }
 
+/** With a menu open, how long the pointer rests on another name before that one opens: on its way to an item it does not. */
+const MENU_REST_MS = 120;
+/** A click this soon after the pointer opened a menu meant to open it. */
+const MENU_CLICK_MS = 600;
+
 /** The menus over the toolbar: a click opens one, and with one open the pointer opens the next. */
 function MenuBar({ menus }: { menus: readonly { name: string; items: () => Entry[] }[] }) {
   const open = useOpenMenu();
   // The press that opens a menu again is the one that just closed it: it stays closed.
   const wasOpen = useRef<string | undefined>(undefined);
+  const openNow = useRef(open);
+  openNow.current = open;
+  const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const rested = useRef<{ name: string; at: number } | undefined>(undefined);
+  useEffect(() => () => clearTimeout(rest.current), []);
   const show = (el: HTMLElement, name: string, items: () => Entry[], focusFirst = false) => {
     const r = el.getBoundingClientRect();
     openContextMenuAt(r.left, r.bottom + 2, items(), name, { focusFirst });
@@ -107,11 +117,24 @@ function MenuBar({ menus }: { menus: readonly { name: string; items: () => Entry
           aria-haspopup="menu"
           aria-expanded={open === m.name}
           onPointerDownCapture={() => {
-            wasOpen.current = open;
+            clearTimeout(rest.current);
+            const r = rested.current;
+            const justNow = r?.name === m.name && performance.now() - r.at < MENU_CLICK_MS;
+            wasOpen.current = justNow ? undefined : open;
+            rested.current = undefined;
           }}
           onPointerEnter={(e) => {
-            if (open && open !== m.name && names.includes(open)) show(e.currentTarget, m.name, m.items);
+            if (!open || open === m.name || !names.includes(open)) return;
+            const el = e.currentTarget;
+            clearTimeout(rest.current);
+            rest.current = setTimeout(() => {
+              const now = openNow.current;
+              if (!now || now === m.name || !names.includes(now)) return;
+              rested.current = { name: m.name, at: performance.now() };
+              show(el, m.name, m.items);
+            }, MENU_REST_MS);
           }}
+          onPointerLeave={() => clearTimeout(rest.current)}
           onClick={(e) => {
             const again = wasOpen.current === m.name;
             wasOpen.current = undefined;
