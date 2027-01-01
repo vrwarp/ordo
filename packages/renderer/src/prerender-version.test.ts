@@ -705,7 +705,9 @@ const RECORDED = {
   // The banner above the words (prd/04; same pixels, PRERENDER_VERSION unchanged): raster.ts `rasterLowerThird` and
   // sprite.ts `lowerThirdReach` take the place to draw the name banner at, its usual one when none is given, and
   // `effectReach` is exported. The banner is a live layer; no picture of a slide holds it.
-  digest: '043fb8f1011b2dd4b9492760ac592472991e5c550433bebd5808d83bd46a7e40',
+  // A Bible passage over what is live (design/49; same pixels, PRERENDER_VERSION unchanged): plan.ts `planFrame` takes the slide
+  // layer from the passage while one is up (`passageView`). It says which slide is drawn; how one is drawn is untouched.
+  digest: '53abfdc5a4e71007d2482f94eb981e779ab9716796fb0c48cea75e33247031b0',
 };
 
 /** The source without comments and layout. */
