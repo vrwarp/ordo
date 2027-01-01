@@ -109,7 +109,7 @@ and a code split keeping the editor, Setup, and settings out of the phone's firs
 design/28 §7; the CI gate has been 600,000 B gzip since 2026-11-20).
 
 Changes that affect the booth computer when no phone is involved (pacing every heavy job while live and
-requiring `x-ordo` from full sessions) sit behind **Phones are used during services** (`settings.phones.enabled`,
+requiring `x-ordo` from full sessions) sit behind **Protect the hub during services** (`settings.phones.enabled`,
 Settings → PINs and phones, off by default). Its gate is a rehearsal service with real outputs and phones
 (`pnpm soak --phones 20 --upload-video 500 --upload-photo`, design/23 "Soak test") plus device checks (keyboard
 open, VoiceOver and TalkBack, Request Desktop Website); the switch stays off until both pass (design/28 owner

@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyLibrary, withDefaults } from '../src/core/libraryStore.ts';
 import { applyLibraryDelta, fromSnapshot, type LibraryData, SETTINGS_KEYS } from '../src/lib/libraryData.ts';
 import { useLibrary } from '../src/state/library.ts';
+import { DecksPage } from '../src/views/settings/DecksPage.tsx';
 import { PHONES_HELP, PhonesSwitch, PinsPage, pinChangedText } from '../src/views/settings/PinsPage.tsx';
 
 const draw = (enabled: boolean) =>
@@ -17,9 +18,9 @@ const draw = (enabled: boolean) =>
 describe('the Phones switch', () => {
   it('shows the hub setting, off and on, with what it does', () => {
     const off = draw(false);
-    expect(off).toContain('Phones are used during services');
+    expect(off).toContain('Protect the hub during services');
     expect(off).not.toContain('checked');
-    expect(off).toContain(PHONES_HELP.slice(0, 40));
+    expect(off).toContain(PHONES_HELP.does[0]);
     expect(draw(true)).toContain('checked=""');
   });
 
@@ -42,6 +43,9 @@ describe('the Phones switch', () => {
     const html = renderToStaticMarkup(createElement(PinsPage));
     expect(html.indexOf('Change operate PIN')).toBeGreaterThan(0);
     expect(html.indexOf('data-section="phones"')).toBeGreaterThan(html.indexOf('Change operate PIN'));
+    // Guest Decks has nothing to do with phones: it is on the Decks page.
+    expect(html).not.toContain('data-section="guests"');
+    expect(renderToStaticMarkup(createElement(DecksPage))).toContain('data-section="guests"');
   });
 });
 

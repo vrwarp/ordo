@@ -116,7 +116,7 @@ says "Waiting for the service to end". The booth computer, iPads and Android tab
 With the hub's side in place (P0 integrated, 2026-11-14), that sign-in gets a session of at most an hour that is
 never remembered, and the hub refuses a phone everything a phone must never do (running or changing the
 service, deleting, settings, fonts, themes, imports, a slide's lighting cues), with a line the phone shows. The
-booth computer's **Phones are used during services** (Settings → PINs and phones, off by default) is turned on for the rehearsal
+booth computer's **Protect the hub during services** (Settings → PINs and phones, off by default) is turned on for the rehearsal
 service with phones that is P0's gate; until then nothing changes on the booth computer.
 
 ## Accessibility and languages

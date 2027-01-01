@@ -536,6 +536,8 @@ What differs from §3, and why:
   (`decks/deckFile.ts`) opened through the hub's ordinary uploads. A slide whose detail lives in files only this hub
   has (geometry files, slide files, page pictures) goes into it as a picture, and Decks says how many. Fonts a
   PowerPoint file brought for one deck are not passed on.
+- **Settings → Decks** in Booth has what the hub decides for this app: whether guests may use it without signing in (Guest Decks,
+  off by default, an admin's when there are accounts) and the church's keys for Bible passages.
 - **W12, Bible.** No credits page: the translation's initials are on the slide, and the copyright line and the API.Bible link
   in the passage row. The cache holds at most 400 verses for 13 days.
 

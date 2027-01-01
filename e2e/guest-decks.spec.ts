@@ -32,7 +32,7 @@ test('Guest Decks & Bridges: admin gate, local guest deck, claim (B2), drop-off 
     const booth = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
     await login(booth, `http://op.localhost:${PORT}`);
     await booth.evaluate(() => {
-      location.hash = '#/settings/pins';
+      location.hash = '#/settings/decks';
     });
     const allow = booth.getByRole('checkbox', { name: 'Allow guests to use Decks without signing in' });
     const saved = async () => (await (await api.get('settings/guests')).json()).enabled;

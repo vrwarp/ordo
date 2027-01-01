@@ -4,14 +4,21 @@ import { confirmDialog } from '../../components/Confirm.tsx';
 import { Check, SegmentedControl } from '../../components/fields.tsx';
 import { PageHost } from '../../components/PageHost.tsx';
 import { serviceRuns } from '../../lib/venueLive.ts';
-import { saveSettings, useLibrary } from '../../state/library.ts';
+import { useLibrary } from '../../state/library.ts';
 import { useSession } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { BOOTH_PIN } from './peopleChunk.ts';
 
 /** What the Phones switch says it does (design/28 §9, owner question 5: off by default). */
-export const PHONES_HELP =
-  'When this is on, videos and other slow jobs uploaded during a service wait until it ends, and the hub accepts changes only from ordo pages that are up to date: reload any ordo tab left open. Phones can sign in either way: they can look at everything, but not change anything or run a service.';
+export const PHONES_HELP = {
+  lead: 'For when the team has ordo open on their phones while a service runs. When this is on:',
+  does: [
+    'Videos and other slow jobs uploaded during a service wait until it ends.',
+    'The hub accepts changes only from ordo pages that are up to date. Reload any ordo tab left open.',
+  ],
+  access:
+    'Phones can sign in whether this is on or off: they can look at everything, but not change anything or run a service.',
+};
 
 /**
  * What changing a PIN does (design/28 §3.2, §4): the operate PIN signs out the sessions and phones that signed in
@@ -51,12 +58,20 @@ export function PhonesSwitch(props: { enabled: boolean; saving?: boolean; onChan
     <div className="col" style={{ gap: 8 }} data-section="phones">
       <h2>Phones</h2>
       <Check
-        label="Phones are used during services"
+        label="Protect the hub during services"
         value={props.enabled}
         disabled={props.saving}
         onChange={props.onChange}
       />
-      <span className="muted small">{PHONES_HELP}</span>
+      <div className="muted small">
+        {PHONES_HELP.lead}
+        <ul style={{ margin: '4px 0', paddingLeft: 18 }}>
+          {PHONES_HELP.does.map((d) => (
+            <li key={d}>{d}</li>
+          ))}
+        </ul>
+        {PHONES_HELP.access}
+      </div>
     </div>
   );
 }
@@ -164,43 +179,6 @@ export function PinsPage() {
       </button>
       {accounts && <PageHost name="booth-pin" chunk={BOOTH_PIN} props={{}} />}
       <PhonesSection />
-      <GuestDecksSection />
-    </div>
-  );
-}
-
-/**
- * Guest Decks toggle (`settings.guests.enabled`, off by default): admin-only when accounts are enabled
- * (matching BoothPinSection.tsx:78).
- */
-export function GuestDecksSection() {
-  const me = useSession((s) => s.me);
-  const enabled = useLibrary((s) => s.data.settings.guests?.enabled === true);
-  const [pending, setPending] = useState<boolean | undefined>(undefined);
-  if (me?.accounts && !me.person?.admin) return null;
-  const save = async (next: boolean) => {
-    setPending(next);
-    try {
-      await saveSettings('guests', { enabled: next }, { enabled });
-    } catch (e) {
-      toast(errorText(e), 'error');
-    } finally {
-      setPending(undefined);
-    }
-  };
-  return (
-    <div className="col" style={{ gap: 8 }} data-section="guests">
-      <h2>Guest Decks</h2>
-      <Check
-        label="Allow guests to use Decks without signing in"
-        value={pending ?? enabled}
-        disabled={pending !== undefined}
-        onChange={(v) => void save(v)}
-      />
-      <span className="muted small">
-        Visitors on Decks can create, import, and present decks saved only in their browser. They see nothing
-        on this hub and cannot upload to it unless you invite them or share a drop-off link.
-      </span>
     </div>
   );
 }

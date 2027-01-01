@@ -29,14 +29,14 @@ test('the venue PC turns Phones on in Settings → PINs and phones', async ({ pa
   await page.evaluate(() => {
     location.hash = '#/settings/pins';
   });
-  const box = page.getByRole('checkbox', { name: 'Phones are used during services' });
+  const box = page.getByRole('checkbox', { name: 'Protect the hub during services' });
   await expect(box).toBeVisible({ timeout: 15_000 });
   await expect(box).not.toBeChecked();
   await box.check();
   await expect.poll(async () => (await (await api.get('settings/phones')).json()).enabled).toBe(true);
   // The store follows the hub's settings delta: the box stays ticked after a reload.
   await page.reload();
-  await expect(page.getByRole('checkbox', { name: 'Phones are used during services' })).toBeChecked({
+  await expect(page.getByRole('checkbox', { name: 'Protect the hub during services' })).toBeChecked({
     timeout: 20_000,
   });
 });
