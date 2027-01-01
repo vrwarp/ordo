@@ -169,6 +169,8 @@
 }
 .logbox {
   background: #0a0b0d;
+  /* Its own, as its surface is: dark in Decks' light look too. */
+  color: #e7eaee;
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 8px;
