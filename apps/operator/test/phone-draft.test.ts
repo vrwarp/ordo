@@ -5,9 +5,12 @@ import { emptyLibrary } from '../src/core/libraryStore.ts';
 import {
   type DraftStoreBackend,
   journalFlushNow,
+  setDraftAuthor,
   setDraftJournalBackendForTests,
 } from '../src/state/draftJournal.ts';
 import { lateLines, waitingLines } from '../src/lib/waitingDrafts.ts';
+import { askDrafts, useDeckDrafts } from '../src/state/deckDrafts.ts';
+import { askDraftsHere, useDraftsHere, waitingHere } from '../src/state/draftsHere.ts';
 import { useLibrary } from '../src/state/library.ts';
 import { startApp, useSession } from '../src/state/session.ts';
 import { useToasts } from '../src/state/toasts.ts';
@@ -343,5 +346,66 @@ describe('the warning before a service', () => {
     );
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^“Sermon” was changed on a phone Thu.* .*14.*, by Maria$/);
+  });
+});
+
+describe('what an earlier page load left on this phone', () => {
+  const known = (over = {}) => ({
+    person: undefined as string | undefined,
+    rows: undefined,
+    presentations: [hub.stored],
+    playlists: [],
+    ...over,
+  });
+  const here = (over = {}) => waitingHere(useDraftsHere.getState().left, known(over)).decks;
+  /** Change the deck as `who`, then the phone loads the page again. */
+  async function leftBy(who: string | undefined): Promise<void> {
+    signIn(!!who);
+    setDraftAuthor(who);
+    await openWithDraft('d1', hub.stored);
+    note('one', 'changed');
+    await journalFlushNow();
+    load();
+    await askDraftsHere();
+  }
+
+  it('is told after a reload, until the deck is opened to edit', async () => {
+    await leftBy(undefined);
+    expect(here()).toEqual({ d1: 'Sermon' });
+    await openWithDraft('d1', hub.stored);
+    expect(notesOf(useEditor.getState().draft)).toEqual(['changed', 'two']);
+    expect(here()).toEqual({});
+    await askDraftsHere();
+    expect(here()).toEqual({});
+  });
+
+  it("is not another person's, on a phone that is shared", async () => {
+    await leftBy('u1');
+    expect(here({ person: 'u1' })).toEqual({ d1: 'Sermon' });
+    expect(here({ person: 'u2' })).toEqual({});
+    expect(here()).toEqual({});
+  });
+
+  it('is not what is saved already, nor what was put in or discarded on another device', async () => {
+    await leftBy(undefined);
+    expect(here({ presentations: [{ ...withNote(hub.stored, 'one', 'changed'), rev: 9 }] })).toEqual({});
+    const left = useDraftsHere.getState().left!;
+    const had = left.map((d) => ({
+      ...d,
+      entry: { ...d.entry, hub: { rev: 2, same: true } },
+    })) as typeof left;
+    expect(waitingHere(had, known({ rows: {} })).decks).toEqual({});
+    // The hub has not said: it may still wait.
+    expect(waitingHere(had, known()).decks).toEqual({ d1: 'Sermon' });
+    expect(waitingHere(left, known({ rows: {} })).decks).toEqual({ d1: 'Sermon' });
+  });
+
+  it('a hub that does not answer is not one without drafts', async () => {
+    hub.away = true;
+    useDeckDrafts.setState({ rows: undefined });
+    expect(await askDrafts()).toBe(false);
+    expect(useDeckDrafts.getState().rows).toBeUndefined();
+    signIn(false);
+    expect(await askDrafts()).toBe(true);
   });
 });

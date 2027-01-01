@@ -23,7 +23,13 @@ import {
   willForget,
 } from './copies.ts';
 import { rememberRoom, startRoom } from './roomKey.ts';
-import { journalClearAll, journalFlushNow, markBypassBeforeUnload, setDraftScope } from './draftJournal.ts';
+import {
+  journalClearAll,
+  journalFlushNow,
+  markBypassBeforeUnload,
+  setDraftAuthor,
+  setDraftScope,
+} from './draftJournal.ts';
 
 const LAST_ROLE = 'ordo.op.lastRole';
 /** Beside LAST_ROLE when a person was signed in (design/34 §3.4): whose copy an offline start opens. */
@@ -316,6 +322,7 @@ async function ask(quiet: boolean, again = false): Promise<boolean> {
       remember(role, me.person);
       if (app === 'booth') boothInUse();
       setDraftScope(scopeOf(me));
+      setDraftAuthor(me.person?.id);
       setApiPerson(personHeader(app, scopeOf(me)));
     }
     if (me.person) forgetKeepChoice();
@@ -360,6 +367,7 @@ async function ask(quiet: boolean, again = false): Promise<boolean> {
     if (last) {
       const scope = app === 'decks' ? (last.person?.id ?? '') : '';
       setDraftScope(scope);
+      setDraftAuthor(last.person?.id);
       setApiPerson(personHeader(app, scope));
       useSession.setState({ status: 'offline', offlineRole: last.role, offlinePerson: last.person });
     } else useSession.setState({ status: 'error', error: HUB_UNREACHABLE });
