@@ -35,6 +35,7 @@ export function PlaylistItemRowContent({
   playlist,
   names,
   ran,
+  running,
   isLive,
   unsaved,
   leading,
@@ -53,6 +54,8 @@ export function PlaylistItemRowContent({
   names?: TriggerNames;
   /** When it ran, in the running service. */
   ran?: string;
+  /** Its playlist is the copy the running service has: a heading then says what it does in that. */
+  running?: boolean;
   isLive?: boolean;
   unsaved?: boolean;
   leading?: ReactNode;
@@ -69,8 +72,8 @@ export function PlaylistItemRowContent({
   if (item.kind === 'header') {
     // A full-width divider (no number, no icon), its colour as a bar, and in a line what its section does.
     const c = item.color;
-    // A running service has it with the heading.
-    const does = item.actions ?? (playlist && partOf(playlist, index, stored)?.actions) ?? [];
+    // A running service has it with the heading. One left there in a stored playlist is of an older service.
+    const does = (running ? item.actions : playlist && partOf(playlist, index, stored)?.actions) ?? [];
     const words = item.part ? partWords(does, of) : [];
     return (
       <>
