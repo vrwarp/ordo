@@ -172,3 +172,26 @@ for (const [k, hub] of (['here', 'hub'] as const).entries())
       await v.close();
     }
   });
+
+for (const [k, hub] of (['here', 'hub'] as const).entries())
+  test(`a custom trigger cannot be set up in a service and is not offered in one, ${hub === 'hub' ? 'with' : 'without'} the hub`, async () => {
+    const { v, l, out } = await sunday(6 + k, hub);
+    try {
+      await goes(l, out, 0);
+      await live(l);
+      await l.page.locator('[data-live-add-toggle]').click();
+      const panel = l.page.locator('[data-live-add-popover]');
+      await expect(panel).toContainText('Add to this service');
+      await panel.getByText('Timers & sections').click();
+      const trigger = panel.getByRole('button', { name: 'Custom trigger' });
+      await expect(panel.getByRole('button', { name: 'Add elapsed timer' })).toBeVisible();
+      await expect(panel.getByRole('button', { name: 'Worship' })).toBeVisible();
+      await expect(trigger).toHaveCount(0);
+      // Once the service is over the same panel adds to the plan, where it can be set up.
+      await l.endService();
+      await expect(panel).toContainText('Add to Sunday');
+      await expect(trigger).toBeVisible();
+    } finally {
+      await v.close();
+    }
+  });

@@ -432,6 +432,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
             }
             addLabel={op.live ? (replacing ? 'Replace with this' : 'Add to this service') : undefined}
             only={op.live && replacing ? 'presentation' : undefined}
+            inService={op.live}
           />
         </div>
       )}
