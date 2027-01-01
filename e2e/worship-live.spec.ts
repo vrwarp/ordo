@@ -20,6 +20,7 @@ import {
   step,
   strip,
   toSong,
+  reload,
 } from './bandweek.ts';
 import { closeContextsAfterEach } from './contexts.ts';
 import { portOf } from './ports.ts';
@@ -624,7 +625,7 @@ test('A song of no set while two rooms run: which one is ours is asked first', a
   const ruth = await w.signedIn(browser, 'Ruth', BOOTH, 'run');
   const which = (p: Page) => p.getByRole('dialog', { name: 'Which room is this computer for?' });
   await which(ruth).locator('[data-room]', { hasText: 'Small hall' }).click();
-  await vic.reload();
+  await reload(vic);
   await which(vic).or(vic.locator('[data-this-room]')).first().waitFor();
   await vic.waitForTimeout(1500);
   if (await which(vic).isVisible()) await which(vic).locator('[data-room]', { hasText: 'Church' }).click();
@@ -803,7 +804,7 @@ test('W30 My iPad fails in the middle of a song', async ({ browser }) => {
           }),
         w.songs.grace.id,
       );
-      await now.reload();
+      await reload(now);
       await first(vic, 'Amazing Grace');
       await expect(now.locator('[data-plain="Amazing Grace"]')).toContainText(
         'Amazing grace, how sweet the sound',

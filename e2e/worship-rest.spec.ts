@@ -20,6 +20,7 @@ import {
   shot,
   step,
   wellSheet,
+  reload,
 } from './bandweek.ts';
 import { closeContextsAfterEach } from './contexts.ts';
 import { portOf } from './ports.ts';
@@ -155,7 +156,7 @@ test('W5 Who may do what; W9 a mistake that nobody saw', async ({ browser }) => 
       for (const key of ['B', null])
         await w.ask(w.admin, 'POST', 'band/plan', { plan: plan.id, changes: [{ item, key }] });
       await leah.context().setOffline(false);
-      await leah.reload();
+      await reload(leah);
       await openSet(leah, 'Sunday');
       const row = leah.locator('.songs li', { hasText: 'Amazing Grace' });
       await expect(row.locator('.k')).toContainText('G');
@@ -415,14 +416,14 @@ test('W10 A late service; W35 somebody leaves the band', async ({ browser }) => 
   await first(vic, 'It Is Well');
   await step('W10.f', 'midnight has passed and the service goes on: the guest stays', async () => {
     over();
-    await nia.reload();
+    await reload(nia);
     await openSong(nia, 'It Is Well');
     await expect(pill(nia)).toContainText('With the band', { timeout: 20_000 });
     await order(vic).nth(2).click();
     await expect(nowIn(nia)).toContainText('Chorus');
     await shot(nia, 'W10.f');
     await end(vic);
-    await nia.reload();
+    await reload(nia);
     await expect(nia.locator('.songs li')).toHaveCount(0, { timeout: 20_000 });
   });
   await step(
@@ -539,7 +540,7 @@ test('W7.h No room; W17.d no keyboard; W19.k a new version; W24.f a message', as
   });
   await step('W19.k', 'a new version overnight waits until she wants it', async () => {
     await leah.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-    await leah.reload();
+    await reload(leah);
     await expect(leah.locator('.set')).toBeVisible();
     // Another address is another worker to the browser, as one with other contents is.
     await leah.evaluate(() =>
@@ -558,7 +559,7 @@ test('W7.h No room; W17.d no keyboard; W19.k a new version; W24.f a message', as
         throw new DOMException('full', 'QuotaExceededError');
       };
     });
-    await leah.reload();
+    await reload(leah);
     await w.plan('One more', ['fount'], { serviceDate: dayOf(1) });
     await expect(leah.locator('body')).toContainText('This iPad has no room for the charts', {
       timeout: 20_000,

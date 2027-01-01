@@ -21,6 +21,7 @@ import {
   step,
   strip,
   toSong,
+  reload,
 } from './bandweek.ts';
 import { CHROMIUM_ARGS } from './chromiumargs.ts';
 import { closeContextsAfterEach } from './contexts.ts';
@@ -115,7 +116,7 @@ test('W29 The connection goes; W15.h, W28.a, W30.g without the hub', async ({ br
     'W30.g W29.c',
     'an iPad that starts again has its set and its place, and lost the others',
     async () => {
-      await leah.reload();
+      await reload(leah);
       await expect(leah.locator('.set, .chart')).toBeVisible();
       if (await leah.locator('.set').isVisible()) await openSong(leah, 'It Is Well');
       await expect(pill(leah)).toContainText('Not following', { timeout: 20_000 });
@@ -245,7 +246,7 @@ test('W27.e The talk without the hub; W29.d Booth is loaded again; W29.i the spa
     'W29.d',
     'Booth is loaded again without the hub: it comes back, and the iPad waits for it',
     async () => {
-      await vic.reload();
+      await reload(vic);
       await expect(strip(vic)).toBeVisible({ timeout: 40_000 });
       await expect(pill(grace)).toContainText('Not following', { timeout: 30_000 });
       await expect(chart(grace)).toHaveAttribute('data-song', 'Come, Thou Fount');
