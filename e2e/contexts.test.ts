@@ -17,6 +17,7 @@ const CLOSES_ITS_OWN = [
   'bake.spec.ts',
   'chaos-output.spec.ts',
   'editor-group.spec.ts',
+  'editor-lock.spec.ts',
   'editor-merge.spec.ts',
   'editor-table.spec.ts',
   'editor-whole.spec.ts',
