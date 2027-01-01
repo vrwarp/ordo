@@ -17,6 +17,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { confirmDialog } from '../components/Confirm.tsx';
 import { Dialog } from '../components/Dialog.tsx';
 import { Icon, type IconName } from '../components/Icons.tsx';
 import { visualView } from '../components/keepVisible.ts';
@@ -33,6 +34,7 @@ import {
   boothToo,
   CAN,
   fromFolder,
+  goneWithLink,
   knownShares,
   nobodyFound,
   openTo,
@@ -55,6 +57,8 @@ export function ShareDialog(props: { what: Shared; id: string; name: string; onC
   const accounts = useLibrary((s) => !!s.data.access);
   const access = useLibrary((s) => accessTo(s.data, what === 'deck' ? 'presentations' : 'folders', id));
   const links = what === 'deck' && mayPass(access);
+  /** How many links work now; undefined: not known yet. */
+  const [count, setCount] = useState<number>();
   if (!accounts)
     return (
       <Dialog title={`Share “${name}”`} onClose={onClose} width={520}>
@@ -64,8 +68,8 @@ export function ShareDialog(props: { what: Shared; id: string; name: string; onC
   return (
     <Dialog title={`Share ${what === 'folder' ? 'the folder ' : ''}“${name}”`} onClose={onClose} width={600}>
       <div className="share" data-share={what}>
-        <People key={id} what={what} id={id} name={name} onClose={onClose} />
-        {links && <LinksFolded id={id} />}
+        <People key={id} what={what} id={id} name={name} links={links ? count : 0} onClose={onClose} />
+        {links && <LinksFolded id={id} n={count} onCount={setCount} />}
       </div>
     </Dialog>
   );
@@ -77,11 +81,14 @@ function People({
   what,
   id,
   name,
+  links,
   onClose,
 }: {
   what: Shared;
   id: string;
   name: string;
+  /** The links that work now; undefined: not known, and nothing is said of who else can open it. */
+  links: number | undefined;
   onClose: () => void;
 }) {
   const at = pathOf(what, id);
@@ -229,7 +236,8 @@ function People({
         </p>
       )}
       <p className="muted small">
-        {openTo(res, what)} Whoever runs the church's server can still read it.
+        {links !== undefined && `${openTo(res, what, links)} `}Whoever runs the church's server can still read
+        it.
         {what === 'folder' && ' Decks inside keep their owners.'}
       </p>
       {res.owner && !res.give && (
@@ -624,6 +632,8 @@ type Link = {
   createdAt: string;
   expiresAt: string;
   comments: number;
+  /** What others answered to those. */
+  answers?: number;
 };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
@@ -631,17 +641,24 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 
 const onlyHere = () => /^(localhost|127\.|\[::1\])|\.localhost$/.test(location.hostname);
 
 /** With accounts the links come second: folded away, with how many work now. */
-function LinksFolded({ id }: { id: string }) {
-  const [n, setN] = useState(0);
+function LinksFolded({
+  id,
+  n,
+  onCount,
+}: {
+  id: string;
+  n: number | undefined;
+  onCount: (n: number | undefined) => void;
+}) {
   return (
     <details className="share-links">
-      <summary>Links for people without an account{n > 0 && ` (${n})`}</summary>
-      <Links id={id} onCount={setN} />
+      <summary>Links for people without an account{!!n && ` (${n})`}</summary>
+      <Links id={id} onCount={onCount} />
     </details>
   );
 }
 
-function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
+function Links({ id, onCount }: { id: string; onCount?: (n: number | undefined) => void }) {
   const at = `/presentations/${encodeURIComponent(id)}/links`;
   const [links, setLinks] = useState<Link[]>();
   const [can, setCan] = useState<Link['can']>('comment');
@@ -664,7 +681,7 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
       toast(`Links could not be read: ${errorText(e)}`, 'error');
     });
   }, [at, onCount]);
-  useEffect(() => onCount?.(links?.length ?? 0), [links, onCount]);
+  useEffect(() => onCount?.(links?.length), [links, onCount]);
   const make = async () => {
     // Pressed twice while the hub answers: one link.
     if (making.current) return;
@@ -693,10 +710,23 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
     }
   };
   const end = async (l: Link, comments = false) => {
+    const gone = comments ? goneWithLink(l) : undefined;
+    if (
+      gone &&
+      !(await confirmDialog(
+        `End the link and delete ${gone}?`,
+        'They go for everyone who works on this deck. This can’t be undone.',
+        'End and delete',
+        true,
+      ))
+    )
+      return;
     try {
       await api(`${at}/${encodeURIComponent(l.id)}${comments ? '?comments=1' : ''}`, { method: 'DELETE' });
       setLinks((v) => v?.filter((x) => x.id !== l.id));
       if (made?.id === l.id) setMade(undefined);
+      if (gone)
+        toast(`The link has ended, and ${gone} ${gone === '1 comment' ? 'is' : 'are'} deleted.`, 'ok');
     } catch (e) {
       toast(`The link still works: ${errorText(e)}`, 'error');
     }
@@ -774,7 +804,7 @@ function Links({ id, onCount }: { id: string; onCount?: (n: number) => void }) {
               </button>
               {l.comments > 0 && (
                 <button type="button" className="small danger" onClick={() => void end(l, true)}>
-                  End it and delete its {l.comments} comment{l.comments === 1 ? '' : 's'}
+                  End it and delete its {l.comments} comment{l.comments === 1 ? '' : 's'}…
                 </button>
               )}
             </div>

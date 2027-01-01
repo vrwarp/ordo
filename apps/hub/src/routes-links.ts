@@ -97,11 +97,13 @@ export function registerLinkRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     },
   );
   // Links to one deck (ADR 0022), made and ended by an editor.
-  const linkTold = (req: FastifyRequest, link: string, was?: string, now?: string): boolean =>
-    lib.access.on &&
-    noteChange(lib.db, req.principal, { kind: 'presentation', id: deckOf(req) }, `link:${link}`, was, now);
-  /** The deck again, for its owner's page: who has it is the same, what they are told is not. */
+  const linkTold = (req: FastifyRequest, link: string, was?: string, now?: string): void => {
+    if (lib.access.on)
+      noteChange(lib.db, req.principal, { kind: 'presentation', id: deckOf(req) }, `link:${link}`, was, now);
+  };
+  /** The deck again, for its owner's page: who has it by name is the same, what they are told and whether a link opens it is not. */
   const tellOwner = (deck: string): void => {
+    if (!lib.access.on) return;
     const entity = lib.presentations.get(deck);
     if (entity) lib.emit([{ kind: 'presentation', id: deck, rev: entity.rev, entity }]);
   };
@@ -121,13 +123,14 @@ export function registerLinkRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     { of: 'presentation', need: 'share' },
     async (req, reply) => {
       const b = validate(LinkBody, req.body);
-      const { made, told } = writeTx(lib.db, () => {
+      const made = writeTx(lib.db, () => {
         // With accounts, the history of access says who gave a deck to people without one: never which deck.
         if (lib.access.on) logAccess(lib.db, { by: req.principal, what: 'link', ip: req.ip });
         const made = sharing.createLink(deckOf(req), b, userOf(req));
-        return { made, told: linkTold(req, made.id, undefined, made.can) };
+        linkTold(req, made.id, undefined, made.can);
+        return made;
       });
-      if (told) tellOwner(deckOf(req));
+      tellOwner(deckOf(req));
       return reply.code(201).send(made);
     },
   );
@@ -140,13 +143,14 @@ export function registerLinkRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     async (req, reply) => {
       const q = req.query as Record<string, unknown>;
       const link = params(req).link!;
-      const told = writeTx(lib.db, () => {
+      const ended = writeTx(lib.db, () => {
         const was = sharing.links(deckOf(req)).find((l) => l.id === link)?.can;
         if (!sharing.endLink(deckOf(req), link, { comments: q.comments === '1' })) return false;
         if (lib.access.on) logAccess(lib.db, { by: req.principal, what: 'link_ended', ip: req.ip });
-        return linkTold(req, link, was);
+        linkTold(req, link, was);
+        return true;
       });
-      if (told) tellOwner(deckOf(req));
+      if (ended) tellOwner(deckOf(req));
       return reply.code(204).send();
     },
   );

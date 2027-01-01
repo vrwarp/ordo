@@ -532,6 +532,12 @@ test('a link shows one deck to someone without a PIN, who comments; ending it cl
     await expect(lee.locator('.comment')).toContainText('Resolved by Maria', { timeout: 25_000 });
 
     await page.getByRole('button', { name: 'Share', exact: true }).click();
+    // Ending it with its comments asks first, and says what goes: Lee's comment, and Maria's answer to it.
+    await page.getByRole('button', { name: 'End it and delete its 1 comment…' }).click();
+    const sure = page.getByRole('dialog', { name: 'End the link and delete 1 comment and 1 answer?' });
+    await sure.getByRole('button', { name: 'Cancel' }).click();
+    await expect(sure).toHaveCount(0);
+    await expect(lee.locator('.comment')).toContainText('Is this the right passage?');
     await page.getByRole('button', { name: 'End it', exact: true }).click();
     await expect(page.locator('[data-links]')).toHaveCount(0);
     await lee.reload();

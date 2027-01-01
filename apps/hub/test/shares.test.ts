@@ -544,6 +544,27 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(await news(ann)).toEqual([]);
     });
 
+    it('a deck that a link opens says so to its owner at once, alone, and no longer once the link has ended', async () => {
+      const d = await make(maria);
+      const links = `/presentations/${d.id}/links`;
+      const linked = (s: LibrarySnapshot) => s.access!.presentations[d.id]?.linked;
+      let { seq } = await snap(maria);
+      expect(linked(await snap(maria))).toBeUndefined();
+      const a = await maria.json<{ id: string; expiresAt: string }>(links, {
+        method: 'POST',
+        json: { can: 'view', notes: false, days: 1 },
+      });
+      const change = ((await since(maria, seq)) as LibrarySnapshotDelta).changes.find((c) => c.id === d.id);
+      expect(change?.access?.linked).toBe(Date.parse(a.expiresAt));
+      expect(linked(await snap(maria))).toBe(Date.parse(a.expiresAt));
+      await share(maria, d.id, user(ben), 'edit');
+      expect(linked(await snap(ben))).toBeUndefined();
+      ({ seq } = await snap(maria));
+      expect((await maria.fetch(`${links}/${a.id}`, { method: 'DELETE' })).status).toBe(204);
+      expect(holds(await since(maria, seq), d.id)).toBe(true);
+      expect(linked(await snap(maria))).toBeUndefined();
+    });
+
     it('whoever may edit a deck and its folder takes it out of there, or into another', async () => {
       const news = () => maria.json<FileNews[]>('/decks/news');
       const put = (c: Client, id: string, folderId: string | undefined) =>
