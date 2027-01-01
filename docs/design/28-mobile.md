@@ -659,7 +659,8 @@ _Since 2026-12-25 this is step 4 of §17.2: it starts with the playlist revision
 - **Layout class**: `compact | regular`, `compact` when `profile !== 'full'` and
   `matchMedia('(max-width: 699px), (max-height: 499px)')` matches. It is on `window.__ordo` beside the
   profile for tests. An iPhone in landscape (844x390) stays compact; an iPad in a narrow Split View gets
-  the compact views (with its own, uncapped session).
+  the compact views (with its own, uncapped session). A page that is regular stays so while someone types or
+  has a dialog or panel open (design/15 "layout class").
 - **Forced profile guard**: `?profile=full` or `ordo.profile` is ignored on a device with neither Window
   Management nor WebHID, and on a phone whatever its browser has (it would give a broken operator there). The hub's cap, not this guard, is what
   protects a phone's cookie.
