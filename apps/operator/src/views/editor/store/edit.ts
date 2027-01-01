@@ -1,4 +1,4 @@
-import { type Presentation, releaseFitHolds } from '@ordo/domain';
+import { type Presentation, releaseFitHolds, type Theme } from '@ordo/domain';
 import { heldBy, setAlsoChanged, touchSlide } from '../../../state/slideLocks.ts';
 import { NO_PREVIEW, useEditor } from './state.ts';
 import { followSongs, makeDifferent, makeSame, repeatSlides } from '../ops/deckSongs.ts';
@@ -9,6 +9,7 @@ import { closedNow, sayClosed } from './closed.ts';
 import { followLayouts } from '../ops/layouts.ts';
 import { followBuilds } from '../ops/motion.ts';
 import { fileFormGuard } from '../fileForm.ts';
+import { applyTheme } from '../ops.ts';
 import { history, syncActiveToSessions } from './sessions.ts';
 import { isDraftDirty } from './sent.ts';
 import { closeStaleChartGrid } from './chartGrid.ts';
@@ -71,6 +72,32 @@ export type ChangeOpts = {
   whole?: boolean;
 };
 
+/** What an edit brings with it: `made` is `was` as the command left it, `next` what the draft becomes. */
+function settled(
+  was: Presentation,
+  made: Presentation,
+  slideId: string | undefined,
+  tools: Pick<EditorTools018, 'objectLock'>,
+) {
+  // An edited layout takes its slides with it, those others have open too.
+  const laidOut = followLayouts(was, made, tools);
+  // A song's section is the same wherever the song repeats it.
+  const { p: followed, synced } = followSongs(was, laidOut, slideId);
+  // 0.16.0 N4: a box the edit changed loses its import mark (`fitHold`) and is fitted again (design/27 §11).
+  // What moves on a slide stays with the words and objects it was on (design/36).
+  const next = releaseFitHolds(was, followBuilds(was, followed));
+  return { laidOut, followed, synced, next };
+}
+
+/**
+ * What Apply theme makes of a presentation that is not open (Library, Themes: "Update songs"). Undefined when the
+ * editor would refuse it.
+ */
+export function withTheme(p: Presentation, theme: Theme): Presentation | undefined {
+  const { next } = settled(p, applyTheme(p, theme), undefined, tools018Of());
+  return fileFormGuard(p, next) ? undefined : next;
+}
+
 /**
  * Apply an edit to the draft and record undo. The second argument is the coalescing key (typing, nudges) or the
  * change's options (`ChangeOpts`); `whole` as `ChangeOpts.whole`.
@@ -93,15 +120,9 @@ export function change(
     sayClosed(closed);
     return;
   }
-  // An edited layout takes its slides with it, those others have open too.
   const tools = opts.tools ?? tools018Of();
-  const laidOut = followLayouts(s.draft, made, tools);
-  // A song's section is the same wherever the song repeats it.
-  const { p: followed, synced } = followSongs(s.draft, laidOut, s.slideId);
+  const { laidOut, followed, synced, next } = settled(s.draft, made, s.slideId, tools);
   if (!locksAllow(s.draft, followed, s.slideId, wholeDeck || laidOut !== made)) return;
-  // 0.16.0 N4: a box the edit changed loses its import mark (`fitHold`) and is fitted again (design/27 §11).
-  // What moves on a slide stays with the words and objects it was on (design/36).
-  const next = releaseFitHolds(s.draft, followBuilds(s.draft, followed));
   // A slide kept as a file on the hub is not edited shape by shape: its simple copy would then differ from its file.
   const refusal = fileFormGuard(s.draft, next);
   if (refusal) {

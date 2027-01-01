@@ -21,9 +21,11 @@ import {
   updateThemeDraft,
   useThemeDrafts,
 } from '../../state/themeDrafts.ts';
+import { offerTheme } from '../../state/themeOffers.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { nearBox, PLACEMENTS } from '../../lib/placements.ts';
 import { ThemeCanvas } from './ThemeCanvas.tsx';
+import { ThemeOfferBanner } from './ThemeOffer.tsx';
 import { ThemeRevisionsDialog } from './ThemeRevisionsDialog.tsx';
 
 const SAMPLES = [
@@ -175,6 +177,7 @@ export function ThemesTab() {
           unsaved={Boolean(entries[historyTheme.id]?.dirty)}
           onClose={() => setHistoryTheme(null)}
           onRestored={(restored) => {
+            offerTheme(historyTheme, restored);
             replaceThemeBase(restored);
           }}
         />
@@ -337,6 +340,8 @@ export function ThemesTab() {
                     </button>
                   </div>
                 </div>
+
+                <ThemeOfferBanner key={draft.id} themeId={draft.id} />
 
                 <div className="studio-well col" style={{ padding: 18, gap: 16 }}>
                   <div className="row wrap" style={{ justifyContent: 'space-between', alignItems: 'center' }}>

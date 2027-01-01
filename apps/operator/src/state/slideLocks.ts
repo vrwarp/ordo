@@ -229,6 +229,20 @@ export function heldBy(slideId: string | undefined, s: State = useLocks.getState
   return s.others.find((o) => o.slideId && also.includes(o.slideId));
 }
 
+/** Who edits a slide of a deck that is not open here. Undefined too when the hub does not say (nobody is kept out then). */
+export async function editorOf(deckId: string): Promise<Other | undefined> {
+  const path = `/presentations/${encodeURIComponent(deckId)}/editing`;
+  // Asking is being in the deck: in as somebody else than this page's editor, and out again.
+  const me = { client: newId(), name: useLocks.getState().name, holds: null };
+  try {
+    const r = await api<Answer>(path, { method: 'POST', json: me });
+    void api(path, { method: 'POST', json: { ...me, leave: true } }).catch(() => undefined);
+    return Array.isArray(r.others) ? r.others.find((o) => o.slideId) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** An edit of a slide of deck `deckId` by this page: it takes the slide, unless someone has it. */
 export function touchSlide(deckId: string, slideId: string): void {
   const s = useLocks.getState();

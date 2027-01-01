@@ -535,6 +535,15 @@ cells in place of the shape fields).
   the outline and the shadow and marks `style.outline` and `style.shadow` (Clean also takes a glow, a box and a
   gradient off, as the look "Clean" does, and marks those), and a tile of the Object panel's Text
   look marks every field a look sets (`LOOK_FIELDS`), so the next theme keeps exactly what was chosen.
+- A theme saved with another text style or lyric box, or restored from its history, is offered to the songs that
+  use it (`state/themeOffers.ts`, `views/library/ThemeOffer.tsx`, over the theme's picture; a new name or "New
+  text boxes" offers nothing). It counts the songs (`kind: 'song'`, not decks) that Apply would change. "Update"
+  (`themeSongs.ts` `updateSongs`) takes them one after the other: `withTheme` runs Apply through the same steps as
+  `change()`, and the save carries the song's `rev`, so a newer version is never overwritten. A song that is view
+  only, has an unsaved draft on this page, or has a slide held by someone is left as it is and named, with Try
+  again; when the hub does not answer, the rest is left too. Each song's history has the version before. A
+  running service keeps the versions it began with (ADR 0034). The offer lasts until it is answered or the page is
+  closed.
 - The canvas-first top bar's Background (beside + Text, + Picture, + Video and Shapes) is the Slide panel's
   'Replace…' for this slide (`replaceBackgroundWith(slide, media, 'slide')`, one undo step, the picker asks
   for media with a known size): on a slide imported from PowerPoint its bottom background shapes go and its

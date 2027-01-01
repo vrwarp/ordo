@@ -6,6 +6,7 @@ import { navigate } from '../useRoute.ts';
 import { journalPut, journalRemove } from './draftJournal.ts';
 import { upsertLocal, useLibrary } from './library.ts';
 import { errorText, toast } from './toasts.ts';
+import { offerTheme } from './themeOffers.ts';
 import { removeUnsaved, upsertUnsaved } from './unsaved.ts';
 
 export type ThemeDraftEntry = {
@@ -178,6 +179,7 @@ export async function saveThemeDraft(id: string): Promise<boolean> {
       useThemeDrafts.setState({ entries });
       syncThemeRegistry(undefined, id, false);
     }
+    offerTheme(entry.base, updated);
     toast('Theme saved.', 'ok');
     return true;
   } catch (e) {
