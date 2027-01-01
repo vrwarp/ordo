@@ -174,6 +174,39 @@ test('Decks: slides of a file in Google Drive go into the open deck', async ({ b
   });
 });
 
+test('Decks: Import a deck in the editor takes files from Google Drive', async ({ browser }) => {
+  test.setTimeout(120_000);
+  await onHub(true, async (a, data) => {
+    const page = await newPage(browser);
+    if (process.env.ORDO_DARK) await page.emulateMedia({ colorScheme: 'dark' });
+    const g = await pretendDrive(page, [
+      { id: 'slides1', name: 'Winter camp', mimeType: SLIDES, data },
+      { id: 'gone', name: 'Old deck', mimeType: SLIDES },
+    ]);
+    await openDecks(page);
+    await page.getByRole('button', { name: /^Sermon/ }).click();
+    await expect(page.getByLabel('Deck title')).toBeVisible();
+    const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
+    const count = async () =>
+      ((await (await a.get(`presentations/${id}`)).json()) as Deck).sections.flatMap((s) => s.slides).length;
+    const before = await count();
+    const dialog = page.getByRole('dialog', { name: 'Import a deck' });
+    const open = async () => {
+      await page.getByRole('button', { name: 'File', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Import a deck…' }).click();
+    };
+    await open();
+    await shot(page, `drive-editor-import${process.env.ORDO_DARK ? '-dark' : ''}`);
+    await drive(page).click();
+    await g.choose('Winter camp', 'Old deck');
+    // The dialog is gone by then: what did not come is told all the same.
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText(/^Old deck: /)).toBeVisible();
+    await expect.poll(count, { timeout: 60_000 }).toBeGreaterThan(before);
+    expect(g.refusals).toEqual([]);
+  });
+});
+
 test('Booth: the Import tab takes files from Google Drive, but not during a service', async ({ browser }) => {
   test.setTimeout(120_000);
   await onHub(true, async (a, data) => {

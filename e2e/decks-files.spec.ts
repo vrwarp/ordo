@@ -213,7 +213,7 @@ test('editor: File → Import a deck asks where the slides go, over the open dec
 
     // A deck of its own: this one stays open and as it is.
     await open();
-    await dialog.getByRole('radio', { name: /^Import as a new deck/ }).check();
+    await dialog.getByRole('radio', { name: /^Make a new deck/ }).check();
     await choose(file);
     await expect(page.locator('[data-import-corner]')).toContainText('Imported 1 file', { timeout: 60_000 });
     expect(page.url().split('?')[0]).toBe(url.split('?')[0]);

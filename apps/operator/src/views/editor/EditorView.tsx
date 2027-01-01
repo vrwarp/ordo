@@ -1338,8 +1338,8 @@ export function EditorView({
           p={p}
           slideId={slide?.id}
           blocked={
-            deckLocked
-              ? 'Nothing can be added to this deck now.'
+            closed
+              ? closedToast(closed)
               : layout
                 ? 'Close the layouts to add slides to this deck.'
                 : undefined
