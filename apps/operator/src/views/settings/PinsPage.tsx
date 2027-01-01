@@ -4,7 +4,7 @@ import { confirmDialog } from '../../components/Confirm.tsx';
 import { Check, SegmentedControl } from '../../components/fields.tsx';
 import { PageHost } from '../../components/PageHost.tsx';
 import { serviceRuns } from '../../lib/venueLive.ts';
-import { useLibrary } from '../../state/library.ts';
+import { saveSettings, useLibrary } from '../../state/library.ts';
 import { useSession } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { BOOTH_PIN } from './peopleChunk.ts';
@@ -181,7 +181,7 @@ export function GuestDecksSection() {
   const save = async (next: boolean) => {
     setPending(next);
     try {
-      await api('/settings/guests', { method: 'PUT', json: { enabled: next } });
+      await saveSettings('guests', { enabled: next }, { enabled });
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {

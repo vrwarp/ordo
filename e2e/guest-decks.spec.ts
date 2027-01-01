@@ -3,7 +3,7 @@ import { DEFAULT_LOOK } from '../apps/operator/src/views/editor/ops/deckLook.ts'
 import { layoutSlide } from '../apps/operator/src/views/editor/ops/layouts.ts';
 import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
-import { hubApi } from './linkhelpers.ts';
+import { hubApi, login } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 
 closeContextsAfterEach(test);
@@ -29,8 +29,26 @@ test('Guest Decks & Bridges: admin gate, local guest deck, claim (B2), drop-off 
     await expect(guestPage.locator('[data-guest-decks]')).toHaveCount(0);
 
     // 2. Admin enables Guest Decks in settings -> sign-in screen now shows "Continue as guest".
-    const putGuests = await api.put('settings/guests', { data: { enabled: true } });
-    expect(putGuests.ok()).toBe(true);
+    const booth = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+    await login(booth, `http://op.localhost:${PORT}`);
+    await booth.evaluate(() => {
+      location.hash = '#/settings/pins';
+    });
+    const allow = booth.getByRole('checkbox', { name: 'Allow guests to use Decks without signing in' });
+    const saved = async () => (await (await api.get('settings/guests')).json()).enabled;
+    await expect(allow).not.toBeChecked();
+    await allow.click();
+    await expect.poll(saved).toBe(true);
+    await expect(allow).toBeEnabled();
+    await expect(allow).toBeChecked();
+    // It can be turned off again, follows a change made elsewhere, and reads the same after a reload.
+    await allow.click();
+    await expect.poll(saved).toBe(false);
+    await expect(allow).not.toBeChecked();
+    expect((await api.put('settings/guests', { data: { enabled: true } })).ok()).toBe(true);
+    await expect(allow).toBeChecked();
+    await booth.reload();
+    await expect(allow).toBeChecked({ timeout: 20_000 });
     await guestPage.reload();
     await expect(guestPage.locator('[data-guest-decks]')).toBeVisible();
 
