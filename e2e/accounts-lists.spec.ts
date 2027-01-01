@@ -97,6 +97,8 @@ test('a new link is in sight and ready to copy, a name is not cut beside a long 
     const copy = share.locator('[data-new-link]').getByRole('button', { name: 'Copy' });
     await expect(copy).toBeFocused();
     await expect(copy).toBeInViewport({ ratio: 1 });
+    // The whole card: what the window says above it has grown by then.
+    await expect(share.locator('[data-new-link]')).toBeInViewport({ ratio: 0.99 });
     await expect(copy).toHaveAccessibleDescription(/not shown again/);
     await expect(share.getByText('Links for people without an account (1)')).toBeVisible();
     // A deck that a link opens is not called private: not here, and not on Home.
