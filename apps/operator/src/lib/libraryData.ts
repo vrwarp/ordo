@@ -69,6 +69,7 @@ export const SETTINGS_KEYS = [
   'motion',
   'music',
   'serviceParts',
+  'guests',
 ] as const;
 
 /**

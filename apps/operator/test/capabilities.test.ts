@@ -218,7 +218,7 @@ describe('edit-profile routes', () => {
     expect(allowedForRole({ name: 'checklist' }, 'operate', 'edit')).toBe(false);
     for (const page of ['outputs', 'audio', 'keys', 'streamdeck', 'midi', 'backups', 'diagnostics'])
       expect(allowedForRole({ name: 'settings', page }, 'operate', 'edit'), page).toBe(false);
-    for (const page of ['pins', 'looks', 'general', 'messages'])
+    for (const page of ['pins', 'looks', 'general', 'decks', 'messages'])
       expect(allowedForRole({ name: 'settings', page }, 'operate', 'edit'), page).toBe(true);
     expect(allowedForRole({ name: 'library', tab: 'themes' }, 'edit', 'edit')).toBe(true);
     expect(allowedForRole({ name: 'library', tab: 'themes' }, 'operate', 'edit')).toBe(true);

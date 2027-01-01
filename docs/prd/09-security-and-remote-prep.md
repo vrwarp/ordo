@@ -57,7 +57,7 @@ A hub has PINs. When the church sets up Google (`deploy/README.md`, section 6), 
 - Rate limiting: 5 failed PIN attempts per IP per 15 minutes, then a lockout of 15 minutes
   with a clear message. Attempts are logged. The hub-wide limit (50 per 15 minutes) counts only attempts from
   the internet and never locks out a device on the church network (design/28 P0).
-- Phones (design/28 P0): Settings → PINs and phones has "Phones are used during services", off by default. Phones can
+- Phones (design/28 P0): Settings → PINs and phones has "Protect the hub during services", off by default. Phones can
   sign in either way (they look at everything, never run a service); on, videos and
   other slow jobs uploaded during a service wait until it ends, and the hub accepts changes only from ordo
   pages that are up to date (a tab left open across the upgrade is told to reload). Turn it on for the

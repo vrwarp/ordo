@@ -20,6 +20,7 @@ export const SETTINGS_PAGES: readonly [string, string, IconName][] = [
   ['sections', 'Sections', 'playlists'],
   ['messages', 'Stage messages', 'message'],
   ['general', 'General', 'sliders'],
+  ['decks', 'Decks', 'slides'],
   ['rooms', 'Rooms', 'grid'],
   ['pins', 'PINs and phones', 'shield'],
   ['people', 'People', 'user'],

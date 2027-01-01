@@ -33,7 +33,7 @@ const DEFAULT_PAGE: Record<SettingsKey, string> = {
   motion: 'general',
   music: 'music',
   serviceParts: 'sections',
-  guests: 'pins',
+  guests: 'decks',
 };
 
 /** The names the unsaved list uses for the settings pages. */
@@ -47,6 +47,7 @@ export const PAGE_LABELS: Record<string, string> = {
   sections: 'Sections settings',
   messages: 'Stage messages settings',
   general: 'General settings',
+  decks: 'Decks settings',
   pins: 'PINs and phones settings',
 };
 

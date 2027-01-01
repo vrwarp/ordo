@@ -215,6 +215,7 @@ async function main() {
       'midi',
       'messages',
       'general',
+      'decks',
       'themes',
       'pins',
       'backups',
