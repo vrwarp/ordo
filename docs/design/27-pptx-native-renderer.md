@@ -616,7 +616,7 @@ As built in M3 (`packages/domain/src/size.ts`):
 - Text in non-rect presets uses the preset's text rect from the POI table (M6). Before M6, rect/roundRect/ellipse text rects are computed directly; other presets are 'approx'.
 - Text turned a quarter (`vert`, `vert270`) is ordinary text in the turned box, in shapes and in SmartArt (`residual.ts` `drawnVert`), its insets turned with it (`lIns` is the shape's left side, whatever way the text runs). Stacked and reversed forms (`eaVert`, `wordArtVert`, `wordArtVertRtl`, `mongolianVert`), a warp in a turned box and `anchorCtr` stay residual; `numCol > 1` until M8; `anchorCtr` only when it moves text, not when every paragraph that draws something is centered (a centered line keeps its place whatever the width of the centered block).
 
-**Shapes with text.** A shape that has a fill or line _and_ text becomes a `ShapeObject` plus a `TextObject` sharing `origin.group`. The editor selects, moves and transforms them as one group (§11).
+**Shapes with text.** A shape that has a fill or line _and_ text becomes a `ShapeObject` plus a `TextObject` sharing `origin.group`. The editor treats the two as one thing (design/15 "Words in a shape", ADR 0043).
 
 **Pictures** (`p:pic`, and blipFill on shapes) → `ImageObject{fit:'stretch'}`:
 - `crop` from srcRect (negative values allowed). fillRect insets fold into the box and the crop.
@@ -1686,6 +1686,7 @@ The extensions, in priority order (M4 unless noted):
    - Drag moves every member. The Transformer scales every member's box about the group box (font sizes do not scale) and rotates members about the group center.
    - Delete, Duplicate and z-order act on the group as a block that stays contiguous.
    - 'Ungroup' clears `origin.group`.
+   - A shape with its text is more than a group since ADR 0043: it is typed in by a double-click, and a resize wraps its text again at its size (design/15 "Words in a shape").
    - Ops `moveObjects`, `transformGroup`, `deleteObjects`, `duplicateObjects`, `ungroup`, one undo step each.
 6. **Pictures.**
    - Crop: numeric first, then Konva crop handles that move crop fractions while the box stays.

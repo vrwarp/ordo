@@ -42,6 +42,7 @@ export function TextFloatingControls({
   cell = false,
   scope = cell ? 'Whole cell' : undefined,
   bare = false,
+  lead,
   look,
   tailActions,
 }: {
@@ -64,6 +65,8 @@ export function TextFloatingControls({
    * button (the section has the alignment bars).
    */
   bare?: boolean;
+  /** Over the slide, before the rest: how the shape the words are in looks. */
+  lead?: React.ReactNode;
   /** Over the slide, after Contrast: the actions of how the text looks (Bend). */
   look?: React.ReactNode;
   tailActions?: React.ReactNode;
@@ -187,6 +190,7 @@ export function TextFloatingControls({
         <span className="sr-only" aria-live="polite">
           {selected ? 'Selected characters' : (scope ?? 'Whole box')}
         </span>
+        {lead}
         <BarGroup>
           {font}
           {size}

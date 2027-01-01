@@ -585,6 +585,7 @@ What people who come from Google Slides missed in the editor (owner, 2026-12-24)
   outputs, in thumbnails and exports. A playing clip is drawn as it is.
 - **Tab while typing** goes to the slide's next text box, Shift+Tab to the one before (`tabTyping`, design/15 "Accessibility"); in a
   list it indents. It used to take the keys to the speaker notes while the caret stayed on the slide.
+- **Words in a shape and QR codes** (2027-01-01, ADR 0043; in Booth too): design/15 "Words in a shape" and "QR codes".
 - **Several slides** (`slidePicks.ts`), the grid, own guides, automatic lists (`autoList.ts`), Paint format, even spacing, special
   characters, the shortcut list (Ctrl+/) and picture descriptions are in Decks on a computer; Booth's editor keeps what it had.
 

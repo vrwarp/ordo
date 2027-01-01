@@ -44,8 +44,8 @@ import {
   duplicateSelection,
   fillPictureFrame,
   reorderSelection,
-  groupCommandFor,
 } from './actions.ts';
+import { groupCommandFor } from './actions/groups.ts';
 import { previewLooks } from '../../lib/lookPreviews.ts';
 import { uploadFiles } from '../library/mediaShared.tsx';
 import { ConflictDialog } from './ConflictDialog.tsx';
@@ -65,6 +65,7 @@ import {
   selectObject,
   selectSlide,
   currentSlide,
+  slideInEdit,
   startInlineEditing,
   stopInlineEditing,
   undo,
@@ -125,6 +126,8 @@ import { setEditorFontScope } from '../../services/fonts.ts';
 import './groupSelectionAction.tsx';
 import { openPanelSection } from './panelFolds.ts';
 import { QrDialog } from './editorParts.tsx';
+import { typeInShape, wordsIn } from './actions/shapeText.ts';
+import { holdsWords, wordsOf } from './ops/shapeText.ts';
 import { editQr, qrEditable, useQrEdit } from './qrEdit.ts';
 import { BoothBar } from './page/BoothBar.tsx';
 import { MediaPickers } from './page/MediaPickers.tsx';
@@ -451,7 +454,7 @@ export function EditorView({
       })),
     );
   }, [tools]);
-  const slide = p ? getSlide(p, ed.slideId) : undefined;
+  const slide = slideInEdit(p, ed.slideId, ed.shapeWords);
   const obj = slide?.objects.find((o) => o.id === ed.objectId);
   // The deck's layouts are open: one of them is on the canvas (design/31 W13).
   const layout = app.decks ? openLayout(p, slide?.id) : undefined;
@@ -742,6 +745,14 @@ export function EditorView({
     setDrawerOpen(true);
     focusTextEditor();
   };
+  const typeIn = (objectId: string, touch: boolean, at: (wordsId: string) => number): boolean => {
+    if (readOnly) return false;
+    if (!touch) return typeInShape(objectId, at);
+    // A finger types in the panel, as in any text box.
+    const words = wordsIn(objectId);
+    if (words !== undefined) editText(words);
+    return words !== undefined;
+  };
   const openDrawerTab = (target: EditorUiState['tab']) => {
     if (drawerOpen && tab === target) {
       setDrawerOpen(false);
@@ -836,11 +847,14 @@ export function EditorView({
             ))}
           </select>
         </span>
-        {obj.type === 'text' && (
-          <button type="button" onClick={() => editText()}>
-            Edit text
+        {obj.type === 'text' || holdsWords(obj) ? (
+          <button
+            type="button"
+            onClick={() => (obj.type === 'text' ? editText() : typeIn(obj.id, true, () => 0))}
+          >
+            {obj.type === 'text' || wordsOf(slide?.objects ?? [], obj.id) ? 'Edit text' : 'Add text'}
           </button>
-        )}
+        ) : null}
         {qrEditable(obj) && (
           <button type="button" onClick={() => editQr(obj.id)}>
             Change link
@@ -1161,6 +1175,7 @@ export function EditorView({
                     zoom={zoom}
                     avoidTopRight={finding ? { w: 344, h: 430 } : undefined}
                     onEditText={editText}
+                    onTypeIn={typeIn}
                     {...(app.decks
                       ? {
                           verses: layout ? undefined : p,

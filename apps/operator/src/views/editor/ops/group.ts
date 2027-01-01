@@ -365,7 +365,11 @@ const sameBox = (a: Box, b: Box) =>
  * Font sizes, insets and stroke widths are not boxes: they do not scale. A locked object keeps its rotation
  * (its centre still follows the group), and a locked picture and a QR code their aspect.
  */
-export function transformMember(o: Pick<SlideObject, 'box' | 'locked' | 'type'>, from: Box, to: Box): Box {
+export function transformMember(
+  o: Parameters<typeof keepsAspect>[0] & Pick<SlideObject, 'box'>,
+  from: Box,
+  to: Box,
+): Box {
   const b = o.box;
   const fr = from.rotation ?? 0;
   const tr = to.rotation ?? 0;
@@ -504,7 +508,7 @@ export function deleteObjects(
 const MAX_GROUP = 100_000;
 
 /** A group number no object of `s` uses (`taken` holds the ones given out already). */
-function freshGroup(taken: Set<number>): number {
+export function freshGroup(taken: Set<number>): number {
   let top = -1;
   for (const g of taken) top = Math.max(top, g);
   if (top < MAX_GROUP) return top + 1;
@@ -685,21 +689,21 @@ export function groupObjects(
   });
 }
 
+/** `o` in no group; an origin Group made only for the group (`{ src: 'ordo' }` left) goes with it (review editor-1). */
+export function outOfGroup(o: SlideObject): SlideObject {
+  if (!o.origin || o.origin.group === undefined) return o;
+  const { group: _group, ...origin } = o.origin;
+  if (origin.src === ORDO_SRC && Object.keys(origin).length === 1) {
+    const { origin: _o, ...rest } = o;
+    return rest as SlideObject;
+  }
+  return { ...o, origin };
+}
+
 /**
  * 'Ungroup': `origin.group` cleared on every member, so a click selects each alone. The rest of `origin`
  * stays (a re-import still knows them).
  */
 export function ungroup(p: Presentation, slideId: string, ids: readonly string[]): Presentation {
-  return withSlide(p, slideId, (s) =>
-    mapMembers(s, ids, (o) => {
-      if (!o.origin || o.origin.group === undefined) return o;
-      const { group: _group, ...origin } = o.origin;
-      // Review editor-1: an origin Group made only for the group (`{ src: 'ordo' }` left) goes with it.
-      if (origin.src === ORDO_SRC && Object.keys(origin).length === 1) {
-        const { origin: _o, ...rest } = o;
-        return rest as SlideObject;
-      }
-      return { ...o, origin };
-    }),
-  );
+  return withSlide(p, slideId, (s) => mapMembers(s, ids, outOfGroup));
 }

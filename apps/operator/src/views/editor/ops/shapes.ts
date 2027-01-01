@@ -10,6 +10,7 @@ import {
   type TextObject,
   type Theme,
 } from '@ordo/domain';
+import { ORDO_SRC } from '@ordo/domain/objectOrigin.ts';
 import { CLOSED_TOLERANCE, geomPathOpen } from '@ordo/renderer/geom/draw.ts';
 import { presetGeometry } from '@ordo/renderer/geom/path.ts';
 import { PRESET_GEOMS } from '@ordo/renderer/geom/presets.gen.ts';
@@ -185,12 +186,13 @@ export function calloutText(theme: Theme, shape: ShapeObject): TextObject {
       align: 'center',
       valign: 'middle',
       color: readableOn(shape.fill ?? BLACK),
+      autofit: 'shrink',
     },
     opacity: 1,
   };
 }
 
-/** A callout or word banner and its text box (one `change()`: the shape first, the words on top). */
+/** A callout or word banner and its text box, grouped (one `change()`: the shape first, the words on top). */
 export function newCalloutPair(
   theme: Theme,
   preset: string,
@@ -198,7 +200,12 @@ export function newCalloutPair(
   fill: Rgba,
 ): [ShapeObject, TextObject] {
   const shape = newPresetShape(preset, at, fill);
-  return [shape, calloutText(theme, shape)];
+  // The number it has on its slide is given as it goes in (`insertOnSlide`).
+  const origin = { src: ORDO_SRC, group: 0 };
+  return [
+    { ...shape, origin },
+    { ...calloutText(theme, shape), origin },
+  ];
 }
 
 const cleanPrefix = (s: unknown) =>
@@ -371,7 +378,7 @@ export function withPreset(o: ShapeObject, preset: string): ShapeObject {
 const MIN_SHAPE_SIDE = 40;
 
 /** Whether `o` is a line: a legacy line, or a line preset (connectors). */
-function isLineObject(o: ShapeObject): boolean {
+export function isLineObject(o: ShapeObject): boolean {
   const p = o.geom?.preset;
   return p !== undefined
     ? PRESET_GEOMS.has(p) && isLinePreset(p)

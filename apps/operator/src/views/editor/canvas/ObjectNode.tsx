@@ -195,6 +195,8 @@ export function ObjectNode(props: {
   on: NodeHandlers;
   onEditText?: () => void;
   onPickPicture?: (objectId: string) => void;
+  /** Two presses on a shape or on its words: whether it is typed in now. */
+  onTypeIn?: (o: SlideObject, e: Konva.KonvaEventObject<Event>, touch: boolean) => boolean;
   onStartInlineEdit?: (id: string, range?: CanvasTextSelection, cell?: number) => void;
   isEditingInline?: boolean;
   /** The slide's plain background: a press on it is a press beside everything. */
@@ -366,6 +368,7 @@ export function ObjectNode(props: {
         // Two clicks on the canvas, not one on each side of a press on the panel (doublePress.ts).
         if (!canvasPresses.isDouble()) return;
         if (!props.readOnly && isPictureFrame(o)) props.onPickPicture?.(o.id);
+        if (props.onTypeIn?.(o, e, !!props.coarse)) return;
         if (!props.readOnly && o.type === 'text' && !props.coarse && props.selected) {
           const pos = pointerOnSlide(e.target.getStage(), props.scale);
           const idx = pos ? hitTestObjectOffset(o, pos.x, pos.y) : o.text.length;
@@ -390,6 +393,7 @@ export function ObjectNode(props: {
       onDblTap={(e) => {
         e.cancelBubble = true;
         if (!canvasPresses.isDouble()) return;
+        if (props.onTypeIn?.(o, e, true)) return;
         // A table: the cell under the finger is the one its panel edits.
         if (isTable(o)) {
           const pos = pointerOnSlide(e.target.getStage(), props.scale);

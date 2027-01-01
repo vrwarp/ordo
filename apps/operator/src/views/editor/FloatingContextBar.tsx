@@ -1,5 +1,5 @@
-import type { SlideObject } from '@ordo/domain';
-import { useState } from 'react';
+import type { SlideObject, TextObject } from '@ordo/domain';
+import { type ReactNode, useState } from 'react';
 import { BoxAlignIcon } from '../../components/AlignIcons.tsx';
 import { fmtShortcut } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -8,24 +8,24 @@ import {
   alignSelection,
   copySelection,
   duplicateSelection,
-  groupCommandFor,
   groupSelection,
   lockSelection,
   pictureToBackground,
   replacePictureWith,
-  ungroupSelection,
 } from './actions.ts';
+import { groupCommandFor, ungroupSelection } from './actions/groups.ts';
 import { useLibrary } from '../../state/library.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { BarGroup } from './BarGroup.tsx';
 import { endCrop, startCrop, useCropMode } from './CropControl.tsx';
-import { change, openChartGrid, useEditor } from './editorStore.ts';
+import { change, openChartGrid, slideInEdit, useEditor } from './editorStore.ts';
 import { loops, replaceVideo, setPlay } from './mediaOps.ts';
 import { ObjectActions } from './ObjectActions.tsx';
 import { LOCKED_LABEL, objectName, shapeName } from './objectName.ts';
 import { DASHES, DashSample, geomInfo, OutlinePill, ShapeFillPill, withDash } from './ObjectShapeFields.tsx';
-import { getSlide, markOverride, updateObject, updateSlide } from './ops.ts';
+import { markOverride, updateObject, updateSlide } from './ops.ts';
 import { hasGroup, isLocked } from './ops/group.ts';
+import { pairSelected } from './ops/shapeText.ts';
 import { useEditorTools } from './editorTools.ts';
 import {
   barActionsFor,
@@ -87,11 +87,13 @@ export function FloatingContextBar({
   const objectId = useEditor((s) => s.objectId);
   const objectIds = useEditor((s) => s.objectIds);
   const range = useEditor((s) => s.textRange);
+  const shapeWords = useEditor((s) => s.shapeWords);
   const tools = useEditorTools();
 
   if (!draft || !slideId || !objectId) return null;
-  const slide = getSlide(draft, slideId);
-  const o = slide?.objects.find((x) => x.id === objectId);
+  const slide = slideInEdit(draft, slideId, shapeWords);
+  const pair = pairSelected(slide?.objects ?? [], objectIds);
+  const o = pair?.shape ?? slide?.objects.find((x) => x.id === objectId);
   if (!o) return null;
 
   const locked = isLocked(o);
@@ -118,18 +120,24 @@ export function FloatingContextBar({
       (!slide?.lyricObjectId && slide?.objects.find((x) => x.type === 'text')?.id === o.id));
   const themed = isLyric && !!draft.themeId;
 
-  const setObj = (fn: (x: SlideObject) => SlideObject, key?: string, overridePath?: string | string[]) => {
+  const setOn = (
+    id: string,
+    fn: (x: SlideObject) => SlideObject,
+    key?: string,
+    overridePath?: string | string[],
+  ) => {
     const paths =
       overridePath === undefined ? [] : typeof overridePath === 'string' ? [overridePath] : overridePath;
     if (readOnly || (locked && !(paths.length === 1 && paths[0] === 'box'))) return;
     // Track I: the lock as it is when the write runs, not as it was rendered (§4.5).
     if (tools.insert && useEditor.getState().liveLocked) return;
     change((p) => {
-      let q = updateObject(p, slideId, o.id, fn);
+      let q = updateObject(p, slideId, id, fn);
       if (themed && paths.length) q = updateSlide(q, slideId, (s) => paths.reduce(markOverride, s));
       return q;
     }, key);
   };
+  const setObj: ObjectBarContext['setObj'] = (fn, key, path) => setOn(o.id, fn, key, path);
 
   // 0.18 ES2 (`GROUP_CMD_ON`): what the group command offers; a group of one offers nothing (off: 0.15.0's
   // Ungroup whenever a selected object carries a group number).
@@ -223,6 +231,10 @@ export function FloatingContextBar({
         },
       }
     : base;
+  if (pair)
+    return (
+      <PairBar {...ctx} text={pair.text} setText={(fn, key, path) => setOn(pair.text.id, fn, key, path)} />
+    );
   const Bar = objectBarFor(o, multi, BUILTIN_BARS)?.Component ?? NeutralBar;
   return <Bar {...ctx} />;
 }
@@ -311,6 +323,34 @@ function TextBar({ o, range, off, setObj, tailActions, slotsFor }: ObjectBarCont
     />
   );
 }
+
+/** A shape with its words: how each looks, in one bar. Another shape is in the panel and the right-click menu. */
+function PairBar({
+  o,
+  off,
+  setObj,
+  text,
+  setText,
+  tailActions,
+}: ObjectBarContext & { text: TextObject; setText: ObjectBarContext['setObj'] }): ReactNode {
+  if (o.type !== 'shape') return null;
+  return (
+    <TextFloatingControls
+      o={text}
+      range={WHOLE}
+      off={off}
+      setStyle={textObjectStyle(text.id, setText)}
+      lead={
+        <BarGroup>
+          <ShapeFillPill o={o} disabled={off} set={setObj} word="Fill" />
+          <OutlinePill o={o} disabled={off} set={setObj} word="Outline" />
+        </BarGroup>
+      }
+      tailActions={tailActions}
+    />
+  );
+}
+const WHOLE = { start: 0, end: 0 };
 
 /** The opacities one pick away; the panel has every percent. */
 const OPACITIES = [100, 75, 50, 25];

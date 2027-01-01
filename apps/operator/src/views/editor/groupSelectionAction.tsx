@@ -1,5 +1,6 @@
 import { fmtShortcut } from '../../components/ContextMenu.tsx';
-import { groupCommandFor, groupSelection, ungroupSelection } from './actions.ts';
+import { groupSelection } from './actions.ts';
+import { groupCommandFor, ungroupSelection } from './actions/groups.ts';
 import { useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import { registerSelectionAction } from './objectSections.ts';

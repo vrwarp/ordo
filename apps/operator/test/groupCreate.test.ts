@@ -2,7 +2,8 @@
 import { Slide as SlideSchema, type SlideObject } from '@ordo/domain';
 import { clampSlide } from '@ordo/renderer/clamp.ts';
 import { describe, expect, it } from 'vitest';
-import { groupCommandFor, groupSelection, ungroupSelection } from '../src/views/editor/actions.ts';
+import { groupSelection } from '../src/views/editor/actions.ts';
+import { groupCommandFor, ungroupSelection } from '../src/views/editor/actions/groups.ts';
 import {
   openPresentation,
   selectObjects,

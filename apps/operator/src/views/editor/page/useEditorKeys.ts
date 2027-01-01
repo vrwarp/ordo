@@ -29,18 +29,18 @@ import {
   fillPictureFrame,
   tryPasteObjectsFromClipboard,
   tryPasteSlidesFromClipboard,
-  ungroupSelection,
   lockSelection,
   selectAllOnSlide,
   groupSelection,
-  groupCommandFor,
   writeLastObjectClip,
   writeLastSlideClip,
   writeLastTableCellClip,
 } from '../actions.ts';
+import { groupCommandFor, ungroupSelection } from '../actions/groups.ts';
 import { lockShortcut, selectionShortcut } from '../selectionKeys.ts';
 import { moveToCell } from '../canvas/tables.ts';
-import { escapeSelection } from '../ops/group.ts';
+import { escapeFromPair, pairSelected } from '../ops/shapeText.ts';
+import { typeInShape } from '../actions/shapeText.ts';
 import { uploadFiles } from '../../library/mediaShared.tsx';
 import {
   canEditorClipboard,
@@ -479,6 +479,14 @@ export function useEditorKeys({
         nudge(d[0]!, d[1]!);
         return;
       }
+      if (
+        e.key === 'Enter' &&
+        (st.objectIds.length === 1 || pairSelected(currentSlide()?.objects ?? [], st.objectIds)) &&
+        typeInShape(o.id)
+      ) {
+        e.preventDefault();
+        return;
+      }
       if (e.key === 'Enter' && o.type === 'text') {
         e.preventDefault();
         startInlineEditing(o.id);
@@ -495,7 +503,7 @@ export function useEditorKeys({
         stopInlineEditing();
         // 0.18 ES3 (`GROUP_INSIDE_ON`): a member selected alone goes up to its group first.
         const cur = currentSlide();
-        const up = tools.groupInside && cur ? escapeSelection(cur, st.objectIds) : undefined;
+        const up = tools.groupInside && cur ? escapeFromPair(cur, st.objectIds) : undefined;
         if (up) selectObjects(up.ids, up.primary);
         else selectObject(undefined);
       }

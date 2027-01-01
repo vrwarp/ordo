@@ -1,31 +1,19 @@
 import {
   type BuildEffect,
   type BuildEffectName,
-  buildFollows,
   buildOf,
   buildTimeline,
   BUILD_MAX,
-  type Presentation,
   type Slide,
   type SlideObject,
 } from '@ordo/domain';
 import { FROM, OPEN, type SideChoice, STRIPS } from '../../../lib/transitions.ts';
-import { findSlide } from '../ops.ts';
-import { withEverySlide } from './common.ts';
+import { pairOf } from './shapeText.ts';
 
 /*
  * What moves on a slide and how it comes in (design/36), as the Motion panel edits it. A row of the panel is one
  * thing with one effect; a text that comes in one paragraph at a time is one row of several effects.
  */
-
-/** `next` with every slide's effects following its objects and lines (`buildFollows`); `next` itself when none move. */
-export function followBuilds(was: Presentation, next: Presentation): Presentation {
-  return withEverySlide(next, (s) => {
-    if (!s.build?.length) return s;
-    const pos = findSlide(was, s.id);
-    return buildFollows(pos ? was.sections[pos.si]?.slides[pos.i] : undefined, s);
-  });
-}
 
 /** One row: effects `from` to `to` of the slide's build. */
 export type MotionRow = {
@@ -35,6 +23,8 @@ export type MotionRow = {
   /** The object, unless the file named one ordo has not. */
   object?: SlideObject;
   byPara: boolean;
+  /** A shape's, its words coming in with it: the rest of the row follows its first effect. */
+  words?: boolean;
   /** When it plays: '3', '1–4', 'with', 'after'. */
   when: string;
 };
@@ -59,14 +49,27 @@ export function motionRows(slide: Slide): MotionRow[] {
         if (i > from && n.start !== build[from + 1]!.start) break;
         i++;
       }
+    // A shape and its words, side by side, are one thing that moves.
+    const pair = e.target?.paras ? undefined : pairOf(slide.objects, e.target?.objectId);
+    const mate = build[i + 1];
+    const words =
+      !!pair &&
+      mate?.start === 'with' &&
+      !mate.target?.paras &&
+      !(mate.delayMs ?? 0) === !(e.delayMs ?? 0) &&
+      mate.target?.objectId !== e.target?.objectId &&
+      pairOf(slide.objects, mate.target?.objectId) === pair &&
+      alike(e, mate);
+    if (words) i++;
     const a = steps[from]!;
     const b = steps[i]!;
     rows.push({
       from,
       to: i,
       effect: e,
-      object: slide.objects.find((o) => o.id === e.target?.objectId),
+      object: words ? pair.shape : slide.objects.find((o) => o.id === e.target?.objectId),
       byPara: !!e.target?.paras,
+      ...(words ? { words } : {}),
       when:
         e.start !== 'click' && a === b
           ? e.start === 'with'
@@ -108,8 +111,8 @@ export function paragraphs(o: SlideObject | undefined): [number, number][] {
 /** Give a row another effect, time or side. */
 export const patchRow = (s: Slide, row: MotionRow, patch: Partial<BuildEffect>): Slide =>
   onRow(s, row, (own) =>
-    own.map((e) => {
-      const next = { ...e, ...patch };
+    own.map((e, i) => {
+      const next = { ...e, ...patch, ...(row.words && i ? { start: 'with' as const } : {}) };
       for (const k of ['dir', 'out', 'turnDeg', 'delayMs'] as const)
         if (next[k] === undefined) delete next[k];
       return next;
