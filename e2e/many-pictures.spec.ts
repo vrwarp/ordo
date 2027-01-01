@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import type { Presentation, Slide, SlideObject } from '../packages/domain/src/index.ts';
+import { closeContextsAfterEach } from './contexts.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { decodePng, type Pixels } from './png.ts';
@@ -97,6 +98,7 @@ const png = (page: Page, i: number) =>
   }, colour(i));
 
 test.describe.configure({ mode: 'serial' });
+closeContextsAfterEach(test);
 
 test.beforeAll(async ({ browser }) => {
   hub = await liteHub(PORT, 'on');
