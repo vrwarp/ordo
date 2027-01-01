@@ -45,7 +45,10 @@ Trigger: the operator's WebSocket closes, or goes 9 s without a `time.pong` whil
 every 3 s; 30 s when idle), and does not reconnect within the 5 s grace (1 s for a hub that went silent, which took 9 s to notice: design/42 J9). Liveness is judged once a second by
 the time since the last pong. A check that runs more than 2 s late (the operator's own thread was blocked: a
 long task, a garbage collection) does not judge: pongs may be queued behind it, so it pings and judges one
-ping period later, at most 12 s after the last pong; a dead hub is still lost within 12 s. A hub that answers with `bye unauthorized` or
+ping period later, at most 12 s after the last pong; a dead hub is still lost within 12 s. Before its welcome a
+connection has no pong to be judged by: every window gives up an attempt without one after 10 s (`ATTEMPT_MS`, handshake and
+welcome together), then 20 s and at most 30 s for the ones after it, so a hub that is only slow is waited for. An
+attempt given up is no loss: nothing is told of it, and the next follows after the usual backoff. A hub that answers with `bye unauthorized` or
 `forbidden` (an expired session) is not lost: the grace is not armed, the outputs stay on the hub,
 and the operator signs in again ([design/15](15-operator-app.md), Session expiry). Outputs enter degraded mode when
 their own socket closes and they receive a `fallback.hello` from the operator. A refusal that arrives while
