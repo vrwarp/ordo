@@ -1,6 +1,7 @@
 # Design 50: Deck templates
 
-Status: planned (2027-01-01), for the owner to read. Nothing here is built, except where it says "today".
+Status: planned (2027-01-01), for the owner to read. Nothing here is built, except where it says "today". The journeys are in
+[prd/18](../prd/18-deck-templates.md), and what they found is at its end.
 
 Packages and apps involved:
 
