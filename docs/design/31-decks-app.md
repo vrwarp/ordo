@@ -158,7 +158,8 @@ Sizes are Claude Code sessions, as in [milestones.md](../milestones.md), and are
 
 - **Saves by itself**, two seconds after the last change, through an outbox like the playlists'
   (`state/playlistOutbox.ts`). The Save button gives way to "Saved", "Saving…" and "Offline: not saved yet"; an
-  unsaved draft survives a reload, as today (`draftJournal.ts`).
+  unsaved draft survives a reload, as today (`draftJournal.ts`), and is saved then without a question unless somebody else
+  changed the deck (design/15 "Unsaved drafts across tabs and reloads").
 - **Saves by slide.** Today a save sends the whole presentation with its revision, and two people saving every
   few seconds would refuse each other. A new hub route saves one slide, so two people on different slides never
   collide; order, sections and the deck look keep the whole-deck save.

@@ -454,6 +454,157 @@ describe('a reload with the editor open', () => {
   });
 });
 
+describe('a draft that never reached the hub, in Decks', () => {
+  /** The page locks of the browser: what is in `open` is held by a tab that is still there. */
+  const open = new Set<string>();
+  const WORDS = 'An hour of work';
+  const SAVED = 'Saved changes you made earlier to “An hour of work”.';
+  const https = () =>
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (name: string, ...rest: unknown[]) => {
+          if (name.startsWith('ordo-page-')) open.add(name);
+          return (rest.at(-1) as () => unknown)();
+        },
+        query: async () => ({ held: [...open].map((name) => ({ name })) }),
+      },
+    });
+  const crash = async (title = WORDS) => {
+    decks();
+    library(EDIT);
+    openPresentation(deck());
+    rename(title);
+    await journalFlushNow();
+    load();
+    open.clear();
+  };
+  const hubHas = (p: Presentation, put: (r: Sent) => Answer | Promise<Answer> = saves) =>
+    hub((r) => (r.method === 'PUT' ? put(r) : [200, p]));
+  const start = async () => {
+    const asked = vi.spyOn(confirmMod, 'choiceDialog').mockResolvedValue('discard' as never);
+    await checkStartupDraftRecovery('edit');
+    return asked.mock.calls.length;
+  };
+  const drafts = async () => (await journalReadAll()).filter((d) => d.entry.kind === 'presentation');
+  beforeEach(() => {
+    open.clear();
+    https();
+  });
+
+  it('is saved without a question when nobody changed the deck, as a version of its own, and it is said then', async () => {
+    await crash();
+    const sent = hubHas(deck());
+    expect(await start()).toBe(0);
+    expect(toasts()).toEqual([]);
+    expect((await drafts()).map((d) => (d.entry.draft as Presentation).title)).toEqual([WORDS]);
+    expect(await item()!.keep!()).toBe(true);
+    const put = sent.find((r) => r.method === 'PUT')!;
+    expect(put.body).toMatchObject({ title: WORDS, rev: 3 });
+    expect(put.path).not.toContain('auto=1');
+    expect(toasts()).toEqual([SAVED]);
+    expect(await drafts()).toEqual([]);
+    // The next save is an ordinary one, and says nothing.
+    openPresentation({ ...deck({ title: WORDS }), rev: 4 });
+    rename('And more');
+    expect(await save()).toBe(true);
+    expect(sent.at(-1)!.path).toContain('auto=1');
+    expect(toasts()).toEqual([SAVED]);
+  });
+
+  it('stays until the hub has it: a save that fails keeps it, for the next try and the next start', async () => {
+    await crash();
+    hubHas(deck(), () => 'away');
+    expect(await start()).toBe(0);
+    expect(await item()!.keep!()).toBe(false);
+    expect(toasts()).toEqual([]);
+    expect(await drafts()).toHaveLength(1);
+    load();
+    open.clear();
+    hubHas(deck());
+    expect(await start()).toBe(0);
+    expect(await item()!.keep!()).toBe(true);
+    expect(toasts()).toEqual([SAVED]);
+    expect(await drafts()).toEqual([]);
+  });
+
+  it('meets somebody who saves right after the look: theirs stays, and mine beside it', async () => {
+    await crash();
+    const theirs = { ...deck(), rev: 4 };
+    theirs.sections = [
+      {
+        ...theirs.sections[0]!,
+        slides: [{ id: 'one', objects: [], notes: 'theirs' }, theirs.sections[0]!.slides[1]!],
+      },
+    ];
+    const sent = hubHas(deck(), (r) =>
+      r.body!.rev === 4 ? saves(r) : [409, { error: { code: 'conflict', message: 'x', current: theirs } }],
+    );
+    expect(await start()).toBe(0);
+    expect(await item()!.keep!()).toBe(true);
+    const last = sent.filter((r) => r.method === 'PUT').at(-1)!.body!;
+    expect(last).toMatchObject({ rev: 4, title: WORDS });
+    expect(notesOf(last)).toEqual(['theirs', 'two']);
+  });
+
+  it('is asked about when somebody else changed the deck, or the hub does not say', async () => {
+    await crash();
+    const sent = hubHas({ ...deck({ title: 'Theirs' }), rev: 4 });
+    expect(await start()).toBe(1);
+    expect(sent.filter((r) => r.method === 'PUT')).toEqual([]);
+    await crash();
+    hub(() => 'away');
+    expect(await start()).toBe(1);
+  });
+
+  it('is asked about when the deck may only be viewed now', async () => {
+    await crash();
+    library({ ...EDIT, can: 'view' });
+    hubHas(deck());
+    expect(await start()).toBe(1);
+  });
+
+  it('is asked about when two pages left one of the same deck', async () => {
+    await crash();
+    openPresentation(deck());
+    note('two', 'more');
+    await journalFlushNow();
+    load();
+    open.clear();
+    hubHas(deck());
+    expect(await start()).toBe(1);
+  });
+
+  it('of a tab that is open is left to it; without https nobody can tell, and it is asked about', async () => {
+    await crash();
+    const [d] = await drafts();
+    open.add(`ordo-page-${d!.entry.page}`);
+    const sent = hubHas(deck());
+    expect(await start()).toBe(0);
+    expect(sent).toEqual([]);
+    expect(await drafts()).toHaveLength(1);
+
+    vi.stubGlobal('navigator', {});
+    resetDraftRecoveryForTests();
+    expect(await start()).toBe(1);
+    expect(sent.filter((r) => r.method === 'PUT')).toEqual([]);
+  });
+
+  it('is asked about when it waits for Done on a phone', async () => {
+    await crash();
+    const [d] = await drafts();
+    await journal.set(d!.key, { ...d!.entry, hub: { rev: 1, same: true } });
+    hubHas(deck());
+    expect(await start()).toBe(1);
+  });
+
+  it('in Booth is always asked about', async () => {
+    await crash();
+    startApp('booth');
+    hubHas(deck());
+    expect(await start()).toBe(1);
+  });
+});
+
 describe('the name others see', () => {
   const maria = { id: 'm', name: 'Maria', until: '2099-01-01' };
   it('stays the person’s when the sign-in ends over the open deck, and is not asked for then', () => {

@@ -42,6 +42,12 @@ export function putsInDraft(id: string, draftRev: number | undefined): void {
 }
 
 /**
+ * Drafts of an earlier visit that Decks put back without asking (`draftRecovery.ts`), by deck: what is said once the hub
+ * has all of it. Such a save is a version of its own in the history, so the one before it stays there.
+ */
+export const putBack = new Map<string, () => void>();
+
+/**
  * `sent` is on the hub as `saved`: whatever holds the deck now goes on from there, with what was typed since. The deck may
  * have been opened, or left, while the save ran.
  */
@@ -55,6 +61,10 @@ function saveLanded(saved: Presentation, sent: Presentation): void {
   const typedSince = (draft: Presentation | undefined) =>
     !!draft && draft !== sent && isDraftDirty(saved, draft);
   const cur = useEditor.getState();
+  if (!typedSince(cur.id === saved.id ? cur.draft : sessions.get(saved.id)?.draft)) {
+    putBack.get(saved.id)?.();
+    putBack.delete(saved.id);
+  }
   if (cur.id === saved.id) {
     const dirty = typedSince(cur.draft);
     useEditor.setState({
@@ -107,7 +117,7 @@ function saveFailed(sent: Presentation, e: unknown): void {
 function saveQuery(id: string): string {
   const put = puttingIn.get(id);
   const q = [
-    ...(autoSave && !waits && put === undefined ? ['auto=1'] : []),
+    ...(autoSave && !waits && put === undefined && !putBack.has(id) ? ['auto=1'] : []),
     ...(autoSave ? [`by=${encodeURIComponent(autoSave.by())}`] : []),
     ...(put === undefined ? [] : [`draft=${put}`]),
   ];
@@ -304,6 +314,7 @@ export async function savePresentationById(
           const nothingLeft = same(content(r.merged), content(theirs));
           sess.history.rebase((snapshot) => merge(snapshot).merged);
           if (nothingLeft) {
+            putBack.delete(id);
             const lib = useLibrary.getState().data.presentations.find((x) => x.id === theirs.id);
             if (!lib || lib.rev < theirs.rev) upsertLocal('presentations', theirs);
             sessions.delete(id);
@@ -429,6 +440,7 @@ export function mergeTheirs(
   if (!r.merged) return r.conflicts;
   if (kept?.second.length) autoSave?.onSecond?.(kept.second);
   const nothingLeft = same(content(r.merged), content(theirs));
+  if (nothingLeft) putBack.delete(theirs.id);
   history.rebase((snapshot) => merge(snapshot).merged);
   useEditor.setState({
     base: theirs,

@@ -38,6 +38,7 @@ export {
 export { openChartGrid, closeChartGrid, chartGridOpen } from './store/chartGrid.ts';
 export { type AutoSave, setAutoSave } from './store/autosave.ts';
 export {
+  putBack,
   putsInDraft,
   save,
   savePresentationById,

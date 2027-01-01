@@ -372,12 +372,20 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   stores (and for a live service: "Leaving during a service" below), bypassed after flushing `JsonStore('ordo-drafts')` during automated `bye: version` hub updates and explicit
   `Discard & Sign out`. On startup (once the library has loaded and while no service runs live on this PC),
   `checkStartupDraftRecovery` drops journal entries that already match the hub (a deck is asked of the hub itself, for 3 s at most:
-  the library may be this computer's older copy, from before a save that landed as the page was left) and prompts `Restore unsaved drafts?`
+  the library may be this computer's older copy, from before a save that landed as the page was left), puts back and saves what Decks can without asking (next), and prompts `Restore unsaved drafts?`
   (`[Restore]` / `[Discard all]`). On a device that runs services the prompt waits until the page knows the live
   state (`mayPromptRecovery`: the hub's first `live.state` since the load, `stateKnown`; with the hub unreachable,
   the startup wait and what the core restored), and looks again just before the dialog opens: decided on the empty
   state a reloaded page starts with, it covered the live view in the middle of a service and kept Right and Escape
   to itself until it was answered.
+- **Decks asks only when there is something to decide** (`unasked`, draftRecovery.ts). It saves every change by itself, so a draft whose save never
+  reached the hub is put back and saved, and "Saved changes you made earlier to “<deck>”." is said once the hub has it
+  (`putBack`, store/save.ts). Only where nobody else changed the deck: the hub answers, and has the version the draft was made from, or this
+  page's own save that got no answer. It is saved on that version, so somebody who saves in between is met as at any save (409,
+  then merged, both versions of a slide kept), and as a version of its own in the history, not folded into an earlier automatic one. The old
+  entry goes when this page's own is in the journal, and that one when the hub has the deck. It asks as before when somebody else changed
+  the deck, this person may no longer change it or it is gone, the hub does not say, two pages left a draft of it, the page has unsaved changes in
+  it, it waits for Done on a phone, or the page that wrote it may be open still (`surelyLeft`: without https nobody can tell). Booth always asks.
 - **Whose draft it is.** Two tabs may hold unsaved work on one deck, and a reloaded page opens the deck again before anybody has answered for the
   draft of the page before it. So the journal knows which page load wrote an entry (`owners`): a page writes and removes only its own,
   and moves another's aside to `<key>#<page>` before it takes the plain key. `Restore` takes them oldest first. A deck that somebody has typed in again since gets both, box by box; where they meet, Decks keeps
@@ -1412,7 +1420,7 @@ it (the hub does not accept HEIC), videos as MOV or MP4.
 ## Media library
 
 The Media tab hides the pictures imports make for presentations (pages tagged `document`, native-import
-pictures tagged `pptx`) unless 'Slide pictures' is ticked (design/27 §11 item 15). Deleting
+pictures tagged `pptx`) unless 'Slide images' is ticked (design/27 §11 item 15). Deleting
 media that stored presentations or playlists use (a playlist's media item, an item's background or its
 music) names them in the confirmation first, since a missing picture or media item refuses goLive and
 missing music leaves the pre-service loop silent: the hub answers such a `DELETE /media/:id` with 409

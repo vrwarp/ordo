@@ -10,6 +10,7 @@ import {
   journalReadAll,
   ownKey,
   type StoredDraft,
+  surelyLeft,
 } from './draftJournal.ts';
 import { useLibrary } from './library.ts';
 import { restorePlaylistDraftFromJournal } from './playlistOutbox.ts';
@@ -149,22 +150,38 @@ export async function draftsLeft(
 const ASK_HUB_MS = 3000;
 
 /**
- * Whether the hub has this draft as it is. The library may be this computer's older copy, or from just before a save that
- * was on its way when the page was left: a save that landed is nothing to ask about. Not known: false, and it is asked.
+ * The deck of a draft as the hub has it now, if it says so in time. The library may be this computer's older copy, or from
+ * just before a save that was on its way when the page was left.
  */
-async function hubHas({ entry }: StoredDraft): Promise<boolean> {
-  if (entry.kind !== 'presentation') return false;
+async function onHub({ entry }: StoredDraft): Promise<Presentation | undefined> {
+  if (entry.kind !== 'presentation') return undefined;
   const now = api<Presentation>(`/presentations/${encodeURIComponent(entry.id)}`).catch(() => undefined);
-  const late = new Promise<undefined>((r) => setTimeout(r, ASK_HUB_MS));
-  const remote = await Promise.race([now, late]);
-  return !!remote && same(presContent(entry.draft), presContent(remote));
+  return Promise.race([now, new Promise<undefined>((r) => setTimeout(r, ASK_HUB_MS))]);
+}
+
+/**
+ * Whether Decks puts a draft back and saves it without asking: nobody but this person changed the deck since (the hub has the
+ * version the draft was made from, or one this person sent without getting an answer), and the page that wrote it is gone for
+ * certain. `others`: every draft there is. One that waits for Done on a phone is not for the deck yet.
+ */
+async function unasked(d: StoredDraft, remote: Presentation | undefined, others: readonly StoredDraft[]) {
+  const { entry } = d;
+  if (entry.kind !== 'presentation' || entry.hub || !remote || typeof entry.base.rev !== 'number')
+    return false;
+  // The first save without an answer that the hub stored is the version right after.
+  const own =
+    remote.rev === entry.base.rev + 1 && entry.sent?.some((x) => same(presContent(x), presContent(remote)));
+  if (remote.rev !== entry.base.rev && !own) return false;
+  const two = others.some((x) => x !== d && x.entry.kind === 'presentation' && x.entry.id === entry.id);
+  if (two || useUnsaved.getState().items[`pres:${entry.id}`]) return false;
+  return surelyLeft(d);
 }
 
 /**
  * Inspect `ordo-drafts` once the library has loaded (and no live service is running on this operator PC,
- * so a modal never blocks live keys). Drops entries that already match the hub, and prompts
- * "Restore unsaved drafts? [Restore] [Discard all]" when unrecovered work remains. `stillClear` is asked again
- * just before the dialog opens (reading the drafts takes a moment, and a service may have gone live in it): when
+ * so a modal never blocks live keys). Drops entries that already match the hub, saves what Decks can without asking
+ * (`unasked`), and prompts "Restore unsaved drafts? [Restore] [Discard all]" when unrecovered work remains. `stillClear` is
+ * asked again just before the dialog opens (reading the drafts takes a moment, and a service may have gone live in it): when
  * it says no, nothing opens and the next call checks afresh.
  */
 export async function checkStartupDraftRecovery(
@@ -175,9 +192,19 @@ export async function checkStartupDraftRecovery(
   checkedThisLoad = true;
 
   const { drafts, asCopies } = await draftsLeft(role);
-  const saved = await Promise.all(drafts.map(hubHas));
-  for (const [i, d] of drafts.entries()) if (saved[i]) journalDrop(d);
-  const recoverable = drafts.filter((_, i) => !saved[i]);
+  const recoverable: StoredDraft[] = [];
+  const quiet: StoredDraft[] = [];
+  const now = await Promise.all(drafts.map(onHub));
+  for (const [i, d] of drafts.entries()) {
+    const remote = now[i];
+    // A save that landed is nothing to ask about.
+    if (d.entry.kind === 'presentation' && remote && same(presContent(d.entry.draft), presContent(remote)))
+      journalDrop(d);
+    else if (thisApp() === 'decks' && !asCopies.has(d.key) && (await unasked(d, remote, drafts)))
+      quiet.push(d);
+    else recoverable.push(d);
+  }
+  if (quiet.length) await restoreDrafts(quiet, true);
   if (recoverable.length === 0) return;
   if (!stillClear()) {
     checkedThisLoad = false;
@@ -209,9 +236,12 @@ export async function checkStartupDraftRecovery(
 /**
  * Puts drafts back: into the page they are edited on, unsaved, or into a copy where the deck cannot be changed by this
  * person. Looked at again now, since the question may have stood open while a deck was taken away. What could not be
- * restored stays in the journal; answers its label.
+ * restored stays in the journal; answers its label. `quiet`: nobody was asked, and it is said when the hub has it.
  */
-export async function restoreDrafts(items: readonly StoredDraft[]): Promise<string | undefined> {
+export async function restoreDrafts(
+  items: readonly StoredDraft[],
+  quiet = false,
+): Promise<string | undefined> {
   const hasPres = items.some((r) => r.entry.kind === 'presentation');
   const editorMod = hasPres ? await import('../views/editor/editorStore.ts') : undefined;
   // In Decks what comes back is saved at once, from whatever page this is (decks/unsavedDecks.ts).
@@ -256,6 +286,10 @@ export async function restoreDrafts(items: readonly StoredDraft[]): Promise<stri
         }
         continue;
       }
+      if (quiet)
+        editorMod?.putBack.set(entry.id, () =>
+          toast(`Saved changes you made earlier to “${title || 'Untitled presentation'}”.`, 'ok', 8000),
+        );
       if (
         !editorMod?.restorePresentationDraftFromJournal(
           entry.id,
@@ -266,6 +300,7 @@ export async function restoreDrafts(items: readonly StoredDraft[]): Promise<stri
           entry.sent,
         )
       ) {
+        editorMod?.putBack.delete(entry.id);
         not(
           entry,
           `“${title}” was also changed on this page, so the older draft wasn’t applied. It has been kept and will be offered again next time.`,
@@ -294,11 +329,14 @@ export async function restoreDrafts(items: readonly StoredDraft[]): Promise<stri
       else restorePlaylistDraftFromJournal(entry.id, entry.baseRev, entry.draft, entry.base, entry.sent);
     }
     restored++;
-    // It is this page's own draft now.
-    journalDrop(item);
+    // It is this page's own draft now. Where nobody was asked, the old one goes only when this page's is kept.
+    if (quiet && entry.kind === 'presentation') {
+      if ((await journalReadAll()).some((x) => ownKey(x) === `pres:${entry.id}`)) journalDrop(item);
+      if (!editorMod?.unsavedOf(entry.id)?.dirty) editorMod?.putBack.delete(entry.id);
+    } else journalDrop(item);
   }
 
-  if (restored)
+  if (restored && !quiet)
     toast(restored === 1 ? 'Restored 1 unsaved draft.' : `Restored ${restored} unsaved drafts.`, 'ok');
   return failed;
 }
