@@ -125,6 +125,10 @@ Resizable 3-column split (`SplitPane` default `260px | 1fr | 340px`, min `200px 
      - **Master audio trim:** Compact `−` `0 dB` `+` `Mute` strip.
      - **`CLEAR ALL [F2]` button (`36px` height):** Crimson button on the far right with an animated `1 s` hold-progress fill bar across the button face when held (`HoldGuard`).
 
+5. **Under a finger (an iPad, an Android tablet)**
+   - Up to `1000px` wide (upright, or beside another app) the playlist runs down the left side, the slides have the rest of the width, and the monitors and the stage's tools lie side by side below the slides. These parts have no dividers. The bottom bar has two rows, `Blank slide` and `Clear all` on the lower one; nothing in it, in the top bar or in the navigation lies off the screen.
+   - Wider, the three columns stay. The monitors give way so that the stage's tools keep at least `200px`, and a finger drags the dividers.
+
 ### 5.2 `Playlists` prep view (`views/playlists/*`)
 
 Replace the scrolling stacked-card center document with a fixed 4-pane desktop workspace (`SplitPane` default `190px | 250px | 1fr | 270px`; on viewports `< 1180px`, Col 1 collapses into a header dropdown selector):

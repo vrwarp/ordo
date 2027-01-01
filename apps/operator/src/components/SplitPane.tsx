@@ -4,6 +4,7 @@ export type SplitPanel = {
   id: string;
   /** Initial pixel size. Omit (or pass undefined) for the flexible `1fr` center panel. */
   size?: number;
+  /** The smallest it gets, px. On the flexible panel: the panels beside it give way to keep it. */
   min?: number;
   max?: number;
   className?: string;
@@ -98,8 +99,14 @@ export function SplitPane({
     setDraggingIdx(idx);
 
     const startPos = direction === 'horizontal' ? e.clientX : e.clientY;
-    const startLeft = leftFixed ? (sizeOf(left) ?? left.size!) : 0;
-    const startRight = rightFixed ? (sizeOf(right) ?? right.size!) : 0;
+    // The size it is drawn at: less than its own where the flexible panel's `min` takes the room.
+    const drawn = (cell: Element | null | undefined, p: SplitPanel) => {
+      const box = cell?.getBoundingClientRect();
+      const px = box && (direction === 'horizontal' ? box.width : box.height);
+      return px ? Math.round(px) : (sizeOf(p) ?? p.size!);
+    };
+    const startLeft = leftFixed ? drawn(el.previousElementSibling, left) : 0;
+    const startRight = rightFixed ? drawn(el.parentElement?.nextElementSibling?.firstElementChild, right) : 0;
 
     const onMove = (ev: PointerEvent) => {
       const delta = (direction === 'horizontal' ? ev.clientX : ev.clientY) - startPos;
@@ -139,6 +146,7 @@ export function SplitPane({
   };
 
   const isH = direction === 'horizontal';
+  const gives = panels.some((p) => p.size === undefined && p.min) ? 1 : 0;
 
   return (
     <div
@@ -149,8 +157,13 @@ export function SplitPane({
         const px = sizeOf(p);
         const panelStyle: CSSProperties =
           px !== undefined
-            ? { flex: `0 0 ${px}px`, [isH ? 'width' : 'height']: px, minWidth: 0, minHeight: 0 }
-            : { flex: '1 1 0%', minWidth: 0, minHeight: 0 };
+            ? { flex: `0 ${gives} ${px}px`, [isH ? 'width' : 'height']: px, minWidth: 0, minHeight: 0 }
+            : {
+                flex: '1 1 0%',
+                minWidth: 0,
+                minHeight: 0,
+                ...(p.min ? { flexShrink: 0, [isH ? 'minWidth' : 'minHeight']: p.min } : {}),
+              };
         const nextPanel = panels[i + 1];
         return (
           <div key={p.id} style={{ display: 'contents' }}>

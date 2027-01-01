@@ -114,6 +114,8 @@ export function LiveView() {
                     },
                     {
                       id: 'stage-tools',
+                      // On a touch screen the monitors give way: its tabs, a field and a row of 44 px buttons.
+                      min: coarse ? 200 : undefined,
                       content: <StageTools />,
                     },
                   ]}
