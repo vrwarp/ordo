@@ -4,7 +4,7 @@
  * parses, so no other module deals with Strict URIs, a deck's own choice of prefixes, or both branches of an
  * `mc:AlternateContent`.
  *
- * - **Strict → Transitional** (port of `pptx-render/src/annotate/repair.ts` `strictToTransitional`): namespace and
+ * - **Strict → Transitional** (port of the removed pptx-render package's `strictToTransitional`): namespace and
  *   relationship-type URIs under `http://purl.oclc.org/ooxml/` become their Transitional form wherever they are
  *   an attribute value (declarations, `Type`, `a:graphicData uri`), and in DrawingML/PresentationML parts a
  *   Strict percentage (`val="90%"`) becomes thousandths (`val="90000"`).

@@ -29,7 +29,8 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 
 FROM node:22-bookworm-slim AS runtime
 ARG VERSION=dev
-LABEL org.opencontainers.image.title="ordo-hub" org.opencontainers.image.version=$VERSION
+LABEL org.opencontainers.image.title="ordo-hub" org.opencontainers.image.version=$VERSION \
+      org.opencontainers.image.licenses="Apache-2.0"
 # Fonts (design/27 §10): metric-compatible substitutes (Carlito, Caladea, Liberation), the Noto script
 # fallbacks and Inter. The hub registers them as bundled library fonts (ORDO_FONTS_DIR) and LibreOffice draws
 # with the same files. They are SIL OFL 1.1; DejaVu, a general fallback face that is not served, is under the
@@ -69,6 +70,8 @@ COPY --from=build --chown=node:node /src/apps/output/dist /app/apps/output/dist
 COPY --from=build --chown=node:node /src/apps/stage/dist /app/apps/stage/dist
 COPY --from=build --chown=node:node /src/apps/cast/dist /app/apps/cast/dist
 COPY --from=build --chown=node:node /src/apps/band/dist /app/apps/band/dist
+# ordo's licence and the notices of what its bundles carry (tools/third-party-notices.mjs).
+COPY LICENSE NOTICE THIRD-PARTY-NOTICES.md /app/
 RUN mkdir -p /data && chown node:node /data
 ENV NODE_ENV=production \
     ORDO_DATA=/data \

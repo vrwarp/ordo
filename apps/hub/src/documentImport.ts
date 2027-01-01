@@ -7,20 +7,13 @@ import type { HubTools } from './tools.ts';
 
 /**
  * What `POST /import/document` does with a PowerPoint (design/27 §2, §3.2): 'native' (the default) imports
- * editable slides (`pptx-native`); 'libreoffice' and 'pptx-preview' (accepted until design/27 M8 retires it)
- * import one picture per slide (`document`). 'native' exists only in this form field and the job payload:
+ * editable slides (`pptx-native`); 'libreoffice' imports one picture per slide (`document`). 'pptx-preview',
+ * a renderer since removed, is still accepted from old clients and imports natively. 'native' exists only in this form field and the job payload:
  * the stored `PptxRenderer` is not widened, and native imports record `source.native` instead.
  */
 export const DocumentImportRenderer = z.enum(['native', 'libreoffice', 'pptx-preview']);
-/**
- * 0.16.0 HD-6 (design/27 M8 exit): a 'pptx-preview' request imports natively. The retirement gate (native >=
- * pptx-preview on every worship feature row and >= 95% native class) was met in deepen 2 (99.9 % native); on in 0.16.0
- * (owner 2026-12-21T08:40Z, the track's recommendation), switch only: the pptx-preview code and dependency stay. Off =
- * 0.15.0 (a hub's `HubConfig.pptxPreviewRetired`, tests only).
- */
-export const PPTX_PREVIEW_RETIRED = true;
 export type DocumentImportForm = {
-  renderer: z.infer<typeof DocumentImportRenderer>;
+  renderer: 'native' | 'libreoffice';
   /** The native import's options; only the fields that were sent. */
   options: PptxImportOptions;
   /** `folderId`, and `aside=1`: archived from the start, for a deck only its slides are wanted of. */
@@ -80,15 +73,12 @@ export function documentKind(
 }
 
 /** `POST /import/document`'s form fields; an unknown value is refused (400), absent fields are defaults. */
-export function documentImportForm(
-  fields: Readonly<Record<string, string>>,
-  retired: boolean = PPTX_PREVIEW_RETIRED,
-): DocumentImportForm {
+export function documentImportForm(fields: Readonly<Record<string, string>>): DocumentImportForm {
   const own = (k: string) => (Object.hasOwn(fields, k) ? fields[k] : undefined);
-  const renderer = DocumentImportRenderer.safeParse(own('renderer') || 'native');
-  if (!renderer.success) throw badRequest('renderer must be native, libreoffice or pptx-preview');
-  // HD-6: retired, a 'pptx-preview' request (an old client's) is still accepted and imports natively.
-  if (retired && renderer.data === 'pptx-preview') renderer.data = 'native';
+  const asked = DocumentImportRenderer.safeParse(own('renderer') || 'native');
+  if (!asked.success) throw badRequest('renderer must be native or libreoffice');
+  // An old client's 'pptx-preview' request (the renderer is gone) imports natively.
+  const renderer = asked.data === 'libreoffice' ? 'libreoffice' : 'native';
   const options: PptxImportOptions = {};
   for (const key of ['extendBackgrounds', 'transitionSounds'] as const) {
     const v = own(key);
@@ -101,7 +91,7 @@ export function documentImportForm(
     ...(own('folderId') ? { folderId: own('folderId')!.slice(0, 200) } : {}),
     ...(own('aside') === '1' ? { archived: true } : {}),
   };
-  return { renderer: renderer.data, options, ...(Object.keys(into).length ? { into } : {}) };
+  return { renderer, options, ...(Object.keys(into).length ? { into } : {}) };
 }
 
 /** The wait a 503 asks for while LibreOffice is still being checked (`Retry-After`, s). */

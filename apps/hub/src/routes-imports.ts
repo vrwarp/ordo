@@ -15,7 +15,6 @@ import { CLIENT_SCENE_LIMITS } from './pptx/clientScene.ts';
 import { readHead, sniff } from './store.ts';
 import { validate } from './validate.ts';
 import {
-  PPTX_PREVIEW_RETIRED,
   documentImportForm,
   documentKind,
   needLibreOffice,
@@ -130,7 +129,7 @@ export function registerImportRoutes(app: FastifyInstance, hub: LibraryApiCtx, k
     // How a PowerPoint is imported (optional form fields): editable slides unless pictures are asked for.
     let form: DocumentImportForm;
     try {
-      form = documentImportForm(fields, hub.cfg.pptxPreviewRetired ?? PPTX_PREVIEW_RETIRED);
+      form = documentImportForm(fields);
       if (form.into?.folderId) lib.access.needFolder(req.viewer, form.into.folderId);
     } catch (e) {
       await cleanupFiles();
@@ -181,7 +180,7 @@ export function registerImportRoutes(app: FastifyInstance, hub: LibraryApiCtx, k
     if (sceneFile) await rm(sceneFile.path, { force: true });
     // A PDF is always pictures: the PowerPoint choice does not apply to it.
     const renderer = form.renderer === 'native' ? 'libreoffice' : form.renderer;
-    return reply.code(202).send(hub.imports.queueDocument(ref.hash, f.filename, kind, renderer, form.into));
+    return reply.code(202).send(hub.imports.queueDocument(ref.hash, f.filename, kind, form.into));
   });
 
   // What this hub's server tools allow (design/27 M9: LibreOffice is optional): the operator offers only what

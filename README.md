@@ -98,7 +98,7 @@ the operator carrying the outputs until the restarted hub adopts the state.
 | `ORDO_ALLOWED_HOSTS`      | none                   | Extra hostnames the hub answers for besides the domain, `localhost`, and loopback (comma- or space-separated, e.g., the NAS's LAN IP); others get 421    |
 | `ORDO_SINGLE_PROCESS`     | unset                  | `1` runs the hub as one process instead of the supervisor with a live and a library process (same as `node main.js --single`; development and diagnosis) |
 | `ORDO_CPU_WORKERS`        | `1`                    | Worker threads (1 to 8) in the library process for CPU-heavy parsing (ProPresenter, PowerPoint, fonts); each has a 512 MB heap                           |
-| `ORDO_CHROMIUM`           | `chromium`             | Headless Chromium (`/usr/bin/chromium` in the image): renders complex multi-point shapes at import (and the legacy pptx-preview renderer if enabled)     |
+| `ORDO_CHROMIUM`           | `chromium`             | Headless Chromium (`/usr/bin/chromium` in the image): renders complex multi-point shapes at import                                                       |
 | `ORDO_CHROMIUM_SANDBOX`   | unset                  | `1` keeps Chromium's sandbox (needs user namespaces, which containers usually lack)                                                                      |
 
 ## Release
@@ -137,3 +137,20 @@ These cannot be verified in CI and are the rehearsal gates in [docs/milestones.m
 
 3. Synology DDNS resolves the role subdomains and DSM issues the wildcard certificate ([deploy/README.md](deploy/README.md)).
 4. A volunteer runs a full rehearsal alone from the printed checklist (operator app → Checklist).
+
+## License
+
+ordo is licensed under the [Apache License 2.0](LICENSE). Some files keep other licenses:
+
+- `packages/pptx-scene/src/tablestyles.ts` and `packages/renderer/src/geom/markers.ts` are ports of LibreOffice code,
+  under the MPL 2.0.
+- The vendored data, fonts, emoji, and file schemas keep the licenses beside them (`third_party`, `apps/hub/assets`,
+  `packages/importers/proto`).
+- The decks in `reference/golden-pptx` belong to their authors. ordo's license does not cover them.
+
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists everything ordo's builds include. After changing a dependency,
+write it again:
+
+```bash
+node tools/third-party-notices.mjs
+```

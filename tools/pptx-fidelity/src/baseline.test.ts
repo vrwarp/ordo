@@ -10,12 +10,12 @@ describe('compareBaseline', () => {
     }));
 
   it('compares native scores as ordo draws the slides, whichever way each run drew them', () => {
-    const base = [{ name: 'd', nativeSsim: 0.8, ssim: 0.7 }];
+    const base = [{ name: 'd', nativeSsim: 0.8 }];
     // A --lo-compat run: drawn as LibreOffice would 0.9, as ordo does 0.77.
-    const run = [{ name: 'd', nativeSsim: 0.9, nativePolicySsim: 0.77, ssim: 0.7 }];
+    const run = [{ name: 'd', nativeSsim: 0.9, nativePolicySsim: 0.77 }];
     const r = compareBaseline(run, base, 0.02, () => true);
     expect(r.failed).toEqual(['d']);
-    expect(r.lines[0]).toMatch(/pptx-preview 0\.700 -> 0\.700 .* native 0\.800 -> 0\.770 \(-0\.030\)/);
+    expect(r.lines[0]).toMatch(/^d\s+native 0\.800 -> 0\.770 \(-0\.030\)/);
     expect(compareBaseline(run, base, 0.05, () => true).failed).toEqual([]);
     expect(compareBaseline(run, base, 0.02, () => false).failed).toEqual([]);
     expect(compareBaseline([{ name: 'other', nativeSsim: 0 }], base, 0.02, () => true).lines).toEqual([]);

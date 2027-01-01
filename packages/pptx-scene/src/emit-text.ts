@@ -48,7 +48,7 @@ export const MAX_TEXT = 20_000;
 export const MIN_FONT_PX = 4;
 export const MAX_FONT_PX = 1_000;
 
-/** Single line spacing in the office line model: 1.2 × the font size (`pptx-render/src/page.ts`). */
+/** Single line spacing in the office line model: 1.2 × the font size (measured in LibreOffice). */
 export const SINGLE_LINE = 1.2;
 
 /** How far a `wrap="none"` box grows on the side its alignment extends to, in logical px. */

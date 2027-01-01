@@ -1,10 +1,9 @@
 /**
- * PowerPoint fidelity: draw decks with LibreOffice (the ground truth for now), with pptx-preview (with and
- * without ordo's corrections) and natively (`@ordo/pptx-scene` drawn by `@ordo/renderer`, design/27
- * §14.1), score every slide against LibreOffice, and write a report.
+ * PowerPoint fidelity: draw decks with LibreOffice (the ground truth for now) and natively (`@ordo/pptx-scene`
+ * drawn by `@ordo/renderer`, design/27 §14.1), score every slide against LibreOffice, and write a report.
  *
- *   pnpm --filter @ordo/pptx-fidelity start -- [--engine ppv|native|both] [--no-ppv] [--corpus]
- *        [--out DIR] [--chromium PATH] [--raw] [--fresh-lo] [--manifest FILE] [--baseline FILE]
+ *   pnpm --filter @ordo/pptx-fidelity start -- [--engine native] [--corpus]
+ *        [--out DIR] [--chromium PATH] [--fresh-lo] [--manifest FILE] [--baseline FILE]
  *        [--max-drop 0.02] [--lo-compat] [--slides [DECK:]LIST]... [--script-stand-ins]
  *        [--before hub|paste] [--ask-hub [DECK:]LIST]... [--ask-hub-nolo [DECK:]LIST|all-tables]...
  *        [--hub dist|source] [--no-libreoffice] [--hub-budget] [--frames]
@@ -13,16 +12,14 @@
  * Folders are searched with their subfolders for PresentationML decks (src/decks.ts `DECK_RE`); a deck any
  * renderer cannot draw is recorded in its notes and the run goes on. README.md lists the per-slide fields.
  *
- * --engine      which renderers to score: pptx-preview (ppv, the default), native, or both
- * --no-ppv      leave pptx-preview out whatever --engine says (alone, only LibreOffice's pictures are made)
+ * --engine      native, the only renderer scored (the default; kept for the command lines that name it)
  * --corpus      include the synthetic decks (src/corpus.ts)
- * --raw         also draw with pptx-preview unmodified, to show what the corrections are worth
  * --fresh-lo    redraw the LibreOffice pictures even when they exist (they are the slow part); otherwise
  *               <out>/<deck>/libreoffice/slide-NNNN.png from an earlier run are reused
  * --manifest    a suite manifest (JSON: a list, or an object by deck name, with `features` and
  *               `worshipRelevance`/`worship`): the report adds per-feature means, worship decks first
  * --baseline    compare with an earlier summary.json or native-baseline.json and print the change per
- *               deck; with the native engine, a worship deck (every deck without --manifest) whose native
+ *               deck; a worship deck (every deck without --manifest) whose native
  *               SSIM drops by more than --max-drop (default 0.02) fails the run. Native scores are those of
  *               the slides as ordo draws them in both runs (a --lo-compat run's own-policy pictures), over
  *               the slides this run scored (src/baseline.ts)
@@ -34,7 +31,7 @@
  *               progress
  * --slides      score only these slides (1-based, as the report numbers them): `3,5-7` for every deck, or
  *               `DECK:3,5-7` for the decks whose run name contains DECK (decks no list names are left out).
- *               May be repeated. LibreOffice and pptx-preview still draw whole decks; only native draws less
+ *               May be repeated. LibreOffice still draws whole decks; only native draws less
  * --script-stand-ins  where a script fallback family (Noto Sans Hebrew, Noto Naskh Arabic, …) is not
  *               installed, register fontconfig's face for the script's language under its name, as an
  *               output would have the family; by default such glyphs fall back as LibreOffice's do
@@ -88,9 +85,8 @@
  * the LibreOffice policy rules each slide hits.
  */
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join, relative, resolve } from 'node:path';
-import { renderWithPptxPreview } from '@ordo/pptx-render';
 import { parseArgs, slidesFor } from './args.ts';
 import { type BaselineDeck, compareBaseline } from './baseline.ts';
 import {
@@ -140,44 +136,6 @@ async function pngsIn(dir: string): Promise<string[]> {
     .sort()
     .map((f) => join(dir, f));
 }
-
-async function drawWithPptxPreview(
-  deck: string,
-  outDir: string,
-  chromium: string,
-  fixes: boolean,
-): Promise<{ pages: string[]; styled: number; notes: string[] }> {
-  const work = join(outDir, '.work');
-  await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  try {
-    const r = await renderWithPptxPreview(deck, work, { chromium, timeoutMs: 300_000, fixes });
-    const out: string[] = [];
-    for (let i = 0; i < r.pages.length; i++) {
-      const f = join(outDir, `slide-${String(i + 1).padStart(4, '0')}.png`);
-      await copyFile(r.pages[i]!, f);
-      out.push(f);
-    }
-    return { pages: out, styled: r.styled, notes: r.notes };
-  } catch (e) {
-    return { pages: [], styled: 0, notes: [`failed: ${(e as Error).message}`] };
-  } finally {
-    await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  }
-}
-
-/** SSIM of each page against the other renderer's (0 where it drew none), for the slides `keep` keeps. */
-async function scoreAll(
-  lo: string[],
-  other: string[],
-  keep: (n: number) => boolean = () => true,
-): Promise<(number | undefined)[]> {
-  const out: (number | undefined)[] = [];
-  for (let i = 0; i < lo.length; i++)
-    out.push(!keep(i + 1) ? undefined : other[i] ? await ssim(lo[i]!, other[i]!) : 0);
-  return out;
-}
-
-const defined = <T>(xs: (T | undefined)[]): T[] => xs.filter((x): x is T => x !== undefined);
 
 /** A deck name as the run and a manifest both spell it: folders as `__`, no extension, safe characters. */
 function deckKey(name: string): string {
@@ -502,7 +460,7 @@ async function nativeColumn(
   };
 }
 
-/** Merge two per-slide lists by slide number (pptx-preview's and native's scores of the same pages). */
+/** Merge two per-slide lists by slide number (LibreOffice's pages and native's scores of them). */
 function mergeSlides(a: SlideScore[], b: SlideScore[]): SlideScore[] {
   const by = new Map<number, SlideScore>();
   for (const s of [...a, ...b]) by.set(s.n, { ...by.get(s.n), ...s });
@@ -531,8 +489,6 @@ async function main(): Promise<void> {
     decks.unshift(...(await buildCorpus(join(out, 'corpus'))).map((f) => ({ file: f, name: basename(f) })));
   if (!decks.length) throw new Error('no decks: pass .pptx files or folders, or --corpus');
   const manifest = a.manifest ? await loadManifest(a.manifest) : undefined;
-  const ppvOn = a.engines.has('ppv');
-  const nativeOn = a.engines.has('native');
 
   // Chromium for the native column starts with the first deck that needs it, once for the run.
   let nativeRenderer: Promise<NativeRenderer> | undefined;
@@ -559,45 +515,43 @@ async function main(): Promise<void> {
 
   const scores: DeckScore[] = [];
   const summaryOf = (tables = false): Summary => {
-    const ppv = scores.filter((s) => s.ssim !== undefined);
     const nat = scores.filter((s) => s.nativeSsim !== undefined);
     const counted = nat.filter((s) => !s.embeddedFonts);
     const worship = scores.filter((d) => d.worship);
     return {
       createdAt: new Date().toISOString(),
       chromium,
-      engines: [...a.engines],
-      ...(ppv.length ? { mean: mean(ppv.map((s) => s.ssim!)) } : {}),
+      engines: ['native'],
       ...(nat.length
         ? {
             nativeMean: mean(counted.map((s) => s.nativeSsim!)),
             nativeMeanAll: mean(nat.map((s) => s.nativeSsim!)),
           }
         : {}),
-      ...(nativeOn && a.loCompat
+      ...(a.loCompat
         ? {
             loCompat: true,
             nativePolicyMean: mean(counted.map((s) => s.nativePolicySsim ?? s.nativeSsim!)),
           }
         : {}),
-      ...(nativeOn && a.before
+      ...(a.before
         ? { before: a.before, beforeHubMean: mean(counted.map((s) => s.beforeHubSsim ?? s.nativeSsim!)) }
         : {}),
-      ...(nativeOn && a.noLibreOffice
+      ...(a.noLibreOffice
         ? { noLibreOffice: true, noLoMean: mean(counted.map((s) => s.noLoSsim ?? s.nativeSsim!)) }
         : {}),
-      ...(nativeOn && a.hubBudget ? { hubBudget: true } : {}),
-      ...(nativeOn && a.whole ? { whole: true, wholeAnchors: a.wholeAnchors ?? 'motion' } : {}),
-      ...(nativeOn && a.frames ? { frames: true } : {}),
-      ...(nativeOn && a.tableVert ? { tableVert: true } : {}),
-      ...(nativeOn && a.sheets ? { sheets: true } : {}),
+      ...(a.hubBudget ? { hubBudget: true } : {}),
+      ...(a.whole ? { whole: true, wholeAnchors: a.wholeAnchors ?? 'motion' } : {}),
+      ...(a.frames ? { frames: true } : {}),
+      ...(a.tableVert ? { tableVert: true } : {}),
+      ...(a.sheets ? { sheets: true } : {}),
       ...(hubBefore || hubNoLo
         ? { askedHubs: [hubBefore?.info(), hubNoLo?.info()].filter((h) => h !== undefined) }
         : {}),
       ...(a.slides.length
         ? { slides: a.slides.map((x) => ({ ...(x.deck ? { deck: x.deck } : {}), slides: [...x.slides] })) }
         : {}),
-      ...(tables && nativeOn
+      ...(tables
         ? {
             native: {
               all: nativeTables(scores),
@@ -605,7 +559,7 @@ async function main(): Promise<void> {
             },
           }
         : {}),
-      ...(nativeOn && rendererReady ? { scriptFallbacks: rendererReady.scriptFallbacks() } : {}),
+      ...(rendererReady ? { scriptFallbacks: rendererReady.scriptFallbacks() } : {}),
       decks: scores,
     };
   };
@@ -648,75 +602,35 @@ async function main(): Promise<void> {
         perSlide: lo.map((f, i) => ({ n: i + 1, libreoffice: relative(out, f) })).filter((p) => keep(p.n)),
         ...(m ? { worship: m.worship, features: m.features } : {}),
       };
-      if (ppvOn) {
-        const ppvDir = join(dir, 'pptx-preview');
-        await rm(ppvDir, { recursive: true, force: true });
-        await mkdir(ppvDir, { recursive: true });
-        const t0 = performance.now();
-        const ppv = await drawWithPptxPreview(deck, ppvDir, chromium, true);
-        const ms = performance.now() - t0;
-        let raw: { pages: string[]; notes: string[] } | undefined;
-        if (a.raw) {
-          const rawDir = join(dir, 'raw');
-          await rm(rawDir, { recursive: true, force: true });
-          await mkdir(rawDir, { recursive: true });
-          raw = await drawWithPptxPreview(deck, rawDir, chromium, false);
-        }
-        const fixed = await scoreAll(lo, ppv.pages, keep);
-        const rawScores = raw ? await scoreAll(lo, raw.pages, keep) : undefined;
-        Object.assign(s, {
-          ppvSlides: ppv.pages.length,
-          ssim: mean(defined(fixed)),
-          ...(rawScores ? { rawSsim: mean(defined(rawScores)) } : {}),
-          ms: Math.round(ms),
-          styled: ppv.styled,
+      // Whatever the converter or the page does with this deck, the run goes on.
+      try {
+        const n = await nativeColumn(deck, dir, out, lo, renderer, beforeHub, noLoHub, {
+          ...(only ? { only } : {}),
+          loCompat: a.loCompat,
+          standIns: a.scriptStandIns,
+          ...(a.before ? { before: a.before } : {}),
+          noLibreOffice: a.noLibreOffice,
+          hubBudget: a.hubBudget,
+          ...(a.whole ? { whole: true, wholeAnchors: a.wholeAnchors ?? ('motion' as const) } : {}),
+          ...(a.rasters ? { rasters: a.rasterPoints === undefined ? {} : { points: a.rasterPoints } } : {}),
+          ...(a.frames ? { frames: true } : {}),
+          ...(a.tableVert ? { tableVert: true } : {}),
+          ...(a.sheets ? { sheets: true } : {}),
+          ...(askHub ? { askHub } : {}),
+          ...(askHubNoLo ? { askHubNoLo } : {}),
+          ...(a.askHubNoLoTables ? { askHubNoLoTables: true } : {}),
+          ...(sha256 ? { sha256 } : {}),
         });
-        s.notes.push(...ppv.notes);
-        s.perSlide = lo
-          .map((f, i) => ({
-            n: i + 1,
-            ssim: fixed[i]!,
-            ...(rawScores ? { raw: rawScores[i]! } : {}),
-            libreoffice: relative(out, f),
-            ppv: ppv.pages[i] ? relative(out, ppv.pages[i]!) : undefined,
-            ...(raw?.pages[i] ? { rawPpv: relative(out, raw.pages[i]!) } : {}),
-          }))
-          .filter((p) => keep(p.n));
-      }
-      if (nativeOn) {
-        // Whatever the converter or the page does with this deck, the run goes on.
-        try {
-          const n = await nativeColumn(deck, dir, out, lo, renderer, beforeHub, noLoHub, {
-            ...(only ? { only } : {}),
-            loCompat: a.loCompat,
-            standIns: a.scriptStandIns,
-            ...(a.before ? { before: a.before } : {}),
-            noLibreOffice: a.noLibreOffice,
-            hubBudget: a.hubBudget,
-            ...(a.whole ? { whole: true, wholeAnchors: a.wholeAnchors ?? ('motion' as const) } : {}),
-            ...(a.rasters ? { rasters: a.rasterPoints === undefined ? {} : { points: a.rasterPoints } } : {}),
-            ...(a.frames ? { frames: true } : {}),
-            ...(a.tableVert ? { tableVert: true } : {}),
-            ...(a.sheets ? { sheets: true } : {}),
-            ...(askHub ? { askHub } : {}),
-            ...(askHubNoLo ? { askHubNoLo } : {}),
-            ...(a.askHubNoLoTables ? { askHubNoLoTables: true } : {}),
-            ...(sha256 ? { sha256 } : {}),
-          });
-          Object.assign(s, n.fields);
-          s.perSlide = mergeSlides(s.perSlide, n.perSlide);
-        } catch (e) {
-          s.nativeSlides = 0;
-          s.nativeNotes = [`native column failed: ${(e as Error).message.slice(0, 300)}`];
-        }
+        Object.assign(s, n.fields);
+        s.perSlide = mergeSlides(s.perSlide, n.perSlide);
+      } catch (e) {
+        s.nativeSlides = 0;
+        s.nativeNotes = [`native column failed: ${(e as Error).message.slice(0, 300)}`];
       }
       scores.push(s);
       // The scores so far, after every deck: a long run that is stopped still leaves its results.
       await writeFile(join(out, 'summary.partial.json'), JSON.stringify(summaryOf()));
       const cols = [
-        s.ssim !== undefined ? `ppv ${s.ssim.toFixed(3)}` : '',
-        s.rawSsim !== undefined ? `unmodified ${s.rawSsim.toFixed(3)}` : '',
-        s.ms !== undefined ? `${s.ms} ms` : '',
         s.nativeSsim !== undefined ? `native ${s.nativeSsim.toFixed(3)}` : '',
         s.nativePolicySsim !== undefined ? `(ordo's policies ${s.nativePolicySsim.toFixed(3)})` : '',
         s.beforeHubSsim !== undefined ? `before hub ${s.beforeHubSsim.toFixed(3)}` : '',
@@ -733,39 +647,37 @@ async function main(): Promise<void> {
   }
   const summary = summaryOf(true);
   await writeFile(join(out, 'summary.json'), JSON.stringify(summary, null, 1));
-  if (nativeOn)
-    await writeFile(
-      join(out, 'native-baseline.json'),
-      JSON.stringify(
-        {
-          createdAt: summary.createdAt,
-          chromium,
-          ...(a.loCompat ? { loCompat: true } : {}),
-          decks: scores.map((d) => ({
-            name: d.name,
-            ...(d.worship !== undefined ? { worship: d.worship } : {}),
-            ...(d.nativeSsim !== undefined ? { nativeSsim: d.nativeSsim } : {}),
-            ...(d.nativePolicySsim !== undefined ? { nativePolicySsim: d.nativePolicySsim } : {}),
-            perSlide: d.perSlide.flatMap((p) =>
-              p.nativeSsim !== undefined
-                ? [
-                    {
-                      n: p.n,
-                      nativeSsim: p.nativeSsim,
-                      ...(p.policySsim !== undefined ? { policySsim: p.policySsim } : {}),
-                    },
-                  ]
-                : [],
-            ),
-          })),
-        },
-        null,
-        1,
-      ),
-    );
+  await writeFile(
+    join(out, 'native-baseline.json'),
+    JSON.stringify(
+      {
+        createdAt: summary.createdAt,
+        chromium,
+        ...(a.loCompat ? { loCompat: true } : {}),
+        decks: scores.map((d) => ({
+          name: d.name,
+          ...(d.worship !== undefined ? { worship: d.worship } : {}),
+          ...(d.nativeSsim !== undefined ? { nativeSsim: d.nativeSsim } : {}),
+          ...(d.nativePolicySsim !== undefined ? { nativePolicySsim: d.nativePolicySsim } : {}),
+          perSlide: d.perSlide.flatMap((p) =>
+            p.nativeSsim !== undefined
+              ? [
+                  {
+                    n: p.n,
+                    nativeSsim: p.nativeSsim,
+                    ...(p.policySsim !== undefined ? { policySsim: p.policySsim } : {}),
+                  },
+                ]
+              : [],
+          ),
+        })),
+      },
+      null,
+      1,
+    ),
+  );
   await writeReport(join(out, 'report.html'), summary);
   const means = [
-    summary.mean !== undefined ? `pptx-preview ${summary.mean.toFixed(3)}` : '',
     summary.nativeMean !== undefined ? `native ${summary.nativeMean.toFixed(3)}` : '',
     summary.nativePolicyMean !== undefined
       ? `native with ordo's policies ${summary.nativePolicyMean.toFixed(3)}`
@@ -776,39 +688,37 @@ async function main(): Promise<void> {
   console.log(
     `\nmean ssim ${means.join(', ') || '-'} over ${scores.length} deck(s); report: ${join(out, 'report.html')}`,
   );
-  if (nativeOn) {
-    const st = nativeStats(scores);
-    const tiers = st.tiers.map((t) => `${t.key} ${(t.share * 100).toFixed(1)}% (${t.native.toFixed(3)})`);
+  const st = nativeStats(scores);
+  const tiers = st.tiers.map((t) => `${t.key} ${(t.share * 100).toFixed(1)}% (${t.native.toFixed(3)})`);
+  console.log(
+    `native: ${st.slides} shown slides, beats black on ${(st.beatsBlack * 100).toFixed(1)}%; ${tiers.join(', ')}`,
+  );
+  console.log(
+    `native raster p95 ${st.rasterMs['1920'].p95.toFixed(1)} ms at 1920, ${st.rasterMs['3840'].p95.toFixed(1)} ms at 3840 (cold, pictures prepared + first draw: ${st.coldMs['1920'].p95.toFixed(1)} / ${st.coldMs['3840'].p95.toFixed(1)} ms); convert p95 ${st.convertMs.p95.toFixed(2)} ms per slide`,
+  );
+  console.log(
+    `native largest object (cold): p95 ${st.maxObjectMs['1920'].p95.toFixed(1)} / ${st.maxObjectMs['3840'].p95.toFixed(1)} ms, max ${st.maxObjectMs['1920'].max.toFixed(1)} / ${st.maxObjectMs['3840'].max.toFixed(1)} ms at 1920 / 3840`,
+  );
+  const causes = summary.native?.all.causes ?? [];
+  if (causes.length)
     console.log(
-      `native: ${st.slides} shown slides, beats black on ${(st.beatsBlack * 100).toFixed(1)}%; ${tiers.join(', ')}`,
+      `F by cause (slides: before-harness / before-hub${a.noLibreOffice ? ' / without LibreOffice' : ''}): ${causes
+        .map(
+          (c) =>
+            `${c.key} ${c.count} ${c.harness.toFixed(3)} / ${c.hub !== undefined ? c.hub.toFixed(3) : '-'}${a.noLibreOffice && c.noLo !== undefined ? ` / ${c.noLo.toFixed(3)}` : ''}`,
+        )
+        .join(', ')}`,
     );
+  const rows = (summary.native?.all.textFeatures ?? []).filter((r) => r.beatsBlack !== undefined);
+  if (rows.length)
     console.log(
-      `native raster p95 ${st.rasterMs['1920'].p95.toFixed(1)} ms at 1920, ${st.rasterMs['3840'].p95.toFixed(1)} ms at 3840 (cold, pictures prepared + first draw: ${st.coldMs['1920'].p95.toFixed(1)} / ${st.coldMs['3840'].p95.toFixed(1)} ms); convert p95 ${st.convertMs.p95.toFixed(2)} ms per slide`,
+      `text features (slides: native; target): ${rows
+        .map(
+          (r) =>
+            `${r.key} ${r.count} ${r.native.toFixed(3)}${r.target !== undefined ? `; ${r.target.toFixed(2)}` : ''}`,
+        )
+        .join(', ')}`,
     );
-    console.log(
-      `native largest object (cold): p95 ${st.maxObjectMs['1920'].p95.toFixed(1)} / ${st.maxObjectMs['3840'].p95.toFixed(1)} ms, max ${st.maxObjectMs['1920'].max.toFixed(1)} / ${st.maxObjectMs['3840'].max.toFixed(1)} ms at 1920 / 3840`,
-    );
-    const causes = summary.native?.all.causes ?? [];
-    if (causes.length)
-      console.log(
-        `F by cause (slides: before-harness / before-hub${a.noLibreOffice ? ' / without LibreOffice' : ''}): ${causes
-          .map(
-            (c) =>
-              `${c.key} ${c.count} ${c.harness.toFixed(3)} / ${c.hub !== undefined ? c.hub.toFixed(3) : '-'}${a.noLibreOffice && c.noLo !== undefined ? ` / ${c.noLo.toFixed(3)}` : ''}`,
-          )
-          .join(', ')}`,
-      );
-    const rows = (summary.native?.all.textFeatures ?? []).filter((r) => r.beatsBlack !== undefined);
-    if (rows.length)
-      console.log(
-        `text features (slides: native${summary.mean !== undefined ? ' / pptx-preview' : ''}; target): ${rows
-          .map(
-            (r) =>
-              `${r.key} ${r.count} ${r.native.toFixed(3)}${r.ppv !== undefined ? ` / ${r.ppv.toFixed(3)}` : ''}${r.target !== undefined ? `; ${r.target.toFixed(2)}` : ''}`,
-          )
-          .join(', ')}`,
-      );
-  }
   if (a.baseline) {
     const base = JSON.parse(await readFile(a.baseline, 'utf8')) as { decks: BaselineDeck[] };
     const worship = new Set(scores.filter((d) => d.worship).map((d) => d.name));
@@ -819,7 +729,7 @@ async function main(): Promise<void> {
       console.error(
         `\nnative SSIM dropped by more than ${a.maxDrop} on ${cmp.failed.length} deck(s): ${cmp.failed.join(', ')}`,
       );
-    if (cmp.failed.length && nativeOn) process.exitCode = 1;
+    if (cmp.failed.length) process.exitCode = 1;
   }
 }
 

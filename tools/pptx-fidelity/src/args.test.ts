@@ -3,10 +3,10 @@ import { parseArgs, parseSlideSpec, slidesFor } from './args.ts';
 
 describe('parseArgs', () => {
   it('keeps the defaults and the existing options', () => {
-    const a = parseArgs(['--engine', 'both', '--no-ppv', '--out', 'o', 'a.pptx', '--', 'dir']);
-    expect([...a.engines]).toEqual(['native']);
+    const a = parseArgs(['--engine', 'native', '--out', 'o', 'a.pptx', '--', 'dir']);
     expect(a).toMatchObject({ out: 'o', loCompat: false, slides: [], decks: ['a.pptx', 'dir'] });
-    expect(() => parseArgs(['--engine', 'x'])).toThrow(/--engine/);
+    for (const gone of ['x', 'ppv', 'both'])
+      expect(() => parseArgs(['--engine', gone])).toThrow(/--engine takes native/);
     expect(() => parseArgs(['--nope'])).toThrow(/unknown option/);
   });
 

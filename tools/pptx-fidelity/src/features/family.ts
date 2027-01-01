@@ -29,7 +29,7 @@ export type FeatureFamily<F extends string = string> = {
    * knows; others it finds follow them in the report, sorted.
    */
   readonly features: readonly F[];
-  /** A report target per feature (the text family's: pptx-preview's means, the M2 exit). */
+  /** A report target per feature (the text family's: the M2 exit's). */
   readonly targets?: Readonly<Partial<Record<F, number>>>;
   /** The features of one part, in any order. Linear in the XML and bounded; never throws on hostile XML. */
   detect(src: FeatureSource): string[];

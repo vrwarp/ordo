@@ -6,7 +6,6 @@ import {
   type DeckUse,
   type ExtractedText,
   newId,
-  type PptxRenderer,
   parseLyrics,
   type Playlist,
   type Presentation,
@@ -30,7 +29,6 @@ import type {
   Pro7TimerUse,
   Pro7PresRef,
 } from '@ordo/importers';
-import { type Annotation, annotatePptx, renderWithPptxPreview } from '@ordo/pptx-render';
 import { extractZip, ZIP_MAX_IN_MEMORY_BYTES } from '@ordo/importers/zip-stream.ts';
 import type { Folder, Job, Pro7Again } from '@ordo/protocol';
 import type { Logger } from 'pino';
@@ -162,8 +160,8 @@ export type DocPayload = {
   hash: string;
   name: string;
   ext: 'pdf' | 'pptx';
-  /** What draws a PowerPoint's slides (default LibreOffice). */
-  renderer?: PptxRenderer;
+  /** Only in a job queued by an older hub, whose pptx-preview renderer is gone: LibreOffice draws it. */
+  renderer?: 'pptx-preview';
   done?: Record<number, string>;
   into?: ImportInto;
 };
@@ -177,9 +175,6 @@ export const NO_LIBREOFFICE_PICTURES =
 /** A picture import whose LibreOffice stays 'broken' (`HubTools.recheck`: it is installed but does not answer). */
 export const LIBREOFFICE_NOT_ANSWERING =
   'LibreOffice is not responding on this hub: try again later, or import without "Images (LibreOffice)".';
-/** pptx-preview failed and nothing else can draw the deck as pictures. */
-export const NO_LIBREOFFICE_PREVIEW_FALLBACK =
-  'pptx-preview could not draw the deck and this hub has no LibreOffice: import it as editable slides.';
 /** A PDF on a hub without pdftoppm (the route's 501 `pdf_unavailable`). */
 export const NO_PDF_IMPORT =
   'This hub cannot read PDF files. Ask whoever set it up (poppler-utils is missing).';
@@ -792,33 +787,12 @@ export class ImportService {
     return { id, name: p.name, lost };
   }
 
-  /**
-   * The deck's annotation for pptx-preview runs on the CPU pool (a crafted deck must not hold the event
-   * loop); on the main thread only when no worker can start.
-   */
-  private async annotateDeck(buf: Uint8Array, signal: AbortSignal): Promise<Annotation> {
-    try {
-      return await annotatePptxInWorker(buf, signal);
-    } catch (e) {
-      if (!(e instanceof WorkerStartError)) throw e;
-      this.log.warn({ err: e.message }, 'cpu worker unavailable; annotating the deck on the main thread');
-      return annotatePptx(buf, { signal });
-    }
-  }
-
   // ---- PPTX / PDF ----
-  queueDocument(
-    hash: string,
-    name: string,
-    ext: 'pdf' | 'pptx',
-    renderer: PptxRenderer = 'libreoffice',
-    into?: ImportInto,
-  ) {
+  queueDocument(hash: string, name: string, ext: 'pdf' | 'pptx', into?: ImportInto) {
     const payload: DocPayload = {
       hash,
       name,
       ext,
-      ...(ext === 'pptx' && renderer !== 'libreoffice' ? { renderer } : {}),
       ...(into ? { into } : {}),
     };
     return this.jobs.enqueue('document', payload, 'heavy');
@@ -826,10 +800,12 @@ export class ImportService {
 
   private async documentJob(ctx: JobCtx<DocPayload>): Promise<{ presentationId: string; pages: number }> {
     const { hash, name, ext } = ctx.payload;
-    let renderer: PptxRenderer | undefined =
-      ext === 'pptx' ? (ctx.payload.renderer ?? 'libreoffice') : undefined;
-    // Page images already stored by an earlier attempt of this job (crash or restart) are reused.
-    const done: Record<number, string> = { ...(ctx.payload.done ?? {}) };
+    const renderer = ext === 'pptx' ? ('libreoffice' as const) : undefined;
+    // Page images already stored by an earlier attempt of this job (crash or restart) are reused, but not those
+    // an older hub drew with pptx-preview: one renderer draws the whole deck.
+    const payload: DocPayload =
+      ctx.payload.renderer === undefined ? ctx.payload : { ...ctx.payload, renderer: undefined, done: {} };
+    const done: Record<number, string> = { ...(payload.done ?? {}) };
     if (Object.keys(done).length) ctx.log(`resuming: ${Object.keys(done).length} page(s) already stored`);
     const file = this.lib.files.getFile(hash);
     if (!file) throw new Error('The uploaded document is missing');
@@ -838,11 +814,10 @@ export class ImportService {
     try {
       let pdf = this.store.abs(file.path);
       let text: DeckText | undefined;
-      let pages: string[] | undefined;
       // M9: a job queued before the hub lost a tool fails in words (the route refuses new ones with 501).
       await this.tools.ready;
       if (ext === 'pdf' && !this.tools.has('pdftoppm')) throw new Error(NO_PDF_IMPORT);
-      if (ext === 'pptx' && renderer === 'libreoffice') {
+      if (ext === 'pptx') {
         // A 'broken' LibreOffice (a probe that timed out on a slow start) is probed again first.
         const lo = await this.tools.recheck();
         if (lo === 'absent' || lo === 'off') throw new Error(NO_LIBREOFFICE_PICTURES);
@@ -859,76 +834,48 @@ export class ImportService {
           if (ctx.signal.aborted) throw e;
           ctx.log(`[warn] text extraction failed: ${logSafe(errorMessage(e))}`);
         }
-        if (renderer === 'pptx-preview') {
-          ctx.log('rendering with pptx-preview');
-          try {
-            const work = join(dir, 'pptx-preview');
-            const r = await renderWithPptxPreview(input, work, {
-              chromium: this.cfg.chromium.path,
-              sandbox: this.cfg.chromium.sandbox,
-              timeoutMs: t.soffice,
-              signal: ctx.signal,
-              annotate: (deck, signal) => this.annotateDeck(deck, signal),
-            });
-            for (const n of r.notes.slice(0, 20)) ctx.log(`[warn] pptx-preview: ${n}`);
-            ctx.log(`${r.pages.length} slide(s) drawn, ${r.styled} text run(s) corrected`);
-            pages = r.pages;
-          } catch (e) {
-            if (ctx.signal.aborted) throw e;
-            if (!this.tools.has('libreoffice')) throw new Error(NO_LIBREOFFICE_PREVIEW_FALLBACK);
-            // A church needs its slides more than it needs this renderer: draw them the usual way.
-            ctx.log(
-              `[warn] pptx-preview failed (${logSafe(errorMessage(e))}); rendering with LibreOffice instead`,
-            );
-            renderer = 'libreoffice';
-          }
-          ctx.progress(0.3);
-        }
-        if (!pages) {
-          // The worker-built render copy (design/27 §5): every shown slide, External relationships, macros
-          // and OLE binaries gone, outlines stripped. It fails closed: LibreOffice never sees a deck as
-          // uploaded (design/21), so a copy that cannot be built (no pool, a deck past the caps) fails the job.
-          try {
-            const r = await renderCopyForDocument(input, dir, ctx.signal);
-            for (const n of r.notes.slice(0, 20)) ctx.log(`[warn] ${logSafe(n)}`);
-            if (r.outlines)
-              ctx.log(
-                `text outlines removed from ${r.outlines} run(s): LibreOffice draws an outline on filled text as hollow letters`,
-              );
-          } catch (e) {
-            if (ctx.signal.aborted) throw e;
-            throw new Error(
-              `The slides could not be prepared for LibreOffice, so the deck was not converted: ${logSafe(errorMessage(e))}`,
-            );
-          }
-          ctx.log('converting with LibreOffice');
-          try {
-            pdf = await sofficeToPdf(input, dir, {
-              timeoutMs: t.soffice,
-              signal: ctx.signal,
-              exe: this.tools.libreoffice().exe ?? '',
-              nice: this.jobs.pacing?.childNice(),
-            });
-          } catch (e) {
-            if (!(e instanceof ToolError) || !e.missing || ctx.signal.aborted) throw e;
-            this.tools.markMissing('libreoffice', errorMessage(e));
-            throw new Error(NO_LIBREOFFICE_PICTURES);
-          }
-          ctx.progress(0.3);
-        }
-      }
-      if (!pages) {
-        ctx.log('rendering pages');
-        const pagesDir = join(dir, 'pages');
-        const { mkdir } = await import('node:fs/promises');
-        await mkdir(pagesDir);
+        // The worker-built render copy (design/27 §5): every shown slide, External relationships, macros
+        // and OLE binaries gone, outlines stripped. It fails closed: LibreOffice never sees a deck as
+        // uploaded (design/21), so a copy that cannot be built (no pool, a deck past the caps) fails the job.
         try {
-          pages = await pdfToPngs(pdf, pagesDir, { timeoutMs: t.pdf, signal: ctx.signal });
+          const r = await renderCopyForDocument(input, dir, ctx.signal);
+          for (const n of r.notes.slice(0, 20)) ctx.log(`[warn] ${logSafe(n)}`);
+          if (r.outlines)
+            ctx.log(
+              `text outlines removed from ${r.outlines} run(s): LibreOffice draws an outline on filled text as hollow letters`,
+            );
+        } catch (e) {
+          if (ctx.signal.aborted) throw e;
+          throw new Error(
+            `The slides could not be prepared for LibreOffice, so the deck was not converted: ${logSafe(errorMessage(e))}`,
+          );
+        }
+        ctx.log('converting with LibreOffice');
+        try {
+          pdf = await sofficeToPdf(input, dir, {
+            timeoutMs: t.soffice,
+            signal: ctx.signal,
+            exe: this.tools.libreoffice().exe ?? '',
+            nice: this.jobs.pacing?.childNice(),
+          });
         } catch (e) {
           if (!(e instanceof ToolError) || !e.missing || ctx.signal.aborted) throw e;
-          this.tools.markMissing('pdftoppm', errorMessage(e));
-          throw new Error(NO_PDF_IMPORT);
+          this.tools.markMissing('libreoffice', errorMessage(e));
+          throw new Error(NO_LIBREOFFICE_PICTURES);
         }
+        ctx.progress(0.3);
+      }
+      ctx.log('rendering pages');
+      let pages: string[];
+      const pagesDir = join(dir, 'pages');
+      const { mkdir } = await import('node:fs/promises');
+      await mkdir(pagesDir);
+      try {
+        pages = await pdfToPngs(pdf, pagesDir, { timeoutMs: t.pdf, signal: ctx.signal });
+      } catch (e) {
+        if (!(e instanceof ToolError) || !e.missing || ctx.signal.aborted) throw e;
+        this.tools.markMissing('pdftoppm', errorMessage(e));
+        throw new Error(NO_PDF_IMPORT);
       }
       if (!pages.length) throw new Error('The document has no pages');
       ctx.log(`${pages.length} page(s)`);
@@ -949,7 +896,7 @@ export class ImportService {
           });
           imageMediaId = m.id;
           done[i + 1] = m.id;
-          ctx.setPayload({ ...ctx.payload, done });
+          ctx.setPayload({ ...payload, done });
         }
         const shown = shows?.[i];
         const boxes = shown !== undefined && shown >= 0 ? text?.boxes.get(shown) : undefined;
@@ -1124,9 +1071,4 @@ export async function importPro7Batched(
 /** Extract PPTX text on the CPU pool (the XML parse of a large deck takes seconds). */
 export function extractPptxTextInWorker(buf: Uint8Array, signal?: AbortSignal): Promise<PptxText> {
   return cpuPool().run('pptx', { buf }, { signal });
-}
-
-/** Annotate a deck for pptx-preview on the CPU pool (`annotatePptx`, with the pool's timeout and heap limit). */
-export function annotatePptxInWorker(buf: Uint8Array, signal?: AbortSignal): Promise<Annotation> {
-  return cpuPool().run('pptx-annotate', { buf }, { signal });
 }

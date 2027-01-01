@@ -13,7 +13,7 @@
 // The VM hub needs Node 24 (unkernel's floor): this script uses its own Node when it is 24 or later, else the one
 // ORDO_VM_NODE names. ORDO_VM=off leaves the VM hub out (the demo then runs its service-worker hub only).
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
@@ -115,6 +115,9 @@ if (vmWanted) {
     },
   });
 }
+
+// ordo's licence and the notices of what the bundles carry (tools/third-party-notices.mjs).
+for (const f of ['LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.md']) copyFileSync(join(repo, f), join(out, f));
 
 // GitHub Pages: serve files as they are (no Jekyll), and send unknown paths to the operator.
 writeFileSync(join(out, '.nojekyll'), '');

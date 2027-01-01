@@ -22,7 +22,7 @@ import { attributes, relatedTargets, relsPartOf, startTags } from './features/xm
 import { CLOUD_FONTS } from './pptweb-cloud-fonts.ts';
 
 /** The renderers scored against PowerPoint for the web. */
-export const PPTWEB_ENGINES = ['native', 'hub', 'ppv', 'lo'] as const;
+export const PPTWEB_ENGINES = ['native', 'hub', 'lo'] as const;
 export type PptwebEngine = (typeof PPTWEB_ENGINES)[number];
 
 /** One deck of the corpus: its manifest entry and its rendering status. */
@@ -139,7 +139,7 @@ export function pairGoldens(names: readonly string[]): Map<number, string> {
 /**
  * Each golden's slide matched with each renderer's picture. `goldens` by slide number (1-based, presentation order);
  * `shown`: for each shown slide in order, its presentation index (0-based; LibreOffice and the native column draw shown
- * slides only); pptx-preview's pages are in presentation order. A slide a renderer did not draw has no picture.
+ * slides only). A slide a renderer did not draw has no picture.
  */
 export function pairSlides(
   goldens: ReadonlyMap<number, string>,
@@ -658,7 +658,6 @@ export type PptwebSummary = {
     n: number;
     tier: Tier;
     native: GoldenScore;
-    ppv?: GoldenScore;
     lo?: GoldenScore;
     black?: GoldenScore;
     features: string[];
@@ -707,7 +706,6 @@ export function summarize(decks: readonly PptwebDeck[], worst = 40): PptwebSumma
         n: s.n,
         tier: s.tier,
         native: s.scores.native!,
-        ...(s.scores.ppv ? { ppv: s.scores.ppv } : {}),
         ...(s.scores.lo ? { lo: s.scores.lo } : {}),
         ...(s.black ? { black: s.black } : {}),
         features: s.features,

@@ -374,8 +374,8 @@ export const FONTS_LIVE_MESSAGE = 'A service is running. Fonts can be changed af
 /** POST /import/pro7 (multipart "file" .pro/.probundle/.proplaylist/.zip, or JSON { path }) -> Job */
 /** POST /import/songselect (multipart "file" or JSON { text, title? }) -> Presentation */
 /**
- * POST /import/document (multipart pptx/pdf "file"; optional fields "renderer" native|libreoffice|pptx-preview,
- * native by default, and the native import's "extendBackgrounds", "transitionSounds" 1|0) -> Job: 'pptx-native'
+ * POST /import/document (multipart pptx/pdf "file"; optional fields "renderer" native|libreoffice,
+ * native by default (an old client's 'pptx-preview' imports natively), and the native import's "extendBackgrounds", "transitionSounds" 1|0) -> Job: 'pptx-native'
  * (editable slides, design/27) or 'document' (page pictures), whose result has { presentationId }.
  */
 /**

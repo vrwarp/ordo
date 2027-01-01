@@ -96,8 +96,8 @@ one that can grow (imports, LibreOffice), and if the kernel kills it the live se
 
 Multi-stage Dockerfile: `node:22-bookworm-slim` build stage running `pnpm install
 --frozen-lockfile` and `pnpm build`; runtime stage adds `ffmpeg`, `poppler-utils`,
-`libreoffice-impress` (no GUI packages), `chromium` (headless, for the pptx-preview PowerPoint
-renderer; `ORDO_CHROMIUM=/usr/bin/chromium`), `fonts-dejavu`, the bundled fonts of design/27 §10
+`libreoffice-impress` (no GUI packages), `chromium` (headless, for the pictures of many-point
+shapes; `ORDO_CHROMIUM=/usr/bin/chromium`), `fonts-dejavu`, the bundled fonts of design/27 §10
 (`fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea fonts-noto-core fonts-inter`, about 55 MB,
 registered from `ORDO_FONTS_DIR=/usr/share/fonts`), in a second
 layer `fonts-noto-cjk`'s Sans collections (Noto Sans CJK, about 40 MB, a dpkg rule leaving out its Serif
@@ -119,12 +119,10 @@ process state too).
 Image size target under 2 GB (decimal GB, 2,000,000,000 bytes, uncompressed, linux/amd64). It has been 2 GB since
 2026-11-20, when the owner raised it from 1.5 GB. The first real build (the Docker dry run of PR #29) was
 1,687,519,174 bytes (about 1.69 GB): 188 MB over the old target, and about 312 MB under the present one. By Debian's
-package sizes (an estimate: the pull-request job prints the real numbers) Chromium for the pptx-preview renderer is
+package sizes (an estimate: the pull-request job prints the real numbers) Chromium is
 about 440 MB of it, LibreOffice about 320 MB, ffmpeg about 200 MB and the fonts about 100 MB. <!-- raster-maker:chromium -->
-Chromium serves `renderer=pptx-preview`, which the import screen no longer offers (design/20, 'Two renderers') and
-design/27 M8 retires, and, since sub-wave 3, it has a second user that stays: the hub's own picture maker draws the
-pictures of many-point shapes at import in it (design/29 decision 4, design/20 'Pictures of many-point shapes'; the
-hub gets its own copy of the driver, so M8's deletion of `packages/pptx-render` does not touch it). Dropping it
+Chromium's one user is the hub's own picture maker, which draws the pictures of many-point shapes at import in it
+(design/29 decision 4, design/20 'Pictures of many-point shapes'). Dropping it
 would remove the only maker of those pictures, so Chromium stays for good (the owner's Q63, default yes) and nothing is
 removed from the image for it. Its load at import is new: one browser at a time, niced, up to about 1.1 GB of
 resident memory counted per process (about 0.6 GB counting shared pages once) for one 4K picture, measured on this

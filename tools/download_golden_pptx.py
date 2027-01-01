@@ -296,7 +296,7 @@ def generate_readme(results):
     lines = [
         "# Golden PPTX test corpus",
         "",
-        f"This corpus holds {len(results)} PowerPoint (`.pptx`) files collected for automated rendering verification and fidelity benchmarking of `@ordo/pptx-render` and `@ordo/pptx-scene`.",
+        f"This corpus holds {len(results)} PowerPoint (`.pptx`) files collected for automated rendering verification and fidelity benchmarking of `@ordo/pptx-scene`.",
         "",
         "Most of the files come from church and worship settings (sermons, hymn lyric slides, responsive liturgies, church announcements, and pre-worship lessons). A second set targets harder PowerPoint features: embedded video and audio, SmartArt diagrams, 3D shapes, rotations, and bevels, 3D extruded text, charts, tables, digital ink, RTL and international typography, animations, and transitions.",
         "",

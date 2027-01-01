@@ -99,8 +99,10 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils libreoffice-impress fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - name: The third-party notices match the packages installed
+        run: node tools/third-party-notices.mjs --check
       - run: pnpm typecheck
-      # The browser unit tests (*.browser.test.ts, the harness's NativeRenderer, pptx-preview) drive
+      # The browser unit tests (*.browser.test.ts, the harness's NativeRenderer) drive
       # Playwright's Chromium; under CI they fail without it rather than skip (tools/find-chromium.ts).
       - name: Playwright's Chromium for the browser unit tests
         run: pnpm exec playwright install --with-deps chromium
@@ -172,15 +174,15 @@ jobs:
             test-results
           retention-days: 7
 
-  # The areas the change touches (tools/ci-select.mjs), or on a full run every other desktop spec, in one or two shards.
+  # The areas the change touches (tools/ci-select.mjs), or on a full run every other desktop spec, in one to four shards.
   e2e:
     name: End-to-end, by area (${{ matrix.shard }} of ${{ needs.plan.outputs.area_shard_count }})
     needs: plan
     if: needs.plan.outputs.skip != 'true' && needs.plan.outputs.area == 'true'
     runs-on: ubuntu-24.04
     # The limit counts the set-up too: 2.5 minutes as a rule, 24 to 34 on a runner with a slow mirror. With everything
-    # chosen the two shards have about 30 minutes of tests each (measured 2026-12-27, the core set left out), and a retry
-    # of a failing test adds its time again.
+    # chosen the four shards share about 135 minutes of tests (measured 2027-01-01, the core set left out; two shards ran
+    # into this limit), and a retry of a failing test adds its time again.
     timeout-minutes: 90
     strategy:
       fail-fast: false

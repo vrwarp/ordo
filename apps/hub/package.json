@@ -2,6 +2,7 @@
   "name": "@ordo/hub",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/main.ts",
@@ -18,7 +19,6 @@
     "@ordo/live-core": "workspace:*",
     "@ordo/live-state": "workspace:*",
     "@ordo/local-hub": "workspace:*",
-    "@ordo/pptx-render": "workspace:*",
     "@ordo/pptx-scene": "workspace:*",
     "@ordo/protocol": "workspace:*",
     "@ordo/renderer": "workspace:*",
@@ -31,7 +31,6 @@
     "fastify": "^5.12.8",
     "jszip": "^3.10.2",
     "pino": "^10.4.0",
-    "pptx-preview": "1.0.7",
     "ulid": "^3.0.2",
     "ws": "^8.23.0",
     "zod": "^4.6.7"

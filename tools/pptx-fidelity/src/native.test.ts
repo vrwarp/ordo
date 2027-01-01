@@ -936,7 +936,7 @@ describe.skipIf(!chromium || !(await findOnPath('soffice')))("main.ts: a table s
   it('score the slide as both kinds of hub store it (the table object as stored), not the compat drawing', async () => {
     const out = await work();
     harness([
-      ...['--engine', 'native', '--no-ppv', '--lo-compat', '--no-libreoffice', '--before', 'hub'],
+      ...['--engine', 'native', '--lo-compat', '--no-libreoffice', '--before', 'hub'],
       ...['--chromium', chromium!, '--out', out, await tableOnlyDeck()],
     ]);
     const summary = JSON.parse(await readFile(join(out, 'summary.json'), 'utf8')) as { decks: DeckScore[] };
