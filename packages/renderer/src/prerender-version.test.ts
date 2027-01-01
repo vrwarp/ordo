@@ -707,7 +707,10 @@ const RECORDED = {
   // `effectReach` is exported. The banner is a live layer; no picture of a slide holds it.
   // A Bible passage over what is live (design/49; same pixels, PRERENDER_VERSION unchanged): plan.ts `planFrame` takes the slide
   // layer from the passage while one is up (`passageView`). It says which slide is drawn; how one is drawn is untouched.
-  digest: '53abfdc5a4e71007d2482f94eb981e779ab9716796fb0c48cea75e33247031b0',
+  // A progress chart's label says the amount before the goal (PRERENDER_VERSION unchanged): chart/ppt.ts writes the one label
+  // `goalLabelled` names in its stored order. Such a chart carries the mark `chartGoal` in its picture's key (`drawnPart`),
+  // so its stored pictures are keyed anew; every other chart draws the same pixels.
+  digest: '04f4e9aecb6814bd266b09b4925146ec5a8ef66000e8fc4c32dc6af52dce638e',
 };
 
 /** The source without comments and layout. */

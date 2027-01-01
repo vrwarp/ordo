@@ -1307,11 +1307,13 @@ pane shrinks and the slide refits above it; its toggle collapses it to one line 
 to 60% of the column), both remembered per viewer (localStorage, private mode tolerated); a narrow window gets a
 bottom sheet. 0.16.0 (`PROGRESS_CHART_ONLY_ON`, owner 2026-12-19 evening, superseding the R3 "keep both entries"
 default): Progress is the chart only in Insert (the shape bar's entry is gone; bars already on slides are untouched);
-its tile asks Goal, Raised and Before numbers, and the chart's Raised label reads "$40,000 of $100,000" (the value in
+its tile asks for a Title (none unless one is typed), Goal, Raised and Before numbers, and the chart's Raised label reads "$40,000 of $100,000" (the value in
 a prefix-escaped `#,##0` format and the goal in the one category's text joined by the label separator ' of ', fields
 0.15.0 draws the same way), the Goal track is outlined, and over a picture or video the chart takes a shadow, drawn by
-the chart drawer while `PROGRESS_LOOK_ON` (keyed `chartShadow`). The Chart section of such a chart shows Prefix and
-Shadow.
+the chart drawer while `PROGRESS_LOOK_ON` (keyed `chartShadow`). The label stands on the raised bar from half the track on, before
+that beside it on the track, in the color that reads there and no larger than there is room for (`placedLabel`, again with every
+change of the data). The Chart section of such a chart shows Before numbers and Shadow; as another kind it keeps the prefix
+and the field for it.
 
 _Charts made and edited in the editor (`ChartTools.tsx`, `ops/chart.ts`; switch `CHART_ON`, `@ordo/domain/charts.ts`,
 read as `EditorTools.charts`; off is 0.14.0: no Chart entry, and a chart shape shows the shape section)._ Chart is the

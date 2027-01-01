@@ -1,4 +1,6 @@
 import { CHART_LIMITS, type ChartData, newId, type Rgba, type ShapeObject } from '@ordo/domain';
+import { GOAL_LABEL_SEP } from '@ordo/domain/chartPpt.ts';
+import { contrastRatio } from '../../../components/colorMath.ts';
 import { PROGRESS_DEFAULTS } from './shapes.ts';
 
 /*
@@ -39,6 +41,8 @@ export interface ChartColours {
   ink: Rgba;
 }
 
+const WHITE: Rgba = { r: 255, g: 255, b: 255, a: 1 };
+const DARK: Rgba = { r: 17, g: 17, b: 17, a: 1 };
 /** The series colours after the first: projection-legible, distinct on dark and light backgrounds. */
 const SERIES_PALETTE: readonly Rgba[] = [
   { r: 230, g: 160, b: 0, a: 1 },
@@ -311,6 +315,67 @@ function textStyles(family: string, ink: Rgba): ChartData['texts'] {
   return [t(SIZES.axis), t(SIZES.label, true), t(SIZES.title, true), t(SIZES.progress, true)];
 }
 
+/** White or near black, whichever reads better on the worst of `fills`. */
+function inkFor(fills: readonly Rgba[]): Rgba {
+  const worst = (c: Rgba) => Math.min(...fills.map((f) => contrastRatio(c, f)));
+  return worst(WHITE) >= worst(DARK) ? WHITE : DARK;
+}
+
+/** The text styles `textStyles` gives a chart; the ones after them are for one use each (`withText`). */
+const BASE_TEXTS = 4;
+
+/** `d` with a text style of its own like `like`, and its place; a style nothing uses any more makes room for it. */
+export function withText(d: ChartData, like: ChartData['texts'][number]): { d: ChartData; at: number } {
+  const same = JSON.stringify(like);
+  const had = d.texts.findIndex((t) => JSON.stringify(t) === same);
+  if (had >= 0) return { d, at: had };
+  const used = new Set<unknown>();
+  JSON.stringify({ ...d, texts: [] }, (k, v) => {
+    if (k === 'text' || k === 'style') used.add(v);
+    return v;
+  });
+  const free = d.texts.findIndex((_, i) => i >= BASE_TEXTS && !used.has(i));
+  const at = free >= 0 ? free : d.texts.length;
+  if (at >= CHART_LIMITS.texts) return { d, at: 0 };
+  const texts = [...d.texts];
+  texts[at] = like;
+  return { d: { ...d, texts }, at };
+}
+
+/** What a progress chart's label is at most wide on the chart as it is made (1200 px), and a bold character's share of its size. */
+const PROGRESS_ROOM = 1100;
+const BOLD_CHAR = 0.62;
+
+/**
+ * A progress chart with its label where it can be read: on the raised bar once that is half the track, else beside it on
+ * the track, in the colour that reads there, and no larger than its longest word has room for.
+ */
+function placedLabel(d: ChartData): ChartData {
+  const g = d.groups[0];
+  const [goalS, raisedS] = g?.series ?? [];
+  if (!g || !goalS || !raisedS?.labels) return d;
+  const goal = goalS.values[0] ?? 0;
+  const share = goal > 0 ? Math.max(0, Math.min(1, (raisedS.values[0] ?? 0) / goal)) : 0;
+  const inside = share >= 0.5;
+  const fill = d.fills[raisedS.fill ?? 1]?.color ?? WHITE;
+  const base = d.texts[3] ?? d.texts[raisedS.labels.text ?? 0] ?? d.texts[0];
+  if (!base) return d;
+  const words = [d.categories?.[0] ?? '', groupedAmount(raisedS.values[0] ?? 0) + progressPrefixOf(d)];
+  const chars = Math.max(...words.flatMap((w) => w.split(' ')).map((w) => w.length));
+  const size = Math.floor((Math.max(share, 1 - share) * PROGRESS_ROOM) / (Math.max(1, chars) * BOLD_CHAR));
+  const styled = withText(d, {
+    ...base,
+    fontSizePx: Math.max(32, Math.min(base.fontSizePx, size)),
+    color: inside ? inkFor([fill]) : (d.texts[0]?.color ?? base.color),
+  });
+  const labels = {
+    ...raisedS.labels,
+    pos: inside ? ('inEnd' as const) : ('outEnd' as const),
+    text: styled.at,
+  };
+  return { ...styled.d, groups: [{ ...g, series: [goalS, { ...raisedS, labels }] }, ...d.groups.slice(1)] };
+}
+
 /** Whether Progress shows less than chart `d` holds: it is two numbers, the first two of the first row. */
 export function progressDrops(d: ChartData): boolean {
   const g = gridOf(d);
@@ -327,7 +392,9 @@ export function withKind(from: ChartData, kind: ChartKind, colours: ChartColours
   const grid = gridOf(from);
   const old = d.groups[0]!;
   const olds = seriesOf(d);
-  const labels = old.labels ?? olds.find((s) => s.labels)?.labels;
+  const own = old.labels ?? olds.find((s) => s.labels)?.labels;
+  // A progress chart's label is as large as its bar; another kind's are of the usual size, in the chart's own colour.
+  const labels = own && chartKindOf(from) === 'progress' && d.texts.length > 1 ? { ...own, text: 1 } : own;
   const ink = d.texts[0]?.color ?? colours.ink;
   const fills = d.fills.length >= 8 ? d.fills : fillsFor(colours);
   const lineColours = fills.slice(0, CHART_GRID.series).map((f) => f.color);
@@ -406,7 +473,7 @@ export function withKind(from: ChartData, kind: ChartKind, colours: ChartColours
       };
       out.axes = progressAxes(out, goal);
       const { legend: _legend, ...noLegend } = out;
-      return noLegend;
+      return placedLabel(noLegend);
     }
     default: {
       const out: ChartData = {
@@ -417,7 +484,8 @@ export function withKind(from: ChartData, kind: ChartKind, colours: ChartColours
             kind: 'bar',
             dir: kind === 'bar' ? 'bar' : 'col',
             grouping: 'clustered',
-            gap: 80,
+            // A progress chart's two amounts stand over columns wide enough for them.
+            gap: chartKindOf(from) === 'progress' ? 30 : 80,
             series,
             ...(labels ? { labels: { ...labels, pos: 'outEnd' } } : {}),
           },
@@ -502,8 +570,8 @@ export function newChart(
   kind: ChartKind,
   colours: ChartColours,
   fontFamily: string,
-  /** 0.18 ET6/ET7: a progress chart from the Goal / Raised / Prefix form, in the progress look; `shadow` over photos. */
-  progress?: { goal: number; raised: number; prefix: string; shadow?: ShapeObject['shadow'] },
+  /** 0.18 ET6/ET7: a progress chart from the Title / Goal / Raised / Prefix form, in the progress look; `shadow` over photos. */
+  progress?: { title?: string; goal: number; raised: number; prefix: string; shadow?: ShapeObject['shadow'] },
 ): ShapeObject {
   const base: ChartData = {
     unit: 2,
@@ -514,7 +582,8 @@ export function newChart(
     fmts: ['#,##0'],
   };
   let chart = withKind(withGrid(base, sample(kind)), kind, colours);
-  if (kind === 'progress') chart = { ...chart, title: { text: 'Building fund', style: 2 } };
+  const title = progress?.title?.trim();
+  if (title) chart = { ...chart, title: { text: title.slice(0, 200), style: 2 } };
   if (kind === 'progress' && progress) {
     const goal = Math.max(0, progress.goal);
     const raised = Math.max(0, progress.raised);
@@ -546,8 +615,8 @@ export function newChart(
 /** The shadow a progress chart takes over a picture or video (as the shape bar's), and from its Shadow box. */
 export const PROGRESS_SHADOW = { dx: 0, dy: 4, blur: 12, color: { r: 0, g: 0, b: 0, a: 0.6 } };
 
-/** The Raised label's separator: the value, then the goal (the category text). */
-export const PROGRESS_LABEL_SEP = ' of ';
+/** The Raised label's separator: the value, then the goal (the category text). The drawer knows the label by it. */
+export const PROGRESS_LABEL_SEP = GOAL_LABEL_SEP;
 /** The track's outline width (logical px). */
 export const PROGRESS_OUTLINE_PX = 6;
 /** The prefix before numbers, at most this many characters (as the shape bar's form, ops/shapes.ts PREFIX_MAX). */
@@ -637,20 +706,32 @@ export function withProgressLook(d: ChartData, prefix = progressPrefixOf(d)): Ch
         ...(raisedS.labels ?? {}),
         show: ['value', 'category'] as ('value' | 'category')[],
         sep: PROGRESS_LABEL_SEP,
-        pos: 'inEnd' as const,
-        text: raisedS.labels?.text ?? 3,
         fmt: 0,
       },
     },
   ];
-  return {
+  return placedLabel({
     ...d,
     fmts,
     lines,
     categories: [`${p}${groupedAmount(goal)}`],
     groups: [{ ...g, series }, ...d.groups.slice(1)],
-  };
+  });
 }
+
+/** Whether "Before numbers" is offered: a progress chart in the look, or labels that still have the format it gave them. */
+export function hasPrefix(d: ChartData): boolean {
+  if (hasProgressLook(d)) return true;
+  const g = d.groups[0];
+  const labels = g?.labels ?? g?.series.find((s) => s.labels)?.labels;
+  return labels?.fmt === 0 && /^(?:\\.)*#,##0$/s.test(d.fmts?.[0] ?? '');
+}
+
+/** `d` with `prefix` before its numbers. */
+export const withPrefix = (d: ChartData, prefix: string): ChartData =>
+  hasProgressLook(d)
+    ? withProgressLook(d, prefix)
+    : { ...d, fmts: [progressLabelFmt(prefix), ...(d.fmts ?? []).slice(1)] };
 
 /**
  * `d` with the progress look's label parts taken off its series (the category, the " of " separator), so a chart

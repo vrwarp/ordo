@@ -487,6 +487,7 @@ test('charts: the data dock sits under the canvas and collapses; Progress asks i
   await g2.getByRole('gridcell', { name: 'Progress', exact: true }).click();
   const form = page.locator('[data-gallery="progress-chart"]');
   await expect(form).toBeVisible();
+  await form.getByLabel('Title').fill('Roof');
   await form.getByLabel('Goal').fill('250000');
   await form.getByLabel('Raised').fill('90000');
   await form.getByLabel('Before numbers').fill('€');
@@ -499,6 +500,14 @@ test('charts: the data dock sits under the canvas and collapses; Progress asks i
       return c && [c.categories?.[0], c.fmts?.[0], c.groups[0]!.series[1]!.values[0]];
     })
     .toEqual(['€250,000', '\\€#,##0', 90000]);
+  const made = (await objects(page)).filter((o) => o.chart).at(-1)!.chart as Chart & {
+    title?: { text: string };
+  };
+  expect(made.title?.text).toBe('Roof');
+  // The label is the amount, then the goal: beside the bar, as it is less than half of the track.
+  expect(made.groups[0]!.series[1]).toMatchObject({
+    labels: { show: ['value', 'category'], sep: ' of ', pos: 'outEnd' },
+  });
 });
 
 /**

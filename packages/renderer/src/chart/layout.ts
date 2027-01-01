@@ -139,6 +139,8 @@ export type LayoutOptions = {
   look?: boolean;
   /** `CHART_PPT_ON`: at PowerPoint's own measures (`ppt.ts`), every kind it draws; over `look`. */
   ppt?: boolean;
+  /** With `ppt`: ordo's own progress chart, whose label says the amount before the goal (`goalLabelled`). */
+  valueFirst?: boolean;
 };
 
 /** N7: a line series' legend sample is this many key sizes long. */
@@ -166,7 +168,7 @@ export function layoutChart(
   const look = opts.look === true;
   const W = Math.max(0, Math.min(100_000, fin(w0)));
   const H = Math.max(0, Math.min(100_000, fin(h0)));
-  if (opts.ppt) return layoutPpt(d, W, H, measure, plot3d);
+  if (opts.ppt) return layoutPpt(d, W, H, measure, plot3d, opts.valueFirst);
   const out: Mark[] = [];
   const m = (text: string, style: number) => Math.max(0, Math.min(100_000, fin(measure(text, style))));
   if (d.area && (d.area.fill !== undefined || d.area.line !== undefined))
