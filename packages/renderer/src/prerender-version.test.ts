@@ -697,7 +697,11 @@ const RECORDED = {
   // "Same as next slide" (ADR 0042; same pixels, PRERENDER_VERSION unchanged): clamp.ts `clampSlide` copies the slide's
   // `backgroundFromNext`, which says whose background runs behind the slide. A picture never holds a background (E8), so
   // none of its pixels move.
-  digest: '224328dda80ab05a0dd292672b468bf9a38f68676570f654920dcd753e488e3b',
+  // A chart's names and a pie's slices (PRERENDER_VERSION unchanged): chart/ppt.ts and ppt3d.ts cut a name that is too long
+  // for its column's band, and the slices of a pie with two rings take the colours of its points. Every chart laid out at
+  // PowerPoint's measures carries the mark `chartFit` in its picture's key (`drawnPart`), so its stored pictures are keyed
+  // anew; a bare progress bar is neither, and all else is as before.
+  digest: '1dc67158ece8918592960cb2483e5c7a74d34bfadf0d983110b473b330f618eb',
 };
 
 /** The source without comments and layout. */

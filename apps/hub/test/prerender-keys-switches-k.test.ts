@@ -136,7 +136,7 @@ describe('PrerenderKeys: charts, wide angles and outline warps in the sig', () =
     // So does chartPpt (CHART_PPT_ON, default on): the chart laid out at PowerPoint's measures.
     expect(sigMarks(charted(), { chartLook: false, chartPpt: false })).toEqual({ drawn: ['chartDraw'] });
     expect(sigMarks(charted(), { chartPpt: false })).toEqual({ drawn: ['chartDraw', 'chartLook'] });
-    expect(sigMarks(charted(), {})).toEqual({ drawn: ['chartDraw', 'chartLook', 'chartPpt'] });
+    expect(sigMarks(charted(), {})).toEqual({ drawn: ['chartDraw', 'chartFit', 'chartLook', 'chartPpt'] });
     expect(sigMarks(wide(), {})).toEqual({ drawn: ['adjDraw'] });
     // The warped fixture has the lyric style's outline: judge-40 D's mark (EVEN_BENT_OUTLINE_ON, default on) is off here.
     expect(sigMarks(warped(), { evenOutline: false })).toEqual({});
@@ -154,7 +154,7 @@ describe('PrerenderKeys: charts, wide angles and outline warps in the sig', () =
       ...plain(),
       prerender: { why: ['chosen'], live: [], file: { ref: 'f'.repeat(64) } },
     } as never;
-    expect(sigMarks(file, {})).toEqual({ drawn: ['file', 'textMiter'] });
+    expect(sigMarks(file, {})).toEqual({ drawn: ['chartFit', 'file', 'textMiter'] });
     // Every drawn-part switch off (0.16.0 N4, N8 and the fit floor are on by default too, and BT1/BT2's letter spacing
     // and Boxed look on bent text since the 0.16.0 close).
     expect(
