@@ -6,11 +6,11 @@ diff --git a/apps/operator/src/state/draftJournal.ts b/apps/operator/src/state/d
 index 0c7e0b8..7bb8b84 100644
 --- a/apps/operator/src/state/draftJournal.ts
 +++ b/apps/operator/src/state/draftJournal.ts
-@@ -441,7 +441,6 @@ export function journalPut(key: string, entry: JournalEntry): void {
+@@ -458,7 +458,6 @@ export function journalPut(key: string, entry: JournalEntry): void {
    const slot = `${key}#${page}`;
    // A draft written in the same millisecond as its key's removal is newer than the removal: keep it.
    const at = marks ? readMarks()[slot] : undefined;
 -  if (at !== undefined && entry.updatedAt <= at) mark(slot, entry.updatedAt - 1);
    mine.add(key);
    holdPage();
-   queue(slot, { key, page, entry });
+   queue(slot, { key, page, entry: author ? { ...entry, by: author } : entry });
