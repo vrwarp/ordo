@@ -20,7 +20,7 @@ import {
   songBackgroundTarget,
   type SongBackgroundTarget,
 } from '../ops/deckSongs.ts';
-import { CountdownNote } from '../BackgroundReplace.tsx';
+import { BackgroundColors, CountdownNote } from '../BackgroundReplace.tsx';
 import { insertBox, svgDeclared } from '../insertBox.ts';
 
 function songBackgroundPrompt(target: SongBackgroundTarget): string {
@@ -116,16 +116,20 @@ export function MediaPickers({
         <MediaPickerDialog
           title={wholeSong ? 'Background for the whole song' : 'Slide background'}
           note={
-            !wholeSong &&
-            countdown && (
-              <CountdownNote
-                slideId={slide.id}
-                inPicker
-                onOpen={() => {
-                  closeBgPick();
-                  openCountdown();
-                }}
-              />
+            !wholeSong && (
+              <>
+                {countdown && (
+                  <CountdownNote
+                    slideId={slide.id}
+                    inPicker
+                    onOpen={() => {
+                      closeBgPick();
+                      openCountdown();
+                    }}
+                  />
+                )}
+                <BackgroundColors p={p} slide={slide} onDone={closeBgPick} />
+              </>
             )
           }
           kinds={['image', 'video']}

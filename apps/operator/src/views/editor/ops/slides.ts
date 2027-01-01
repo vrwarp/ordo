@@ -676,6 +676,29 @@ export function setSlideColor(
 }
 
 /**
+ * A colour chosen where pictures are chosen too (the Background dialog): it takes the place of the picture, video or
+ * countdown slide `slideId` has of its own, and is then `setSlideColor`.
+ */
+export function colorInPlace(
+  p: Presentation,
+  slideId: string,
+  color: Rgba,
+  scope: BackgroundScope,
+): Presentation {
+  const s = getSlide(p, slideId);
+  return s ? setSlideColor(bare(p, s), slideId, color, scope) : p;
+}
+/** `p` with slide `s` without a picture of its own. */
+const bare = (p: Presentation, s: Slide): Presentation =>
+  slideColor(p, s) ? p : setBackgroundFrom(p, s.id, 'before');
+/** What `colorInPlace` would change: the colour now, or black under a picture; undefined where a colour would not show. */
+export function colorThere(p: Presentation, s: Slide): Rgba | undefined {
+  const q = bare(p, s);
+  const t = getSlide(q, s.id);
+  return t && slideColor(q, t);
+}
+
+/**
  * 'None' (or 'Use the default') for a slide's own background: its `backgroundMediaId` removed, so it shows
  * the presentation's again. `p` itself when it has none.
  */

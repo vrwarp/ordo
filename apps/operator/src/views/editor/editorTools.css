@@ -961,3 +961,33 @@ button.panel-hint::after {
   height: auto;
   min-height: 64px;
 }
+
+/* The colours at the top of the Background dialog. */
+.bg-colors,
+.bg-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bg-colors {
+  gap: 8px 14px;
+}
+.bg-colors .bg-swatch {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 50%;
+}
+.bg-colors .bg-swatch:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .bg-colors .bg-swatch {
+    width: 44px;
+    height: 44px;
+  }
+}

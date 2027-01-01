@@ -553,6 +553,9 @@ cells in place of the shape fields).
   again; when the hub does not answer, the rest is left too. Each song's history has the version before. A
   running service keeps the versions it began with (ADR 0034). The offer lasts until it is answered or the page is
   closed.
+- The Background dialog has a row of colors at its top (`BackgroundColors`): the theme's and any other, for this slide or for all without
+  an image, by the same `setSlideColor` as the Slide panel's color; on a slide with an image or a countdown it takes its place
+  (`colorInPlace`). Not for a whole song.
 - The canvas-first top bar's Background (beside + Text, + Picture, + Video and Shapes) is the Slide panel's
   'Replace…' for this slide (`replaceBackgroundWith(slide, media, 'slide')`, one undo step, the picker asks
   for media with a known size): on a slide imported from PowerPoint its bottom background shapes go and its

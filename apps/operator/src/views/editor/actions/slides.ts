@@ -7,6 +7,7 @@ import {
   type BackgroundMedia,
   type BackgroundScope,
   clearSlideBackground,
+  colorInPlace,
   setBackgroundFrom,
   type FindOptions,
   findReplace,
@@ -94,6 +95,19 @@ export function colorSlideBackground(
       lockExempt: 'background',
       tools,
     },
+  );
+}
+
+/** A colour from the Background dialog: as the Background section's, and in place of a picture the slide has (one undo step). */
+export function colorBackgroundInstead(
+  slideId: string,
+  color: Rgba,
+  scope: BackgroundScope,
+  tools: LockTools = tools018Of(),
+): void {
+  change(
+    readably((p) => colorInPlace(p, slideId, color, scope)),
+    { key: `bgcolor:${slideId}:${scope}`, lockExempt: 'background', tools },
   );
 }
 

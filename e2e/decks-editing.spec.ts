@@ -1673,3 +1673,49 @@ test('a layout drawn for what is said: a big number, steps and a timeline, and a
     hub.kill();
   }
 });
+
+test('a color under Background keeps the words readable, and Undo brings both back', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Sermon/);
+    const color = async (ph: string) =>
+      (await openSlide(page)).objects.find((o) => o.origin?.ph === ph)!.style!.color as { r: number };
+    const before = await color('title');
+    await page.getByRole('button', { name: 'Background', exact: true }).click();
+    const row = page.getByRole('group', { name: 'Background color' });
+    await shot(page, 'background-colors');
+    // The theme's title color: the title would be gone on it.
+    await row.getByRole('button', { name: 'Theme title' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect.poll(async () => (await color('title')).r).toBe(250);
+    await expect.poll(async () => (await color('subTitle')).r).toBe(250);
+    await shot(page, 'background-readable');
+    await page.getByRole('button', { name: 'Undo' }).first().click();
+    await expect.poll(() => color('title')).toEqual(before);
+
+    // Every slide at once.
+    await page.getByRole('button', { name: 'Background', exact: true }).click();
+    await row.getByRole('radio', { name: 'All 6 slides without an image' }).click();
+    await row.getByRole('button', { name: 'Theme title' }).click();
+    await expect
+      .poll(async () =>
+        (await slides(page)).every((s) =>
+          s.objects.every((o) => o.type !== 'text' || (o.style!.color as { r: number }).r === 250),
+        ),
+      )
+      .toBe(true);
+
+    // A dark picture behind dark words is said, and helped with.
+    await menu(page, 'Edit', 'Undo');
+    await menu(page, 'Insert', 'Countdown…');
+    await page.getByText('Count the stars').click();
+    await page.getByRole('button', { name: 'Make it readable' }).click({ timeout: 20_000 });
+    await expect.poll(async () => (await color('title')).r).toBe(250);
+    await page.getByRole('button', { name: 'Remove countdown' }).click();
+    await expect.poll(() => color('title')).toEqual(before);
+  } finally {
+    hub.kill();
+  }
+});
