@@ -1,13 +1,13 @@
 import { type Presentation, releaseFitHolds, type Theme } from '@ordo/domain';
 import { heldBy, setAlsoChanged, touchSlide } from '../../../state/slideLocks.ts';
-import { NO_PREVIEW, useEditor } from './state.ts';
+import { NO_PREVIEW, useEditor, withBegun } from './state.ts';
 import { followSongs, makeDifferent, makeSame, repeatSlides } from '../ops/deckSongs.ts';
 import { toast } from '../../../state/toasts.ts';
 import { type LockExempt, lockGuard, songFollowGuard } from '../ops/userLock.ts';
 import { type EditorTools018, tools018Of } from '../editorTools018.ts';
 import { closedNow, sayClosed } from './closed.ts';
 import { followLayouts } from '../ops/layouts.ts';
-import { followBuilds } from '../ops/motion.ts';
+import { followBuilds } from '../ops/followBuilds.ts';
 import { fileFormGuard } from '../fileForm.ts';
 import { applyTheme } from '../ops.ts';
 import { history, syncActiveToSessions } from './sessions.ts';
@@ -72,6 +72,12 @@ export type ChangeOpts = {
   whole?: boolean;
 };
 
+/** What else follows an edit: the words of a shape (store/shapeWords.ts, with the canvas; a phone reshapes nothing). */
+let follow: ((was: Presentation, next: Presentation) => Presentation) | undefined;
+export function setFollow(fn: NonNullable<typeof follow>): void {
+  follow = fn;
+}
+
 /** What an edit brings with it: `made` is `was` as the command left it, `next` what the draft becomes. */
 function settled(
   was: Presentation,
@@ -85,7 +91,7 @@ function settled(
   const { p: followed, synced } = followSongs(was, laidOut, slideId);
   // 0.16.0 N4: a box the edit changed loses its import mark (`fitHold`) and is fitted again (design/27 §11).
   // What moves on a slide stays with the words and objects it was on (design/36).
-  const next = releaseFitHolds(was, followBuilds(was, followed));
+  const next = releaseFitHolds(was, followBuilds(was, follow ? follow(was, followed) : followed));
   return { laidOut, followed, synced, next };
 }
 
@@ -112,8 +118,9 @@ export function change(
   const wholeDeck = whole || !!opts.whole;
   const s = useEditor.getState();
   if (!s.draft) return;
-  const made = fn(s.draft);
-  if (made === s.draft) return;
+  const begun = withBegun(s.draft, s.shapeWords);
+  const made = fn(begun);
+  if (made === begun) return;
   // Whatever asked (a menu, a key, a drop): a deck that is only to be looked at stays as it is.
   const closed = closedNow(s.draft.id);
   if (closed) {
@@ -156,6 +163,7 @@ export function change(
     dirty,
     canUndo: history.canUndo,
     canRedo: history.canRedo,
+    ...(s.shapeWords ? { shapeWords: undefined } : {}),
     ...NO_PREVIEW(s),
     ...(synced && !wholeDeck && (s.songEdit?.part !== synced.part || s.songEdit.alone)
       ? { songEdit: { use: synced.use, part: synced.part, before: s.draft } }

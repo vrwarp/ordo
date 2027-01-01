@@ -75,7 +75,7 @@ export async function deckToPptx(
       id: s.id,
       picture: await drawSlide(shown, p, media),
       words: slideWords(shown),
-      links: linkAreas(shown),
+      links: linkAreas(shown, true),
       transition: s.transition ?? p.transition,
       notes: (s.notes ?? '').trim(),
     });

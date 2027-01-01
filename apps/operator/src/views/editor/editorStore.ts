@@ -11,6 +11,7 @@ export {
   type SongEdit,
   type PreviewOverride,
   useEditor,
+  slideInEdit,
   currentSlide,
   currentObject,
   currentObjects,

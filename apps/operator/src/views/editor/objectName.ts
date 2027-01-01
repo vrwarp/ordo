@@ -20,6 +20,7 @@ export function objectName(o: SlideObject): string {
   if (o.type === 'image') return o.play ? 'Video' : 'Image';
   if (o.table) return 'Table';
   if (o.chart) return 'Chart';
+  if (o.qr) return 'QR code';
   if (o.decor) return 'Decoration';
   return shapeName(o);
 }

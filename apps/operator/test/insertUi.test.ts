@@ -107,7 +107,7 @@ describe('desktop island (track I on)', () => {
   it('is generated from the registry: actions, then galleries with a caret; Background last', async () => {
     const m = island(await editor(ON));
     const labels = [...m.matchAll(/data-insert-kind="([a-z]+)"/g)].map((x) => x[1]);
-    expect(labels).toEqual(['text', 'image', 'video', 'shape', 'table', 'countdown']);
+    expect(labels).toEqual(['text', 'image', 'video', 'shape', 'table', 'countdown', 'qr']);
     expect(m).toContain('+ Text');
     expect(m).toMatch(/Shape<svg|Shape<span/);
     expect(m).not.toContain('>Shapes<');
@@ -158,7 +158,7 @@ describe('coarse Add opens the Insert panel (track I on)', () => {
       }),
     );
     const kinds = [...m.matchAll(/data-insert-tile="([a-z]+)"/g)].map((x) => x[1]);
-    expect(kinds).toEqual(['text', 'image', 'video', 'shape', 'table', 'countdown']);
+    expect(kinds).toEqual(['text', 'image', 'video', 'shape', 'table', 'countdown', 'qr']);
     expect(m).toContain('>Table<');
     expect(m).toContain('class="ins-tile"');
   });
@@ -173,7 +173,7 @@ describe('coarse Add opens the Insert panel (track I on)', () => {
       }),
     );
     const kinds = [...m.matchAll(/data-insert-tile="([a-z]+)"/g)].map((x) => x[1]);
-    expect(kinds).toEqual(['video', 'shape', 'table', 'countdown']);
+    expect(kinds).toEqual(['video', 'shape', 'table', 'countdown', 'qr']);
   });
 });
 

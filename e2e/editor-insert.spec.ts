@@ -1,19 +1,22 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 import {
+  canvasPoint,
   editorHub,
   editorState,
   frames,
   type Obj,
   openEditor,
   type PresentationRec,
+  save,
   slidesOf,
   openPanelGroup,
 } from './editorhelpers.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
-import { apiJson, liveEvent } from './pptxlive.ts';
+import { apiJson, liveEvent, type OutputRec } from './pptxlive.ts';
+import { readQr } from './qrread.ts';
 
 /**
  * Track I, the shared Insert surface on a laptop (design-editor-tools §2, §4.5, §4.9): its port is e2e/ports.ts
@@ -290,3 +293,101 @@ async function setDrawer(page: Page, want: boolean): Promise<void> {
   }
   await expect(page.locator('.editor.drawer-open')).toHaveCount(want ? 1 : 0);
 }
+
+/** The longest text a code holds: 213 bytes. */
+const LONGEST = `https://church.example.org/give?${'aB3'.repeat(70)}`.slice(0, 213);
+
+test('a QR code: what it says of a link, another link later, and read off the live output at both lengths', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const p = await deck('Giving');
+  const a = await hubApi(PORT);
+  await openEditor(page, PORT, p.id);
+  const code = async () => (await objects(page)).find((o) => 'qr' in o) as (Obj & { qr: string }) | undefined;
+
+  await page.keyboard.press('Control+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  await palette.getByRole('combobox').or(palette.locator('input')).first().fill('scan');
+  await palette.getByText('Insert: QR code…').click();
+  const form = page.locator('[data-gallery="qr"]');
+  const link = form.getByLabel('Link');
+  const says = form.getByRole('status');
+  await form.getByRole('button', { name: 'Insert QR code' }).click();
+  await expect(says).toHaveText('Paste or type a link first.');
+  await link.fill('x'.repeat(214));
+  await expect(says).toContainText('too long');
+  await form.getByRole('button', { name: 'Insert QR code' }).click();
+  expect(await code()).toBeUndefined();
+  await link.fill('church.example.org/give');
+  await expect(says).toHaveText('Opens https://church.example.org/give');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await code())?.qr).toBe('https://church.example.org/give');
+  const made = (await code())!;
+  expect(made).toMatchObject({ type: 'shape', alt: 'QR code for church.example.org/give' });
+  expect(made.box.w).toBe(made.box.h);
+  // Nothing that would make it unreadable.
+  const bar = page.locator('.ed-floating-inner');
+  await expect(bar.getByRole('button', { name: 'Change link…' })).toBeVisible();
+  for (const name of ['Fill', 'Outline', 'Opacity', 'Change shape'])
+    await expect(bar.getByRole('button', { name })).toHaveCount(0);
+
+  // A corner keeps it square.
+  const corner = { x: made.box.x + made.box.w, y: made.box.y + made.box.h };
+  const from = await canvasPoint(page, corner.x, corner.y);
+  const to = await canvasPoint(page, corner.x + 200, corner.y + 40);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await code())!.box.w).toBeGreaterThan(made.box.w + 20);
+  const { box } = (await code())!;
+  expect(box.w).toBe(box.h);
+
+  // On air.
+  await save(page);
+  const list = await apiJson<{ id: string }>(a, 'playlists', {
+    post: { name: 'Sunday', items: [{ id: 'i', kind: 'presentation', presentationId: p.id }] },
+  });
+  const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
+  const main = outs.find((o) => o.kind !== 'stage')!;
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const out = await ctx.newPage();
+  await out.goto(
+    `http://out${main.hostIndex}.localhost:${PORT}/?output=${encodeURIComponent(main.id)}&token=${encodeURIComponent(main.token ?? '')}&test=1&renderer=2d`,
+  );
+  const onScreen = async () => {
+    await out.bringToFront();
+    return readQr(await out.screenshot());
+  };
+  // The test before this one leaves its service on.
+  const { state } = await apiJson<{ state: { mode: string } }>(a, 'live');
+  if (state.mode === 'live') await liveEvent(a, { k: 'endService', at: Date.now() });
+  await liveEvent(a, { k: 'goLive', playlistId: list.id });
+  await liveEvent(a, { k: 'go', cueIndex: 0, at: Date.now() });
+  await expect.poll(onScreen, { timeout: 30_000 }).toBe('https://church.example.org/give');
+  await liveEvent(a, { k: 'endService', at: Date.now() });
+
+  // Another link, by a double-click: one step, in the same place; the longest there is.
+  await page.bringToFront();
+  const mid = await canvasPoint(page, box.x + box.w / 2, box.y + box.h / 2);
+  await expect(page.locator('[data-live-banner], .banner.red')).toHaveCount(0);
+  await page.mouse.dblclick(mid.x, mid.y);
+  const dialog = page.getByRole('dialog', { name: 'Change the QR code’s link' });
+  await expect(dialog.getByLabel('Link')).toHaveValue('https://church.example.org/give');
+  await dialog.getByLabel('Link').fill(LONGEST);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(async () => (await code())!.qr).toBe(LONGEST);
+  expect((await code())!.box).toEqual(box);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await code())!.qr).toBe('https://church.example.org/give');
+  await page.keyboard.press('Control+y');
+  await expect.poll(async () => (await code())!.qr).toBe(LONGEST);
+  await save(page);
+  await liveEvent(a, { k: 'goLive', playlistId: list.id });
+  await liveEvent(a, { k: 'go', cueIndex: 0, at: Date.now() });
+  await expect.poll(onScreen, { timeout: 30_000 }).toBe(LONGEST);
+  await liveEvent(a, { k: 'endService', at: Date.now() });
+  await ctx.close();
+});

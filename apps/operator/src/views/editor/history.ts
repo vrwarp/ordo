@@ -39,6 +39,12 @@ export class History<T> {
     this.lastAt = now;
   }
 
+  /** What `current` became without a step of its own: steps that end where it is now go, and the next push is a new one. */
+  settle(current: T, same: (a: T, b: T) => boolean): void {
+    while (this.past.length && same(this.past.at(-1)!, current)) this.past.pop();
+    this.lastKey = undefined;
+  }
+
   undo(current: T): T | undefined {
     const prev = this.past.pop();
     if (prev === undefined) return undefined;
