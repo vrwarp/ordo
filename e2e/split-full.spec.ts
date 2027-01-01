@@ -120,6 +120,7 @@ test('(d) every regular chunk has loaded before the Shell first paints', async (
   expect(names).toEqual(
     [
       'after',
+      'bible',
       'compact',
       'edit',
       'find',
