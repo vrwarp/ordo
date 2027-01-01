@@ -743,6 +743,18 @@ the network or loads the page again in the middle of a talk. None of that ends t
   notes say where songs and passages come from. Giving has no code but a marked place for one (`ops/qrPlace.ts`: a picture place with `ph`
   `qr`, "Add a QR code" on the slide); Insert, QR code fills it too.
 
+### 4.8c Words that stay readable, as built (2027-01-01)
+
+- **On another background color** words in the deck's own colors take a near white or near black in the same undo step where the theme's color
+  could not be read, and the theme's again where it can (`ops/readableText.ts`, `readably` around the background's changes in
+  `actions/slides.ts`). The two are colors that no palette offers (`lib/autoInk.ts`), and their last digits say which theme color they stand
+  for: a white that a person chose is never taken for one, and nothing new is stored.
+- **Never touched**: a color someone chose, words of an imported slide, with a box of their own, or on a shape or picture.
+- **Behind a picture, a video or a countdown** no color is guessed. Where the words are hard to read on what lies under them (the samples of the
+  "Hard to read" hint) a message offers "Make it readable": dark or light where one of them reads on nearly all of it, else light with the
+  outline and shadow. They go again with the picture.
+- Booth shares it, for slides in the deck's colors; songs are left alone.
+
 ### 4.9 What is left, and in which order (2026-12-29)
 
 **To build:**

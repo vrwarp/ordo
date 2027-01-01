@@ -1,4 +1,5 @@
 import type { Presentation, Slide, Theme } from '@ordo/domain';
+import { autoInk } from '../../lib/autoInk.ts';
 import { newSlideLook } from './ops/deckLook.ts';
 import { contrastRatio } from './pickDeckColour.ts';
 import { inkOn, insertBackground } from './shapeInsert.ts';
@@ -15,7 +16,8 @@ export function deckTheme(theme: Theme, p: Presentation, slide: Slide | undefine
       ...style,
       fontFamily: look.bodyFont,
       fontWeight: 400,
-      color: reads ? look.body : inkOn(bg),
+      // Near white or near black, for the theme's again when the background is changed back (`readableText.ts`).
+      color: reads ? look.body : bg.kind === 'solid' ? autoInk('body', [bg.color]) : inkOn(bg),
       align: 'left',
       valign: 'top',
       transform: 'none',

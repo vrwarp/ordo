@@ -17,6 +17,7 @@ import {
   type TextObject,
   type TextRun,
 } from '@ordo/domain';
+import { autoRole } from '../../../lib/autoInk.ts';
 import { type ColorSwatch, contrastRatio } from '../../../components/colorMath.ts';
 
 /**
@@ -152,11 +153,12 @@ export function lookOf(p: Presentation): DeckLook {
   );
   const titles = texts.filter(isTitleBox).map(shown);
   const bodies = texts.filter(isBodyBox).map(shown);
+  const inks = (of: typeof titles) => of.map((x) => x.color).filter((c) => !autoRole(c));
   return {
     titleFont: usual(titles.map((x) => x.font)) ?? DEFAULT_LOOK.titleFont,
     bodyFont: usual(bodies.map((x) => x.font)) ?? DEFAULT_LOOK.bodyFont,
-    title: usual(titles.map((x) => x.color)) ?? DEFAULT_LOOK.title,
-    body: usual(bodies.map((x) => x.color)) ?? DEFAULT_LOOK.body,
+    title: usual(inks(titles)) ?? DEFAULT_LOOK.title,
+    body: usual(inks(bodies)) ?? DEFAULT_LOOK.body,
     background: usual(slides.flatMap((s) => plainBackdrop(s)?.fill ?? [])) ?? DEFAULT_LOOK.background,
   };
 }
@@ -340,9 +342,15 @@ function dress(p: Presentation, s: Slide, looks: readonly DeckLook[], to: DeckLo
   let changed = back;
   const accents = looks.map((l) => accentOf(l, p));
   const accent = accentOf(to, p);
+  const now = plainBackdrop(backed)?.fill ?? to.background;
   /** What a layout drew in the old look, in the new one; the same strength. */
   const drawn = (c: Rgba): Rgba => {
     const like = (x: Rgba) => same({ ...x, a: c.a }, c);
+    const own = autoRole(c);
+    if (own)
+      return contrastRatio(own === 'body' ? to.body : accent, now) >= 3
+        ? { ...(own === 'body' ? to.body : accent), a: c.a }
+        : c;
     const next = accents.some(like) ? accent : looks.some((l) => like(l.body)) ? to.body : c;
     return same({ ...next, a: c.a }, c) ? c : { ...next, a: c.a };
   };
@@ -382,6 +390,8 @@ function dress(p: Presentation, s: Slide, looks: readonly DeckLook[], to: DeckLo
       (f) => (box && looks.some((l) => (bold ? l.titleFont : l.bodyFont) === f) ? font : f),
       (c) => {
         const old = pointed ? accents : looks.map((l) => (title ? l.title : l.body));
+        // What stood in for the theme's colour on a background of its own is the theme's again where it can be.
+        if (autoRole(c)) return reads ? color : c;
         const follows = box && reads && old.some((x) => same(x, c));
         return (follows || hidden(c)) && !same(c, color) ? color : c;
       },

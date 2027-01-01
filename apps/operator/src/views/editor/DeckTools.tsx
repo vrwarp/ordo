@@ -17,6 +17,7 @@ import { bringFonts, joinSlides, type ReadSlides } from './fileSlides.ts';
 import { InsertPopover } from './InsertPopover.tsx';
 import { change, selectObject, selectSlide, useEditor } from './editorStore.ts';
 import { getSlide, updateSlide } from './ops.ts';
+import { readableSlide } from './ops/readableText.ts';
 import {
   addLayoutSlide,
   deckLayouts,
@@ -103,7 +104,7 @@ export function layOutSlide(id: string, group?: string): void {
   change(
     (q) =>
       updateSlide(q, at, (s) => {
-        const next = relayoutSlide(s, id, q, group);
+        const next = readableSlide(q, relayoutSlide(s, id, q, group));
         covered = hidesBackground(s, next, q.backgroundMediaId);
         return next;
       }),
