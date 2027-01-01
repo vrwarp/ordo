@@ -30,6 +30,16 @@ describe('operator styles (prd/02 usability)', () => {
       expect(contrast(muted, token(bg))).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('the table handles, its add bars and the size label take their colours from the look, light or dark', () => {
+    for (const name of ['tbl-dim-badge', 'tbl-grip-rail', 'tbl-append-col,\\s*\\.tbl-append-row']) {
+      const rule = css.match(new RegExp(`\\n\\.${name} \\{([^}]*)\\}`))?.[1];
+      expect(rule, name).toMatch(/\n\s*color: var\(--fg2?\);/);
+      // A surface of its own colour would be dark under the dark words of a light look.
+      if (name !== 'tbl-dim-badge')
+        expect(rule, name).toMatch(/background: color-mix\(in srgb, var\(--bg2\)/);
+    }
+  });
+
   it('live-view controls are at least 36 px high', () => {
     const rule = css.match(/\.op button,[\s\S]*?\{([\s\S]*?)\}/);
     expect(rule?.[1]).toMatch(/min-height:\s*36px/);
