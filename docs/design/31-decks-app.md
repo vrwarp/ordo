@@ -591,6 +591,8 @@ What people who come from Google Slides missed in the editor (owner, 2026-12-24)
 - **Words in a shape and QR codes** (2027-01-01, ADR 0043; in Booth too): design/15 "Words in a shape" and "QR codes".
 - **Tab with nothing typed in** selects the slide's next thing, Shift+Tab the one before (`tabSelection`; design/15 "Accessibility").
 - **Written bullets** ("• One") lose the bullet where they are pasted into a paragraph that has its own (`pasteRichText`; also in Booth).
+- **Words pasted with an empty placeholder selected** go into it in its own formatting (`emptyPlaceholder`); with any other box
+  selected they are a new box, as in Booth.
 - **A new text box** shrinks its words to fit, as the boxes of the layouts do: + Text, words pasted on the slide, a special character and
   the phone's (`newText`'s `shrink`). Boxes from before stay as they are, and so do WordArt and Booth's.
 - **Several slides** (`slidePicks.ts`), the grid, own guides, automatic lists (`autoList.ts`), Paint format, even spacing, special
