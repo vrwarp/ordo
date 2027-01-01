@@ -20,6 +20,10 @@ export type BandCaller = {
   guest: boolean;
   code?: Code;
   until?: number;
+  /** Signed in with the church's PIN. */
+  pin?: boolean;
+  /** `until` moves on with use. */
+  slides?: boolean;
 };
 
 export function bandCaller(req: FastifyRequest, band: () => BandStore): BandCaller {
@@ -37,7 +41,15 @@ export function bandCaller(req: FastifyRequest, band: () => BandStore): BandCall
       };
     // A PIN is the church's and not a person's: what is personal belongs to the device.
     const device = deviceOf(req);
-    return { owner: `device:${device ?? p.sessionId}`, name: p.booth?.name ?? '', books, guest: false };
+    return {
+      owner: `device:${device ?? p.sessionId}`,
+      name: p.booth?.name ?? '',
+      books,
+      guest: false,
+      pin: true,
+      slides: p.cap === 'full',
+      ...(p.until === undefined ? {} : { until: p.until }),
+    };
   }
   const code = band().code(req.cookies[BAND_COOKIE]);
   if (!code) throw p?.kind === 'session' ? forbidden('Ask an admin for “Booth: view”.') : unauthorized();

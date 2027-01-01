@@ -44,7 +44,13 @@ export function openedSong(p: BandPlan, item: string): void {
   band.write('seen', p.id, left ? { ...seen, opened } : { at: Date.now(), songs: now });
 }
 
-export function SetPage(p: { plan: BandPlan; onOpen: (o: Open) => void; go: Go; deleted?: boolean }) {
+export function SetPage(p: {
+  plan: BandPlan;
+  onOpen: (o: Open) => void;
+  go: Go;
+  onSignIn: () => void;
+  deleted?: boolean;
+}) {
   const b = useBand();
   const { plan } = p;
   const songs = b.songsOf(plan);
@@ -135,14 +141,19 @@ export function SetPage(p: { plan: BandPlan; onOpen: (o: Open) => void; go: Go; 
         </button>
       </header>
       {b.net !== 'ok' && b.net !== 'start' && (
-        <p className="net" role="status">
+        <div className="net" role="status">
           {NET[b.net]}
           {(b.net === 'offline' || b.net === 'nohub') &&
             b.at &&
             ` It is of ${when(b.at)}: there may be changes, and they come by themselves.`}
           {b.outbox.length + b.later.length > 0 &&
             ` ${b.outbox.length + b.later.length} of your changes are not sent yet.`}
-        </p>
+          {b.net === 'signin' && (
+            <button type="button" className="bt go" onClick={p.onSignIn}>
+              Sign in
+            </button>
+          )}
+        </div>
       )}
       {changes.length > 0 && !service && (
         <details className="news" open>

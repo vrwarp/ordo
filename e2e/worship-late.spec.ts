@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import {
   BandWeek,
@@ -7,6 +9,7 @@ import {
   dayOf,
   end,
   first,
+  GRACE,
   IPAD,
   keyOn,
   live,
@@ -19,13 +22,16 @@ import {
   say,
   setKey,
   shot,
+  someId,
   step,
   strip,
   toSong,
+  WELL,
   wellSheet,
 } from './bandweek.ts';
 import { CHROMIUM_ARGS } from './chromiumargs.ts';
 import { closeContextsAfterEach } from './contexts.ts';
+import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
 import { roomsUp } from './roomshelpers.ts';
 import { PEER_ARGS } from './venue.ts';
@@ -157,6 +163,122 @@ test('The link, an old copy, and what was never fetched', async ({ browser }) =>
     await expect(chart(leah)).toContainText('Verse 1');
     await shot(leah, 'W13.e');
   });
+});
+
+test('A PIN sign-in ends while ordo stays open: it says so, and one button leads back', async ({
+  browser,
+}) => {
+  test.setTimeout(200_000);
+  const hub = HubProcess.fresh(portOf('worship-late', 2));
+  await hub.start();
+  try {
+    const url = `http://op.localhost:${hub.port}`;
+    const p = await anon(browser);
+    const pin = async () => {
+      await p.locator('input.pin').fill('246810');
+      await p.getByRole('button', { name: 'OK' }).click();
+    };
+    /** Nobody waits twelve hours here. */
+    const over = () => {
+      const db = new DatabaseSync(join(hub.dataDir, 'ordo.db'));
+      db.exec('PRAGMA busy_timeout = 5000; UPDATE sessions SET expires_at = 1');
+      db.close();
+    };
+    await p.goto(`${url}/band/`);
+    await p.getByRole('link', { name: 'Sign in' }).click();
+    await pin();
+    await button(p, 'Guitar').click();
+    const songs: string[] = [];
+    for (const text of [WELL, GRACE])
+      songs.push((await w.ask<{ id: string }>(p, 'POST', 'import/songselect', { text })).id);
+    for (const [name, days] of [
+      ['Sunday', 0],
+      ['Next week', 7],
+    ] as const)
+      await w.ask(p, 'POST', 'playlists', {
+        name,
+        serviceDate: dayOf(days),
+        items: songs.map((id) => ({ id: someId(), kind: 'presentation', presentationId: id })),
+      });
+    await expect(p.locator('.set')).toContainText('Amazing Grace', { timeout: 20_000 });
+    const signedIn = p.locator('[data-check="Signed in"]');
+    await step('W19.0', '"Am I ready?" knows when a PIN ends', async () => {
+      await p.locator('[data-ready]').click();
+      await expect(signedIn).toContainText(/Until .*\d:\d\d/);
+      await expect(signedIn).toHaveAttribute('data-ok', 'true');
+      await back(p);
+    });
+    await openSet(p, 'Next week');
+    const ended = 'Your sign-in has ended. What is here opens all the same';
+    await step('W13.e', 'it ends under the open set, and she comes back to that set', async () => {
+      over();
+      await expect(p.locator('.net')).toContainText(ended, { timeout: 20_000 });
+      await shot(p, 'W13.e-pin');
+      await p.locator('[data-ready]').click();
+      await expect(signedIn).toHaveAttribute('data-ok', 'false');
+      await expect(signedIn).toContainText('has ended');
+      await signedIn.getByRole('button', { name: 'Sign in' }).click();
+      await pin();
+      await expect(signedIn).toHaveAttribute('data-ok', 'true', { timeout: 30_000 });
+      await back(p);
+      await expect(p.locator('.set')).toHaveAttribute('data-set', 'Next week');
+      await expect(p.locator('.net')).toHaveCount(0);
+      over();
+      await p.locator('.net').getByRole('button', { name: 'Sign in' }).click({ timeout: 20_000 });
+      await pin();
+      await expect(p.locator('.set')).toHaveAttribute('data-set', 'Next week', { timeout: 30_000 });
+      await expect(p.locator('.net')).toHaveCount(0);
+    });
+    await step('W13.e', 'it ends under an open chart, and she comes back to her place in it', async () => {
+      await openSong(p, 'Amazing Grace');
+      await p.locator('nav[aria-label=Order] button').nth(1).click();
+      await expect(chart(p)).toHaveAttribute('data-at', '1');
+      over();
+      await expect(say(p, 'signin')).toContainText('Your sign-in has ended', { timeout: 20_000 });
+      await expect(chart(p)).toContainText('Verse 1');
+      await shot(p, 'W13.e-chart');
+      // Once she has said so, the next song does not ask again.
+      await say(p, 'signin').getByRole('button', { name: 'Not now' }).click();
+      await expect(say(p, 'signin')).toHaveCount(0);
+      await toSong(p, 'It Is Well');
+      await expect(chart(p)).toContainText('Verse 1');
+      await expect(say(p, 'signin')).toHaveCount(0);
+      await toSong(p, 'Amazing Grace');
+      await p.locator('nav[aria-label=Order] button').nth(1).click();
+      await expect(chart(p)).toHaveAttribute('data-at', '1');
+      await p.reload();
+      await expect(say(p, 'signin')).toBeVisible({ timeout: 20_000 });
+      // It was opened when the sign-in was new.
+      await p.evaluate(() => {
+        const at = JSON.parse(localStorage.getItem('ordo.band.place')!);
+        localStorage.setItem('ordo.band.place', JSON.stringify({ ...at, t: at.t - 12 * 3600_000 }));
+      });
+      await say(p, 'signin').getByRole('button', { name: 'Sign in' }).click();
+      await pin();
+      await expect(chart(p)).toHaveAttribute('data-song', 'Amazing Grace', { timeout: 30_000 });
+      await expect(chart(p)).toHaveAttribute('data-at', '1');
+      await expect(say(p, 'signin')).toHaveCount(0);
+      await p.getByRole('button', { name: '☰ Set' }).click();
+      await expect(p.locator('.set')).toHaveAttribute('data-set', 'Next week');
+    });
+    await step('W13.e', 'and to her place in a song of no set', async () => {
+      await button(p, 'Find any song').click();
+      await p.getByRole('searchbox').fill('wretch like me');
+      await p
+        .locator('.checks li', { hasText: 'Amazing Grace' })
+        .getByRole('button', { name: 'Open', exact: true })
+        .click();
+      await p.locator('nav[aria-label=Order] button').nth(1).click();
+      await expect(chart(p)).toHaveAttribute('data-at', '1');
+      over();
+      await say(p, 'signin').getByRole('button', { name: 'Sign in' }).click({ timeout: 20_000 });
+      await pin();
+      await expect(chart(p)).toHaveAttribute('data-song', 'Amazing Grace', { timeout: 30_000 });
+      await expect(chart(p)).toHaveAttribute('data-at', '1');
+    });
+  } finally {
+    hub.kill();
+  }
 });
 
 test('A PDF: missing pages, not for guests, marks, another order', async ({ browser }) => {

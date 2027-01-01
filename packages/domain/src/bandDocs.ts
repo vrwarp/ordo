@@ -215,6 +215,10 @@ export type BandWhoAmI = {
   books?: boolean;
   /** When the sign-in ends. */
   until?: number;
+  /** With the church's PIN. */
+  pin?: boolean;
+  /** `until` moves on for as long as ordo is used. */
+  slides?: boolean;
   /** One set, without an account (GUEST-1). */
   guest?: boolean;
   /** Somebody else's sign-in, for today (SPARE-1). */

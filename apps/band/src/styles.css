@@ -203,6 +203,9 @@ header {
   padding: 10px 16px;
   font-weight: 600;
 }
+.net .bt {
+  margin-left: 12px;
+}
 .news {
   background: var(--now);
   border-radius: 12px;

@@ -606,10 +606,10 @@ export const PORT_TABLE = {
     what: '0 hub, 1 the pretend Google',
   },
   'worship-late': {
-    offset: 145,
-    count: 2,
+    offset: 154,
+    count: 3,
     spec: 'worship-late.spec.ts',
-    what: '0 hub, 1 the pretend Google',
+    what: '0 hub, 1 the pretend Google, 2 a hub without people, for a PIN',
   },
   'worship-booth': {
     offset: 147,

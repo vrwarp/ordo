@@ -1,7 +1,7 @@
 import { DEMO } from '@ordo/client';
 import { installHistoryTracker, pushHistoryLayer } from '@ordo/client/historyLayers.ts';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChartPage, forgetPlace, picked, lastPlace, type Open } from './Chart.tsx';
+import { ChartPage, forgetPlace, holdPlace, picked, lastPlace, type Open } from './Chart.tsx';
 import {
   Codes,
   Crew,
@@ -36,10 +36,15 @@ export type Place =
   | 'paper';
 export type Go = (p: Place) => void;
 
+/** Where somebody was who went to sign in: the song that was open keeps its own place (`holdPlace`). */
+const CAME = 'ordo.band.came';
+const came = JSON.parse(sessionStorage.getItem(CAME) ?? '{}') as { set?: string; place?: Place };
+sessionStorage.removeItem(CAME);
+
 export function App() {
   const b = useBand();
-  const [place, setPlace] = useState<Place>('set');
-  const [set, setSet] = useState<string>();
+  const [place, setPlace] = useState<Place>(came.place ?? 'set');
+  const [set, setSet] = useState(came.set);
   const [open, setOpen] = useState<Open>();
   const [said, setSaid] = useState<string>();
   const opened = useRef(open);
@@ -60,6 +65,11 @@ export function App() {
     closeChart();
     setPlace('set');
   }, [closeChart]);
+  const signIn = () => {
+    if (open) holdPlace(open);
+    sessionStorage.setItem(CAME, JSON.stringify({ set: open?.plan ?? set, place }));
+    location.assign('../?then=band');
+  };
 
   // Keep browser history in sync with sub-pages and open charts so native Back
   // unwinds Sheet -> Chart -> sub-page -> Set without leaving the Band app.
@@ -115,7 +125,7 @@ export function App() {
 
   if (!b.ready) return <div className="page" />;
   const plan = (set && b.planOf(set)) || b.next();
-  if (open) return <ChartPage open={open} onOpen={onOpen} onSet={toSet} />;
+  if (open) return <ChartPage open={open} onOpen={onOpen} onSet={toSet} onSignIn={signIn} />;
   if (!b.me && !b.now.live.items.length)
     return (
       <>
@@ -130,7 +140,7 @@ export function App() {
   if (toAsk()) return <First />;
   switch (place) {
     case 'ready':
-      return <Ready plan={plan} onBack={back} />;
+      return <Ready plan={plan} onBack={back} onSignIn={signIn} />;
     case 'more':
       return <More plan={plan} go={go} onBack={back} />;
     case 'mine':
@@ -192,6 +202,7 @@ export function App() {
           onOpen(o);
         }}
         go={go}
+        onSignIn={signIn}
       />
     </>
   );
