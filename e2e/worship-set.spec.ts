@@ -754,6 +754,9 @@ test('W15.c W8.b No message lies over another, or over the last of the chart', a
     await theo.getByRole('button', { name: '☰ Set' }).click();
     await theo.getByRole('button', { name: 'Lead the band' }).click();
     await openSong(theo, 'Well With Me');
+    // At the end already it could not be scrolled there.
+    await una.locator('[data-pdf]').evaluate((e) => e.scrollTo({ top: 0 }));
+    await una.waitForTimeout(600);
     await pill(una).click();
     await expect(pill(una)).toContainText('With Theo');
     await clearOf(una, '.pg');
