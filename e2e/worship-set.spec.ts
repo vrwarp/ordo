@@ -19,6 +19,7 @@ import {
   say,
   setKey,
   shot,
+  someId,
   step,
   toSong,
   WELL,
@@ -368,6 +369,104 @@ test('W8 W16 With a capo the keys are those on the page; what is added leaves a 
     await button(lena, 'For everyone').click();
     await expect(chart(lena).locator('[data-step="4"] .h')).toContainText('Up to');
     await expect(chart(lena).locator('[data-step="3"] .h')).not.toContainText('Up to');
+  });
+});
+
+test('W23 Paper is in the key its person reads, and in the band’s for anybody else', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const song = (title: string) =>
+    w.ask<{ id: string; sections: { id: string }[] }>(w.admin, 'POST', 'import/songselect', {
+      text: `{title: ${title}}\n{key: D}\n\n{comment: Verse 1}\n[D]One and [G]two\n{keychange: E}\n[E]Three and [A]four\n\n{comment: Chorus}\n[E]Five and [A]six\n`,
+    });
+  const rise = await song('Rise on Paper');
+  const twice = await song('Twice on Paper');
+  const [verse, chorus] = rise.sections.map((x) => x.id);
+  await w.ask(w.admin, 'POST', 'playlists', {
+    name: 'On paper',
+    serviceDate: dayOf(),
+    serviceTime: '10:00',
+    items: [
+      {
+        id: someId(),
+        kind: 'presentation',
+        presentationId: w.songs.well.id,
+        band: { rises: [{ at: 2, by: 2 }] },
+      },
+      { id: someId(), kind: 'presentation', presentationId: rise.id, sections: [verse, chorus, verse] },
+      { id: someId(), kind: 'presentation', presentationId: twice.id, band: { rises: [{ at: 1, by: 2 }] } },
+    ],
+  });
+  const ada = await w.ipad(browser, 'Ada', 'Guitar');
+  await openSet(ada, 'On paper');
+  await ada.evaluate(() => {
+    window.print = () => {};
+  });
+  const own = ada.getByRole('group', { name: 'Only me: the key I read' });
+  const sheet = (i: number) => ada.locator('.paper article').nth(i);
+  const key = (i: number) => sheet(i).locator('.meta b');
+  const part = (i: number, n: number) => sheet(i).locator('.body section').nth(n);
+  const chord = (i: number, n: number) => part(i, n).locator('b:not(:empty)').first();
+  const toSet = () => ada.getByRole('button', { name: '☰ Set' }).click();
+  for (const title of ['It Is Well', 'Rise on Paper', 'Twice on Paper']) {
+    await openSong(ada, title);
+    await keyOn(ada).click();
+    await button(ada, 'Capo 2 (C)').click();
+    if (title === 'It Is Well') await own.getByRole('button', { name: 'G', exact: true }).click();
+    await ada.locator('dialog.sheet').getByRole('button', { name: 'Close', exact: true }).click();
+    await toSet();
+  }
+  await test.step('her own key with her capo, and the band’s beside it', async () => {
+    await more(ada, 'Print');
+    await expect(key(0)).toHaveText('A, capo 2: read G · Band: D');
+    await expect(chord(0, 0)).toHaveText('G');
+    await expect(key(1)).toHaveText('D, capo 2: read C');
+    await expect(chord(1, 0)).toHaveText('C');
+  });
+  await test.step('a key change is named where it is', async () => {
+    await expect(part(0, 2).locator('h3')).toContainText('Up to B: read A');
+    await expect(part(0, 3).locator('h3')).not.toContainText('Up');
+    await expect(chord(0, 2)).toHaveText('A');
+    await expect(part(1, 0).locator('.dir')).toHaveText('Key: E: read D');
+    await expect(chord(1, 1)).toHaveText('D');
+    // Up from the key the song had come to, not from its first one.
+    await expect(part(2, 1).locator('h3')).toContainText('Up to F#: read E');
+    await expect(chord(2, 1)).toHaveText('E');
+  });
+  await test.step('for somebody else: the band’s key, and nothing of hers', async () => {
+    await ada.getByLabel('As I read it').uncheck();
+    await expect(key(0)).toHaveText('D');
+    await expect(chord(0, 0)).toHaveText('D');
+    await expect(part(0, 2).locator('h3')).toContainText('Up to E');
+    await ada.getByLabel('As I read it').check();
+    await ada.getByLabel('For').selectOption('keys');
+    await expect(key(0)).toHaveText('D');
+    await expect(chord(0, 0)).toHaveText('D');
+    await ada.getByLabel('For').selectOption('guitar');
+  });
+  await test.step('another key to read makes the printed sheet old', async () => {
+    await button(ada, 'Print').click();
+    await back(ada);
+    await openSong(ada, 'It Is Well');
+    await keyOn(ada).click();
+    await own.getByRole('button', { name: 'F', exact: true }).click();
+    await ada.locator('dialog.sheet').getByRole('button', { name: 'Close', exact: true }).click();
+    await toSet();
+    await more(ada, 'Print');
+    await ada.getByLabel('Songs').selectOption({ label: 'Only what changed since the last print (1)' });
+    await expect(key(0)).toHaveText('G, capo 2: read F · Band: D');
+    await back(ada);
+  });
+  await test.step('numbers, which need no capo', async () => {
+    await openSong(ada, 'It Is Well');
+    await mine(ada, 'Show', 'Numbers');
+    await toSet();
+    await more(ada, 'Print');
+    await expect(key(0)).toHaveText('G · Band: D');
+    await expect(chord(0, 0)).toHaveText('1');
+    await expect(part(0, 3).locator('h3')).toContainText('in A');
+    await expect(part(1, 0).locator('h3')).not.toContainText('in');
+    await expect(part(1, 1).locator('h3')).toContainText('in E');
+    await expect(part(1, 2).locator('h3')).toContainText('in D');
   });
 });
 

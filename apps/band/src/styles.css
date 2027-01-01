@@ -1009,6 +1009,7 @@ label {
   font-size: 9pt;
 }
 .paper .note,
+.paper .up,
 .paper .setnote {
   background: none;
   border: 1px solid #000;
