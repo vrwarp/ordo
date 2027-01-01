@@ -1,5 +1,7 @@
-import { demoWithoutHub } from '@ordo/client';
+import { DEMO, demoWithoutHub } from '@ordo/client';
 import { choiceDialog, confirmDialog } from '../components/Confirm.tsx';
+import { deviceProfile } from '../lib/capabilities.ts';
+import { thisIsPhone } from '../lib/layout.ts';
 import { showsRunning } from './copies.ts';
 import {
   journalClearAll,
@@ -19,6 +21,17 @@ import { flushDebouncedItems, type UnsavedItem, useUnsaved, visibleUnsavedItems 
 const RUNS_ALONE =
   'This computer is currently running the service without the hub. Sign out after the service ends, or once the hub is back.';
 const PRESENTING = 'You are presenting. Signing out ends your show.';
+/** What is asked while this page runs a service: the screens keep their slide, and nobody here can change it. */
+const serviceText = (name: string | undefined): string =>
+  `${name ? `“${name}”` : 'The service'} is live. The screens stay as they are, but nobody can change the slide from here until someone signs in again.`;
+/** Whether this page runs the service that is live, as for a tab that closes (lib/leaveGuard.ts). */
+const runsService = (): boolean =>
+  thisApp() === 'booth' &&
+  !DEMO &&
+  useLive.getState().state.mode === 'live' &&
+  currentRole() === 'operate' &&
+  deviceProfile('operate') === 'full' &&
+  !thisIsPhone();
 /** In Booth whatever saves says why it could not, but not while it still waits. */
 const SILENT = 'The hub does not answer, so you are still signed in. Your changes are kept on this computer.';
 /** How long a hub that says nothing is waited for before the questions: what it did not take is asked about as unsaved. */
@@ -34,10 +47,11 @@ async function unsavedAfter(ms: number): Promise<UnsavedItem[]> {
 }
 
 /**
- * Guard explicit Sign out when a person's show runs, in whatever tab, and when unsaved drafts exist: prompts "Save all &
- * Sign out" / "Discard & Sign out" / "Cancel", clearing the IndexedDB draft journal on Discard & Sign out so a shared
- * device starts clean for the next volunteer. Both apps sign out through it (`logout` alone asks nothing). `told`: the
- * page has said what is lost already (views/auth/SignIn.tsx), and lies over every question asked here.
+ * Guard explicit Sign out while this page runs a service, when a person's show runs, in whatever tab, and when unsaved
+ * drafts exist: prompts "Save all & Sign out" / "Discard & Sign out" / "Cancel", clearing the IndexedDB draft journal on
+ * Discard & Sign out so a shared device starts clean for the next volunteer. Both apps sign out through it (`logout`
+ * alone asks nothing). `told`: the page has said what is lost already (views/auth/SignIn.tsx), and lies over every
+ * question asked here.
  */
 export async function guardedLogout(told = false): Promise<void> {
   const { authority, state } = useLive.getState();
@@ -46,6 +60,16 @@ export async function guardedLogout(told = false): Promise<void> {
     return;
   }
   if (told) return leave();
+  if (
+    runsService() &&
+    !(await confirmDialog(
+      'Sign out during the service?',
+      serviceText(state.resolved?.playlist.name),
+      'Sign out',
+      true,
+    ))
+  )
+    return;
   const items = await unsavedAfter(HUB_MS);
   const tabs = await otherTabs();
   // A show that a PIN began goes on without its sign-in, as ever.
