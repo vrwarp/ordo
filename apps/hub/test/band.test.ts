@@ -245,6 +245,29 @@ for (const [mode, start] of [
       await ipad.end();
     });
 
+    it('says what a rehearsal skipped, and leaves the plan as it is (REH-3)', async () => {
+      const go = (event: object) => vic.json('/live/events', { method: 'POST', json: { event } });
+      const [a, b] = plan.items.map((it) => it.id);
+      const slide = fount.sections[0]!.slides[0]!.id;
+      await go({ k: 'goLive', playlistId: plan.id });
+      await go({ k: 'rehearse', on: true, at: Date.now() });
+      await go({ k: 'item.skip', itemId: a, skipped: true });
+      await go({ k: 'item.hideSlides', itemId: b, hiddenSlides: [slide] });
+      await go({ k: 'endService', at: Date.now() });
+      let left: BandLeft | undefined;
+      for (let i = 0; i < 100 && !left; i++) {
+        left = (await leah.json<BandLeft[]>('/band/records')).find((l) => l.rehearsal && l.skips);
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      const slides = [{ deck: b, skipped: [slide] }];
+      expect(left?.skips).toEqual([
+        { item: a, skipped: true },
+        { item: b, slides },
+      ]);
+      const now = await vic.json<Playlist>(`/playlists/${plan.id}`);
+      expect(now.items.some((it) => it.skipped || 'hiddenSlides' in it)).toBe(false);
+    });
+
     it('lets somebody use another iPad for today, once for each code (SPARE-1)', async () => {
       const code = await leah.json<BandCodeMade>('/band/codes', { method: 'POST', json: { kind: 'spare' } });
       const open = () =>

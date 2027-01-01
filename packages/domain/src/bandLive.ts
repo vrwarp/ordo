@@ -3,6 +3,7 @@ import type { BandSong, PlannedSong, SongItem } from './band.ts';
 import { bandSong, orderIds, orderText, planSong } from './band.ts';
 import { isTitleSectionId } from './lyrics.ts';
 import type { LiveState } from './live.ts';
+import { decksOf, mapDecks } from './playlistDecks.ts';
 import type { Id, Playlist, PlaylistItem, Presentation } from './schemas.ts';
 import { ItemBand } from './schemas.ts';
 import { isUnread } from './unreadDecks.ts';
@@ -192,10 +193,27 @@ export const BandTried = z.object({
   extra: ItemBand.shape.extra,
 });
 export type BandTried = z.infer<typeof BandTried>;
+const SlideIds = z.array(z.string().max(200)).max(10_000).optional();
+/**
+ * What a rehearsal skipped, or took back in, of an item of any kind. Only what differs from the plan is said, so that it
+ * can be kept beside what others have changed since.
+ */
+export const BandSkip = z.object({
+  item: z.string().max(200),
+  skipped: z.boolean().optional(),
+  /** By deck: the item's own, or an entry of a loop. */
+  slides: z
+    .array(z.object({ deck: z.string().max(200), skipped: SlideIds, shown: SlideIds }))
+    .max(10_000)
+    .optional(),
+});
+export type BandSkip = z.infer<typeof BandSkip>;
 export const BandRecord = z.object({
   rehearsal: z.literal(true).optional(),
   played: z.array(BandPlayed).max(1000),
   tried: z.array(BandTried).max(1000),
+  /** Of a rehearsal alone: a service keeps them by itself (ADR 0015). Absent in a record from before this. */
+  skips: z.array(BandSkip).max(10_000).optional(),
 });
 export type BandRecord = z.infer<typeof BandRecord>;
 
@@ -234,6 +252,57 @@ export function triedOf(
     return out.key || out.order || out.note || out.extra ? [out] : [];
   });
 }
+
+/** The items, and the slides of their decks, that are skipped in `now` and not in `was`, or the other way around. */
+export function skipsOf(was: Pick<Playlist, 'items'> | undefined, now: Pick<Playlist, 'items'>): BandSkip[] {
+  const old = new Map((was?.items ?? []).map((it) => [it.id, it]));
+  return now.items.flatMap((it) => {
+    const before = old.get(it.id);
+    if (!before || before === it) return [];
+    const slides = decksOf(it).flatMap((d) => {
+      const b = decksOf(before).find((x) => x.id === d.id);
+      if (b?.presentationId !== d.presentationId) return [];
+      const [from, to] = [b.hiddenSlides ?? [], d.hiddenSlides ?? []];
+      const skipped = to.filter((id) => !from.includes(id));
+      const shown = from.filter((id) => !to.includes(id));
+      if (!skipped.length && !shown.length) return [];
+      return [{ deck: d.id, ...(skipped.length ? { skipped } : {}), ...(shown.length ? { shown } : {}) }];
+    });
+    const item = !!it.skipped !== !!before.skipped;
+    if (!item && !slides.length) return [];
+    return [
+      { item: it.id, ...(item ? { skipped: !!it.skipped } : {}), ...(slides.length ? { slides } : {}) },
+    ];
+  });
+}
+/** `p` with what a rehearsal skipped; the same playlist when it says so already, or has the item no more. */
+export function withSkip<T extends Pick<Playlist, 'items'>>(p: T, s: BandSkip): T {
+  let changed = false;
+  const items = p.items.map((it) => {
+    if (it.id !== s.item) return it;
+    let next = it;
+    if (s.skipped !== undefined && !!it.skipped !== s.skipped) {
+      next = { ...it, skipped: true } as PlaylistItem;
+      if (!s.skipped) delete next.skipped;
+    }
+    next = mapDecks(next, (d) => {
+      const c = s.slides?.find((x) => x.deck === d.id);
+      const was = d.hiddenSlides ?? [];
+      const now = [
+        ...was.filter((id) => !c?.shown?.includes(id)),
+        ...(c?.skipped ?? []).filter((id) => !was.includes(id)),
+      ];
+      if (now.length === was.length && now.every((id, i) => id === was[i])) return d;
+      const out = { ...d, hiddenSlides: now.length ? now : undefined };
+      if (!now.length) delete out.hiddenSlides;
+      return out;
+    })!;
+    if (next !== it) changed = true;
+    return next;
+  });
+  return changed ? { ...p, items } : p;
+}
+
 /** What was played, with the names and keys the record had to leave out; what is no song is none. */
 export const playedSongs = (
   played: readonly BandPlayed[],
@@ -252,6 +321,7 @@ export function bandRecordOf(s: LiveState, was: Pick<Playlist, 'items'> | undefi
   if (!r) return { played: [], tried: [] };
   const items = new Map(r.playlist.items.map((it) => [it.id, it]));
   const old = new Map((was?.items ?? []).map((it) => [it.id, it]));
+  const skips = s.rehearsal ? skipsOf(was, r.playlist) : [];
   return {
     ...(s.rehearsal ? { rehearsal: true as const } : {}),
     // Of a rehearsal as well: it counts if somebody says that it was the service after all (REH-4).
@@ -270,6 +340,7 @@ export function bandRecordOf(s: LiveState, was: Pick<Playlist, 'items'> | undefi
       const d = r.presentations[id];
       return d?.kind === 'song' ? songOf(d) : undefined;
     }),
+    ...(skips.length ? { skips } : {}),
   };
 }
 

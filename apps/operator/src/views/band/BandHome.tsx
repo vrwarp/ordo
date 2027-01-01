@@ -1,9 +1,8 @@
 import type { Playlist } from '@ordo/domain';
 import { useState } from 'react';
-import { bandUsed, lateReady } from '../../lib/bandPlan.ts';
+import { bandUsed, lateReady, openCount } from '../../lib/bandPlan.ts';
 import { useBand } from '../../state/band.ts';
 import { useLibrary } from '../../state/library.ts';
-import { openOf } from '../../lib/bandPlan.ts';
 import { AfterDialog } from './After.tsx';
 import './band.css';
 
@@ -17,9 +16,9 @@ export function BandHome({ playlists }: { playlists: readonly Playlist[] }) {
   const used = useLibrary((s) => bandUsed(s.data.presentations));
   const left = useBand((s) => s.left);
   const [open, setOpen] = useState(false);
-  if (!used) return null;
-  const late = playlists.filter((p) => lateReady(p, today()));
-  const n = left.reduce((k, l) => k + openOf(l).length, 0);
+  const late = used ? playlists.filter((p) => lateReady(p, today())) : [];
+  // Without a chart here only a rehearsal leaves something to decide: what it changed is in no plan.
+  const n = openCount(used ? left : left.filter((l) => l.rehearsal), playlists);
   if (!late.length && !n && !open) return null;
   return (
     <div className="band-home">

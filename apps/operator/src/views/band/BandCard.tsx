@@ -18,7 +18,7 @@ import { useBand } from '../../state/band.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useSession } from '../../state/session.ts';
 import { appUrl, copyText } from '../auth/links.ts';
-import { openOf } from '../../lib/bandPlan.ts';
+import { openCount } from '../../lib/bandPlan.ts';
 import { TakeOver } from './TakeOver.tsx';
 import { AfterDialog } from './After.tsx';
 import './band.css';
@@ -69,7 +69,10 @@ export function BandCard({
   const maybe = band.maybe ?? [];
   if ((!used && !band.ready && !maybe.length) || (!songs.size && !maybe.length)) return null;
 
-  const tried = left.filter((l) => l.plan === plan.id).reduce((n, l) => n + openOf(l).length, 0);
+  const tried = openCount(
+    left.filter((l) => l.plan === plan.id),
+    [plan],
+  );
   const lacks = plan.items.flatMap((it) => {
     const p = it.kind === 'presentation' ? deck(it.presentationId) : undefined;
     return p?.kind === 'song' ? lacksOfItem(it, p, wrong) : [];
