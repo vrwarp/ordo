@@ -51,6 +51,25 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, State> {
 export const PAGE_HELD_TEXT =
   'While a service is running, ordo won’t reload this window so the screens and keyboard controls keep working. Press “Try again” once the service has ended.';
 
+/** The same in Decks, where a show runs from the page. */
+export const SHOW_HELD_TEXT =
+  'While you’re presenting, Decks won’t reload this page, so that your show goes on. Press “Try again” once you’ve ended it.';
+
+/** What of Decks an error stands for, when not a page of it: a window over one, or a page on its own (a link's). */
+export type PagePart = 'window' | 'alone';
+
+/** Decks has no menu to point to: a page's error leads back to the decks, where there is somewhere to go back to. */
+function decksWords(route: string, part: PagePart | undefined): { text: string; back: boolean } {
+  if (part === 'window')
+    return { text: 'This window couldn’t be shown. Press “Try again”, or close it.', back: false };
+  if (part === 'alone' || route === 'home')
+    return {
+      text: 'This page couldn’t be shown. Check your connection, then press “Try again”.',
+      back: false,
+    };
+  return { text: 'This page couldn’t be shown. Press “Try again”, or go back to your decks.', back: true };
+}
+
 /**
  * The fallback of a page (the app's boundary around each route): 'Try again' first. On the Live page the live
  * controls are the page itself, so it says what still works there (the screens, the keys and pedals) instead
@@ -58,8 +77,10 @@ export const PAGE_HELD_TEXT =
  * not load the page and did not reload it because a service runs from this window; it says so, rather than
  * leaving the card unchanged.
  */
-export function PageError(props: { route: string; retry: () => void; held?: boolean }) {
+export function PageError(props: { route: string; retry: () => void; held?: boolean; part?: PagePart }) {
   const live = props.route === 'live';
+  const decks =
+    thisApp() === 'decks' && props.route !== 'signin' ? decksWords(props.route, props.part) : undefined;
   return (
     <div className="center">
       <div className="banner red col" role="alert" data-page-error={props.route} style={{ gap: 8 }}>
@@ -68,14 +89,15 @@ export function PageError(props: { route: string; retry: () => void; held?: bool
             ? 'The Live page couldn’t be shown. The screens keep showing what’s live, and the keyboard and pedals still work. Press “Try again”.'
             : props.route === 'signin'
               ? 'The sign-in page couldn’t be loaded. The screens aren’t affected. Check your connection, then press “Try again”.'
-              : thisApp() === 'decks'
-                ? 'This page couldn’t be shown. Use the menu above to continue.'
+              : decks
+                ? decks.text
                 : 'This page couldn’t be shown. The screens and live controls aren’t affected. Use the menu above to continue.'}
         </span>
-        {props.held && <span data-page-held>{PAGE_HELD_TEXT}</span>}
+        {props.held && <span data-page-held>{decks ? SHOW_HELD_TEXT : PAGE_HELD_TEXT}</span>}
         <button type="button" className="small" onClick={props.retry}>
           Try again
         </button>
+        {decks?.back && <a href="#/">Back to decks</a>}
       </div>
     </div>
   );

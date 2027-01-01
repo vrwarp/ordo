@@ -13,23 +13,40 @@ export function DialogHost<P extends { onClose?: () => void }>({
   props,
   name,
   title,
+  loading,
+  retry = retryPage,
+  onClose = props.onClose,
+  note,
 }: {
   chunk: Chunk<(props: P) => ReactNode>;
   props: P;
   name: string;
   title: string;
+  /** What shows while it loads, when not this dialog with "Loading…". */
+  loading?: ReactNode;
+  /** Decks' own Try again, which knows its shows (decks/pages.tsx). */
+  retry?: (chunk: Chunk<unknown>) => Promise<boolean>;
+  /** Closes the error of a window that closes itself otherwise. */
+  onClose?: () => void;
+  /** Said under the error. */
+  note?: string;
 }) {
   const s = useChunk(chunk);
   const [held, setHeld] = useState(false);
   if (s.status === 'loaded' && s.value) return createElement(s.value as FunctionComponent<P>, props);
+  if (s.status !== 'failed' && loading !== undefined) return loading;
   return (
-    <Dialog title={title} onClose={props.onClose} width={480}>
+    <Dialog title={title} onClose={onClose} width={480}>
       {s.status === 'failed' ? (
-        <PageError
-          route={name}
-          held={held}
-          retry={() => void retryPage(chunk as Chunk<unknown>).then(setHeld)}
-        />
+        <>
+          <PageError
+            route={name}
+            held={held}
+            part="window"
+            retry={() => void retry(chunk as Chunk<unknown>).then(setHeld)}
+          />
+          {note && <span className="muted">{note}</span>}
+        </>
       ) : (
         <span className="muted">Loading…</span>
       )}

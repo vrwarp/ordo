@@ -514,6 +514,10 @@ What differs from §3, and why:
   every page says that changes are kept on this computer (`decks/HubAway.tsx`; on a phone they stay on the phone until Done, and the
   line is inside its editor). What cannot be saved by itself, because the deck is
   gone or may only be viewed now, is offered as a copy.
+- **A page that could not be downloaded.** Decks' pages and windows come from the page registry's `chunk` (`decks/pages.tsx`, design/24), so
+  Try again loads one again, or reloads Decks where the browser keeps the failure. It does not reload while a show is on, and says so; only the presenter
+  view itself does, as a show cannot be driven without it, and only where the show goes on after a reload (another screen, a window, a TV). What is
+  not saved is kept or asked about as at any reload.
 - **W4, saves.** No route that saves one slide. A save sends the deck as before; one that meets another merges by slide
   and box (`merge.ts`) and, where both changed the same slide, keeps both versions (`ops/keepBoth.ts`). Automatic saves of
   one person within ten minutes fold into one revision on the hub (`?auto=1`).

@@ -68,7 +68,8 @@ dev:origins` adds hosts entries for `*.ordo.test` and serves each role on its or
   regular device preloads at startup in parallel with the session (the booth computer mounts its Shell once every
   regular page and the operate services have settled, so it is no slower; only the live view and the operate
   services must have loaded, any other page that failed is its own page's error, and Try again reloads the page
-  when importing again cannot work, as in Chromium, which keeps a failed import), and a phone never loads; an M9
+  when importing again cannot work, as in Chromium, which keeps a failed import; Decks' own pages do the same, `decks/pages.tsx`),
+  and a phone never loads; an M9
   object kind's drawer (`registerShapeDrawerLoader`, loaded by the workers' slide prepare steps and the
   editor canvas before they draw). The service worker precaches by device class (every built file on the
   booth computer and tablets, the compact set on a phone: `apps/operator/src/sw/sets.ts`), so the pages open

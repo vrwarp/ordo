@@ -1,6 +1,6 @@
 import { DEMO, setLocalTransport } from '@ordo/client';
 import type { AuthMeRes } from '@ordo/protocol';
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type AppMode, AppModeContext } from '../components/appMode.ts';
 import { ConfirmHost, confirmDialog } from '../components/Confirm.tsx';
 import { ContextMenuHost } from '../components/ContextMenu.tsx';
@@ -43,34 +43,25 @@ import { HereShow } from './HereShow.tsx';
 import { HubAway } from './HubAway.tsx';
 import { useImporting } from './importing.ts';
 import { keepItems, useShowPageKept } from './keep.ts';
+import {
+  ClaimDialog,
+  CopyrightPage,
+  Dialogs,
+  DropoffInbox,
+  EditorView,
+  ImportHost,
+  ImportPage,
+  PairDialog,
+  PeopleHome,
+  PhoneEditor,
+  PracticePage,
+  PresenterView,
+  PrintPage,
+} from './pages.tsx';
 import { openPractice, restorePractice } from './practice.ts';
 import { phonePresentItems, presentItems, startPresenting, stillItem } from './present.ts';
 import { type DecksRoute, practiceHash, presentHash, useDecksRoute } from './route.ts';
 import { saveAllNow, useUnsavedDecks } from './unsavedDecks.ts';
-
-const EditorView = lazy(() =>
-  import('../views/editor/EditorView.tsx').then((m) => ({
-    default: m.EditorView,
-  })),
-);
-const PhoneEditor = lazy(() => import('./phone/PhoneEditor.tsx'));
-const ImportPage = lazy(() => import('./ImportPage.tsx').then((m) => ({ default: m.ImportPage })));
-const CopyrightPage = lazy(() => import('./CopyrightPage.tsx').then((m) => ({ default: m.CopyrightPage })));
-const ImportHost = lazy(() => import('./ImportHost.tsx').then((m) => ({ default: m.ImportHost })));
-const Dialogs = lazy(() => import('./Dialogs.tsx').then((m) => ({ default: m.Dialogs })));
-const PeopleHome = lazy(() =>
-  import('../views/people/PeopleHome.tsx').then((m) => ({
-    default: m.PeopleHome,
-  })),
-);
-const PrintPage = lazy(() => import('./PrintPage.tsx').then((m) => ({ default: m.PrintPage })));
-const PresenterView = lazy(() => import('./PresenterView.tsx').then((m) => ({ default: m.PresenterView })));
-const PracticePage = lazy(() => import('./PracticePage.tsx').then((m) => ({ default: m.PracticePage })));
-const ClaimDialog = lazy(() => import('./guest/ClaimDialog.tsx').then((m) => ({ default: m.ClaimDialog })));
-const DropoffInbox = lazy(() =>
-  import('./guest/DropoffInbox.tsx').then((m) => ({ default: m.DropoffInbox })),
-);
-const PairDialog = lazy(() => import('./guest/PairDialog.tsx').then((m) => ({ default: m.PairDialog })));
 
 function Centre(props: { children: ReactNode }) {
   return <div className="center">{props.children}</div>;

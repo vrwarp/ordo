@@ -25,6 +25,12 @@ describe('Decks', () => {
     );
     expect(bad).toEqual([]);
   });
+  it('uses no React.lazy for a page or a window: it keeps a failed download, so Try again could load nothing', () => {
+    for (const f of ['App.tsx', 'main.tsx', 'pages.tsx']) {
+      const code = readFileSync(join(APP, 'src/decks', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      expect(code, f).not.toMatch(/\blazy\(/);
+    }
+  });
   it('nothing outside src/decks imports it', () => {
     const src = join(APP, 'src');
     const bad = (readdirSync(src, { recursive: true, encoding: 'utf8' }) as string[])
