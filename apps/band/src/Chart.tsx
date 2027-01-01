@@ -640,7 +640,7 @@ function OneSong(p: {
           {capoReads ?? keyHere ?? '?'}
           <small>
             {capo
-              ? `Capo ${capo} · ${keyHere}`
+              ? `Capo ${capo} · ${mine.read ? `Band: ${keyOfStep(playKey, up)}` : keyHere}`
               : alone.why === 'recording'
                 ? 'Recording'
                 : alone.shift
@@ -1041,6 +1041,7 @@ function OneSong(p: {
           s={{ ...p.s }}
           base={baseKey}
           up={up}
+          capo={capo}
           plan={planId}
           alone={alone}
           onAlone={setAlone}
