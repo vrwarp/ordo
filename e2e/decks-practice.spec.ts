@@ -324,6 +324,70 @@ test('J10.6 Practice while church is going on, and without the internet', async 
   await about(page.locator('[data-practice-result]'), 180);
 });
 
+test('a look at Practice keeps Undo and the open text box, until somebody else changes the deck', async ({
+  browser,
+}) => {
+  const page = await speaker(browser, { width: 1440, height: 900 });
+  await page.goto(`${DECKS}/#/edit/${deck.id}`);
+  const canvas = page.locator('.canvasbox [data-stage-box]').first();
+  await expect(canvas).toBeVisible();
+  const typing = page.getByTestId('ordo-inline-canvas-editor');
+  const field = page.locator('#ordo-text-editor');
+  const undo = button(page, 'Undo');
+  const b = (await canvas.boundingBox())!;
+  await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
+  await expect(typing).toBeVisible();
+  await expect(field).toBeFocused();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText(' again');
+  await expect(field).toHaveValue('Welcome again');
+  await expect.poll(async () => (await saved()).rev).toBe(deck.rev + 1);
+  await expect(button(page, 'Saved')).toBeVisible();
+
+  // To Practice, and back with its button until the hub's answer about the deck has arrived.
+  const visit = async () => {
+    await button(page, 'Where to present').click();
+    await page.getByRole('menuitem', { name: 'Practice', exact: true }).click();
+    await expect(page.getByRole('heading', { name: /^Practice/ })).toBeVisible();
+  };
+  const back = async () => {
+    const answer = page.waitForResponse(
+      (r) =>
+        r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(`/presentations/${deck.id}`),
+    );
+    await page.getByRole('link', { name: 'Back to the deck' }).click();
+    await (await answer).finished();
+    await expect(canvas).toBeVisible();
+  };
+  await visit();
+  await back();
+  await expect(undo).toBeEnabled();
+  await expect(typing).toBeVisible();
+  await expect(field).toBeFocused();
+  await page.keyboard.insertText('!');
+  await expect(field).toHaveValue('Welcome again!');
+  await undo.click();
+  await undo.click();
+  await expect(field).toHaveValue('Welcome');
+  await expect.poll(async () => JSON.stringify(await saved())).toContain('"Welcome"');
+  await expect(button(page, 'Saved')).toBeVisible();
+
+  // Somebody else saves it meanwhile: theirs is what the speaker comes back to.
+  await visit();
+  const now = await (await a.get(`presentations/${deck.id}`)).json();
+  now.sections[0].slides[0].objects[0].text = 'Placeholder title';
+  const put = await a.put(`presentations/${deck.id}`, { data: now });
+  expect(put.ok(), await put.text()).toBe(true);
+  await back();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        JSON.stringify((window as unknown as { __ordo: { editor(): unknown } }).__ordo.editor()),
+      ),
+    )
+    .toContain('Placeholder title');
+});
+
 test('on a tablet every control can be hit, upright and sideways', async ({ browser }) => {
   const page = await speaker(browser, { width: 820, height: 1180 });
   await opens(page);

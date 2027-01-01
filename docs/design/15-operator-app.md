@@ -352,6 +352,10 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   per-document Settings drafts (sharing `surfaces` across Stage messages, Stream Deck and MIDI), and
   `playlistOutbox.ts` runs debounced playlist flushes outside component life cycles so an unmount or failed `PUT`
   retains the draft. Undoing back to `base` clears `dirty` structurally (`lib/jsonEqual.ts`).
+  A deck without unsaved changes is asked of the hub again when its editor opens. The one this page had open last
+  (left for another page, such as Decks' Practice) goes on as it was left, with its undo steps, selection and open text box,
+  when the hub still has the version it was made from (`loadPresentation`'s `held`); one that somebody else saved
+  meanwhile is shown as saved.
 - **Ambient shell indicators and non-editor views.** Every non-editor view (`Library`, `Playlists`, `PreviewsView`,
   `Live`) strictly reads the saved hub version and marks items that have a background editor draft with an `unsaved`
   tag (or a banner in `PreviewsView` linking to the editor). Whenever visible unsaved drafts exist, `Nav.tsx`

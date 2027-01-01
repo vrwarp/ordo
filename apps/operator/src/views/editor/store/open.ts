@@ -120,8 +120,23 @@ export function openAtSlide(id: string, slideId: string): void {
     });
 }
 
-export async function loadPresentation(id: string, fallback?: Presentation): Promise<void> {
+/**
+ * Loads deck `id` from the hub, else from `fallback`, without what was done to it here. `held`: the version this page
+ * shows of it already; where nobody saved the deck since, it stays as it is, with its undo steps and its open text box.
+ */
+export async function loadPresentation(
+  id: string,
+  fallback?: Presentation,
+  held?: Presentation,
+): Promise<void> {
   wantPresentation(id);
+  const show = (p: Presentation) => {
+    const { id: open, base } = useEditor.getState();
+    // Another version than the one held came in meanwhile: a save of this page, or somebody else's.
+    const same = held && open === id && base && (base === held ? p.rev === held.rev : p.rev <= base.rev);
+    if (same) useEditor.setState({ loadError: undefined });
+    else openPresentation(p);
+  };
   const unsaved = () => useEditor.getState().id === id && useEditor.getState().dirty;
   // Asked for with changes in it, they are to go. Else they came while the hub was asked, from "Restore": they stay.
   const discards = unsaved();
@@ -129,21 +144,22 @@ export async function loadPresentation(id: string, fallback?: Presentation): Pro
   try {
     const p = await api<Presentation>(`/presentations/${id}`);
     if (settled()) return;
-    openPresentation(p);
+    show(p);
   } catch (e) {
     if (settled()) return;
     // The copy on this computer may be older than what was taken away: the hub's word counts.
     if (e instanceof ApiFailure && e.status === 404 && hasOwners(useLibrary.getState().data)) {
       refuseDeck(id, 'gone');
       useEditor.setState({ loadError: 'It is not shared with you, or it was deleted.' });
-    } else if (fallback) openPresentation(fallback);
+    } else if (fallback) show(fallback);
     else useEditor.setState({ loadError: autoSave ? whyNot(e) : errorText(e) });
   }
 }
 
 /**
  * Enter `#/edit/:id` from `EditorView`: parks any previous presentation's edits, restores a parked dirty
- * session for `id` immediately with its full undo stack and workspace UI, or loads fresh from the hub when clean.
+ * session for `id` immediately with its full undo stack and workspace UI, or asks the hub for it when clean. The deck
+ * this page had open last, back from another page (Practice) and not saved by anybody since, goes on as it was left.
  */
 export async function enterPresentation(id: string, fallback?: Presentation): Promise<void> {
   const cur = useEditor.getState();
@@ -159,7 +175,7 @@ export async function enterPresentation(id: string, fallback?: Presentation): Pr
     activateSession(parked);
     return;
   }
-  await loadPresentation(id, fallback);
+  await loadPresentation(id, fallback, cur.id === id && cur.draft ? cur.base : undefined);
 }
 
 /** Discard local changes and load the latest version from the hub. */
