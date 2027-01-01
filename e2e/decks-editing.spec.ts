@@ -1084,9 +1084,11 @@ test('links: a click follows them in the show, on a shared deck and in the Power
     const [made] = (await (await a.get('presentations')).json()) as Draft[];
     const list = made!.sections.flatMap((s) => s.slides);
     const words = list[0]!.objects.find((o) => o.origin?.ph === 'title')!;
-    const end = words.text!.length;
+    words.text = 'Lesson title';
+    const end = words.text.length;
     words.runs = [{ start: end - 5, end, link: `http://decks.localhost:${PORT}/?away` }];
     const sub = list[0]!.objects.find((o) => o.type === 'text' && o !== words)!;
+    sub.text = 'Week 1';
     sub.link = `slide:${list[3]!.id}`;
     expect((await a.put(`presentations/${made!.id}`, { data: made })).ok()).toBe(true);
     await expect.poll(async () => (await slides(page))[0]!.objects.some((o) => o.link)).toBe(true);
