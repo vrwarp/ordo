@@ -650,8 +650,12 @@ cells in place of the shape fields).
   over; the caret after the box's words, so that nothing written is replaced), also with the Object panel open; the
   slide's only text box stays the one typed in. So the keys never go to a control beside the slide (Decks' speaker
   notes) while the caret blinks in the words. A table's cell keeps its own Tab ("Table editing"), and in Decks a list
-  (indent) and an offered verse (take it) have the key first. Escape ends the typing, and Tab then goes from control
-  to control, as it does with a box only selected. The backing field sits on the stage at the caret (`caretOnSlide` × the stage scale, turned
+  (indent) and an offered verse (take it) have the key first. Escape ends the typing. In Booth Tab then goes from control
+  to control, as it does with a box only selected. In Decks on a computer it goes from thing to thing on the slide (`tabSelection`:
+  in the order of the stack, a group as one, locked things too, not the fixed background; with nothing selected the first, or
+  the last with Shift), and Enter types in a box. Past the last thing, or before the first, the key is the browser's
+  again, so nobody is held on the slide: Shift+Tab, Tab is the short way out from nothing selected. A picked table cell has its
+  Tab first. The backing field sits on the stage at the caret (`caretOnSlide` × the stage scale, turned
   with its box), so an input method's candidate window opens by the text being typed. Keys an input method
   is composing with (Chinese, Japanese, Korean: `isComposing`, or key code 229) are its own in every editor
   key handler (`composing`, editorKeys.ts: the inline editor, the backing field, the Object panel's text

@@ -13,6 +13,7 @@ import {
   inlineText,
   markExternalClipboard,
   tableKey,
+  tabSelection,
   tabTyping,
   cutSelection,
   cutSlideSelection,
@@ -45,6 +46,7 @@ import { uploadFiles } from '../../library/mediaShared.tsx';
 import {
   canEditorClipboard,
   composing,
+  controlOnCanvas,
   editorUndoes,
   historyKey,
   keyLetter,
@@ -441,6 +443,15 @@ export function useEditorKeys({
       ) {
         e.preventDefault();
         if (st.objectIds.length) lockSelection('toggle');
+        return;
+      }
+
+      // Decks: Tab on the slide goes from thing to thing on it (a table's cells first), and past the last one, or the
+      // first with Shift, to the controls as usual.
+      if (mine && !mine.grid && e.key === 'Tab' && !ctrl && !e.altKey && place === 'canvas' && !hidden) {
+        if (st.inlineEditingId || composing(e) || controlOnCanvas(e.target)) return;
+        const cells = !readOnly && !!o && tableKey(e, o, readOnly, { tabRow: tools.tableTabRow });
+        if (cells || tabSelection(e.shiftKey)) e.preventDefault();
         return;
       }
 

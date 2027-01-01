@@ -70,6 +70,7 @@ export {
   duplicateSelection,
   reorderSelection,
   selectAllOnSlide,
+  tabSelection,
   groupSelection,
   groupCommandFor,
   lockSelection,
