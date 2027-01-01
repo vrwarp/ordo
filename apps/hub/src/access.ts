@@ -603,6 +603,12 @@ export class AccessStore {
     ).run(kind, id, w.kind, 'id' in w ? w.id : '', can);
   }
 
+  /** What is being made now, in the transaction that makes it, is for everyone in Decks too (design/50 §6). */
+  openToAll(id: string, can: ShareCan): void {
+    this.putShare('presentation', id, { kind: 'everyone' }, can);
+    this.markPrivate('presentation', id);
+  }
+
   /** Add, change or (`null`) end one share. The caller checked who may, and announces it (`remember`, `drain`). */
   share(kind: 'presentation' | 'folder', id: string, w: ShareWith, can: ShareCan | null): void {
     this.rememberTree(kind, id);

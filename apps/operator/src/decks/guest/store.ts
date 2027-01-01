@@ -3,6 +3,7 @@ import {
   DEFAULT_AUDIO,
   DEFAULT_GENERAL,
   DEFAULT_GUESTS,
+  DEFAULT_NEW_ITEMS,
   DEFAULT_KEYMAP,
   DEFAULT_LOOKS,
   DEFAULT_MOTION,
@@ -89,6 +90,7 @@ export function guestSnapshotFromDoc(doc: GuestLibraryDoc): LibrarySnapshot {
       phones: DEFAULT_PHONES,
       motion: DEFAULT_MOTION,
       guests: DEFAULT_GUESTS,
+      newItems: DEFAULT_NEW_ITEMS,
     },
   };
 }

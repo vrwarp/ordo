@@ -1,4 +1,5 @@
 import { api, ApiFailure } from '@ordo/client';
+import { isTemplate } from '@ordo/domain';
 import {
   ACCOUNT_ROUTES,
   type ShareCan,
@@ -56,7 +57,11 @@ export function ShareDialog(props: { what: Shared; id: string; name: string; onC
   const { what, id, name, onClose } = props;
   const accounts = useLibrary((s) => !!s.data.access);
   const access = useLibrary((s) => accessTo(s.data, what === 'deck' ? 'presentations' : 'folders', id));
-  const links = what === 'deck' && mayPass(access);
+  const template = useLibrary(
+    (s) => what === 'deck' && s.data.presentations.some((p) => p.id === id && isTemplate(p)),
+  );
+  // A link shows slides to an audience, and a template has none.
+  const links = what === 'deck' && !template && mayPass(access);
   /** How many links work now; undefined: not known yet. */
   const [count, setCount] = useState<number>();
   if (!accounts)
@@ -68,7 +73,15 @@ export function ShareDialog(props: { what: Shared; id: string; name: string; onC
   return (
     <Dialog title={`Share ${what === 'folder' ? 'the folder ' : ''}“${name}”`} onClose={onClose} width={600}>
       <div className="share" data-share={what}>
-        <People key={id} what={what} id={id} name={name} links={links ? count : 0} onClose={onClose} />
+        <People
+          key={id}
+          what={what}
+          template={template}
+          id={id}
+          name={name}
+          links={links ? count : 0}
+          onClose={onClose}
+        />
         {links && <LinksFolded id={id} n={count} onCount={setCount} />}
       </div>
     </Dialog>
@@ -79,12 +92,15 @@ export function ShareDialog(props: { what: Shared; id: string; name: string; onC
 
 function People({
   what,
+  template,
   id,
   name,
   links,
   onClose,
 }: {
   what: Shared;
+  /** It is for starting decks from: who may view it can use it. */
+  template: boolean;
   id: string;
   name: string;
   /** The links that work now; undefined: not known, and nothing is said of who else can open it. */
@@ -163,6 +179,7 @@ function People({
         onUnbooth={() => void put({ kind: 'booth' }, null)}
       />
     );
+  const view = template ? 'Can use' : CHOICE.view;
   const lines = shareLines(res);
   const { booth, everyone, others } = lines;
   const both = boothToo(lines);
@@ -188,6 +205,7 @@ function People({
     <>
       <Finder
         label="Share with a person or a team"
+        view={view}
         lines={others}
         owner={res.owner?.id}
         busy={busy}
@@ -205,7 +223,12 @@ function People({
           <ShareRow
             icon="monitor"
             name="Booth"
-            note="For services: it can be put into a playlist"
+            note={
+              template
+                ? 'For services: decks can be started from it there'
+                : 'For services: it can be put into a playlist'
+            }
+            view={view}
             line={booth}
             busy={busy}
             onSet={(can) => void put({ kind: 'booth' }, can)}
@@ -214,6 +237,7 @@ function People({
         <ShareRow
           icon="layers"
           name="Everyone in Decks"
+          view={view}
           line={everyone}
           busy={busy}
           onSet={(can) => void put({ kind: 'everyone' }, can)}
@@ -224,6 +248,7 @@ function People({
             icon={l.with.kind === 'team' ? 'users' : 'user'}
             name={`${l.name}${'id' in l.with && l.with.id === me?.id ? ' (you)' : ''}`}
             note={l.with.kind === 'team' ? 'Team' : undefined}
+            view={view}
             line={l}
             busy={busy}
             onSet={(can) => void put(l.with, can)}
@@ -281,6 +306,8 @@ function ShareRow(props: {
   name: string;
   note?: string;
   line: Partial<ShareLine>;
+  /** What "Can view" is called. */
+  view?: string;
   busy: boolean;
   onSet: (can: ShareCan | null) => void;
 }) {
@@ -320,12 +347,14 @@ function ShareRow(props: {
         >
           {choices.map((c) => (
             <option key={c} value={c}>
-              {CHOICE[c]}
+              {c === 'view' ? (props.view ?? CHOICE.view) : CHOICE[c]}
             </option>
           ))}
         </select>
       ) : (
-        <span className="share-fixed">{CHOICE[line.can ?? 'none']}</span>
+        <span className="share-fixed">
+          {line.can === 'view' ? (props.view ?? CHOICE.view) : CHOICE[line.can ?? 'none']}
+        </span>
       )}
       {!always && line.own ? (
         <button
@@ -369,6 +398,8 @@ export function Finder(props: {
   owner?: string;
   busy: boolean;
   only?: 'people';
+  /** What "Can view" is called. */
+  view?: string;
   onPick: (t: Target, can: ShareCan) => void;
 }) {
   const { lines, owner, only, onPick } = props;
@@ -480,7 +511,7 @@ export function Finder(props: {
             value={can}
             onChange={(e) => setCan(e.target.value as ShareCan)}
           >
-            <option value="view">{CHOICE.view}</option>
+            <option value="view">{props.view ?? CHOICE.view}</option>
             <option value="edit">{CHOICE.edit}</option>
           </select>
         )}

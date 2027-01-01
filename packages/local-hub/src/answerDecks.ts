@@ -10,7 +10,10 @@ import {
   WEB_PROTESTANT_NAME,
   type WebProtestantText,
   webProtestantVerses,
+  isTemplate,
   mapDecks,
+  withOrigin,
+  withTemplateOf,
   showsDeck,
 } from '@ordo/domain';
 import { importedObject } from '@ordo/domain/objectOrigin.ts';
@@ -190,6 +193,7 @@ export async function answerDecks({ m, path, seg, req, url, l }: LibraryAsk): Pr
     return m === 'GET' ? json([]) : notInDemo('A link to a deck');
   if (seg[0] === 'presentations' && seg[1] && seg[2] === 'comments') return deckComments(req, seg[1], seg[3]);
 
+  if (path === '/templates') return json(l.presentations.filter((p) => isTemplate(p) && !p.archived));
   if (seg[0] === 'presentations') {
     if (m === 'GET' && !seg[1]) return json(l.presentations);
     if (m === 'GET' && seg[2] === 'revisions') {
@@ -236,13 +240,17 @@ export async function answerDecks({ m, path, seg, req, url, l }: LibraryAsk): Pr
     }
     if (m === 'POST' && !seg[1]) {
       const body = (await req.json()) as Presentation;
-      const p = PresentationSchema.parse({
-        ...body,
-        id: body.id || newId(),
-        rev: 1,
-        createdAt: nowIso(),
-        updatedAt: nowIso(),
-      });
+      const from = url.searchParams.get('copyOf');
+      const p = withOrigin(
+        PresentationSchema.parse({
+          ...body,
+          id: body.id || newId(),
+          rev: 1,
+          createdAt: nowIso(),
+          updatedAt: nowIso(),
+        }),
+        from ? l.presentations.find((x) => x.id === from) : undefined,
+      );
       if (l.presentations.some((x) => x.id === p.id))
         return fail(409, 'conflict', 'This presentation already exists');
       await save({ ...l, presentations: upsert(l.presentations, p) });
@@ -254,12 +262,10 @@ export async function answerDecks({ m, path, seg, req, url, l }: LibraryAsk): Pr
       if (prev && typeof body.rev === 'number' && body.rev !== prev.rev)
         return fail(409, 'conflict', 'Someone else changed this after you opened it');
       const nextRev = (prev?.rev ?? 0) + 1;
-      const p = PresentationSchema.parse({
-        ...body,
-        id: seg[1],
-        rev: nextRev,
-        updatedAt: nowIso(),
-      });
+      const p = withTemplateOf(
+        prev,
+        PresentationSchema.parse({ ...body, id: seg[1], rev: nextRev, updatedAt: nowIso() }),
+      );
       await keepRevision(prev, p);
       await save({ ...l, presentations: upsert(l.presentations, p) });
       return json(p);
@@ -294,12 +300,10 @@ export async function answerDecks({ m, path, seg, req, url, l }: LibraryAsk): Pr
       if (!old) return fail(404, 'not_found', 'This version no longer exists. Reload the page.');
       const restored = JSON.parse(old.json) as Presentation;
       const nextRev = (cur.rev ?? 0) + 1;
-      const p = PresentationSchema.parse({
-        ...restored,
-        id,
-        rev: nextRev,
-        updatedAt: nowIso(),
-      });
+      const p = withTemplateOf(
+        cur,
+        PresentationSchema.parse({ ...restored, id, rev: nextRev, updatedAt: nowIso() }),
+      );
       revs.unshift({
         rev: p.rev,
         savedAt: p.updatedAt ?? nowIso(),

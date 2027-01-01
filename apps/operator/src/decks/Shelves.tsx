@@ -36,7 +36,8 @@ import { FileNewsLines } from './FileNewsLines.tsx';
 import { TeamHead, TeamNews } from './TeamParts.tsx';
 import { isPin, looksAtBooth, newIn, openPlace, useFolder } from './homeStore.ts';
 import { importFiles } from './importing.ts';
-import { NewDeckStrip, PAGE } from './NewDeckStrip.tsx';
+import { openToAll } from './templates.ts';
+import { NewDeckStrip, PAGE, TemplatesFound } from './NewDeckStrip.tsx';
 import { TrashList } from '../components/TrashList.tsx';
 
 const iconOf = (place: Place): IconName =>
@@ -58,7 +59,9 @@ const iconOf = (place: Place): IconName =>
 function placeWords(s: Shelf): string {
   switch (s.place) {
     case 'mine':
-      return 'Your own decks. Only you can open one until you share it.';
+      return openToAll()
+        ? 'Your own decks. Each one says who else has it.'
+        : 'Your own decks. Only you can open one until you share it.';
     case 'shared':
       return 'Decks that other people share with you or your teams.';
     case 'booth':
@@ -170,6 +173,7 @@ export function Shelves(props: {
           ) : (
             <Head lists={lists} shelf={shelf} row={row} phone={phone} onOpen={go} />
           )}
+          {found && <TemplatesFound words={words} />}
           {!found && !row && !!shelf.lent?.decks.length && <LentLink shelf={shelf} />}
           {!found && place === 'trash' && <TrashList />}
           {decks.length > 0 && (
@@ -333,9 +337,10 @@ function landingWords(l: HomeLists, shelf: Shelf, row: FolderRow | undefined): s
   }
   if (newIn(shelf.place))
     return `New decks belong to ${shelf.name}: everyone in it can open and change them.`;
+  const open = first.place === 'mine' ? openToAll() : '';
   return shelf.place === first.place
-    ? 'Pick a starting point. You can change everything later.'
-    : `New decks go to ${first.name}. Share them from there.`;
+    ? open || 'Pick a starting point. You can change everything later.'
+    : `New decks go to ${first.name}. ${open || 'Share them from there.'}`;
 }
 
 function Side(props: {

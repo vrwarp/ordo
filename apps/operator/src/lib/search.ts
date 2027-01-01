@@ -1,4 +1,4 @@
-import { importedText, type Media, objectSearchText, type Presentation } from '@ordo/domain';
+import { isTemplate, importedText, type Media, objectSearchText, type Presentation } from '@ordo/domain';
 
 /**
  * Lowercase, strip every script's marks (accents, Hebrew and Arabic vowels) before what is no letter becomes a space, so a
@@ -128,7 +128,8 @@ export class SearchIndex {
     this.presSrc = presentations;
     this.mediaSrc = media;
     const out: SearchDoc[] = [];
-    for (const p of presentations) out.push(presentationDoc(p));
+    // A template is for starting decks from, not for a service (design/50 §3).
+    for (const p of presentations) if (!isTemplate(p)) out.push(presentationDoc(p));
     for (const m of media) out.push(mediaDoc(m));
     this.docs = out;
   }

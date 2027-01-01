@@ -1,5 +1,6 @@
 import {
   DEFAULT_THEME,
+  EVERY_LAYOUT,
   expandCues,
   type Media,
   parseLyrics,
@@ -35,8 +36,8 @@ import {
   stanzaSlides,
 } from '../src/views/editor/ops/deckSongs.ts';
 import { pasteSlides } from '../src/views/editor/ops/clipboard.ts';
-import { DEFAULT_LOOK, plainBackdrop } from '../src/views/editor/ops/deckLook.ts';
-import { layoutSlide } from '../src/views/editor/ops/layouts.ts';
+import { backdrop, DEFAULT_LOOK, plainBackdrop } from '../src/views/editor/ops/deckLook.ts';
+import { followLayouts, layoutSlide, updateLayout, withLayouts } from '../src/views/editor/ops/layouts.ts';
 import { canShiftSlide, moveSlideUnits, moveSlides, shiftSlide } from '../src/views/editor/slidePicks.ts';
 
 const LYRICS = `Verse 1
@@ -489,4 +490,17 @@ describe('stanza slides locked together', () => {
     expect(followed.synced).toBeUndefined();
     expect(words(followed.p, 'C')).toEqual(['c a|c b|c c|c d', 'c a|c b|c c|c d']);
   });
+});
+
+it('a song in the deck’s look takes a new background of "Every slide", in each of its repeats', () => {
+  const was = withLayouts(made('deck'));
+  const fill = { r: 20, g: 30, b: 90, a: 1 };
+  const laidOut = followLayouts(
+    was,
+    updateLayout(was, EVERY_LAYOUT, (l) => ({ ...l, slide: { ...l.slide, objects: [backdrop(fill)] } })),
+  );
+  const { p } = followSongs(was, laidOut, undefined);
+  expect(p).toBe(laidOut);
+  for (const s of tagged(p)) expect(s.objects[0]).toMatchObject({ fill });
+  expect(tagged(p).map((s) => songWords(s))).toEqual(tagged(was).map((s) => songWords(s)));
 });

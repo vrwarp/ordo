@@ -34,6 +34,7 @@ import type { Folder, Job, Pro7Again } from '@ordo/protocol';
 import type { Logger } from 'pino';
 import type { HubConfig } from './config.ts';
 import { writeTx } from './db.ts';
+import { openNew } from './enforce.ts';
 import { badRequest, errorMessage, forbidden, HttpError } from './errors.ts';
 import type { JobCtx, JobQueue } from './jobs.ts';
 import { type Change, filedIn, type Library } from './library.ts';
@@ -927,7 +928,11 @@ export class ImportService {
         archived: false,
         ...filedIn(this.lib, ctx.payload.into),
       };
-      const saved = this.lib.savePresentation(pres, { create: true, by: `${ext}-import` });
+      const saved = writeTx(this.lib.db, () => {
+        const made = this.lib.savePresentation(pres, { create: true, by: `${ext}-import` });
+        openNew(this.lib, made);
+        return made;
+      });
       this.lib.emit([{ kind: 'presentation', id: saved.id, rev: saved.rev, entity: saved }]);
       return { presentationId: saved.id, pages: pages.length };
     } finally {

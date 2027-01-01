@@ -1,6 +1,6 @@
 import type { Slide } from '@ordo/domain';
 import { DEFAULT_LOOK } from '../views/editor/ops/deckLook.ts';
-import { type LayoutId, layoutSlide, type LayoutText } from '../views/editor/ops/layouts.ts';
+import { type LayoutId, layoutSlide, type LayoutText, withAsks } from '../views/editor/ops/layouts.ts';
 
 /** Starting decks (design/31 W3): built from the layouts, so they are ordinary slides in the deck's look. */
 export type StarterId = 'blank' | 'sermon' | 'announcements' | 'lesson';
@@ -12,35 +12,60 @@ export const STARTERS: readonly { id: StarterId; name: string; what: string }[] 
   { id: 'lesson', name: 'Lesson', what: 'Title, passage, questions, small groups' },
 ];
 
-const SLIDES: Record<StarterId, readonly (readonly [LayoutId, LayoutText?])[]> = {
+/** A slide's words, and after them what its other boxes ask for: that is never on a screen. */
+type Made = readonly [LayoutId, LayoutText?, LayoutText?];
+
+const PASSAGE: Made = ['quote', {}, { body: 'The passage', caption: 'Book 1:1–3' }];
+const point = (title: string): Made => [
+  'points',
+  {},
+  { title, body: 'What it says\nWhat it means\nWhat we do' },
+];
+
+const SLIDES: Record<StarterId, readonly Made[]> = {
   blank: [['title']],
   sermon: [
-    ['title', { title: 'Sermon title', subtitle: 'Speaker · Date' }],
-    ['quote', { body: 'The passage', caption: 'Book 1:1–3' }],
-    ['points', { title: 'First point', body: 'What it says\nWhat it means\nWhat we do' }],
-    ['points', { title: 'Second point', body: 'What it says\nWhat it means\nWhat we do' }],
-    ['points', { title: 'Third point', body: 'What it says\nWhat it means\nWhat we do' }],
+    ['title', {}, { title: 'Sermon title', subtitle: 'Speaker · Date' }],
+    PASSAGE,
+    point('First point'),
+    point('Second point'),
+    point('Third point'),
     ['section', { title: 'Let’s pray' }],
   ],
   announcements: [
     ['title', { title: 'Welcome!', subtitle: 'We’re so glad you’re here' }],
-    ['picture', { caption: 'Event · Date · Place' }],
-    ['points', { title: 'Coming up', body: 'Sunday: \nWednesday: \nFriday: ' }],
+    ['picture', {}, { caption: 'Event · Date · Place' }],
+    ['points', { title: 'Coming up' }, { body: 'Sunday: …\nWednesday: …\nFriday: …' }],
     ['section', { title: 'See you next week' }],
   ],
   lesson: [
-    ['title', { title: 'Lesson title', subtitle: 'Series · Week 1' }],
-    ['quote', { body: 'The passage', caption: 'Book 1:1–3' }],
+    ['title', {}, { title: 'Lesson title', subtitle: 'Series · Week 1' }],
+    PASSAGE,
     ['points', { title: 'What do you see?', body: 'Who?\nWhat?\nWhy?' }],
-    ['section', { title: 'Big idea' }],
+    ['section', {}, { title: 'Big idea' }],
     ['section', { title: 'Small groups' }],
   ],
 };
 
+const titleOf = (id: StarterId) =>
+  id === 'blank' ? 'Untitled deck' : STARTERS.find((x) => x.id === id)!.name;
+
+/** A starting deck as its tile on Home shows it: what its boxes ask for is written out. For a deck, `newStarterDeck`. */
 export function starterDeck(id: StarterId): { title: string; slides: Slide[] } {
-  const s = STARTERS.find((x) => x.id === id)!;
   return {
-    title: id === 'blank' ? 'Untitled deck' : s.name,
-    slides: SLIDES[id].map(([layout, words]) => layoutSlide(layout, DEFAULT_LOOK, words)),
+    title: titleOf(id),
+    slides: SLIDES[id].map(([layout, words, asks]) =>
+      layoutSlide(layout, DEFAULT_LOOK, { ...asks, ...words }),
+    ),
+  };
+}
+
+/** The deck somebody gets: only what is meant to be shown is words on it. */
+export function newStarterDeck(id: StarterId): { title: string; slides: Slide[] } {
+  return {
+    title: titleOf(id),
+    slides: SLIDES[id].map(([layout, words, asks = {}]) =>
+      withAsks(layoutSlide(layout, DEFAULT_LOOK, words), asks),
+    ),
   };
 }

@@ -125,6 +125,7 @@ test('(d) every regular chunk has loaded before the Shell first paints', async (
       'edit',
       'find',
       'fonts',
+      'fromTemplate',
       'hubSetup',
       'import',
       'live',

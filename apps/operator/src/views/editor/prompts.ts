@@ -12,8 +12,12 @@ const LEAST = 11;
 const WORDS = ['Double-click to add words', 'Words'];
 const area = (b: Box) => b.w * b.h;
 
-/** The words for box `o`, the longest first. A page of many small titles or subtitles has one title and no subtitle. */
+/** The words for box `o`, those of its layout or the longest first. A page of many small titles or subtitles has one title and no subtitle. */
 function wordsOf(o: TextObject, s: Pick<Slide, 'objects'>): readonly string[] {
+  return o.prompt ? [o.prompt, ...usual(o, s)] : usual(o, s);
+}
+
+function usual(o: TextObject, s: Pick<Slide, 'objects'>): readonly string[] {
   const ph = o.origin?.ph ?? '';
   if (isTitleBox(o)) {
     const larger = s.objects.some((x) => isTitleBox(x) && area(x.box) > area(o.box));
@@ -32,15 +36,18 @@ function wordsOf(o: TextObject, s: Pick<Slide, 'objects'>): readonly string[] {
 /** Whether `text` fits in `w` by `h` px at `size` px, by the usual width of a letter. */
 function fits(text: string, w: number, h: number, size: number): boolean {
   const room = Math.floor(w / (size * 0.56));
-  let lines = 1;
-  let at = 0;
-  for (const word of text.split(' ')) {
-    if (word.length > room) return false;
-    if (at && at + 1 + word.length > room) {
-      lines++;
-      at = 0;
+  let lines = 0;
+  for (const line of text.split('\n')) {
+    lines++;
+    let at = 0;
+    for (const word of line.split(' ')) {
+      if (word.length > room) return false;
+      if (at && at + 1 + word.length > room) {
+        lines++;
+        at = 0;
+      }
+      at += (at ? 1 : 0) + word.length;
     }
-    at += (at ? 1 : 0) + word.length;
   }
   return lines * size * 1.2 <= h;
 }

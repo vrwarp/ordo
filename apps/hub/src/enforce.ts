@@ -5,9 +5,16 @@
  *
  * Everything here says yes at once to the viewer `all`: a hub without accounts answers as it did before them.
  */
-import { decksOf, type Playlist, type PlaylistItem, type Presentation } from '@ordo/domain';
+import {
+  decksOf,
+  isTemplate,
+  type NewItemAccess,
+  type Playlist,
+  type PlaylistItem,
+  type Presentation,
+} from '@ordo/domain';
 import { ACCOUNT_CODES, type PlaylistCheckRes } from '@ordo/protocol';
-import { mayBooth, type OwnedKind, teamOf, type Viewer, worksInBooth } from './access.ts';
+import { isPersons, mayBooth, type OwnedKind, teamOf, type Viewer, worksInBooth } from './access.ts';
 import type { Drafts } from './drafts.ts';
 import { badRequest, conflict, HttpError } from './errors.ts';
 import { type Library, slideFilesMissing } from './library.ts';
@@ -49,6 +56,19 @@ export function checkNames(lib: Library, v: Viewer, p: Presentation, deck?: stri
 /** The id a client chose for a new item: taken for good once used, whoever's it was (`AccessStore.mayMakeAs`). */
 export function checkNewId(lib: Library, v: Viewer, kind: OwnedKind, id: string): void {
   if (!lib.access.mayMakeAs(v, kind, id)) throw conflict(`This ${kind} already exists.`);
+}
+
+/**
+ * Who has a deck or template a person just made, in the transaction that makes it: what they chose, else the church's default
+ * (design/50 §6). What lies in a folder or belongs to a team or Booth has the access of that place, and a deck that is only
+ * read for its slides (archived from the start) is nobody else's.
+ */
+export function openNew(lib: Library, p: Presentation, chosen?: NewItemAccess): void {
+  const { access } = lib;
+  if (!access.on || p.folderId || p.archived || p.kind === 'song') return;
+  if (!isPersons(access.ownerOf('presentation', p.id) ?? null)) return;
+  const can = chosen ?? lib.getSetting('newItems')?.[isTemplate(p) ? 'templates' : 'decks'] ?? 'mine';
+  if (can !== 'mine') access.openToAll(p.id, can);
 }
 
 /** Songs are Booth's (§4.1): made by someone with Booth, and a deck becomes one only where Booth has it. */

@@ -1,5 +1,7 @@
 /** Presentations: saving, drafts, who is editing, versions and the trash. Library process. */
 import {
+  isTemplate,
+  NewItemAccess,
   newId,
   type Playlist,
   Presentation,
@@ -7,6 +9,8 @@ import {
   remapSectionIds,
   SONG_TOOLS_ON,
   sectionSplits,
+  withOrigin,
+  withTemplateOf,
 } from '@ordo/domain';
 import { hasFileForm, staleStandIns } from '@ordo/domain/slidefile.ts';
 import { type DeckDraftRes, DRAFT_CODES } from '@ordo/protocol';
@@ -17,7 +21,15 @@ import { writeTx } from './db.ts';
 import { badRequest, conflict, HttpError } from './errors.ts';
 import { changedSince } from './entitytable.ts';
 import type { Viewer } from './access.ts';
-import { asBooth, checkDeckChange, checkNames, checkNewId, checkSong, savedByName } from './enforce.ts';
+import {
+  asBooth,
+  checkDeckChange,
+  checkNames,
+  checkNewId,
+  checkSong,
+  openNew,
+  savedByName,
+} from './enforce.ts';
 import { noteMove } from './filenews.ts';
 import { Editing } from './editing.ts';
 import { planHub } from './pptx/shared.ts';
@@ -137,13 +149,26 @@ export function registerDeckRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
   route('GET', '/presentations', 'decks', 'view', 'filtered', async (req) =>
     mine(req, 'presentation', lib.presentations.list()).map((p) => lib.forReader(req.viewer, p)),
   );
+  // The templates Booth starts decks from (design/50 §8): its own, and everyone's, which Booth's lists do not have.
+  route('GET', '/templates', 'decks', 'view', 'filtered', async (req) => {
+    const all = lib.presentations.list().filter((p) => isTemplate(p) && !p.archived);
+    const seen = lib.access.visible(req.viewer, 'presentation');
+    return all
+      .filter((p) => {
+        const a = seen?.get(p.id);
+        return !seen || !!a?.booth || !!a?.everyone;
+      })
+      .map((p) => lib.forReader(req.viewer, p));
+  });
   route('GET', '/presentations/:id', 'decks', 'view', { of: 'presentation', need: 'view' }, async (req) =>
     lib.forReader(req.viewer, lib.presentations.must(params(req).id!)),
   );
   route('POST', '/presentations', 'decks', 'light', 'filtered', async (req, reply) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const p = validate(PresentationBody, { ...body, id: body.id || newId(), rev: 1 });
-    const copyOf = (req.query as Record<string, unknown>).copyOf;
+    const { copyOf, for: wanted } = req.query as Record<string, unknown>;
+    let p = validate(PresentationBody, { ...body, id: body.id || newId(), rev: 1 });
+    // Who it is for, where its maker says so (design/50 §5).
+    const chosen = wanted === undefined ? undefined : validate(NewItemAccess, wanted);
     const again = takenBefore(req, 'presentation');
     if (again) return lib.presentations.must(again);
     const back = fromTrash(req, 'presentation', p.id);
@@ -154,7 +179,12 @@ export function registerDeckRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
         checkNewId(lib, v, 'presentation', p.id);
       }
       refuseFields(req, () => presentationRefusal(undefined, p));
-      if (typeof copyOf === 'string' && copyOf) lib.access.need(v, 'presentation', copyOf, 'view');
+      const from = typeof copyOf === 'string' && copyOf ? copyOf : undefined;
+      if (from) lib.access.need(v, 'presentation', from, 'view');
+      p = back
+        ? withTemplateOf(lib.presentations.get(p.id), p)
+        : withOrigin(p, from ? lib.presentations.get(from) : undefined);
+      if (isTemplate(p) && p.kind === 'song') throw badRequest('A song cannot be a template.');
       // A copy names its source's folder without anybody having chosen it: one that is gone, or not theirs to add to, is left
       // out, and any other is refused as ever.
       if (
@@ -170,6 +200,8 @@ export function registerDeckRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
       checkNames(lib, v, p);
     };
     check();
+    const source = typeof copyOf === 'string' && copyOf ? lib.presentations.get(copyOf) : undefined;
+    const fromTemplate = isTemplate(p) || (!!source && isTemplate(source));
     // A duplicate (`?copyOf=<id>`, B3): the source's deck-embedded faces are the copy's too (same files). They are
     // copied before the keys are made, so the copy's first keys already count them (never a library-only key that
     // the keys job would only replace later); a save that then fails takes them away again.
@@ -190,6 +222,8 @@ export function registerDeckRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
             atLeast: atLeast(req),
           });
           taken.add('presentation', changeOf(req), made.id);
+          // "Make a copy" promises a private one, whatever the church's default is.
+          if (!back) openNew(lib, made, chosen ?? (copyOf && !fromTemplate ? 'mine' : undefined));
           return made;
         });
       saved = p.kind === 'song' ? asBooth(req.viewer, save) : save();
@@ -216,7 +250,9 @@ export function registerDeckRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     const id = params(req).id!;
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (typeof body.rev !== 'number') throw badRequest('rev is required');
-    const p = validate(PresentationBody, { ...body, id });
+    // A page from before the update knows nothing of the mark, and nobody makes a template by saving a deck.
+    const p = withTemplateOf(lib.presentations.get(id), validate(PresentationBody, { ...body, id }));
+    if (isTemplate(p) && p.kind === 'song') throw badRequest('A song cannot be a template.');
     const rev = body.rev;
     if (takenBefore(req, 'presentation') === id) return lib.presentations.must(id);
     // What this save changes is only known against the version it was made from. Any other one, a later one too, answers

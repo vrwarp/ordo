@@ -99,6 +99,11 @@ export const ImportPage = page(
   () => import('./ImportPage.tsx'),
   (m) => m.ImportPage,
 );
+export const TemplatesPage = page(
+  'templates',
+  () => import('./TemplatesPage.tsx'),
+  (m) => m.TemplatesPage,
+);
 export const CopyrightPage = page(
   'copyright',
   () => import('./CopyrightPage.tsx'),

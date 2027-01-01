@@ -49,6 +49,7 @@ export * from './webProtestant.ts';
 export * from './dressed.ts';
 export * from './noteLinks.ts';
 export * from './links.ts';
+export * from './templates.ts';
 export * from './draftChanges.ts';
 export * from './playlistOps.ts';
 export * from './playlistDecks.ts';

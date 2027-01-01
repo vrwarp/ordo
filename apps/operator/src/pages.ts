@@ -157,6 +157,10 @@ export const PAGES = {
   newSong: chunk('./views/library/NewSongDialog.tsx', () =>
     import('./views/library/NewSongDialog.tsx').then((m) => m.NewSongDialog),
   ),
+  /** "From a template…" on the Presentations tab (design/50). */
+  fromTemplate: chunk('./views/library/FromTemplateDialog.tsx', () =>
+    import('./views/library/FromTemplateDialog.tsx').then((m) => m.FromTemplateDialog),
+  ),
   /** The first-run hub setup (the hub's first account), shown before any sign-in (B2 Q99.a). */
   hubSetup: chunk('./views/auth/SetupView.tsx', () =>
     import('./views/auth/SetupView.tsx').then((m) => m.SetupView),
@@ -193,6 +197,7 @@ export const REGULAR_PAGES: Record<Profile, readonly PageName[]> = {
     'media',
     'music',
     'newSong',
+    'fromTemplate',
     'hubSetup',
   ],
   edit: [
@@ -206,6 +211,7 @@ export const REGULAR_PAGES: Record<Profile, readonly PageName[]> = {
     'trash',
     'media',
     'newSong',
+    'fromTemplate',
     'hubSetup',
   ],
 };
