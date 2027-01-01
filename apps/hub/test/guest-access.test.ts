@@ -645,6 +645,26 @@ describe('an edit link and the slide it changes', () => {
     save([...v.slides[0]!.objects, textObject('new', 'Added')]);
     expect(s.slide().objects.map((o) => o.id)).toEqual(['own', 'new']);
   });
+
+  it('names the look of a slide that gets a new box, to an edit link alone', () => {
+    const look = (r: number) => {
+      const c = { r, g: 20, b: 30, a: 1 };
+      return { titleFont: 'Caladea', bodyFont: 'Carlito', title: c, body: c, background: c };
+    };
+    const names = 'dk1 lt1 dk2 lt2 accent1 accent2 accent3 accent4 accent5 accent6 hlink folHlink'.split(' ');
+    const colors = Object.fromEntries(names.map((n) => [n, look(3).title]));
+    const themes = [{ id: 't', name: 'T', colors, look: look(1) }];
+    const looks = (slide: object, meta: object) => {
+      const s = setup(slide as never, meta as never);
+      const view = s.sharing.createLink(s.deck.id, { can: 'view', notes: false, days: 1 });
+      expect(s.sharing.view(s.sharing.open(view.id, view.secret)).deck.looks).toBeUndefined();
+      return s.sharing.view(s.l()).deck.looks?.[s.id];
+    };
+    expect(looks({ objects: [] }, {})).toBeUndefined();
+    expect(looks({ objects: [], theme: 't' }, { themes })).toEqual(look(1));
+    expect(looks({ objects: [], theme: 't' }, { themes, look: look(2) })).toEqual(look(2));
+    expect(looks({ objects: [textObject('own', 'One')] }, { look: look(2) })).toBeUndefined();
+  });
 });
 
 describe('codes for room computers', () => {

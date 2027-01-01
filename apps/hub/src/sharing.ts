@@ -9,6 +9,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import {
+  type DeckLook,
   dressedDeck,
   dressedSlide,
   type FixedText,
@@ -86,6 +87,8 @@ export type SharedDeck = {
    * words go into a new one.
    */
   editable?: Record<string, string | null>;
+  /** Of an edit link: the look (fonts and colours) of each slide whose words go into a new box, where the deck names one. */
+  looks?: Record<string, DeckLook>;
   /** Guest Decks is on (`settings.guests`): the page offers a copy of the deck in this browser. */
   guestDecks?: true;
 };
@@ -215,6 +218,12 @@ function guestTexts(s: Slide): SlideObject[] | undefined {
   return slideContent(s).objects.filter(
     (o) => o.type === 'text' && !o.locked && o.lock !== 'all' && !o.paras?.some((x) => x?.hidden),
   );
+}
+/** The look slide `s` is in: the one chosen for the whole deck, else that of the slide's own theme. */
+function namedLook(p: Presentation, s: Slide): DeckLook | undefined {
+  if (p.meta.look) return p.meta.look;
+  const theme = s.theme ?? p.meta.layouts?.find((x) => x.id === s.layout)?.theme;
+  return p.meta.themes?.find((t) => t.id === theme)?.look;
 }
 const changedMeanwhile = () =>
   new HttpError(409, 'changed', 'Someone changed this slide in the meantime. Look at it and try again.');
@@ -514,10 +523,14 @@ export class Sharing {
       files.set(f.hash, f);
     }
     const editable: Record<string, string | null> = {};
+    const looks: Record<string, DeckLook> = {};
     if (l.can === 'edit')
       for (const s of p.sections.flatMap((x) => x.slides)) {
         const boxes = !s.hidden && !s.secondOf && guestTexts(s);
-        if (boxes) editable[s.id] = boxes[0]?.id ?? null;
+        if (!boxes) continue;
+        editable[s.id] = boxes[0]?.id ?? null;
+        const look = !boxes.length && namedLook(p, s);
+        if (look) looks[s.id] = look;
       }
     const deck: SharedDeck = {
       title: p.title,
@@ -528,7 +541,7 @@ export class Sharing {
       ...(p.backgroundMediaId ? { backgroundMediaId: p.backgroundMediaId } : {}),
       pictures,
       fonts,
-      ...(l.can === 'edit' ? { editable } : {}),
+      ...(l.can === 'edit' ? { editable, looks } : {}),
       ...(this.lib.getSettings().guests?.enabled ? { guestDecks: true as const } : {}),
     };
     return { rev: p.rev, at: this.now(), deck, json: JSON.stringify(deck), files };

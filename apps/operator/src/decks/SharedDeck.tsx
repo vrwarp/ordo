@@ -1,6 +1,6 @@
 import { NoteText } from '../components/NoteText.tsx';
 import { api, ApiFailure, setFilesBase } from '@ordo/client';
-import { type Font, type Media, SLIDE_LINK, type Slide, slideWords } from '@ordo/domain';
+import { type DeckLook, type Font, type Media, SLIDE_LINK, type Slide, slideWords } from '@ordo/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Comment, CommentBox, CommentThread, threads } from '../components/Comments.tsx';
 import { Toasts } from '../components/Toasts.tsx';
@@ -26,6 +26,8 @@ type Shared = {
   fonts: Font[];
   /** Slides whose words an edit link changes, each with its text box; null: the words go into a new one. */
   editable?: Record<string, string | null>;
+  /** The looks of those that get a new one, where the deck names one. */
+  looks?: Record<string, DeckLook>;
   guestDecks?: true;
 };
 const POLL_MS = 15_000;
@@ -209,30 +211,8 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
           i === idx && o.type === 'text' ? { ...o, text: editText } : o,
         );
       } else if (editText.trim()) {
-        const { newId } = await import('@ordo/domain');
-        updatedObjects = [
-          ...s.objects,
-          {
-            id: newId(),
-            type: 'text' as const,
-            text: editText,
-            box: { x: 120, y: 200, w: 1680, h: 680, rotation: 0 },
-            opacity: 1,
-            style: {
-              fontFamily: 'Inter',
-              fontSizePx: 64,
-              fontWeight: 600,
-              fontStyle: 'normal' as const,
-              color: { r: 255, g: 255, b: 255, a: 1 },
-              align: 'center' as const,
-              valign: 'middle' as const,
-              lineHeight: 1.25,
-              letterSpacing: 0,
-              padding: 0,
-              transform: 'none' as const,
-            },
-          },
-        ];
+        const { newWords } = await import('./guest/newWords.ts');
+        updatedObjects = [...s.objects, newWords(editText, s, deck!, deck?.looks?.[s.id])];
       }
       const next = await api<Shared>(`${at}/slides/${encodeURIComponent(s.id)}`, {
         method: 'PUT',
