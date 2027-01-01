@@ -181,6 +181,64 @@ describe("charts at PowerPoint's measures", () => {
     expect(wrapLabel('one two three four', 40, 2, m)).toHaveLength(2);
   });
 
+  it('cuts a name that four lines do not hold, and keeps the names of the other columns', () => {
+    const long =
+      'Placeholder name that goes on for a good many more words than a column has any room for at all';
+    const names = [long, 'Short', 'Two words', 'Last'];
+    for (const view of [undefined, { rotX: 15, rotY: 20 }]) {
+      const ms = lay(chart('bar', [[1, 2, 3, 4]], { categories: names, ...(view ? { view } : {}) }));
+      const all = texts(ms);
+      for (const t of names.slice(1)) expect(all.join(' '), t).toContain(t);
+      expect(all.some((t) => t.startsWith('Placeholder'))).toBe(true);
+      expect(all.filter((t) => t.endsWith('…'))).toHaveLength(1);
+      // No line of it reaches over its neighbour: four columns share the chart.
+      for (const t of all.filter((x) => long.includes(x.replace('…', '')) && !/^[\d.]+$/.test(x)))
+        expect(measure(t), t).toBeLessThanOrEqual((640 * PX) / 4);
+    }
+  });
+
+  it('still thins out names where a column holds no more than a few letters', () => {
+    const names = Array.from({ length: 40 }, (_, i) => `Group${i + 1}`);
+    const values = names.map((_, i) => i + 1);
+    const all = texts(lay(chart('bar', [values], { categories: names }))).filter((t) =>
+      t.startsWith('Group'),
+    );
+    expect(all.length).toBeLessThan(20);
+    expect(all.filter((t) => t.includes('…'))).toEqual([]);
+  });
+
+  it('gives each slice of a pie a colour of its own, also where the chart holds a second series', () => {
+    const fills = [0, 1, 2].map((v) => ({ color: { ...ink, r: v * 100 } }));
+    for (const series of [
+      [[1, 2, 3]],
+      [
+        [1, 2, 3],
+        [3, 2, 1],
+      ],
+    ]) {
+      const d = chart('pie', series, { fills, legend: { pos: 'r', text: 0 } });
+      d.groups[0]!.vary = true;
+      for (const ppt of [true, false]) {
+        const ms = layoutChart(d, 640 * PX, 400 * PX, measure, { ppt })!;
+        const of = (role: string) => ms.flatMap((m) => (m.k !== 'text' && m.role === role ? [m.fill] : []));
+        expect(new Set(of('data')), `${series.length} series, slices`).toEqual(new Set([0, 1, 2]));
+        expect(new Set(of('key')), `${series.length} series, legend`).toEqual(new Set([0, 1, 2]));
+      }
+    }
+    // Columns of two series are told apart by series.
+    const bars = chart(
+      'bar',
+      [
+        [1, 2, 3],
+        [3, 2, 1],
+      ],
+      { fills },
+    );
+    bars.groups[0]!.vary = true;
+    const used = lay(bars).flatMap((m) => (m.k !== 'text' && m.role === 'data' ? [m.fill] : []));
+    expect(new Set(used)).toEqual(new Set([0, 1]));
+  });
+
   it('has a shape for every marker', () => {
     for (const s of ['circle', 'square', 'diamond', 'triangle', 'x', 'star', 'dash', 'dot', 'plus'] as const)
       expect(markerMarks(s, 10, 10, 8, { fill: 0, line: 0 }, 'data').length, s).toBeGreaterThan(0);

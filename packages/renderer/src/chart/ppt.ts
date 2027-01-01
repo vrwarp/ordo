@@ -193,6 +193,29 @@ export function wrapLabel(text: string, width: number, max: number, m: (t: strin
   return out.slice(0, max);
 }
 
+/** `t` with its end left out so that it is at most `width` wide. */
+function cutTo(t: string, width: number, m: (t: string) => number): string {
+  if (m(t) <= width) return t;
+  const chars = Array.from(t);
+  let low = 0;
+  let high = chars.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (m(`${chars.slice(0, mid).join('').trimEnd()}…`) <= width) low = mid;
+    else high = mid - 1;
+  }
+  return `${chars.slice(0, low).join('').trimEnd()}…`;
+}
+
+/**
+ * The names under the columns, broken into lines that a band of `width` holds. One that is too long for them is cut,
+ * so that it does not take the others' room; a band too narrow for a few letters gives them as they are, to be thinned out.
+ */
+export function bandLabels(labels: readonly string[], width: number, m: (t: string) => number): string[][] {
+  const lines = labels.map((t) => wrapLabel(t, width, 4, m));
+  return m('nnnnnnnn') > width ? lines : lines.map((l) => l.map((t) => cutTo(t, width, m)));
+}
+
 /** The marker's outline round (x, y), `size` px across; `star`, `x` and `plus` are strokes. */
 export function markerMarks(
   symbol: NonNullable<Series['marker']>['symbol'],
@@ -311,7 +334,9 @@ export function text(
 export function pointFill(d: ChartData, g: Group, s: Series, si: number, i: number): number | undefined {
   const own = s.points?.find((p) => p[0] === i)?.[1].fill;
   if (own !== undefined) return own;
-  if ((g.vary || isPie(g)) && g.series.length === 1 && d.fills.length) return i % d.fills.length;
+  // A pie's slices always: what varies is the point, in a second ring too, where a chart of two series varies by series.
+  const byPoint = g.series.length === 1 ? g.vary || isPie(g) : g.vary && isPie(g);
+  if (byPoint && d.fills.length) return i % d.fills.length;
   return s.fill ?? (d.fills.length ? si % d.fills.length : undefined);
 }
 
@@ -1155,7 +1180,7 @@ function axes(c: Cx, area0: Rect, titled: number, my: number): void {
   if (bx.show && !bx.scale && !bx.days) {
     const m = (t: string) => c.m(t, bx.st);
     if (bx.labels.some((t) => m(t) > bandW)) {
-      lines = bx.labels.map((t) => wrapLabel(t, bandW, 4, m));
+      lines = bandLabels(bx.labels, bandW, m);
       const wide = Math.max(0, ...lines.flat().map(m));
       if (bx.ax?.skip === undefined) skip = Math.max(1, Math.ceil(wide / Math.max(1, bandW) - 0.02));
       if (skip > 1) lines = bx.labels.map((t) => [t]);
