@@ -364,10 +364,10 @@ function OneSong(p: {
   useEffect(() => {
     keepPlace(open, at);
   }, [open, at]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only where it was when it was opened
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only where it was when the song, or another paper of it, was opened
   useEffect(() => {
     turner.current?.to(at, 'hand');
-  }, []);
+  }, [paper?.id]);
 
   const { onOpen } = p;
   const songsNow = p.songs;
@@ -539,8 +539,12 @@ function OneSong(p: {
   const [flash, setFlash] = useState(false);
   const [dim, setDim] = useState(true);
   const [nudge, setNudge] = useState(true);
+  // The key the band plays at this place: a song can go up on its way. Whoever turned by hand is at the section in
+  // sight, but a PDF nobody marked knows none: the band's.
+  const keyNow = keyOfStep(playKey, s.steps[following || unmarked ? (bandAt ?? at) : at]?.up ?? 0);
+  const pdfOff = !!paper && !!keyNow && !sameKey(paper.key, keyNow);
   // "OK" is for these two keys: when the band changes again, it is said again.
-  const pdfKeys = `${paper?.id}|${paper?.key}|${playKey}`;
+  const pdfKeys = `${paper?.id}|${paper?.key}|${keyNow}`;
   const [pdfOk, setPdfOk] = useState<string>();
   useEffect(() => setPdfOk((was) => (was === pdfKeys ? was : undefined)), [pdfKeys]);
 
@@ -674,7 +678,7 @@ function OneSong(p: {
         )}
         <button
           type="button"
-          className={`key${capo ? ' capo' : ''}${alone.shift || mine.read || (paper && !sameKey(paper.key, playKey)) ? ' odd' : ''}`}
+          className={`key${capo ? ' capo' : ''}${alone.shift || mine.read || pdfOff ? ' odd' : ''}`}
           onClick={() => setSheet('key')}
           aria-label={keyText(keyHere, capo, capoReads)}
           data-key={keyHere}
@@ -1023,20 +1027,20 @@ function OneSong(p: {
         >
           {b.notice.text}
         </Say>
-      ) : paper && playKey && !sameKey(paper.key, playKey) && pdfOk !== pdfKeys ? (
+      ) : pdfOff && pdfOk !== pdfKeys ? (
         <Say
           id="pdfkey"
           acts={[
             ...(chords
               ? ([
-                  [`Chord chart in ${playKey}`, () => b.write('mine', s.song, { ...mine, open: 'chart' })],
+                  [`Chord chart in ${keyNow}`, () => b.write('mine', s.song, { ...mine, open: 'chart' })],
                 ] as const)
               : []),
             ['OK', () => setPdfOk(pdfKeys)],
           ]}
         >
-          PDF in {paper.key ?? 'an unknown key'}, we play in {playKey}.
-          {!chords && paper.key ? ` ${helpFor(paper.key, playKey, guitar)}` : ''}
+          PDF in {paper.key ?? 'an unknown key'}, we play in {keyNow}.
+          {!chords && paper.key ? ` ${helpFor(paper.key, keyNow, guitar)}` : ''}
         </Say>
       ) : broken && nudge ? (
         <Say id="pdf" acts={[['OK', () => setNudge(false)]]}>
@@ -1389,7 +1393,9 @@ function Flow(p: {
         if (!b) return 'end';
         const here = pages ? b.scrollLeft : b.scrollTop;
         const size = pages ? b.clientWidth : b.clientHeight;
-        const all = pages ? b.scrollWidth : b.scrollHeight;
+        // The song ends with its last section: what lies below only lets that one come to the top.
+        const last = [...b.querySelectorAll<HTMLElement>('section')].at(-1);
+        const max = last ? Math.max(0, end(last) - size) : 0;
         const e = el(cur.current);
         const far = pages ? step() * p.cols : size * 0.82;
         if (within) {
@@ -1398,12 +1404,12 @@ function Flow(p: {
             0,
             pages ? Math.floor((place(e) + 4) / step()) * step() : place(e) - size * 0.04,
           );
-          if (by > 0 ? Math.min(end(e), all) <= here + size + 4 : here <= lo + 4) return 'end';
-          move(by > 0 ? here + far : Math.max(lo, here - far));
+          if (by > 0 ? end(e) <= here + size + 4 : here <= lo + 4) return 'end';
+          move(by > 0 ? Math.min(max, here + far) : Math.max(lo, here - far));
           return 'ok';
         }
-        if (by > 0 ? here + size >= all - 4 : here <= 4) return 'end';
-        move(here + by * far);
+        if (by > 0 ? here >= max - 4 : here <= 4) return 'end';
+        move(by > 0 ? Math.min(max, here + far) : here - far);
         // Where the hand went is where it is now: a resize keeps to it.
         cur.current = seen();
         return 'ok';
