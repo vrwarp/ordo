@@ -116,6 +116,16 @@ const CHECK_MS = 1000;
  * frozen tab): the pongs that arrived meanwhile may still be queued behind the tick, so it does not judge.
  */
 export const STALL_MS = 2000;
+/**
+ * An attempt is given up when its welcome has not come this long after it began: a handshake nobody answers, or an open
+ * socket that stays silent, would otherwise hold the connection for minutes. Each attempt given up in a row lets the
+ * next one wait this much longer, up to ATTEMPT_MAX_MS, so a hub that is only slow (every screen of a building comes
+ * back at once after its restart) is still waited for. A welcome starts over.
+ */
+export const ATTEMPT_MS = 10_000;
+export const ATTEMPT_MAX_MS = 30_000;
+/** What a late timer gives the messages that are queued behind it (see `judgeAttempt`). */
+export const ATTEMPT_GRACE_MS = 3000;
 
 /**
  * One WebSocket to the hub with hello, clock sync, liveness and automatic reconnect.
@@ -130,6 +140,9 @@ export const STALL_MS = 2000;
  * arrived during the stall may be queued behind it. It pings and leaves the judgement for one more live ping
  * period (at most until 9 s + 3 s after the last pong), so a stall shorter than that never drops a live
  * socket, and a dead hub is still lost within 12 s.
+ *
+ * Until the welcome there is no pong to judge by: the whole attempt has ATTEMPT_MS (see there), and one that is given up
+ * is a failed attempt like any other, not a loss: no `status`, no `lost`, and the next one after the usual backoff.
  */
 export class HubConnection extends Emitter<HubEvents> {
   private ws?: WebSocket;
@@ -141,6 +154,9 @@ export class HubConnection extends Emitter<HubEvents> {
   private checkTimer?: ReturnType<typeof setInterval>;
   private burstTimers: ReturnType<typeof setTimeout>[] = [];
   private reconnectTimer?: ReturnType<typeof setTimeout>;
+  private attemptTimer?: ReturnType<typeof setTimeout>;
+  /** How many attempts in a row were given up without a welcome. */
+  private givenUp = 0;
   private lastPong = 0;
   /** When the liveness check last ran, and until when it does not judge after a stall of this thread. */
   private lastCheckAt = 0;
@@ -179,18 +195,8 @@ export class HubConnection extends Emitter<HubEvents> {
 
   stop(): void {
     this.stopped = true;
-    this.clearTimers();
     clearTimeout(this.reconnectTimer);
-    const ws = this.ws;
-    this.ws = undefined;
-    if (ws) {
-      this.detach(ws);
-      try {
-        ws.close();
-      } catch {
-        /* already closed */
-      }
-    }
+    this.discard();
     this.setConnected(false);
   }
 
@@ -210,6 +216,18 @@ export class HubConnection extends Emitter<HubEvents> {
   /** Force a reconnect: drop the socket now and reconnect after the backoff. */
   kick(): void {
     this.lose('kicked');
+  }
+
+  /**
+   * Somebody asks for the connection now: an attempt under way starts anew and a wait for the next one ends. A no-op
+   * while connected, and where the hub refused the credentials (`resume()` is for a new sign-in).
+   */
+  retry(): void {
+    if (this.stopped || this.connected || this.authBlocked) return;
+    this.discard();
+    clearTimeout(this.reconnectTimer);
+    this.backoff = 500;
+    this.open();
   }
 
   noteSeq(seq: number): void {
@@ -281,6 +299,7 @@ export class HubConnection extends Emitter<HubEvents> {
       return;
     }
     this.ws = ws;
+    this.allowAttempt(Math.min(ATTEMPT_MAX_MS, ATTEMPT_MS * (this.givenUp + 1)));
     ws.onopen = () => {
       if (this.ws !== ws) return;
       this.helloAt = Date.now();
@@ -314,6 +333,28 @@ export class HubConnection extends Emitter<HubEvents> {
     };
   }
 
+  /** Judge this attempt in `ms`. `last`: it was late once already, and is judged now whatever happens. */
+  private allowAttempt(ms: number, last = false): void {
+    clearTimeout(this.attemptTimer);
+    const due = Date.now() + ms;
+    this.attemptTimer = setTimeout(() => this.judgeAttempt(Date.now() - due, last), ms);
+  }
+
+  /**
+   * As in `check`: a timer that comes late says that this thread was blocked or its tab frozen, and the handshake's answer or
+   * the welcome may be queued behind it. They are read first. Once per attempt, so a throttled tab judges too.
+   */
+  private judgeAttempt(late: number, last: boolean): void {
+    if (!this.ws || this.connected) return;
+    if (late > STALL_MS && !last) {
+      this.allowAttempt(ATTEMPT_GRACE_MS, true);
+      return;
+    }
+    this.givenUp++;
+    this.discard();
+    this.scheduleReconnect();
+  }
+
   private detach(ws: WebSocket): void {
     ws.onopen = null;
     ws.onmessage = null;
@@ -321,19 +362,25 @@ export class HubConnection extends Emitter<HubEvents> {
     ws.onerror = null;
   }
 
-  /** Liveness failed (or a kick): discard the socket without a handshake and reconnect. */
-  private lose(reason: string): void {
+  /** Let go of the socket without a handshake: nothing it does from here on is heard. */
+  private discard(): void {
     const ws = this.ws;
-    if (!ws) return;
-    const since = this.sincePongMs;
     this.ws = undefined;
     this.clearTimers();
+    if (!ws) return;
     this.detach(ws);
     try {
       ws.close();
     } catch {
       /* ignore */
     }
+  }
+
+  /** Liveness failed (or a kick): discard the socket without a handshake and reconnect. */
+  private lose(reason: string): void {
+    if (!this.ws) return;
+    const since = this.sincePongMs;
+    this.discard();
     this.setConnected(false);
     if (reason === 'liveness') this.emit('lost', { sincePongMs: since });
     this.scheduleReconnect();
@@ -355,6 +402,7 @@ export class HubConnection extends Emitter<HubEvents> {
   private clearTimers(): void {
     clearInterval(this.pingTimer);
     clearInterval(this.checkTimer);
+    clearTimeout(this.attemptTimer);
     this.pingTimer = undefined;
     this.checkTimer = undefined;
     for (const t of this.burstTimers) clearTimeout(t);
@@ -410,6 +458,7 @@ export class HubConnection extends Emitter<HubEvents> {
     switch (m.t) {
       case 'welcome': {
         this.backoff = 500;
+        this.givenUp = 0;
         this.authBlocked = false;
         this.authRetry = AUTH_RETRY_MS;
         this.lastPong = Date.now();

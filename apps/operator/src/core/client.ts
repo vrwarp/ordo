@@ -301,6 +301,16 @@ export class CoreClient extends Emitter<CoreClientEvents> {
     this.post({ t: 'hub.kick' });
   }
 
+  /** Try the connection to the hub now: somebody asked for it. */
+  hubRetry(): void {
+    this.post({ t: 'hub.retry' });
+  }
+
+  /** Does the hub answer requests now, whatever its socket does (Decks)? */
+  hubAsk(): void {
+    this.post({ t: 'hub.ask' });
+  }
+
   /** Reconnect to the hub now (after a new sign-in cleared a refused session). */
   hubResume(): void {
     this.post({ t: 'hub.resume' });

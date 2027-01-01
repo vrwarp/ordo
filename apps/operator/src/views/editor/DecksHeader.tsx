@@ -11,6 +11,7 @@ import {
   openContextMenuAt,
   useOpenMenu,
 } from '../../components/ContextMenu.tsx';
+import { HubSaidAround } from '../../components/HubSaid.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { Menu, type MenuItem } from '../../components/Menu.tsx';
 import {
@@ -138,6 +139,8 @@ export type DecksHeaderProps = {
   /** The open slide cannot be changed: the deck is locked, or someone else has the slide. */
   readOnly: boolean;
   saveWord: string;
+  /** What it says is not about the connection (`HubSaidAround`). */
+  saidOff: boolean;
   canSave: boolean;
   onSave: () => void;
   onBack: (e: React.MouseEvent<HTMLAnchorElement>) => void;
@@ -548,17 +551,19 @@ export function DecksHeader(h: DecksHeaderProps) {
               disabled={deckLocked}
               onChange={(e) => change((q) => ({ ...q, title: e.target.value }), 'pres:title')}
             />
-            <button
-              type="button"
-              className="gs-saved"
-              aria-label={h.saveWord}
-              disabled={!h.canSave}
-              onClick={h.onSave}
-              title={h.closed ? undefined : 'Changes are saved automatically'}
-            >
-              {h.saveWord === 'Saved' && <Icon name="check" size={14} />}
-              {h.saveWord}
-            </button>
+            <HubSaidAround word={h.saveWord} off={h.saidOff}>
+              <button
+                type="button"
+                className="gs-saved"
+                aria-label={h.saveWord}
+                disabled={!h.canSave}
+                onClick={h.onSave}
+                title={h.closed ? undefined : 'Changes are saved automatically'}
+              >
+                {h.saveWord.startsWith('Saved') && <Icon name="check" size={14} />}
+                {h.saveWord}
+              </button>
+            </HubSaidAround>
           </div>
           <MenuBar menus={menus} />
         </div>
