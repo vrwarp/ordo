@@ -110,6 +110,7 @@ export function actionToEvent(
       return target ? { k: 'go', cueIndex: target.index, at } : null;
     }
     case 'clearSlide':
+      if (s.passage) return s.blankText ? { k: 'passage.end', at } : { k: 'clear', layer: 'slide', at };
       if (s.blankText) return { k: 'blankText', on: false, at };
       if (!s.layers.slide.content && !s.black && s.live !== undefined && s.cues[s.live]?.kind === 'slide') {
         return { k: 'blankText', on: true, at };
@@ -119,6 +120,9 @@ export function actionToEvent(
       return { k: 'blankText', at };
     case 'toggleBlack':
       return { k: 'blackout', on: !s.blackout, at };
+    // Putting one up is the page's: it is looked up first.
+    case 'biblePassage':
+      return s.passage ? { k: 'passage.end', at } : null;
     case 'clearAll':
       return { k: 'clear', layer: 'all', at };
     case 'clearLowerThird':

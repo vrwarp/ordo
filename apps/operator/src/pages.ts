@@ -139,7 +139,11 @@ export const PAGES = {
   media: chunk('./views/library/MediaTab.tsx', () =>
     import('./views/library/MediaTab.tsx').then((m) => m.MediaTab),
   ),
-  /** "Find a song or a verse" on the Live page (design/42 step 8). */
+  /** The Bible passage over what is live (design/49). */
+  bible: chunk('./views/live/BibleDialog.tsx', () =>
+    import('./views/live/BibleDialog.tsx').then((m) => m.BibleDialog),
+  ),
+  /** "Find a song" on the Live page (design/42 step 8). */
   find: chunk('./views/live/FindDialog.tsx', () =>
     import('./views/live/FindDialog.tsx').then((m) => m.FindDialog),
   ),
@@ -183,6 +187,7 @@ export const REGULAR_PAGES: Record<Profile, readonly PageName[]> = {
     'fonts',
     'import',
     'trash',
+    'bible',
     'find',
     'after',
     'media',

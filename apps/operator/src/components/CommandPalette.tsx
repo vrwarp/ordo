@@ -214,14 +214,24 @@ export function CommandPalette({
         {
           id: 'live-find',
           group: 'Live',
-          title: 'Find a song or a verse…',
+          title: 'Find a song…',
           subtitle: 'On the screens now, and then back to the service',
           icon: 'search',
-          keywords: 'bible passage show',
+          keywords: 'show lyrics words',
           run: () => {
             navigate({ name: 'live' });
             setUi({ finding: true });
           },
+        },
+        {
+          id: 'live-bible',
+          group: 'Live',
+          title: 'Bible passage…',
+          subtitle: 'In the place of the slide, and then back to it',
+          icon: 'notes',
+          badge: keyOf(keymap, 'biblePassage'),
+          keywords: 'verse scripture find show',
+          run: () => dispatch({ id: 'biblePassage' }),
         },
         {
           id: 'live-clear-slide',

@@ -44,12 +44,12 @@ export function nextIsStep(s: LiveState): boolean {
 
 /**
  * Whether the operator's GO (to the armed cue) should be the live slide's next click: it has one, and the armed cue
- * is only where Next leads, not one the operator picked.
+ * is only where Next leads, not one the operator picked. So it is with the parts of a passage that is up.
  */
 export function goIsStep(s: LiveState): boolean {
-  return (
-    nextIsStep(s) && (s.armed === undefined || s.armed === nextManualCue(s.cues, onward(s.live!, s), s.back))
-  );
+  if (!s.passage && !nextIsStep(s)) return false;
+  const after = s.live === undefined ? undefined : onward(s.live, s);
+  return s.armed === undefined || s.armed === defaultArmed(s.cues, after, s.back);
 }
 
 /**

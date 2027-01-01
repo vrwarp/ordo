@@ -17,6 +17,7 @@ export const ActionId = z.enum([
   'clearSlide',
   'toggleBlankText',
   'toggleBlack',
+  'biblePassage',
   'clearAll',
   'clearLowerThird',
   'clearProps',

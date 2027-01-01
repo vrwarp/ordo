@@ -2,7 +2,16 @@ import type { Presentation } from '@ordo/domain';
 import { apiRoom, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
 import type { WeekendAnswer } from '../core/protocol.ts';
 import type { SavedHere } from '../core/waiting.ts';
-import type { ItemBand, LiveEvent, LiveState, Output, ResolvedPlaylist, Take, TimerSpec } from '@ordo/domain';
+import type {
+  ItemBand,
+  LiveEvent,
+  LivePassage,
+  LiveState,
+  Output,
+  ResolvedPlaylist,
+  Take,
+  TimerSpec,
+} from '@ordo/domain';
 import { settleTextEdits } from '@ordo/live-state';
 import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
@@ -365,6 +374,19 @@ export class Controller {
       case 'relaunchOutputs':
         this.hooks.relaunch?.();
         return;
+      case 'biblePassage': {
+        // Off the screens and its window closed; with none up, the window to look one up (design/49).
+        const { state } = useLive.getState();
+        if (state.passage) this.core.action(a, source);
+        else if (state.mode !== 'live') {
+          toast('A Bible passage goes over the slides of a service. Go live first.', 'warn');
+          return;
+        }
+        const open = !state.passage && !useUi.getState().bible;
+        if (open && window.location.hash !== '#/live') navigate('#/live');
+        useUi.setState({ bible: open });
+        return;
+      }
       case 'logo':
         // The screens would stay as they are while Booth says that the logo is up.
         if (this.noLogoToShow()) {
@@ -447,6 +469,13 @@ export class Controller {
 
   go(cueIndex: number): void {
     this.call('go', cueIndex);
+  }
+  /** A Bible passage in the place of the slide's words, from `index` on. */
+  showPassage(p: Pick<LivePassage, 'id' | 'title' | 'slides' | 'index'>): void {
+    this.call('showPassage', p);
+  }
+  passagePart(index: number): void {
+    this.call('passagePart', index);
   }
   select(cueIndex: number): void {
     this.call('select', cueIndex);

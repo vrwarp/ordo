@@ -108,12 +108,14 @@ export function clear(
       };
       delete next.blankText;
       delete next.blackout;
+      delete next.passage;
       return next;
     }
-    case 'slide':
-      // The slide's own video and sound go with it (design/27 §8).
+    case 'slide': {
+      // The slide's own video and sound go with it (design/27 §8), and a passage over it: no words are left.
+      const { passage: _, ...rest } = s;
       return {
-        ...s,
+        ...rest,
         layers: {
           ...s.layers,
           slide: empty,
@@ -121,6 +123,7 @@ export function clear(
         },
         audio: s.audio.content?.slideOwned && !isMusic(s.audio.content) ? empty : s.audio,
       };
+    }
     default:
       return { ...s, layers: { ...s.layers, [layer]: empty } };
   }

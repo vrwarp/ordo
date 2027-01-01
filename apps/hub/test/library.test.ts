@@ -1,8 +1,9 @@
 import { join } from 'node:path';
-import { newId, type Playlist, type Presentation, type TextObject } from '@ordo/domain';
+import { type KeyMap, newId, type Playlist, type Presentation, type TextObject } from '@ordo/domain';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MIGRATIONS, migrate } from '../src/db.ts';
+import { Library } from '../src/library.ts';
 import {
   byType,
   connectWs,
@@ -49,6 +50,32 @@ describe('migrations', () => {
     ])
       expect(tables).toContain(t);
     db.close();
+  });
+});
+
+describe('the key of the Bible passage (design/49)', () => {
+  const open = () => {
+    const db = new Database(join(tempDir(), 'k.db'));
+    migrate(db);
+    new Library(db, { timeZone: 'UTC' });
+    return db;
+  };
+  /** The library as an older version left it, with this keymap, opened by this one. */
+  const from = (map: KeyMap, db = open()) => {
+    db.prepare(`DELETE FROM meta WHERE key = 'bible_key'`).run();
+    db.prepare(`UPDATE settings SET json = ? WHERE key = 'keymap'`).run(JSON.stringify(map));
+    return { db, lib: new Library(db, { timeZone: 'UTC' }) };
+  };
+
+  it('is given to a keymap from before once, and never in the place of another', () => {
+    const { db, lib } = from({ Space: { id: 'next' } });
+    expect(lib.getSetting('keymap')).toEqual({ Space: { id: 'next' }, F6: { id: 'biblePassage' } });
+    lib.putInternal('keymap', { Space: { id: 'next' } });
+    expect(new Library(db, { timeZone: 'UTC' }).getSetting('keymap')).toEqual({ Space: { id: 'next' } });
+    db.close();
+    const own = from({ F6: { id: 'logo' } });
+    expect(own.lib.getSetting('keymap')).toEqual({ F6: { id: 'logo' } });
+    own.db.close();
   });
 });
 

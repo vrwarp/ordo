@@ -196,6 +196,7 @@ export const DEFAULT_KEYMAP: KeyMap = {
   F3: { id: 'clearLowerThird' },
   F4: { id: 'clearProps' },
   F5: { id: 'logo' },
+  F6: { id: 'biblePassage' },
   F8: { id: 'mediaPlayPause' },
   'Shift+F8': { id: 'mediaRestart' },
   'Ctrl+Shift+L': { id: 'launchOutputs' },

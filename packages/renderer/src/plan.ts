@@ -14,6 +14,7 @@ import {
   animates,
   isTitleSlideId,
   nextShownCue,
+  passageView,
   playableFile,
   songTitleSlide,
   withoutBackdrops,
@@ -334,8 +335,9 @@ const drawnOf = (m: Media): Pick<BackgroundDesc, 'generated' | 'countdown'> =>
  */
 function untouched(s: LiveState): LiveState {
   const none = { content: null, at: 0, seq: 0 };
+  const { passage: _, ...rest } = s;
   return {
-    ...s,
+    ...rest,
     live: undefined,
     layers: { background: none, slide: none, lowerThird: none, media: none },
   };
@@ -396,39 +398,41 @@ export function planFrame(service: LiveState, rawLook: Look, opts: PlanOptions =
     } else plan.background = { key: '', desc: null, at: ls.at, fadeMs, ...fx };
   }
 
-  // Slide
+  // Slide, or the passage over it (design/49)
   {
-    const ls = state.layers.slide;
+    const up = passageView(state);
+    const ls = up.layers.slide;
     const fadeMs = fadeMsFor(look, ls.transition);
     const fx = look.layers.slide.mode === 'authored' ? styled(look, ls.transition) : {};
     plan.slide = { key: '', desc: null, at: ls.at, fadeMs, ...fx };
     const c = ls.content;
     // Update show: the slide on air keeps the keys it was drawn with, so that it is not drawn again.
-    const held = c && c.cueIndex === state.live ? state.held : undefined;
-    const raw = c ? findSlide(shownPresentations(state, c.cueIndex), c.presentationId, c.slideId) : undefined;
+    const held = c && c.cueIndex === up.live ? up.held : undefined;
+    const raw = c ? findSlide(shownPresentations(up, c.cueIndex), c.presentationId, c.slideId) : undefined;
     // Over a playlist item's Background override (on a look that shows backgrounds), the slide is drawn
     // without its backdrops, the colour or gradient it was imported on (`withoutBackdrops`).
-    const over = !!c && state.cues[c.cueIndex]?.backgroundOverride === true && look.layers.background.visible;
+    const over = !!c && up.cues[c.cueIndex]?.backgroundOverride === true && look.layers.background.visible;
     const source = raw ? (over ? withoutBackdrops(raw.slide) : raw.slide) : undefined;
     const found = raw ? { slide: clampSlide(source), presentation: raw.presentation } : undefined;
     const full = source && found ? uncutSlide(source, found.slide) : undefined;
     if (c && found) {
-      plan.slideCue = c.cueIndex;
+      // The cue that is live, whatever lies over it: health and the pictures of the deck are of that.
+      plan.slideCue = state.passage ? (state.layers.slide.content?.cueIndex ?? -1) : c.cueIndex;
       // Whether it plays in a loop is the cue's to say (design/37): the same deck may be shown by hand elsewhere.
-      const presKind = state.cues[c.cueIndex]?.autoAdvanceMs !== undefined ? 'loop' : found.presentation.kind;
+      const presKind = up.cues[c.cueIndex]?.autoAdvanceMs !== undefined ? 'loop' : found.presentation.kind;
       const isSong = presKind === 'song';
       // After a service nothing is about to start: the stage is told nothing (design/41).
-      const item = resolved?.playlist.items[state.cues[c.cueIndex]?.itemIndex ?? -1];
+      const item = up.resolved?.playlist.items[up.cues[c.cueIndex]?.itemIndex ?? -1];
       const quiet =
         presKind === 'loop' && look.kind === 'stage' && item?.kind === 'loop' && item.part === 'after';
       let nextSlide: Slide | undefined;
       let rawNext: Slide | undefined;
       if (look.layers.slide.mode === 'lyricOnly' && look.layers.slide.nextSlide) {
         // The slide Next goes to: hidden slides are skipped (design/27 §9).
-        const ni = nextShownCue(state.cues, c.cueIndex);
-        const nc = ni === undefined ? undefined : state.cues[ni];
+        const ni = nextShownCue(up.cues, c.cueIndex);
+        const nc = ni === undefined ? undefined : up.cues[ni];
         if (nc?.kind === 'slide' && nc.presentationId && nc.slideId) {
-          const ns = findSlide(resolved?.presentations, nc.presentationId, nc.slideId)?.slide;
+          const ns = findSlide(up.resolved?.presentations, nc.presentationId, nc.slideId)?.slide;
           nextSlide = ns ? clampSlide(ns) : undefined;
           rawNext = ns;
         }
@@ -436,7 +440,7 @@ export function planFrame(service: LiveState, rawLook: Look, opts: PlanOptions =
       if (!quiet && slideVisible(look, found.slide, presKind, nextSlide)) {
         // Past the live counts a slide is drawn from pictures of its own: it comes up complete.
         const moves =
-          state.cues[c.cueIndex]?.clicks !== undefined &&
+          up.cues[c.cueIndex]?.clicks !== undefined &&
           look.layers.slide.mode === 'authored' &&
           !full &&
           animates(found.slide);
@@ -514,7 +518,8 @@ export function planFrame(service: LiveState, rawLook: Look, opts: PlanOptions =
         // (inSlide), or, in lyric-only and hidden slide modes, nothing draws it and the audio master plays
         // its sound as for a media layer this look hides.
         // 0.16.0 SO-2: a look that hides media may show an item's own (`mediaShown`; off: `visible`).
-        key: mediaShown(look, cue) && !c.objectId ? key : '',
+        // A passage is read: what plays under it is heard, not seen.
+        key: mediaShown(look, cue) && !c.objectId && !state.passage ? key : '',
         desc: {
           layer: 'media',
           key,

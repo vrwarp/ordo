@@ -17,6 +17,7 @@ export const ACTION_LABELS: Record<ActionId, string> = {
   clearSlide: 'Blank slide',
   toggleBlankText: 'Hold blank',
   toggleBlack: 'Black, and back',
+  biblePassage: 'Bible passage, and back',
   clearAll: 'Clear all to black',
   clearLowerThird: 'Clear banner',
   clearProps: 'Clear props',

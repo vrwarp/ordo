@@ -19,8 +19,10 @@ export type UiState = {
   libraryBare: boolean;
   librarySelectedId?: string;
   showDiagnostics: boolean;
-  /** "Find a song or a verse" is open on the Live page. */
+  /** "Find a song" is open on the Live page. */
   finding?: boolean;
+  /** The window of the Bible passage is. */
+  bible?: boolean;
   /** Master gain before mute, to restore on unmute. */
   unmuteDb?: number;
   recentMessages: string[];
@@ -64,6 +66,7 @@ useUi.subscribe((s) => {
       const {
         scrollToItem: _,
         finding: _f,
+        bible: _bible,
         libraryQuery: _q,
         libraryTag: _t,
         libraryBare: _b,

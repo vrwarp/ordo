@@ -384,8 +384,8 @@ test.describe('the worship team on the demo', () => {
       await shot(page, 'W27.2');
     });
     await step('W28.2', 'a song nobody planned is found by its words, and is on', async () => {
-      await page.getByRole('button', { name: /^Find a song or verse/ }).click();
-      await page.getByPlaceholder('Words of a song, or John 3:16').fill('Ebenezer');
+      await page.getByRole('button', { name: /^Find a song/ }).click();
+      await page.getByPlaceholder('Words of a song').fill('Ebenezer');
       await expect(page.getByRole('dialog')).toContainText('Come Thou Fount');
       await shot(page, 'W28.2');
       await page.getByRole('button', { name: 'Show it now' }).click();

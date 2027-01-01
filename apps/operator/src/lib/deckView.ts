@@ -40,6 +40,7 @@ export function deckView(s: LiveState, connected: boolean, masterDb?: number): D
     logo: s.props.logo,
     ...(s.blankText ? { blankText: true } : {}),
     ...(s.blackout ? { blackout: true } : {}),
+    ...(s.passage ? { passage: true } : {}),
     ...(slideBlanked ? { slideBlanked: true } : {}),
     mediaPlaying,
     ...(target === 'slideSound' ? { slideSoundWaiting: true } : {}),

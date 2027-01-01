@@ -198,6 +198,12 @@ function askBeforeLeaving(wc: WebContents, e: { preventDefault(): void }): void 
 /** Windows opened small ("Small windows"): their page may not put itself in full screen, only a click there may. */
 const small = new WeakSet<WebContents>();
 
+/** When a window last left full screen. */
+const leftFull = new WeakMap<BrowserWindow, number>();
+app.on('browser-window-created', (_e, win) => {
+  win.on('leave-full-screen', () => leftFull.set(win, Date.now()));
+});
+
 app.on('web-contents-created', (_e, wc) => {
   wc.setWindowOpenHandler(openHandler);
   wc.on('did-create-window', (win, { options }) => {
@@ -215,8 +221,17 @@ app.on('web-contents-created', (_e, wc) => {
   // A renderer that died (out of memory, a GPU fault) comes back by itself; Chrome would show "Aw, Snap!".
   wc.on('render-process-gone', (_ev, d) => {
     if (d.reason === 'clean-exit') return;
+    const win = BrowserWindow.fromWebContents(wc);
+    // A page that held the full screen takes the window's with it, just before this or after: a screen is given it back.
+    const full = !!win && (win.isFullScreen() || Date.now() - (leftFull.get(win) ?? 0) < 1000);
+    const fill = () => {
+      if (full && !win.isDestroyed() && !win.isFullScreen()) win.setFullScreen(true);
+    };
+    if (full) wc.once('did-finish-load', fill);
     setTimeout(() => {
-      if (!wc.isDestroyed()) wc.reload();
+      if (wc.isDestroyed()) return;
+      fill();
+      wc.reload();
     }, 1000);
   });
 });

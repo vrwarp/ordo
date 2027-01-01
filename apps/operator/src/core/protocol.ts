@@ -92,7 +92,10 @@ export type CallName =
   | 'rehearse'
   | 'rehearseAudience'
   | 'hideItemSlides'
-  | 'editSlideText';
+  | 'editSlideText'
+  /** A Bible passage over what is live (design/49), and another of its parts. */
+  | 'showPassage'
+  | 'passagePart';
 
 /** What the Timers tab asks of the speaker's timer; the core adds the time. */
 export type StageTimerCall =

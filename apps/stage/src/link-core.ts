@@ -11,8 +11,10 @@ import {
   DEFAULT_GENERAL,
   type Font,
   type LiveState,
+  type LivePassage,
   type Look,
   type ManifestFile,
+  passageView,
   type ResolvedPlaylist,
   shownLookId,
   type SlideContent,
@@ -102,6 +104,8 @@ export class StageLinkCore {
   /** The last state that passed the invariant checks: what the stage draws. */
   private good: LiveState;
   private hasGood = false;
+  /** The Bible passage that was up last: it is still drawn until what comes after it does. */
+  private passage?: LivePassage;
   /** The copy of the service saved on this window (or loaded from it) and the save wanted next. */
   private copySavedId?: string;
   private copyWanted?: { id: string; resolved: ResolvedPlaylist; cues: Cue[] };
@@ -334,7 +338,9 @@ export class StageLinkCore {
     const s = this.link.state;
     this.good = s;
     this.hasGood = true;
-    const layer = s.layers.slide;
+    if (s.passage) this.passage = s.passage;
+    // A passage is read from the stage as from the screens (design/49).
+    const layer = passageView(s).layers.slide;
     if (layer.seq !== this.shownSeq || (layer.content === null) !== (this.shown === null)) {
       this.shownSeq = layer.seq;
       const content = layer.content;
@@ -349,7 +355,7 @@ export class StageLinkCore {
             this.flipTimer = null;
             if (this.clock.now() - this.pendingAt > 50) this.lateFlips++;
             // As the state has it now: the order may have changed since the GO.
-            this.shown = this.good.layers.slide.content;
+            this.shown = passageView(this.good).layers.slide.content;
             this.publish();
           },
           Math.min(delay, 10_000),
@@ -358,10 +364,17 @@ export class StageLinkCore {
     }
     // The same slide at another place, after a change of the order (`carry` in live-state moves its cue index).
     else if (!this.flipTimer) this.shown = layer.content;
-    if (this.shown && !s.cues[this.shown.cueIndex]) this.shown = null;
+    if (this.shown && !this.drawn().cues[this.shown.cueIndex]) this.shown = null;
     this.ensureFonts();
     this.publish();
     this.scheduleSave();
+  }
+
+  /** The state that what is shown is a part of: the service's, or the passage over it. */
+  private drawn(): LiveState {
+    const p = this.passage;
+    if (!p || this.shown?.presentationId !== p.id) return this.good;
+    return passageView(this.good.passage?.id === p.id ? this.good : { ...this.good, passage: p });
   }
 
   /**
@@ -463,7 +476,7 @@ export class StageLinkCore {
     const g = this.config?.general ?? DEFAULT_GENERAL;
     const look = this.look();
     const view = buildView({
-      state: this.good,
+      state: this.drawn(),
       ready: this.hasGood,
       shown: this.shown,
       layout: stageLayout(look),

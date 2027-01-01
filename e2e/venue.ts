@@ -345,7 +345,16 @@ export class Laptop {
     await expect(this.page.locator('.pl-pane .vrow', { hasText: by })).toHaveCount(1, { timeout: 20_000 });
   }
 
-  /** "Find a song or verse": types, and shows what is found first. */
+  /** "Bible": a passage, and Enter puts it on the screens. */
+  async bible(passage: string, title: string): Promise<void> {
+    await this.page.locator('[data-bible]').click();
+    await this.page.locator('[data-bible-typed]').fill(passage);
+    await expect(this.page.locator('[data-bible-title]')).toHaveText(title);
+    await this.page.keyboard.press('Enter');
+    await expect(this.page.locator('.bible-card.air')).toBeVisible();
+  }
+
+  /** "Find a song": types, and shows what is found first. */
   async find(words: string, title: string): Promise<void> {
     await this.page.locator('[data-live-find]').click();
     await this.page.locator('.find-box').fill(words);

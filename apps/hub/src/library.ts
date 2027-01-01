@@ -259,6 +259,7 @@ export class Library {
     this.fonts = new FontRows(db, access, this.embeddedFonts);
     this.files = new FileRows(db, this.refs, this.slideFiles);
     this.seed(opts.timeZone);
+    this.bibleKey();
     // A folder that this version's first builds opened already has no such table.
     db.exec(ACCESS_UNTOLD_SQL);
     this.loopsMoved = loopsMoved(db);
@@ -373,6 +374,15 @@ export class Library {
       | { value: string }
       | undefined;
     return r ? Number(r.value) : 0;
+  }
+
+  /** 0.50.0: F6 is the Bible's in a keymap from before, once, where it does nothing yet. Who takes it off is not given it again. */
+  private bibleKey(): void {
+    const done = this.db.prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES ('bible_key', '1')`).run();
+    if (!done.changes) return;
+    const map = this.getSetting('keymap');
+    if (map.F6 || Object.values(map).some((a) => a.id === 'biblePassage')) return;
+    this.putInternal('keymap', { ...map, F6: DEFAULT_KEYMAP.F6 });
   }
 
   private seed(timeZone: string): void {

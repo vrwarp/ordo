@@ -38,11 +38,12 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
   const midiReady = useSurfaces((x) => x.midiReady);
   const [holdingClear, setHoldingClear] = useState(false);
   const blankKey = keyOf(keymap, 'clearSlide');
+  const bibleKey = keyOf(keymap, 'biblePassage');
   const ctl = controller();
   const L = s.layers;
   const liveCue = s.live !== undefined ? s.cues[s.live] : undefined;
   const canRestoreSlide = !s.black && !L.slide.content && liveCue?.kind === 'slide';
-  const slideActiveOrRestorable = Boolean(L.slide.content || canRestoreSlide || s.blankText);
+  const slideActiveOrRestorable = Boolean(L.slide.content || canRestoreSlide || s.blankText || s.passage);
   const bgName = L.background.content ? op.media(L.background.content.mediaId)?.name : undefined;
   const mediaC = L.media.content;
   const audioC = s.audio.content;
@@ -251,6 +252,25 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
       </div>
 
       <span className="console-sep" aria-hidden="true" />
+
+      <button
+        type="button"
+        className="small tactical-btn"
+        disabled={s.mode !== 'live'}
+        aria-pressed={!!s.passage}
+        onClick={() => dispatch({ id: 'biblePassage' })}
+        data-bible={s.passage ? 'on' : 'off'}
+        title={
+          s.passage
+            ? 'Take the Bible passage off: the slide under it is there again'
+            : 'A Bible passage in the place of the slide, and then back to it'
+        }
+      >
+        <span className="steady-label" data-widest="Back to slide">
+          {s.passage ? 'Back to slide' : 'Bible'}
+        </span>
+        {bibleKey && <Kbd>{bibleKey}</Kbd>}
+      </button>
 
       <button
         type="button"

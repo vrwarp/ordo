@@ -427,11 +427,12 @@ test('J8 “Let’s sing that other one”: a song or verse nobody planned is up
     await shows(out, 1);
     // And a verse, from the Bible that is on this computer.
     at = Date.now();
-    await l.find('john 3:16', 'John 3:16 (WEB-P)');
-    await shows(out, all);
+    await l.bible('john 3:16', 'John 3:16 (WEB-P)');
+    // The first part of the passage, which is no cue of the service.
+    await shows(out, 0);
     expect(Date.now() - at).toBeLessThan(20_000);
     await shot(info, out, 'A Bible verse, without the internet.');
-    await l.page.locator('[data-once-back]').click();
+    await l.page.locator('[data-bible-back]').click();
     await shows(out, 1);
   } finally {
     await v.close();

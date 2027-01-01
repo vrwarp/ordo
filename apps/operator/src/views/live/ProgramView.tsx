@@ -6,6 +6,7 @@ import {
   type Output,
   type Presentation,
   type Slide,
+  passageView,
   shownLook,
 } from '@ordo/domain';
 import type { OutputHealthEntry } from '@ordo/protocol';
@@ -154,19 +155,20 @@ export function ProgramView() {
   const meters = masterMeters(health, outputs);
 
   /** The presentation and the slide of a cue. */
+  const view = passageView(state);
   const slideOf = (cueIndex: number | undefined) => {
-    const cue = cueIndex === undefined ? undefined : state.cues[cueIndex];
-    const presentation = cue?.presentationId ? state.resolved?.presentations[cue.presentationId] : undefined;
+    const cue = cueIndex === undefined ? undefined : view.cues[cueIndex];
+    const presentation = cue?.presentationId ? view.resolved?.presentations[cue.presentationId] : undefined;
     const slide = presentation?.sections.flatMap((x) => x.slides).find((x) => x.id === cue?.slideId);
     return presentation && slide ? { presentation, slide } : undefined;
   };
-  const shown = !state.black && state.layers.slide.content ? slideOf(state.live) : undefined;
+  const shown = !state.black && view.layers.slide.content ? slideOf(view.live) : undefined;
   // What Next shows (state.armed), which passes over skipped slides and items.
-  const next = shown && slideOf(state.armed);
+  const next = shown && slideOf(view.armed);
   const onAir = onAirBackground(state);
   // After a service the stage has no words of the loop, as the stage itself (design/41).
   const item = state.resolved?.playlist.items[state.cues[state.live ?? -1]?.itemIndex ?? -1];
-  const quiet = item?.kind === 'loop' && item.part === 'after';
+  const quiet = !state.passage && item?.kind === 'loop' && item.part === 'after';
   const presentation = shown?.presentation;
   const slideId = shown?.slide.id;
   const wordless = useMemo(
@@ -221,7 +223,7 @@ export function ProgramView() {
                 bgOverride={onAir.override}
                 looping={
                   !(look?.kind === 'stage' && wordless) &&
-                  state.cues[state.live ?? -1]?.autoAdvanceMs !== undefined
+                  view.cues[view.live ?? -1]?.autoAdvanceMs !== undefined
                 }
               />
             ) : (

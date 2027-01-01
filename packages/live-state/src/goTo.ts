@@ -8,6 +8,7 @@ import {
 import { changedCues, nextManualCue } from './cues.ts';
 import { letGo } from './carry.ts';
 import { musicReach } from './music.ts';
+import { withoutPassage } from './passage.ts';
 import { setBlackout, slideMediaLayer } from './screen.ts';
 import { cueAudio, keepSlideAudio } from './sound.ts';
 import { stageTimerAt } from './stageTimers.ts';
@@ -72,7 +73,7 @@ export function goTo(s: LiveState, index: number, at: number): LiveState {
     !isSkippedCue(base.cues[base.armed]);
   let out: LiveState = {
     // A loop turns its slides under the black; whoever goes to a slide wants it seen.
-    ...(sameLoopItem ? base : setBlackout(base, false)),
+    ...(sameLoopItem ? base : setBlackout(withoutPassage(base), false)),
     live: index,
     armed: keepArmed ? base.armed : nextManualCue(base.cues, index, base.back),
     black: false,

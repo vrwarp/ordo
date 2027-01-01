@@ -11,7 +11,7 @@ operator's monitor; the outputs are separate windows on the other displays.
 | Left column  | The live playlist: presentations and media in order, the live item highlighted                                                                        |
 | Center       | Slides of the selected presentation, grouped by section, following the active arrangement; the live slide outlined, the armed slide with a NEXT badge |
 | Right column | Program view: a live picture of each screen; below it stage tools: message, timers, banner and notes                                                  |
-| Bottom bar   | Clear layer menu, play, restart, time and Stop audio, lighting presets, volume and Mute, Blank slide, Clear all                                       |
+| Bottom bar   | Clear layer menu, play, restart, time and Stop audio, lighting presets, volume and Mute, Bible, Blank slide, Clear all                                |
 
 The operator view never renders with WebGPU. Slide thumbnails are CSS renders of slide
 data at small sizes. Program thumbnails are video streamed from the outputs
@@ -50,6 +50,7 @@ data at small sizes. Program thumbnails are video streamed from the outputs
 | Previous presentation | Page Up                                                   | First slide of the previous item                                                                                                                                              |
 | Section jump          | Click a section label                                     | First slide of that section in the presentation shown in the center column (which may not be the live one); Stream Deck and MIDI section actions act on the live presentation |
 | Blank slide           | F1, Escape                                                | Clears the Slide layer; background keeps playing. While a dialog is open (Diagnostics, a confirmation), Escape only closes it and F1 does nothing (see Dialogs below)         |
+| Bible passage         | F6                                                        | Looks up a passage and shows it in the place of the slide, which is there again at the next press ([design/49](../design/49-live-bible-passage.md))                           |
 | Black                 | None; Settings, Keyboard can map one                      | A black cover over every audience output; what is under it plays on. Again, or going to a slide, lifts it                                                                     |
 | Clear all to black    | F2 (press twice within 2 s, or hold for 1 s)              | Every layer black on every output. Confirmed by the double press, or by holding the key or the Clear all button for one second, to avoid accidents                            |
 | Clear banner          | F3                                                        | Clears the banner only (the Lower third layer)                                                                                                                                |

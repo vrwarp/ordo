@@ -1,4 +1,12 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { useCurrentLayout } from '../lib/layout.ts';
 import { useHistoryLayer } from '../lib/useHistoryLayer.ts';
@@ -14,6 +22,10 @@ export function Dialog(props: {
   children: ReactNode;
   footer?: ReactNode;
   width?: number;
+  /** Where its backdrop is, for one that leaves a part of the page to see and press. A press beside it does not close it then. */
+  place?: { className: string; style?: CSSProperties };
+  /** The keys pressed in it. */
+  onKeyDown?: (e: ReactKeyboardEvent) => void;
 }) {
   const { onClose } = props;
   // The compact layout (a phone) shows every dialog as a bottom sheet (design/28 §2.2 "Sheets"); the regular
@@ -83,10 +95,13 @@ export function Dialog(props: {
     return typeof document === 'undefined' ? content : createPortal(content, document.body);
   }
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the keys are those of the dialog in it
     <div
-      className="backdrop"
+      className={`backdrop${props.place ? ` ${props.place.className}` : ''}`}
+      style={props.place?.style}
       data-keys="off"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
+      onKeyDown={props.onKeyDown}
+      onMouseDown={(e) => !props.place && e.target === e.currentTarget && onClose?.()}
     >
       <div
         ref={box}

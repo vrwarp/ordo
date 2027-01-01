@@ -309,9 +309,11 @@ import { APP_VERSION } from './index.ts';
 // alone writes as a service ends. No client computes a state otherwise, and an older one reads past the new list.
 // 0.49.1 for the name banner above the words (plan.ts `planFrame`): a 0.49.0 tab would draw it over them, where the others do
 // not. The digest holds the band's fixes of the same day as well (bandLive.ts).
+// 0.50.0 for a Bible passage over what is live (design/49): `LiveState.passage`, the events `passage.show`, `passage.part` and
+// `passage.end`, and the action `biblePassage`. A 0.49.1 screen would refuse such a state, or show the slide under it.
 const RECORDED = {
-  version: '0.49.1',
-  digest: '506253b0a6ea76952e8cb979740952504bddf5736f57a73b3d9ccaa9360478be',
+  version: '0.50.0',
+  digest: '472278aec18feeed857c72bee6c8c32a3a6f67eb9765e76713ff9227a50e4f07',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
@@ -328,6 +330,7 @@ const SHARED = [
   'packages/live-state/src/items.ts',
   'packages/live-state/src/music.ts',
   'packages/live-state/src/optimistic.ts',
+  'packages/live-state/src/passage.ts',
   'packages/live-state/src/reduce.ts',
   'packages/live-state/src/screen.ts',
   'packages/live-state/src/sound.ts',
@@ -342,6 +345,7 @@ const SHARED = [
   'packages/domain/src/content.ts',
   'packages/domain/src/cues.ts',
   'packages/domain/src/live.ts',
+  'packages/domain/src/livePassage.ts',
   'packages/domain/src/music.ts',
   'packages/domain/src/nextBackground.ts',
   'packages/domain/src/schemas.ts',
