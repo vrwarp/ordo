@@ -40,7 +40,7 @@ One more layout, **Big number**, has a large box that asks for "The number" and 
 **Who and when.** Maria, Tuesday morning, for Sunday, January 10.
 
 1. She opens Decks. In "Start a new deck" she sees Blank, then **Romans** with a picture of its first slide.
-2. She clicks Romans. A new deck opens, green with the gold bar. Slide 1 asks for "Sermon title" in gray.
+2. She clicks Romans. A new deck opens, named "Romans (Jan 10)", green with the gold bar. Slide 1 asks for "Sermon title" in gray.
 3. She types "No condemnation" and "Maria, January 10", then fills in the passage and two points.
 4. She presents it on Sunday. Slide 5, where she wrote nothing, shows the green, the bar and the logo, and no gray words.
 
@@ -271,9 +271,9 @@ Each journey gets a browser test with its number, with two or more people signed
 
 ## What the journeys found
 
-Design/50 does not say these yet. The last column is the proposal.
+Design/50 did not say these. The owner took all eight (2027-01-01), and it has them now.
 
-| From | What is missing                                                       | Proposal                                                                                                  |
+| From | What is missing                                                       | What it says now                                                                                          |
 | ---- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | P1   | Maria starts from Romans every week: "Romans", "Romans 2", "Romans 3" | Name it with the coming Sunday, as "Make a copy" does: "Romans (Jan 10)"                                  |
 | P3   | Somebody searches the decks for a template                            | Say how many templates match, with a link                                                                 |

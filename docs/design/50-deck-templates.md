@@ -58,8 +58,10 @@ By the owner, 2027-01-01:
 the templates in groups: Everyone, each team, Only me, and ordo's.
 
 - A click makes a deck in the folder that is open, and opens it. It never opens the template.
-- The deck is named after the template, as the starters do today, with a number when the name is taken.
-- Each card has a menu: Use, Look at the slides, Edit template, Share, Make a copy, Save as file (§7), Delete. What somebody may not do is
+- The deck has the template's name and the coming Sunday, "Romans (Jan 10)", as "Make a copy" names one (`nameForNextUse`). Whoever starts
+  from it every week can tell the decks apart. ordo's own starters keep the names they give today.
+- Searching the decks also says how many templates match, with a link to them.
+- Each card has a menu: Use, Look at the slides, Edit template, Save as new template, Share, Make a copy, Save as file (§7), Delete. What somebody may not do is
   not in it.
 
 ### 4.2 Saving one
@@ -92,10 +94,14 @@ whatever the boxes say. The window shows the slides that will be in the template
 | The slides                                         | What a new deck has in it at the beginning   | The slides, as in any deck |
 
 - **A band across the top** says what this is: "Template. Changes show in decks made from now on." When others have it: "Everyone in Decks uses it."
-  It has the buttons **Edit layouts**, **Save as new template** and **Use template**, which makes a deck to try it with.
+  It has the buttons **Use template**, **Edit layouts** and **Save as new template**. When others have the template, Use template comes first and is
+  the large one: whoever came here to write a deck of their own has the way out in front of them.
 - **It opens on the slides**, since that is what people get, with the layouts one click away. Somebody who wants to change one word of a sample does
   not land in the master.
 - **Present, Send to Booth and the links for an audience are not offered.** Practice and print are.
+
+**What belongs to the master says so.** A click on a bar or a logo that a layout draws does nothing today. It then says "This is on every slide", or
+"This is on the layout Title", with **Edit layouts**, which opens that layout. This is so in every deck, and it is how people find the master.
 
 **Making one from nothing**: a blank deck, its theme, its layouts, a few sample slides, Save as template. **New template** on the page of all
 templates is a shorter way: it makes a blank template, only for its maker until they share it, and opens its layouts. A half-finished one
@@ -107,7 +113,8 @@ slides, but new slides won't have it" and offers **Put it on every slide**, whic
 undo step, and never done unasked.
 
 **The same template, or a new one.** Changes go into the open template as one works, as Decks saves every deck. To keep it as it was, there is
-**Save as new template**, in the band and in the File menu: it asks for a name and who can use it, and opens the new one.
+**Save as new template**, in the band and in the File menu: it asks for a name and who can use it, and opens the new one. Whoever can only use
+a template has it too, on its card.
 
 - Whoever presses it after changing something has changed the first one already. The window then has a box, **Put “Sermon” back as it was when
   you opened it**, on at first. It is not offered when somebody else has changed the template meanwhile, since their work would go too.
@@ -143,7 +150,8 @@ Settings → Decks, for admins: **Who can open what people make**.
 | New templates | Everyone can edit                   | Everyone can edit · Everyone can use · Only the person who made it  |
 | New decks     | Only the person who made it, as now | Everyone can edit · Everyone can view · Only the person who made it |
 
-- **Only for what is made afterward.** Nothing that exists changes, and the page says so.
+- **Only for what is made afterward.** Nothing that exists changes, and the page says so with the number: "41 templates stay as they are". Changing
+  those too is left out until somebody asks; each maker would have to be told.
 - **A start, not a limit.** People choose otherwise in the window or with Share.
 - **A place goes first.** What is made in a folder or a team has the access of that place.
 - **For new decks** it counts for a blank deck, one from a template, and an import. It does **not** count for "Make a copy", which promises a
@@ -169,6 +177,7 @@ there is one format to keep.
   layout is written as it is, without those files, and could lose the shapes at the other church. They are put into the file, or drawn into one picture
   under the boxes.
 - **Fonts.** The file has the fonts the church uploaded, and not every license lets them be passed on. Saving lists them, with a box for each.
+  Opening a file names each font that is missing and what stands in for it: "The font Gotham is not in the file. Titles are shown in Inter."
 - **Opening is as safe as today**: every picture and font goes through the hub's ordinary checks.
 - **Several templates in one file** come later, when somebody has a set to give away.
 
@@ -187,6 +196,9 @@ Each step is a release that can stay in use:
 3. **The check for pasted things** (§4.3). The 36 decks can then be saved as templates without being made again by hand.
 4. **Files between churches.**
 5. **Templates with ordo**, and "Add from template" on phones (design/28 §2.10).
+6. **Templates in Booth**: its "New" offers Booth's templates and everyone's. What is made there is Booth's.
+
+"This is on every slide" (§4.3) needs no template and can come with step 1 or before it.
 
 Step 1 makes what §6 sets, so the hub reads the default from the beginning, and step 2 adds only the key and its page.
 
