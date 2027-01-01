@@ -1,6 +1,6 @@
 # Deck templates
 
-**Planned.** The rules are in [design/50](../design/50-deck-templates.md). Nothing here is built; "Today" is what ordo does now.
+**Built (2027-01-01).** The rules are in [design/50](../design/50-deck-templates.md). "Today" is what ordo did before.
 
 **The aim:** one person makes a good-looking deck once. Everybody else starts from it in one click, and what they add looks right without
 them knowing why.
@@ -102,7 +102,7 @@ _Today:_ she shares the deck as "can edit", and hopes that everyone makes a copy
 
 1. On **All templates** she presses **New template**. It opens on its layouts, at "Every slide", and is hers alone for now.
 2. On "Every slide" she makes the background green, draws the gold bar and puts in the logo. All layouts beside it turn green and have both.
-3. She copies the layout Section, calls it "Big number", adds a second box with **Add a box to fill in**, and types what each box asks for.
+3. She copies the layout Section, calls it "Big number", adds a second box with **Add placeholder**, and types its prompt.
 4. **Done** takes her to the slides. She adds the six.
 5. **Use template** makes a deck to try. She adds a slide, and it is right. She deletes the deck.
 6. In Share she picks "Everyone in Decks can edit".
@@ -249,7 +249,7 @@ Nina's church, and no note of a sermon is in it.
 
 **Who and when.** A church has just set up ordo, and its speaker has to present tomorrow.
 
-1. In "Start a new deck" she sees ten templates of ordo's own.
+1. In "Start a new deck" she opens **All templates** and sees ten of ordo's own.
 2. She picks one, types, and presents. The hub has no internet.
 
 **Done when** her deck looks as if somebody had designed it, and the church never had to make a template.

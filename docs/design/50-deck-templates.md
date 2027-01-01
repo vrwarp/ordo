@@ -1,7 +1,7 @@
 # Design 50: Deck templates
 
-Status: planned (2027-01-01), for the owner to read. Nothing here is built, except where it says "today". The journeys are in
-[prd/18](../prd/18-deck-templates.md), and what they found is at its end.
+Status: built (2027-01-01), all six steps of §8. The journeys are in [prd/18](../prd/18-deck-templates.md), and `e2e/decks-templates.spec.ts` goes
+through them. §11 says what differs from the plan.
 
 Packages and apps involved:
 
@@ -61,7 +61,7 @@ the templates in groups: Everyone, each team, Only me, and ordo's.
 - The deck has the template's name and the coming Sunday, "Romans (Jan 10)", as "Make a copy" names one (`nameForNextUse`). Whoever starts
   from it every week can tell the decks apart. ordo's own starters keep the names they give today.
 - Searching the decks also says how many templates match, with a link to them.
-- Each card has a menu: Use, Look at the slides, Edit template, Save as new template, Share, Make a copy, Save as file (§7), Delete. What somebody may not do is
+- Each card has a menu: Use, Look at the slides, Edit template, Save as new template, Share, Save as file (§7), Delete. What somebody may not do is
   not in it.
 
 ### 4.2 Saving one
@@ -226,3 +226,28 @@ Step 1 makes what §6 sets, so the hub reads the default from the beginning, and
 
 1. **Does New template start private?** §4.3 says yes, since it is empty, though the church's default is everyone.
 2. **May everyone who can edit a template also delete it?** §5 says no, as for decks.
+
+## 11. As built
+
+The mark, what a template leaves out (`templateFrom`) and the origin are in `packages/domain/src/templates.ts`. In Decks: `decks/templates.ts`,
+`TemplatesPage.tsx`, `SaveTemplateDialog.tsx`, the editor's `TemplateBar.tsx`, and `ops/pasted.ts` for what was pasted on each slide.
+
+- **Who a new item is for** is `POST /presentations?for=edit|view|mine`, or `?place=<team>`. Without it `openNew` (`enforce.ts`) takes the church's
+  default, for imports too. A template lies in no folder.
+- **The PowerPoint file**: a template has no reference to it at all, on no slide. A slide that showed a picture of its page has it as an ordinary
+  picture. Paragraphs that the file hides are blotted out.
+- **The setting** is `settings.newItems`, saved by `PUT /new-items`, which any admin may use. It is in Booth under Settings → Decks, and in Decks under
+  People and teams → **New decks**, for an admin without Booth.
+- **Templates that come with ordo** are drawn in code (`decks/ordoTemplates.ts`) and are no files: a look, a few shapes on "Every slide" and
+  prompts. So nothing is downloaded, no picture or font has a license to ask about, and a test holds each to what this design asks of a template.
+  There are ten. A deck made from one records no origin.
+- **On the cards** an empty box shows what it asks for, or a template of prompts would look empty.
+- **"Put it back"** saves what this page had when the template was opened, as a new version. After a reload of the page there is nothing to put back.
+- **"Make a copy" is not offered for a template**: Use template makes a deck of it, and Save as new template another template.
+- **Practice is not offered** in a template, as Present is not. Print is.
+- **A background** that is on most slides and on no layout is offered for "Every slide" too, like a pasted bar.
+- **Layouts with shapes in files** go into a deck file as one picture under their boxes, on the layout's background.
+- **Booth** has "From a template…" beside New presentation, from `GET /templates`: Booth's and everyone's. Templates are edited in Decks only.
+- **On a phone** a template starts a deck, and its slides are in the sheet of New slide, each as it looks there. Making and editing one needs a computer
+  or a tablet.
+- **Not built**: several templates in one file.
