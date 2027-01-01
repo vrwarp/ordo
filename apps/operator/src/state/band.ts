@@ -12,6 +12,8 @@ export type BandState = {
   now: BandNow;
   /** What practices and services have left to decide. */
   left: readonly BandLeft[];
+  /** "What was different" is open for this plan, over whatever page is up (services/afterEnd.ts). */
+  after?: string;
   talk?: BandTalk;
   /** The hub's stream is heard. */
   hub: boolean;

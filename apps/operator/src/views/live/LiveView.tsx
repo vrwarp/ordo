@@ -8,7 +8,7 @@ import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { setUi, useUi } from '../../state/ui.ts';
 import { TakeOver } from '../band/TakeOver.tsx';
-import { AfterEnd, BandStrip, RehearsalBar } from './BandStrip.tsx';
+import { BandStrip, RehearsalBar } from './BandStrip.tsx';
 import { DegradedBanner } from './DegradedBanner.tsx';
 import { HubStorageBanner } from './HubStorageBanner.tsx';
 import { DiagnosticsPanel } from './DiagnosticsPanel.tsx';
@@ -133,7 +133,6 @@ export function LiveView() {
       <div className="toasts golive no-print">
         <GoLivePrepareToast />
       </div>
-      <AfterEnd />
       <LocalGoLiveDialog />
       <DiagnosticsPanel />
     </div>
