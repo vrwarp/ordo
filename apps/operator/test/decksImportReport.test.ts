@@ -1,7 +1,7 @@
 import type { Job } from '@ordo/protocol';
 import { describe, expect, it } from 'vitest';
 import { readNativeResult } from '../src/lib/pptxImport.ts';
-import { finishedLine, importReport, worthALook } from '../src/decks/importReport.ts';
+import { finishedLine, importReport, openedAlone, worthALook } from '../src/decks/importReport.ts';
 
 const job = (id: string, state: Job['state'], result?: unknown) => ({ id, state, result }) as unknown as Job;
 const started = ['a', 'b', 'c', 'd'].map((id) => ({ id, title: `${id}.pptx` }));
@@ -19,6 +19,16 @@ describe('the imports of a drop (design/31 W12)', () => {
     expect(r.done.map((d) => d.title)).toEqual(['a']);
     expect(r.failed).toEqual(['b.pptx']);
     expect(importReport(started, {}).ended).toBe(0);
+  });
+
+  it('is over once its only deck is open, and stays with several files or another deck', () => {
+    const only = importReport([started[0]!], { a: job('a', 'done', { presentationId: 'p1', slides: 3 }) });
+    expect(openedAlone(only, 1, 'p1')).toBe(true);
+    expect(openedAlone(only, 1, undefined)).toBe(false);
+    expect(openedAlone(only, 1, 'p2')).toBe(false);
+    expect(openedAlone(only, 2, 'p1')).toBe(false);
+    const failed = importReport([started[0]!], { a: job('a', 'failed') });
+    expect(openedAlone(failed, 1, 'p1')).toBe(false);
   });
 
   it('says what a closed box came to', () => {
