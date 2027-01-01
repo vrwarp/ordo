@@ -516,7 +516,10 @@ function OneSong(p: {
   );
   const shownSteps = outside ? [...s.steps, { section: outside, nth: 1, of: 1, up: 0 }] : s.steps;
   const newSteps = useNewSteps(s.steps);
-  const capoReads = readKey && capo ? keyName(keyAt(parseKey(readKey) ?? parseKey('C')!, -capo)) : undefined;
+  // The key in force where one is: a song can go up on its way.
+  const up = s.steps[at]?.up ?? 0;
+  const keyHere = keyOfStep(readKey, up);
+  const capoReads = keyHere && capo ? keyName(keyAt(parseKey(keyHere) ?? parseKey('C')!, -capo)) : undefined;
   const lost = lostNotes(s, planId);
   const prevSong = index > 0 ? songsNow[index - 1] : undefined;
   const nextSong = index >= 0 ? songsNow[index + 1] : undefined;
@@ -631,22 +634,24 @@ function OneSong(p: {
           type="button"
           className={`key${capo ? ' capo' : ''}${alone.shift || mine.read || (paper && !sameKey(paper.key, playKey)) ? ' odd' : ''}`}
           onClick={() => setSheet('key')}
-          aria-label={keyText(readKey, capo, capoReads)}
-          data-key={readKey}
+          aria-label={keyText(keyHere, capo, capoReads)}
+          data-key={keyHere}
         >
-          {capoReads ?? readKey ?? '?'}
+          {capoReads ?? keyHere ?? '?'}
           <small>
             {capo
-              ? `Capo ${capo} · ${readKey}`
+              ? `Capo ${capo} · ${keyHere}`
               : alone.why === 'recording'
                 ? 'Recording'
                 : alone.shift
                   ? 'Only you'
                   : mine.read
-                    ? `Band: ${playKey}`
-                    : p.s.usual
-                      ? `was ${p.s.usual}`
-                      : 'Key'}
+                    ? `Band: ${keyOfStep(playKey, up)}`
+                    : up && readKey
+                      ? `from ${readKey}`
+                      : p.s.usual
+                        ? `was ${p.s.usual}`
+                        : 'Key'}
           </small>
         </button>
         <button
@@ -811,6 +816,7 @@ function OneSong(p: {
               if (!sec) return null;
               const ns = notesAt(s, st, planId);
               const key = keyOfStep(readKey, st.up);
+              const by = st.up - (s.steps[i - 1]?.up ?? 0);
               const nowHere = i === bandAt || (i >= s.steps.length && !!outside);
               const wrong = b
                 .list('wrong')
@@ -832,7 +838,13 @@ function OneSong(p: {
                       </small>
                     )}
                     {sec.band && <small> · band only</small>}
-                    {st.up > 0 && (s.steps[i - 1]?.up ?? 0) !== st.up && <em className="up">Up to {key}</em>}
+                    {by !== 0 && i < s.steps.length && (
+                      <em className="up">
+                        {by > 0 ? 'Up' : 'Down'} to {key}
+                      </em>
+                    )}
+                    {/* Numbers are the same in every key. */}
+                    {by === 0 && st.up !== 0 && me.show === 'numbers' && <small> · in {key}</small>}
                   </button>
                   {me.folded && ns.length > 0 && <em className="dot">●</em>}
                   {!me.folded &&

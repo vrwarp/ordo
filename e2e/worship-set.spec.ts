@@ -246,6 +246,49 @@ test('W8 Make the chart mine', async ({ browser }) => {
   });
 });
 
+test('W16 A song that goes up twice: each place names the key it is in', async ({ browser }) => {
+  test.setTimeout(90_000);
+  await w.plan('Goes up', ['well']);
+  const ivy = await w.ipad(browser, 'Ivy', 'Bass');
+  await openSet(ivy, 'Goes up');
+  await openSong(ivy, 'It Is Well');
+  const change = ivy.getByRole('group', { name: /^Key change from/ });
+  const pick = (name: string) =>
+    ivy
+      .getByRole('dialog', { name: /^Order of/ })
+      .getByRole('button', { name, exact: true })
+      .first()
+      .click();
+  await test.step('the buttons of the order name the key that will be', async () => {
+    await button(ivy, 'Order for everyone').click();
+    await pick('V1');
+    await expect(change.getByRole('button')).toHaveText(['No change (D)', '+½ (Eb)', '+1 (E)']);
+    await change.getByRole('button', { name: '+1 (E)' }).click();
+    await pick('C');
+    await expect(change.getByRole('button')).toHaveText(['No change (E)', '+½ (F)', '+1 (F#)']);
+    await pick('V2');
+    await change.getByRole('button', { name: '+1 (F#)' }).click();
+    // What the picked place has itself is not counted twice.
+    await expect(change.getByRole('button')).toHaveText(['No change (E)', '+½ (F)', '+1 (F#)']);
+    await button(ivy, 'For everyone').click();
+  });
+  await test.step('the chart says the same, also in numbers and after a jump', async () => {
+    await mine(ivy, 'Show', 'Numbers');
+    const places = ivy.locator('nav[aria-label=Order] button');
+    const head = (i: number) => chart(ivy).locator(`[data-step="${i}"] .h`);
+    await expect(head(1)).toContainText('Up to E');
+    await expect(head(2)).toContainText('in E');
+    await expect(head(3)).toContainText('Up to F#');
+    await places.nth(3).click();
+    await expect(keyOn(ivy)).toHaveAttribute('data-key', 'F#');
+    await expect(keyOn(ivy)).toContainText('from D');
+    await places.nth(2).click();
+    await expect(keyOn(ivy)).toHaveAttribute('data-key', 'E');
+    await places.nth(0).click();
+    await expect(keyOn(ivy)).toHaveAttribute('data-key', 'D');
+  });
+});
+
 test('W10 Somebody stands in; W23 an iPad is flat; W35 somebody leaves', async ({ browser }) => {
   test.setTimeout(200_000);
   const grace = await w.ipad(browser, 'Grace', 'Keys');

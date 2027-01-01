@@ -274,6 +274,13 @@ export function OrderSheet(p: {
     }),
   );
   const [pick, setPick] = useState(ids.length - 1);
+  /** The key the picked one comes in, and `by` half steps from it: changes add up. */
+  const keyThere = (by: number) =>
+    s.key &&
+    keyBy(
+      s.key,
+      rises.reduce((n, r) => (r.at < pick ? n + r.by : n), by),
+    );
   const [extra, setExtra] = useState<NonNullable<ItemBand['extra']>>([]);
   const all = [
     ...s.sections,
@@ -370,9 +377,9 @@ export function OrderSheet(p: {
             label={`Key change from “${label(ids[pick] ?? '')}”`}
             value={rises.find((x) => x.at === pick)?.by ?? 0}
             of={[
-              [0, 'No change'],
-              [1, s.key ? `+½ (${keyBy(s.key, 1)})` : 'Up ½'],
-              [2, s.key ? `+1 (${keyBy(s.key, 2)})` : 'Up 1'],
+              [0, s.key ? `No change (${keyThere(0)})` : 'No change'],
+              [1, s.key ? `+½ (${keyThere(1)})` : 'Up ½'],
+              [2, s.key ? `+1 (${keyThere(2)})` : 'Up 1'],
             ]}
             onPick={(by) =>
               setRises([...rises.filter((x) => x.at !== pick), ...(by ? [{ at: pick, by }] : [])])
