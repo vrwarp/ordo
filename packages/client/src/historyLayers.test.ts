@@ -14,6 +14,8 @@ type HistEntry = { state: unknown; href: string };
 function makeFakeBrowser(initialHref = 'http://localhost:8080/decks/#/') {
   const entries: HistEntry[] = [{ state: null, href: initialHref }];
   let cursor = 0;
+  /** When set, `go` lands this many ms later, as in a browser (at once otherwise). */
+  let goDelay: number | undefined;
   const listeners = new Map<string, Set<(e: unknown) => void>>();
 
   const emit = (type: string, event: unknown) => {
@@ -75,13 +77,19 @@ function makeFakeBrowser(initialHref = 'http://localhost:8080/decks/#/') {
       entries[cursor] = { state, href: nextHref };
     },
     go(delta = 0) {
+      // The target is counted from the entry current at the call, as Chromium does.
       const next = cursor + delta;
+      if (goDelay === undefined) historyObj.land(next);
+      else setTimeout(() => historyObj.land(next), goDelay);
+    },
+    land(next: number) {
       if (next < 0 || next >= entries.length) return;
       const oldHash = currentUrl().hash;
       cursor = next;
       const newHash = currentUrl().hash;
-      if (newHash !== oldHash) emit('hashchange', {});
+      // As in a browser: the page's `popstate`, then `hashchange`.
       emit('popstate', { state: entries[cursor]!.state });
+      if (newHash !== oldHash) emit('hashchange', {});
     },
     back() {
       historyObj.go(-1);
@@ -110,6 +118,9 @@ function makeFakeBrowser(initialHref = 'http://localhost:8080/decks/#/') {
     historyObj,
     locationObj,
     entries,
+    delayGo(ms: number | undefined) {
+      goDelay = ms;
+    },
     get cursor() {
       return cursor;
     },
@@ -242,6 +253,47 @@ describe('historyLayers', () => {
     browser.historyObj.back();
     expect(browser.locationObj.hash).toBe('#/');
   });
+
+  // 20 ms: the pop lands soon; 400 ms: later than popInFlight waits (a busy computer).
+  it.each([20, 400])(
+    'keeps a navigation made while the pop of a closed dialog is in flight (%i ms)',
+    (ms) => {
+      installHistoryTracker();
+      browser.locationObj.hash = '#/library';
+      const release = pushHistoryLayer(() => {});
+
+      // Save closes the dialog; its history.go(-1) is asked for but has not landed.
+      browser.delayGo(ms);
+      release();
+      vi.advanceTimersByTime(ms - 10);
+      expect(browser.cursor).toBe(2);
+
+      // The user clicks a link, and the page shown from now on is that link's, at every hashchange.
+      browser.locationObj.hash = '#/edit/d1';
+      const seen: string[] = [];
+      browser.windowObj.addEventListener('hashchange', () => seen.push(browser.locationObj.hash));
+      // A dialog opened on the new page stays open too.
+      let open = true;
+      const releaseNew = pushHistoryLayer(() => {
+        open = false;
+      });
+      vi.runAllTimers();
+      expect(browser.locationObj.hash).toBe('#/edit/d1');
+      expect(new Set(seen)).toEqual(new Set(['#/edit/d1']));
+      expect(open).toBe(true);
+
+      // Back closes that dialog, then each Back is one page: no entry of the closed dialogs is left behind.
+      browser.delayGo(undefined);
+      browser.historyObj.back();
+      releaseNew();
+      expect(open).toBe(false);
+      expect(browser.locationObj.hash).toBe('#/edit/d1');
+      browser.historyObj.back();
+      expect(browser.locationObj.hash).toBe('#/library');
+      browser.historyObj.back();
+      expect(browser.locationObj.hash).toBe('#/');
+    },
+  );
 
   it('reuses history slot when one sheet is replaced by another in the same render', () => {
     installHistoryTracker();
