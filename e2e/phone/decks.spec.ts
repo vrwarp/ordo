@@ -680,3 +680,55 @@ test('on its side with the keyboard up, the field, its tools and OK are all to b
     hub.kill();
   }
 });
+
+test('a template on a phone: it starts a deck, and one slide of it joins another deck', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { p, hub } = await opened(browser, portOf('phone-decks', 12 + phoneSlot()), async (page) => {
+    await ask(page, 'POST', 'presentations', {
+      title: 'Picnic',
+      kind: 'slides',
+      meta: { tags: [], template: true },
+      sections: [
+        {
+          id: 's',
+          label: '',
+          short: '',
+          slides: [
+            layoutSlide('title', LOOK, { title: 'Church picnic' }),
+            layoutSlide('section', LOOK, { title: 'Bring a friend' }),
+          ],
+        },
+      ],
+      arrangements: [],
+      archived: false,
+    });
+    return makeDeck(page);
+  });
+  try {
+    await p.getByRole('button', { name: 'New slide' }).last().tap();
+    await p.locator('[data-phone-templates]').getByRole('button', { name: 'Picnic' }).tap();
+    await shot(p, 'template-slides');
+    await tap(p, 'Slide 2 of Picnic');
+    await expect(p.locator('[data-slide-position]')).toContainText('of 3');
+    await expect(part(p, 'Bring a friend')).toBeVisible();
+    await tap(p, 'Done');
+    await p.getByRole('dialog').getByRole('button', { name: 'Save to deck' }).tap();
+    await expect(waits(p)).toHaveCount(0);
+
+    const home = new URL(p.url()).origin;
+    await p.goto(`${home}/#/`);
+    await expect(p.locator('button.starter', { hasText: 'Picnic' })).toBeVisible();
+    expect(await layoutChecks(p, 'Home with a template')).toEqual([]);
+    await shot(p, 'home-template');
+    await p.goto(`${home}/#/templates`);
+    await expect(p.locator('.template-card')).toHaveCount(11);
+    expect(await layoutChecks(p, 'the templates')).toEqual([]);
+    await shot(p, 'templates');
+    await p.getByRole('button', { name: 'Start a deck from Picnic' }).tap();
+    await expect(p.locator('[data-slide-position]')).toContainText('of 2');
+  } finally {
+    hub.kill();
+  }
+});

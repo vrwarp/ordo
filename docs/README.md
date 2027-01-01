@@ -27,25 +27,25 @@ an ADR.
 
 ### Product requirements
 
-| Doc                                                                      | Covers                                                                                          |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| [prd/01-overview.md](prd/01-overview.md)                                 | Goals, venue, users, success criteria, scope                                                    |
-| [prd/02-operator.md](prd/02-operator.md)                                 | Operator view: playlists, going live, GO, clear, timers, messages, health                       |
-| [prd/03-editor.md](prd/03-editor.md)                                     | Presentation editor: slides, text boxes, images, shapes, sections, arrangements                 |
-| [prd/04-outputs-and-looks.md](prd/04-outputs-and-looks.md)               | Audience screens, lobby and overflow, stream output, stage display, looks                       |
-| [prd/05-library-media-import.md](prd/05-library-media-import.md)         | Library, media, transcoding, fonts, ProPresenter 7, SongSelect, PPTX, and PDF import            |
-| [prd/06-audio.md](prd/06-audio.md)                                       | Multichannel audio routing, video audio, audio cues, operator preview                           |
-| [prd/07-control-surfaces.md](prd/07-control-surfaces.md)                 | Keyboard, Stream Deck, MIDI with learn                                                          |
-| [prd/08-reliability.md](prd/08-reliability.md)                           | Zero dropped frames, offline continuation, health, recovery, ProPresenter fallback              |
-| [prd/09-security-and-remote-prep.md](prd/09-security-and-remote-prep.md) | Public exposure, PINs, output tokens, editing from home, live lock                              |
-| [prd/10-mobile.md](prd/10-mobile.md)                                     | Phones outside the service: viewing the library, light changes, safety, access                  |
-| [prd/11-presenting-decks.md](prd/11-presenting-decks.md)                 | A deck presented by its author, as in PowerPoint and Google Slides (CUJs); partly built (Decks) |
-| [prd/12-teams.md](prd/12-teams.md)                                       | Teams: who makes and manages them, and what they do for Decks and Booth                         |
-| [prd/13-sharing.md](prd/13-sharing.md)                                   | Sharing: who may share, move and take out a deck, and what its owner is told                    |
-| [prd/14-team-decks.md](prd/14-team-decks.md)                             | Decks that belong to a team, Booth as a team, the trash (CUJs)                                  |
-| [prd/15-worship-team.md](prd/15-worship-team.md)                         | The worship team's week, from choosing songs to the service, and what goes wrong (CUJs)         |
-| [prd/16-charts.md](prd/16-charts.md)                                     | Charts for the band: requirements by release, and what the iPads may change                     |
-| [prd/18-deck-templates.md](prd/18-deck-templates.md)                     | Deck templates (CUJs, built): starting from one, making and changing one, files for other churches|
+| Doc                                                                      | Covers                                                                                             |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| [prd/01-overview.md](prd/01-overview.md)                                 | Goals, venue, users, success criteria, scope                                                       |
+| [prd/02-operator.md](prd/02-operator.md)                                 | Operator view: playlists, going live, GO, clear, timers, messages, health                          |
+| [prd/03-editor.md](prd/03-editor.md)                                     | Presentation editor: slides, text boxes, images, shapes, sections, arrangements                    |
+| [prd/04-outputs-and-looks.md](prd/04-outputs-and-looks.md)               | Audience screens, lobby and overflow, stream output, stage display, looks                          |
+| [prd/05-library-media-import.md](prd/05-library-media-import.md)         | Library, media, transcoding, fonts, ProPresenter 7, SongSelect, PPTX, and PDF import               |
+| [prd/06-audio.md](prd/06-audio.md)                                       | Multichannel audio routing, video audio, audio cues, operator preview                              |
+| [prd/07-control-surfaces.md](prd/07-control-surfaces.md)                 | Keyboard, Stream Deck, MIDI with learn                                                             |
+| [prd/08-reliability.md](prd/08-reliability.md)                           | Zero dropped frames, offline continuation, health, recovery, ProPresenter fallback                 |
+| [prd/09-security-and-remote-prep.md](prd/09-security-and-remote-prep.md) | Public exposure, PINs, output tokens, editing from home, live lock                                 |
+| [prd/10-mobile.md](prd/10-mobile.md)                                     | Phones outside the service: viewing the library, light changes, safety, access                     |
+| [prd/11-presenting-decks.md](prd/11-presenting-decks.md)                 | A deck presented by its author, as in PowerPoint and Google Slides (CUJs); partly built (Decks)    |
+| [prd/12-teams.md](prd/12-teams.md)                                       | Teams: who makes and manages them, and what they do for Decks and Booth                            |
+| [prd/13-sharing.md](prd/13-sharing.md)                                   | Sharing: who may share, move and take out a deck, and what its owner is told                       |
+| [prd/14-team-decks.md](prd/14-team-decks.md)                             | Decks that belong to a team, Booth as a team, the trash (CUJs)                                     |
+| [prd/15-worship-team.md](prd/15-worship-team.md)                         | The worship team's week, from choosing songs to the service, and what goes wrong (CUJs)            |
+| [prd/16-charts.md](prd/16-charts.md)                                     | Charts for the band: requirements by release, and what the iPads may change                        |
+| [prd/18-deck-templates.md](prd/18-deck-templates.md)                     | Deck templates (CUJs, built): starting from one, making and changing one, files for other churches |
 
 ### Technical design
 
@@ -102,7 +102,7 @@ an ADR.
 | [design/47-sections-and-triggers.md](design/47-sections-and-triggers.md)                               | Built. A heading in the playlist is a section    that sets lights, stage layout, timer and music as it starts; the trigger underneath, and ProPresenter's trigger slides                                                                                  |
 | [design/48-google-drive.md](design/48-google-drive.md)                                                 | Built; not yet tried with a real Google account. Files from Google Drive in Decks and Booth: Google’s own picker, one file at a time, and large Google Slides decks by way of the hub                                                                     |
 | [design/49-live-bible-passage.md](design/49-live-bible-passage.md)                                     | Built. A Bible passage over a running service from Booth's **Bible** button: looked up, in parts, and back to the slide                                                                                                                                   |
-| [design/50-deck-templates.md](design/50-deck-templates.md)                                             | Built. Deck templates: saving, editing and starting from one, who has them, the admin's default sharing, and files between churches                                                                                                                     |
+| [design/50-deck-templates.md](design/50-deck-templates.md)                                             | Built. Deck templates: saving, editing and starting from one, who has them, the admin's default sharing, and files between churches                                                                                                                       |
 
 ## Glossary
 
