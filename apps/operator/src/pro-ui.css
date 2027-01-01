@@ -212,6 +212,11 @@
   grid-template-columns: 72px minmax(0, 1fr);
   gap: 8px;
 }
+/* So is the panel of a media item, with "Sound output" the longest. Volume fits down to the panel's least width. */
+.media-props .prop-row {
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 8px;
+}
 .prop-row.prop-row-start {
   align-items: start;
 }
