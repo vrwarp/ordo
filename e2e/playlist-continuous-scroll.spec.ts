@@ -137,6 +137,16 @@ test('continuous playlist scroll: all playlist items render in order and scroll 
     await expect(plItems).toHaveCount(2);
     const [row0, row1] = [(await plItems.nth(0).boundingBox())!, (await plItems.nth(1).boundingBox())!];
     expect(Math.abs(row1.y - (row0.y + row0.height))).toBeLessThan(1);
+
+    // An order left open on the first song does not stop Follow live: each slide that goes on comes into view.
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await page.locator('[data-arrange-strip-toggle="it-1"]').click();
+    const on = page.locator('.thumb.live');
+    for (let i = 0; i < 5; i++) {
+      await page.keyboard.press('PageDown');
+      await expect(on).toBeInViewport({ ratio: 0.9 });
+    }
+    await expect(item1.locator('.thumb.live')).toBeInViewport({ ratio: 0.9 });
   } finally {
     hub.kill();
   }
