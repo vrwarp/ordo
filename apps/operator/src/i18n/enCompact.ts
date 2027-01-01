@@ -129,6 +129,10 @@ export const enCompact = {
   'media.upload': 'Upload',
   'more.pendingDrafts': 'Pending drafts',
   'more.noPendingDrafts': 'All edits are synced.',
+  'more.askingDrafts': 'Looking for drafts…',
+  'more.draftsUnknown':
+    'No drafts on this phone. ordo does not answer, so drafts from your other devices are not listed.',
+  'more.notSaved': 'not saved yet',
   'more.offlinePacks': 'Offline plans',
   'more.rehearsalPrefs': 'Rehearsal & display',
   'more.keepAwake': 'Keep screen awake while viewing',

@@ -4,6 +4,7 @@ import type { DeckDraft } from '@ordo/protocol';
 import { create } from 'zustand';
 import { draftPutIn, dropDraftOnHub, getDraft, keepsDrafts, putDraft } from '../../state/deckDrafts.ts';
 import { type HubDraftStamp, journalDrop, journalLeftBehind, ownKey } from '../../state/draftJournal.ts';
+import { takenUp } from '../../state/draftsHere.ts';
 import { useLocks } from '../../state/slideLocks.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import {
@@ -213,6 +214,7 @@ export async function openWithDraft(id: string, fallback?: Presentation): Promis
     }
   }
   for (const d of mine) journalDrop(d);
+  takenUp(id);
   if (unsavedOf(id)?.dirty && h.sent && unsavedOf(id)?.draft === h.sent) {
     stampDraft(id);
     place(id, { at: 'hub' });

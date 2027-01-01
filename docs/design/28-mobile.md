@@ -2149,7 +2149,10 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
 - **One script.** `SongScript.tsx` is the script of both frames. The computer hands in its right-click menu and its
   lighting; the phone hands in what opens a slide's sheet. The phone's words, drafts and Done are those of Decks
   (`views/editor/phone/`), so §17.4 took the place of §2.7's save bar and of its question on leaving. A phone signed in
-  with a PIN keeps its draft itself.
+  with a PIN keeps its draft itself. What an earlier page load left on the phone is told like the hub's drafts
+  (`state/draftsHere.ts`): on the Library's row, on the song's page and in More, not for another person who signed in
+  on the same phone. More says "All edits are synced." only once the hub has answered. A plan's change comes back when the
+  plan is opened (or with Review in More): the plan then says "Not saved" with Try again and Discard.
 - **A song has a page**, `#/view/<id>`, with its words or its slides (§2.5). From a plan it is in that plan's order, with
   what the plan hides marked. Rows of the Library and of a plan open it. On a computer the link opens the previews.
 - **Search** strips the marks of every script (§2.4), and shows the line it found with its section.
