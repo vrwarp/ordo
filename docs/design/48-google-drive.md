@@ -5,7 +5,7 @@ Status: **built** (2026-12-30), not yet tried with a real Google account: the te
 
 ## 1. What it is
 
-**Choose from Google Drive…** where a PowerPoint file can be chosen: the Import page of Decks, "Slides from a deck or file" in its
+**Choose from Google Drive…** where a PowerPoint file can be chosen: the Import page of Decks, "Import a deck" and "Slides from a deck or file" in its
 editor, and Library → Import in Booth. Google's own picker opens over the page. What is chosen there is imported as if it had been
 downloaded and dropped: Google Slides, PowerPoint files (.pptx, .ppsx, .potx, .pptm) and PDFs, from My Drive, shared files and shared drives.
 

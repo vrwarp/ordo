@@ -25,6 +25,7 @@ import { useVerses } from './verseTools.ts';
 import { DecksHeader } from './DecksHeader.tsx';
 import { insertSlides } from './fileSlides.ts';
 import { sortFiles, useFileDrop } from '../../lib/fileDrop.ts';
+import { ImportDialog } from './ImportDialog.tsx';
 import { LockBar, NameDialog, SlideFinder } from './DeckTools.tsx';
 import { useClosed, useDeckLocks, useDeckSaving, useStillThere } from './useDeckEditing.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
@@ -394,7 +395,7 @@ export function EditorView({
   // What was open to change the deck goes with the right to: it would take work that goes nowhere.
   useEffect(() => {
     if (!closed) return;
-    setDeckTool((t) => (t === 'shortcuts' ? t : undefined));
+    setDeckTool((t) => (t === 'shortcuts' || t === 'import' ? t : undefined));
     setImagePick(false);
     setVideoPick(false);
     setBgPick(false);
@@ -499,7 +500,7 @@ export function EditorView({
    * slides of a PowerPoint, PDF or deck file come in after the open slide, or after the one they were dropped on.
    */
   const dropFiles = async (files: File[], at: { x: number; y: number }, onto?: string) => {
-    if (deckTool === 'find') {
+    if (deckTool === 'find' || deckTool === 'import') {
       setFinderDrop(files);
       return;
     }
@@ -1332,12 +1333,39 @@ export function EditorView({
           }}
         />
       )}
+      {app.decks && deckTool === 'import' && (
+        <ImportDialog
+          p={p}
+          slideId={slide?.id}
+          blocked={
+            deckLocked
+              ? 'Nothing can be added to this deck now.'
+              : layout
+                ? 'Close the layouts to add slides to this deck.'
+                : undefined
+          }
+          dropped={finderDrop}
+          onFiles={(into, files) => {
+            setFinderDrop(into === 'some' ? files : undefined);
+            setDeckTool(into === 'some' ? 'find' : undefined);
+            if (into === 'new') app.importNew?.(files, p);
+            else if (into === 'all' && app.slidesFrom)
+              void insertSlides(files, app.slidesFrom, slide?.id, () => !closedNow(id));
+          }}
+          onClose={() => {
+            setFinderDrop(undefined);
+            setDeckTool(undefined);
+          }}
+        />
+      )}
       {dropping && (
         <div className="page-drop light" role="status">
           <b>
             {deckTool === 'find'
               ? 'Drop to choose from its slides'
-              : 'Drop to add slides or an image to this deck'}
+              : deckTool === 'import'
+                ? 'Drop to import'
+                : 'Drop to add slides or an image to this deck'}
           </b>
         </div>
       )}

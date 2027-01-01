@@ -26,8 +26,10 @@ export type AppMode = {
   keep?: (id: string) => MenuItem[];
   /** The ways to hand the deck out: print, PowerPoint, a deck file. Absent in Booth. */
   downloads?: (id: string) => MenuItem[];
-  /** What the File menu does with decks: a new one, a copy, an import. Absent in Booth. */
-  file?: (p: Presentation) => MenuItem[];
+  /** What the File menu does with decks: a new one, a copy, an import (`onImport` opens its dialog). Absent in Booth. */
+  file?: (p: Presentation, onImport: () => void) => MenuItem[];
+  /** Imports files as new decks, beside this one where that is allowed. Absent in Booth. */
+  importNew?: (files: readonly File[], beside: Presentation) => void;
   /** "Make a copy" of a deck, which opens. Absent in Booth, whose editor makes its own. */
   copy?: (p: Presentation) => Promise<void>;
   /** Links to this deck for people without a PIN. Absent in Booth. */
