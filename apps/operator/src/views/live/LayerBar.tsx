@@ -1,7 +1,7 @@
 import { formatDuration, liveCountdown } from '@ordo/domain';
 import { mediaPlayTarget, pendingSlideSound } from '@ordo/live-state';
 import type { OutputHealthEntry } from '@ordo/protocol';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Kbd } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -68,6 +68,20 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
     (audioC ? 1 : 0) +
     (propsList.length > 0 ? 1 : 0);
 
+  // It may take two lines: the toasts stand above it (styles/touch.css).
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement.style;
+    const ro = new ResizeObserver(() => root.setProperty('--layerbar-h', `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.removeProperty('--layerbar-h');
+    };
+  }, []);
+
   const hold = useMemo(() => new HoldGuard(CLEAR_HOLD_MS), []);
   const clearDown = () => {
     setHoldingClear(true);
@@ -83,7 +97,7 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
   };
 
   return (
-    <div className="layerbar-console">
+    <div ref={bar} className="layerbar-console">
       <Menu
         label={activeLayerCount ? `Clear layer (${activeLayerCount})` : 'Clear layer'}
         title="Clear active layers other than the slide"

@@ -114,6 +114,8 @@ export function LiveView() {
                     },
                     {
                       id: 'stage-tools',
+                      // A message, its time and Send, with their heading.
+                      min: 220,
                       content: <StageTools />,
                     },
                   ]}

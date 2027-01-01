@@ -43,6 +43,9 @@ const FULL_RES = SECTION_PATTERNS.map((p) => ({ p, re: new RegExp(`^(?:${p.full}
 const ABBR_RES = SECTION_PATTERNS.map((p) => ({ p, re: new RegExp(`^${p.abbr}${NUM}$`) }));
 /** Trailing repeat markers on a label: `x2`, `×2`, `2x`, `(x2)`, `(repeat)`, `repeat 3 times`. */
 const REPEAT_RE = /\s*\(?\s*(?:[x×]\s*(\d+)|(\d+)\s*[x×]|repeat(?:\s*(\d+)\s*(?:times|x))?)\s*\)?\s*:?$/i;
+/** `Words and Music by Somebody`, `Lyrics: Somebody`. */
+const CREDIT_RE =
+  /^\s*\(?(?:words|lyrics?|music|text|tune)(?:\s*(?:,|&|\+|\/|and)\s*(?:words|lyrics?|music|text|tune)){0,2}\s*(?:\bby\b|:)\s*:?\s*([^)]+?)\)?\s*$/i;
 /** ChordPro short section directives (`{soc}` … `{eob}`) and their long forms. */
 export const CHORDPRO_SECTION_DIRECTIVES: Record<string, string> = {
   soc: 'start_of_chorus',
@@ -434,6 +437,12 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
     }
     for (let i = 0; i < cur._repeat; i++) song.order[cur._orderIndex + i] = label;
   };
+  const labelled = new Set(lines.map((l) => parseSectionLabel(l)?.label));
+  /** Words that stand before the first label: they take no name that the text gives to others. */
+  const startUnnamed = () => {
+    const l = ['Verse 1', 'Intro', 'Misc'].find((x) => !labelled.has(x)) ?? 'Verse 1';
+    startSection(l, parseSectionLabel(l)!.short);
+  };
   const startSection = (label: string, short: string, repeat = 1) => {
     flush();
     settle();
@@ -508,13 +517,15 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
     song.author ??= author;
   }
   let lineIndex = 0;
+  /** Who wrote it, from the lines before the words. */
+  const credits: string[] = [];
   for (const raw of lines) {
     lineIndex++;
     const line = raw.trimEnd();
     // `{words: A}`: somebody said that this line is no chord (songMerge.ts `lineIsWords`).
     const sung = /^\{words:\s?(.+)\}$/i.exec(line.trim())?.[1];
     if (sung) {
-      if (!ctx.current) startSection('Verse 1', 'V1');
+      if (!ctx.current) startUnnamed();
       const cur = ctx.current as unknown as Cur;
       const read =
         over === undefined ? { text: clip(sung, LYRIC_LINE_MAX), chords: [] } : overWords(over, sung, knows);
@@ -597,12 +608,19 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
       flush();
       continue;
     }
+    const credit = ctx.current ? undefined : CREDIT_RE.exec(line)?.[1];
+    if (credit) {
+      if (!credits.length && song.author) continue;
+      credits.push(credit.trim());
+      song.author = clip([...new Set(credits)].join(', '), LYRIC_META_MAX);
+      continue;
+    }
     // Title heuristic: first non-empty line of a plain/SongSelect file before any section.
     if (!ctx.current && !sawDirectiveTitle && !song.title && song.sections.length === 0 && lineIndex <= 3) {
       song.title = clip(line.trim(), LYRIC_META_MAX);
       continue;
     }
-    if (!ctx.current) startSection('Verse 1', 'V1');
+    if (!ctx.current) startUnnamed();
     const cur = ctx.current as unknown as Cur;
     const aside = chordChart ? directionBehind(line) : null;
     const played = aside && isChordLine(aside.chords, false, knows) ? aside.chords : line;

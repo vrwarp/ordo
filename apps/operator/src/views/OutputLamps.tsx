@@ -5,8 +5,10 @@ import { createPortal } from 'react-dom';
 import { Icon } from '../components/Icons.tsx';
 import { usePopupOf } from '../components/popupOf.ts';
 import { dotTitle, outputDot, screenStatus } from '../lib/health.ts';
+import { useSingleScreenBooth } from '../lib/capabilities.ts';
 import { keyOf, withKey } from '../lib/keyLabel.ts';
 import { dispatch } from '../services/controller.ts';
+import { primaryAudienceOutput, useLaunch } from '../services/outputs.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { setUi } from '../state/ui.ts';
@@ -64,6 +66,8 @@ export function OutputLamps({ onLive }: { onLive: boolean }) {
   const outputs = useLibrary((s) => s.data.settings.outputs);
   const relaunchKey = useLibrary((s) => keyOf(s.data.settings.keymap, 'relaunchOutputs'));
   const health = useLive((s) => s.health);
+  const single = useSingleScreenBooth();
+  const simulated = useLaunch((s) => s.simulated);
   const [group, setGroup] = useState<Group | undefined>(undefined);
   const open = group !== undefined;
   const lampsRef = useRef<HTMLDivElement>(null);
@@ -115,6 +119,9 @@ export function OutputLamps({ onLive }: { onLive: boolean }) {
   const groups = GROUPS.map((g) => ({ ...g, list: groupOf(outputs, g.id) })).filter((g) => g.list.length);
   if (!groups.length) return null;
   const shown = groups.find((g) => g.id === group);
+  // With one screen only the audience is opened from here (design/15): no Relaunch beside what it would not open.
+  const relaunches =
+    !single || simulated || !!shown?.list.some((o) => o.id === primaryAudienceOutput(outputs)?.id);
   const close = (then: () => void) => () => {
     setGroup(undefined);
     then();
@@ -170,17 +177,19 @@ export function OutputLamps({ onLive }: { onLive: boolean }) {
               })}
             </div>
             <div className="otp-foot">
-              <button
-                type="button"
-                className="small"
-                data-launch
-                aria-label="Relaunch screens"
-                title={withKey('Close every screen and open it again', relaunchKey)}
-                onClick={close(() => dispatch({ id: 'relaunchOutputs' }))}
-              >
-                <Icon name="restart" size={12} />
-                Relaunch
-              </button>
+              {relaunches && (
+                <button
+                  type="button"
+                  className="small"
+                  data-launch
+                  aria-label="Relaunch screens"
+                  title={withKey('Close every screen and open it again', relaunchKey)}
+                  onClick={close(() => dispatch({ id: 'relaunchOutputs' }))}
+                >
+                  <Icon name="restart" size={12} />
+                  Relaunch
+                </button>
+              )}
               <span className="spacer" />
               <button
                 type="button"

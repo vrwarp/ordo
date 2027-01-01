@@ -3,11 +3,12 @@
  * device whose capability profile is not full in a small viewport, the deferral while the editor is open, the
  * phone from the screen (never the viewport), and the document attribute on the compact layout only.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type CapabilityEnv, detectCapabilities, profileFor } from '../src/lib/capabilities.ts';
 import {
   applyLayout,
   COMPACT_QUERY,
+  COMPACT_QUERY_LARGE,
   currentLayout,
   isPhone,
   layoutFor,
@@ -22,6 +23,7 @@ import {
 function viewport(w: number, h: number, other: Record<string, boolean> = {}) {
   return (q: string): { matches: boolean } => {
     if (q === COMPACT_QUERY) return { matches: w <= 699 || h <= 499 };
+    if (q === COMPACT_QUERY_LARGE) return { matches: w <= 699 };
     return { matches: !!other[q] };
   };
 }
@@ -91,6 +93,19 @@ describe('layoutFor (decision 3)', () => {
         throw new Error('no matchMedia');
       }),
     ).toBe('regular');
+  });
+});
+
+describe('the software keyboard of a tablet', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('a low window is a phone’s only on a small screen', () => {
+    vi.stubGlobal('screen', { width: 1180, height: 820 });
+    expect(startLayout(edit, viewport(1180, 396))).toBe('regular');
+    expect(startLayout(edit, viewport(600, 820))).toBe('compact');
+    resetLayoutForTests();
+    vi.stubGlobal('screen', { width: 390, height: 844 });
+    expect(startLayout(edit, viewport(844, 390))).toBe('compact');
   });
 });
 

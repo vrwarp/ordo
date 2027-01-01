@@ -3,7 +3,7 @@ import { deviceProfile, type Profile, type ScreenSize, smallScreen } from './cap
 
 /**
  * The layout class (design/28 decision 3, §3.1): `compact` when the device's capability profile is not
- * `full` and the viewport is small (under 700 CSS px wide or under 500 tall), `regular` otherwise. It picks
+ * `full` and the viewport is small (under 700 CSS px wide, or under 500 tall on a small screen), `regular` otherwise. It picks
  * components and CSS only; the venue PC (capability profile `full`) never gets it, however small its window
  * and whatever PIN signed in. The input is the device's capability profile (`deviceProfile('operate')`), not
  * the session's profile (`useProfile(role)`): the edit role gives every device the edit profile, so a venue PC
@@ -13,6 +13,12 @@ export type Layout = 'compact' | 'regular';
 
 /** The viewport the compact layout is for (design/28 §3.1). */
 export const COMPACT_QUERY = '(max-width: 699px), (max-height: 499px)';
+/**
+ * The same for a device with a large screen (`largeScreen`): its width only. Its window is this low when the software
+ * keyboard is open (`interactive-widget=resizes-content`), and a page that turned into the phone's then would
+ * take the dialog with it in which somebody types.
+ */
+export const COMPACT_QUERY_LARGE = '(max-width: 699px)';
 
 export function layoutFor(capabilityProfile: Profile, compactViewport: boolean): Layout {
   return capabilityProfile !== 'full' && compactViewport ? 'compact' : 'regular';
@@ -59,6 +65,18 @@ export function thisIsPhone(
   phoneClass ??= decide();
   return phoneClass;
 }
+
+// The screen of this page, decided once as the phone class is, and for the same reason.
+let large: boolean | undefined;
+
+/** The screen's shorter side is as wide as the regular layout needs, so only a keyboard or a split makes it low. */
+function largeScreen(): boolean {
+  const s = deviceScreen();
+  large ??= !!s && Math.min(s.width ?? 0, s.height ?? 0) >= 700;
+  return large;
+}
+
+const compactQuery = (): string => (largeScreen() ? COMPACT_QUERY_LARGE : COMPACT_QUERY);
 
 // The current layout: written by useLayout (once per render of App) and main.tsx before the first render,
 // read by components (useCurrentLayout) and services (currentLayout). 'regular' until something decides.
@@ -118,7 +136,7 @@ function globalMatchMedia(): MatchMedia | undefined {
 /** The compact viewport query answers true (false without matchMedia). */
 export function compactViewport(mm: MatchMedia | undefined = globalMatchMedia()): boolean {
   try {
-    return !!mm?.(COMPACT_QUERY).matches;
+    return !!mm?.(compactQuery()).matches;
   } catch {
     return false;
   }
@@ -128,7 +146,7 @@ function subscribeViewport(fn: () => void): () => void {
   const mm = globalMatchMedia();
   let mql: MediaQueryList | undefined;
   try {
-    mql = mm?.(COMPACT_QUERY) as MediaQueryList | undefined;
+    mql = mm?.(compactQuery()) as MediaQueryList | undefined;
   } catch {
     mql = undefined;
   }
@@ -176,6 +194,7 @@ export function resetLayoutForTests(): void {
   state.layout = 'regular';
   state.decided = false;
   phoneClass = undefined;
+  large = undefined;
   listeners.clear();
 }
 

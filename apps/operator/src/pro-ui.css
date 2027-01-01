@@ -98,6 +98,8 @@
 .split-divider {
   position: relative;
   flex: 0 0 1px;
+  /* A finger drags it: the browser does not take the touch for a scroll. */
+  touch-action: none;
   background: var(--line);
   z-index: 5;
   transition: background 0.1s ease;

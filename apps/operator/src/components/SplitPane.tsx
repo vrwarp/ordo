@@ -4,6 +4,7 @@ export type SplitPanel = {
   id: string;
   /** Initial pixel size. Omit (or pass undefined) for the flexible `1fr` center panel. */
   size?: number;
+  /** Of the flexible panel: where the window has less, the others give way, down to their own `min`. */
   min?: number;
   max?: number;
   className?: string;
@@ -73,6 +74,8 @@ export function SplitPane({
     [sizes],
   );
 
+  const giveWay = panels.some((p) => p.size === undefined && p.min !== undefined);
+
   const resetDivider = (left: SplitPanel, right: SplitPanel) => {
     setSizes((prev) => {
       const next = { ...prev };
@@ -96,10 +99,17 @@ export function SplitPane({
     const el = e.currentTarget;
     el.setPointerCapture?.(e.pointerId);
     setDraggingIdx(idx);
+    // What is there, which is less than what was asked for when the panel had to give way.
+    const shownSize = (cell: Element | null | undefined, asked: number) => {
+      const r = giveWay ? cell?.getBoundingClientRect() : undefined;
+      return Math.round((direction === 'horizontal' ? r?.width : r?.height) || asked);
+    };
 
     const startPos = direction === 'horizontal' ? e.clientX : e.clientY;
-    const startLeft = leftFixed ? (sizeOf(left) ?? left.size!) : 0;
-    const startRight = rightFixed ? (sizeOf(right) ?? right.size!) : 0;
+    const startLeft = leftFixed ? shownSize(el.previousElementSibling, sizeOf(left) ?? left.size!) : 0;
+    const startRight = rightFixed
+      ? shownSize(el.parentElement?.nextElementSibling?.firstElementChild, sizeOf(right) ?? right.size!)
+      : 0;
 
     const onMove = (ev: PointerEvent) => {
       const delta = (direction === 'horizontal' ? ev.clientX : ev.clientY) - startPos;
@@ -147,10 +157,14 @@ export function SplitPane({
     >
       {panels.map((p, i) => {
         const px = sizeOf(p);
-        const panelStyle: CSSProperties =
-          px !== undefined
-            ? { flex: `0 0 ${px}px`, [isH ? 'width' : 'height']: px, minWidth: 0, minHeight: 0 }
-            : { flex: '1 1 0%', minWidth: 0, minHeight: 0 };
+        const panelStyle: CSSProperties = {
+          ...(px !== undefined
+            ? { flex: `0 ${giveWay ? 1 : 0} ${px}px`, [isH ? 'width' : 'height']: px }
+            : { flex: '1 1 0%' }),
+          minWidth: 0,
+          minHeight: 0,
+          ...(giveWay && p.min !== undefined ? { [isH ? 'minWidth' : 'minHeight']: p.min } : {}),
+        };
         const nextPanel = panels[i + 1];
         return (
           <div key={p.id} style={{ display: 'contents' }}>

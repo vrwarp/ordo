@@ -346,3 +346,39 @@ describe('slides and arrangements', () => {
     expect(cuesBlankFirst.map((c) => c.sectionShort)).toEqual(['BLK', 'TTL', 'V1', 'V1', 'C', 'V2', 'C']);
   });
 });
+
+describe('what stands before the first label', () => {
+  const song = (top: string) => parseLyrics(`${top}\n\nVerse 1\nFirst words\n\nVerse 2\nSecond words\n`);
+
+  it('a credit is who wrote it, and the verses keep their numbers', () => {
+    for (const [line, author] of [
+      ['Words and Music by Somebody', 'Somebody'],
+      ['(Words & Music by Somebody Else)', 'Somebody Else'],
+      ['Lyrics: Ann\nMusic: Ben', 'Ann, Ben'],
+    ] as const) {
+      const s = song(`My Title\n${line}`);
+      expect(s.title).toBe('My Title');
+      expect(s.author).toBe(author);
+      expect(s.sections.map((x) => [x.label, x.stanzas.flat()])).toEqual([
+        ['Verse 1', ['First words']],
+        ['Verse 2', ['Second words']],
+      ]);
+    }
+  });
+
+  it('other words stay, under a name that the text gives to nothing else', () => {
+    const s = song('My Title\nSome line nobody named');
+    expect(s.sections.map((x) => x.label)).toEqual(['Intro', 'Verse 1', 'Verse 2']);
+    expect(s.sections[0]!.stanzas).toEqual([['Some line nobody named']]);
+    expect(parseLyrics('My Title\n\nFirst words\n\nChorus\nSing').sections.map((x) => x.label)).toEqual([
+      'Verse 1',
+      'Chorus',
+    ]);
+  });
+
+  it('a line of a verse that speaks of music is not a credit', () => {
+    const s = parseLyrics('My Title\n\nVerse 1\nMusic by the river\n');
+    expect(s.author).toBeUndefined();
+    expect(s.sections[0]!.stanzas).toEqual([['Music by the river']]);
+  });
+});

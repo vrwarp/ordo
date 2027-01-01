@@ -648,6 +648,12 @@ export const PORT_TABLE = {
     spec: 'ipad/present.spec.ts',
     what: 'one hub per tablet project (webkit-ipad, webkit-ipad-portrait, chromium-tablet)',
   },
+  'ipad-booth': {
+    offset: 1,
+    count: 3,
+    spec: 'ipad/booth.spec.ts',
+    what: 'one hub per tablet project (webkit-ipad, webkit-ipad-portrait, chromium-tablet)',
+  },
   'back-fidelity': { offset: 968, count: 1, spec: 'back-fidelity.spec.ts', what: 'hub' },
   'phone-back-fidelity': {
     offset: 979,

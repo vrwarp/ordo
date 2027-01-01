@@ -246,17 +246,69 @@
     border-left: 0;
     border-top: 1px solid var(--line);
   }
-  .ed-slide-thumb-wrap {
+  /* Over `flex: none` of panels.css, which comes later. */
+  .ed-slide > .ed-slide-thumb-wrap {
     flex: 1;
     min-width: 0;
   }
   .ed-slide img,
   .ed-slide .ph {
-    width: auto;
-    flex: 1;
+    width: 100%;
     min-width: 0;
   }
   .ed-looks {
     max-height: 50%;
   }
+}
+
+/* Live on a tablet. What a finger takes hold of is wider than the line it sees. */
+@media (pointer: coarse) {
+  .split-pane .split-divider-h::after {
+    left: -9px;
+    right: -9px;
+  }
+  .split-pane .split-divider-v::after {
+    top: -9px;
+    bottom: -9px;
+  }
+}
+/* Upright, the screens and the stage's tools lie side by side under the slides, and the bars take a second line. */
+@media (pointer: coarse) and (max-width: 1000px) {
+  .nav,
+  .op > .topbar,
+  .op > .layerbar-console {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .nav {
+    height: auto;
+    min-height: 48px;
+  }
+  .op > .op-main-split {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 38%);
+  }
+  .op > .op-main-split .split-divider {
+    display: none;
+  }
+  .op > .op-main-split > * > .split-cell {
+    width: auto !important;
+  }
+  .op > .op-main-split > :last-child > .split-cell {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--line);
+  }
+  .op > .op-main-split .op-right-rail > .split-pane {
+    flex-direction: row;
+  }
+  .op-right-rail > .split-pane > * > .split-cell {
+    flex: 1 1 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+}
+/* What is said for a moment stands above the bar with Clear all and Blank slide, never on it. */
+body:has(.op > .layerbar-console) .toasts:not(.golive) {
+  bottom: calc(var(--layerbar-h, 58px) + 36px + var(--safe-bottom, 0px));
 }

@@ -333,7 +333,8 @@ export function PlaylistEditor(props: {
   const rows = useMemo(() => playlistRows(draft.items, closed), [draft.items, closed]);
   const [copying, setCopying] = useState(false);
   const saving = outboxEntry ? outboxEntry.status : 'idle';
-  const [sel, setSel] = useState<string | undefined>(props.itemId ?? draft.items[0]?.id);
+  /** What somebody chose. Without it the first row is shown (`chosen`), and what is added goes to the end. */
+  const [sel, setSel] = useState<string | undefined>(props.itemId);
   const [addOpen, setAddOpen] = useState(false);
   const [addLoopId, setAddLoopId] = useState<string | undefined>(undefined);
   const [inspectorOpen, setInspectorOpen] = useState(false);
