@@ -28,6 +28,7 @@ By the owner, 2027-01-01:
 1. Within the church first. Files between churches, and templates that come with ordo, after that.
 2. **Everyone in Decks can use and edit a new template.** If that becomes a problem, it is changed.
 3. **An admin sets the default sharing**, for templates and for decks.
+4. **A deck records the template and the version it was made from**, and does not change with it.
 
 ## 3. What a template is
 
@@ -39,6 +40,12 @@ By the owner, 2027-01-01:
 - **The hub keeps the mark.** It is set when the template is made, and a save or an earlier version put back cannot add or remove it.
   Otherwise a page opened before the update would turn a template into a deck by saving it.
 - **A new deck is a copy.** Changing a template changes no deck made from it, as in Google Slides and PowerPoint.
+- **A deck records where it came from**: `meta.fromTemplate: { id, rev }`, the template and its version. Nothing is shown and nothing follows it
+  yet; it is there from the first release because it cannot be found out later (§9).
+  - The hub writes it when a deck is made from a template, and keeps it as it keeps the mark.
+  - It has no name in it: a deck can be shared further than its template.
+  - A copy of the deck keeps it. A template made from the deck, and a deck file, do not have it.
+  - The template may be gone. Then the record means nothing, and the deck is as it was.
 - **A template is in no deck list**: not in My decks, Everyone, a team's page or the search for decks, and not in what Booth offers for a
   playlist. It is in the trash like any deck.
 
@@ -189,13 +196,16 @@ Step 1 makes what §6 sets, so the hub reads the default from the beginning, and
   template, its history or its files.
 - Changing the default changes no share that exists. A copy of a private deck stays private with every setting.
 - A save without the mark, and an earlier version put back, leave a template a template.
+- A deck made from a template has its id and version, a copy of the deck too; a template made from it, and a deck file, have none.
 - No list of decks and no picker in Booth has one.
 - In the browser: save, start a deck as somebody else, add a slide and see the master on it; change the template, and the deck stays as it was.
 
 ## 9. Not in this design
 
 - **A deck that takes on a template's look.** Useful, and much larger: the slides' layouts must be matched to those of the template.
-- **Decks that follow their template.** A change on Saturday night must not move a deck for Sunday.
+- **Decks that follow their template.** A change on Saturday night must not move a deck for Sunday. "This template has changed. Update this
+  deck?" can come later, from the record of §3. To leave alone what people changed it must compare with the version the deck was made from, and the
+  hub does not keep every version for good: it would have to keep those that decks name, or compare with the deck's own layouts.
 - **Publishing a template** in versions. If changes that are seen at once become a problem, this is the answer.
 - **A page of templates on the internet** for all churches. Files do for now.
 
