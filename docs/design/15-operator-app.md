@@ -629,7 +629,13 @@ cells in place of the shape fields).
   floating bar type and format through; when inline editing ends (Escape, a click away) and that field
   still has the focus, it is blurred (`releaseBackingField`), so the next ArrowRight nudges the box, Delete
   deletes it and Escape drops the selection, instead of moving an invisible caret or deleting letters
-  nobody sees. The backing field sits on the stage at the caret (`caretOnSlide` × the stage scale, turned
+  nobody sees. While a text box is typed in, Tab and Shift+Tab go to the slide's next and previous text box that
+  can be typed in (`tabTyping`: in the order of the stack, from the last to the first again; locked boxes are passed
+  over; the caret after the box's words, so that nothing written is replaced), also with the Object panel open; the
+  slide's only text box stays the one typed in. So the keys never go to a control beside the slide (Decks' speaker
+  notes) while the caret blinks in the words. A table's cell keeps its own Tab ("Table editing"), and in Decks a list
+  (indent) and an offered verse (take it) have the key first. Escape ends the typing, and Tab then goes from control
+  to control, as it does with a box only selected. The backing field sits on the stage at the caret (`caretOnSlide` × the stage scale, turned
   with its box), so an input method's candidate window opens by the text being typed. Keys an input method
   is composing with (Chinese, Japanese, Korean: `isComposing`, or key code 229) are its own in every editor
   key handler (`composing`, editorKeys.ts: the inline editor, the backing field, the Object panel's text

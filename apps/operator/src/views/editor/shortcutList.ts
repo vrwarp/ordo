@@ -28,7 +28,7 @@ export const shortcutList = (): { name: string; keys: readonly (readonly [string
         [k('K'), 'Link'],
         [k('8', { shift: true }), 'Bulleted list'],
         [k('7', { shift: true }), 'Numbered list'],
-        ['Tab, Shift+Tab', 'Indent or outdent list item'],
+        ['Tab, Shift+Tab', 'Next or previous text box; in a list, indent or outdent the item'],
         [k('C', { alt: true }), 'Copy formatting'],
         [k('V', { alt: true }), 'Paste formatting'],
         ['F7', 'Next spelling mistake'],

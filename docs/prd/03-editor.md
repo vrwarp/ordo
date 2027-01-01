@@ -70,6 +70,8 @@ handle, and a turn stored in an imported table is kept and drawn):
   moves to the next cell and adds a row after the last one, as in PowerPoint; with a cell picked, Tab and the
   arrow keys pick the next cell (Tab past the last one leaves the slide). Find and replace also finds text in
   tables. A table is never the lyric box.
+- While typing in a text box, Tab and Shift+Tab go to the next and the previous text box of the slide (in Decks, in a
+  list, they indent and outdent the item).
 - Undo and redo within an editing session; save creates a presentation revision
   ([prd/05](05-library-media-import.md), version history).
 - Keyboard: arrow nudges, Shift for 10 px, Ctrl+D duplicate, Delete, Ctrl+Z, Ctrl+Y,

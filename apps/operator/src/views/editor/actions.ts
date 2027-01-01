@@ -2,6 +2,7 @@
 export { type TextTargetArg, targetOf, editCell, inlineText } from './actions/target.ts';
 export {
   typeText,
+  tabTyping,
   formatSelection,
   resizeSelection,
   setCellStyle,

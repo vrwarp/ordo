@@ -65,7 +65,12 @@ import { registerWordArtLoader } from '@ordo/renderer/text/warpLoader.ts';
 import { floatingBarSpot, objectToolsSpot, rotaterSpot } from './touchGeometry.ts';
 import { useWholeDraw } from './wholeDraw.ts';
 import { wholeSlideKey } from './wholeState.ts';
-import { CanvasBackingTextEditor, CanvasTextEditor, TextEditingOverlay } from './canvas/InlineText.tsx';
+import {
+  CanvasBackingTextEditor,
+  CanvasTextEditor,
+  syncBackingTextarea,
+  TextEditingOverlay,
+} from './canvas/InlineText.tsx';
 import {
   LONG_PRESS_MS,
   ObjectNode,
@@ -756,9 +761,15 @@ export function SlideCanvas(props: {
   const wasEditing = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const was = wasEditing.current;
-    wasEditing.current = inlineEditingId;
+    const now = inlineEditingId && `${inlineEditingId}:${inlineEditingCell ?? ''}`;
+    wasEditing.current = now;
     if (was && !inlineEditingId) releaseBackingField();
-  }, [inlineEditingId]);
+    // Tab went on to another text: its field (the Object panel's too) has the keys before the next one arrives.
+    if (was && now && was !== now) {
+      const r = useEditor.getState().textRange;
+      syncBackingTextarea(r.start, r.end, r.caret);
+    }
+  }, [inlineEditingId, inlineEditingCell]);
   // The editing overlay's layer: redrawn by itself (the caret's blink, a selection), and with the objects
   // when one of them moves under it (a drag, a transform). Also keeps DOM overlays (table rails, floating
   // bar, touch tools) synced in real time with the Konva node's live transform.

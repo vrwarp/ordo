@@ -13,6 +13,7 @@ import {
   inlineText,
   markExternalClipboard,
   tableKey,
+  tabTyping,
   cutSelection,
   cutSlideSelection,
   cutTableCellSelection,
@@ -38,10 +39,12 @@ import {
   writeLastTableCellClip,
 } from '../actions.ts';
 import { lockShortcut, selectionShortcut } from '../selectionKeys.ts';
+import { moveToCell } from '../canvas/tables.ts';
 import { escapeSelection } from '../ops/group.ts';
 import { uploadFiles } from '../../library/mediaShared.tsx';
 import {
   canEditorClipboard,
+  composing,
   historyKey,
   keyLetter,
   keyPlace,
@@ -50,6 +53,7 @@ import {
 } from '../editorKeys.ts';
 import {
   currentObject,
+  inlineTarget,
   redo,
   save,
   selectObject,
@@ -72,6 +76,7 @@ import { deckTheme } from '../deckTheme.ts';
 import type { DeckTool } from '../DecksHeader.tsx';
 import { deleteSlides, duplicateSlides, pickAllSlides, pickedSlides, pickSlide } from '../slidePicks.ts';
 import { stopPaint, usePaint } from '../textCommands.ts';
+import { verseKey } from '../verseTools.ts';
 import type { EditorTools } from '../editorTools.ts';
 import { chartGridOpen, closeChartGrid } from '../chartGrid.tsx';
 import { setNotesDockOpen } from './editorUi.ts';
@@ -268,6 +273,18 @@ export function useEditorKeys({
           if (tool !== 'done') setDeckTool(tool);
           return;
         }
+      }
+      // Tab in the words typed on the slide: the next text box or cell, never a control beside the slide while the
+      // caret stays there. The slide's own field took what is a list's, a verse's or a cell's (InlineText.tsx); the
+      // side panel's leaves them to this.
+      const at = e.key === 'Tab' && typing && !ctrl && !e.altKey && !hiddenRef.current && inlineTarget();
+      if (at && !composing(e)) {
+        const box = mine && currentObject();
+        const { start, end } = useEditor.getState().textRange;
+        if (at.cell !== undefined) moveToCell(at, e.shiftKey, !readOnly);
+        else if (box?.type !== 'text' || !verseKey(e, box, start, end)) tabTyping(e.shiftKey, !!mine);
+        e.preventDefault();
+        return;
       }
       if (place === 'field' || place === 'dialog') return;
       // Escape closes an open Find & replace card first (one Escape, one thing), even when the focus left it.
