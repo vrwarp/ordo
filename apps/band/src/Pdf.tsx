@@ -36,6 +36,8 @@ export function PdfPages(p: {
   half: boolean;
   song: string;
   guest: boolean;
+  /** Who leads: the place in the order is the band's, and looking around does not move it to another time. */
+  lead: boolean;
   turner: { current: Turner | undefined };
   onBroken: () => void;
   onAt: (i: number) => void;
@@ -53,6 +55,9 @@ export function PdfPages(p: {
   const missing = ids.filter((id) => !marks.some((m) => m.section === id));
   const name = (id: string) => p.sections.find((s) => s.id === id)?.label ?? id;
   const cur = useRef(0);
+  /** Where it was last sent, and a section it was sent to that the order does not have. */
+  const sent = useRef(0);
+  const outside = useRef<string>(undefined);
   const [told, setTold] = useState<string>();
 
   const pageAt = (y: number) => {
@@ -89,16 +94,36 @@ export function PdfPages(p: {
       ys.find((x) => x >= el.scrollTop - 4 && x < el.scrollTop + el.clientHeight * 0.5) ??
       ys.findLast((x) => x < el.scrollTop);
     const here = places.filter((x) => x.y === y).map((x) => x.i);
+    if (p.lead && here.includes(sent.current)) return sent.current;
     if (here.includes(cur.current)) return cur.current;
     const on = here.filter((i) => (i - cur.current) * by > 0);
     return (by > 0 ? on[0] : on.at(-1)) ?? here[0];
   };
   const way = useRef<1 | -1>(1);
   const was = useRef(0);
+  // Larger or smaller, by hand or with the iPad turned: the same lines stay in sight.
+  const tall = useRef(0);
+  const keep = () => {
+    const el = box.current!;
+    if (tall.current && tall.current !== el.scrollHeight)
+      scroll((el.scrollTop * el.scrollHeight) / tall.current);
+    tall.current = el.scrollHeight;
+  };
+  const kept = useRef(keep);
+  kept.current = keep;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the size of the pages follows it
+  useLayoutEffect(() => kept.current(), [zoom]);
+  useEffect(() => {
+    const o = new ResizeObserver(() => kept.current());
+    o.observe(box.current!);
+    return () => o.disconnect();
+  }, []);
   useLayoutEffect(() => {
     p.turner.current = {
       to: (i, how) => {
         cur.current = i;
+        sent.current = i;
+        outside.current = undefined;
         const m = placeOnPdf({ marks }, p.steps, i);
         const id = p.steps[i]?.section;
         if (m) {
@@ -109,11 +134,13 @@ export function PdfPages(p: {
       },
       toSection: (id) => {
         const m = marks.find((x) => x.section === id);
+        outside.current = m && id;
         if (m) toPlace(m);
         else setTold(id);
       },
       at: () => {
         const i = seen(way.current);
+        outside.current = undefined;
         if (i !== undefined) cur.current = i;
         return i;
       },
@@ -123,7 +150,9 @@ export function PdfPages(p: {
         const max = el.scrollHeight - el.clientHeight;
         let [lo, hi] = [0, max];
         if (within) {
-          const m = placeOnPdf({ marks }, p.steps, cur.current);
+          const m = outside.current
+            ? marks.find((x) => x.section === outside.current)
+            : placeOnPdf({ marks }, p.steps, cur.current);
           const from = m && top(m);
           if (typeof from !== 'number') return 'unknown';
           lo = from;
@@ -172,6 +201,7 @@ export function PdfPages(p: {
           was.current = el.scrollTop;
           if (Date.now() - auto.current <= 400) return;
           const i = seen(by);
+          outside.current = undefined;
           if (i !== undefined) {
             cur.current = i;
             p.onAt(i);

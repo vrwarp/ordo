@@ -700,6 +700,17 @@ test('W36 Make a PDF follow the band; W15.c a PDF in another key', async ({ brow
     await ben.keyboard.press('PageUp');
     await expect.poll(() => page(ben)).toBe(0);
   });
+  await test.step('who leads from it turns its pages first too', async () => {
+    await button(grace, '☰ Set').click();
+    await button(grace, 'Lead the band').click();
+    await openSong(grace, 'It Is Well');
+    await grace.keyboard.press('PageDown');
+    await expect.poll(() => page(grace)).toBeGreaterThan(0.2);
+    await expect(chart(grace)).toHaveAttribute('data-at', '0');
+    await grace.keyboard.press('PageUp');
+    await expect.poll(() => page(grace)).toBe(0);
+    await pill(grace).click();
+  });
   await step('W36.1', 'ordo has found the headings, and they look them over', async () => {
     await expect(say(grace, 'unmarked')).toContainText('ordo found Intro, Verse 1, Chorus, Verse 2');
     await say(grace, 'unmarked').getByRole('button', { name: 'They are right' }).click();
@@ -756,6 +767,14 @@ test('W36 Make a PDF follow the band; W15.c a PDF in another key', async ({ brow
     expect((next.y - box.y) / box.height).toBeLessThan(1);
     await expect(chart(ben)).toHaveAttribute('data-at', '2');
     await press('PageUp');
+    expect(await page(ben)).toBeCloseTo(from, 1);
+    // The iPad is turned round: the same lines stay.
+    const was = ben.viewportSize()!;
+    await ben.setViewportSize({ width: was.height, height: was.width });
+    await ben.waitForTimeout(600);
+    expect(await page(ben)).toBeCloseTo(from, 1);
+    await ben.setViewportSize(was);
+    await ben.waitForTimeout(600);
     expect(await page(ben)).toBeCloseTo(from, 1);
     await mine(ben, 'The pedal moves', 'Page by page');
     await pill(ben).click();
@@ -893,7 +912,7 @@ test('With a mouse and a keyboard: after a click the keys and the edges still tu
     await openSong(p, 'It Is Well');
   }
   await mine(dora, 'Columns', 'One');
-  const flow = chart(dora).locator('.flow');
+  const flow = chart(dora).locator('main .flow');
   const page = () => flow.evaluate((e) => Math.round(e.scrollLeft / e.clientWidth));
   const places = dora.locator('nav[aria-label=Order] button');
   await test.step('Space and Enter after a click on the order and the top bar', async () => {
@@ -914,6 +933,14 @@ test('With a mouse and a keyboard: after a click the keys and the edges still tu
     await dora.keyboard.press('Space');
     await expect(button(dora, 'Light')).toBeVisible();
     expect(await page()).toBe(1);
+  });
+  await test.step('with a sheet open the keys leave the chart alone', async () => {
+    await button(dora, 'My chart').click();
+    await dora.getByRole('group', { name: 'Columns' }).getByRole('button', { name: 'One' }).click();
+    await dora.keyboard.press('PageUp');
+    await dora.waitForTimeout(200);
+    expect(await page()).toBe(1);
+    await dora.locator('dialog.sheet').getByRole('button', { name: 'Close', exact: true }).click();
   });
   await test.step('let go above the chart, and the edges still turn', async () => {
     const b = (await flow.boundingBox())!;

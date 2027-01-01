@@ -34,7 +34,7 @@ import {
 } from 'react';
 import { leaders, nextSongAfter, placeFor, type With } from './follow.ts';
 import { keyOf, Lines } from './Lines.tsx';
-import { type Turner, PdfPages } from './Pdf.tsx';
+import { marksOf, PdfPages, type Turner } from './Pdf.tsx';
 import { isPlain, startFully } from './plain.ts';
 import { KeySheet, NoteSheet, OrderSheet, TempoSheet, ViewSheet, WhoSheet } from './sheets.tsx';
 import { band, useBand } from './store.ts';
@@ -393,11 +393,13 @@ function OneSong(p: {
     }
   }, [withWho, iLead, turns, again, pos?.item]);
   /** By hand, or by the pedal: it wins over the band until the person goes back (ALL-3). */
+  const unmarked = !!paper && !marksOf(paper).marks.length;
   const turn = useCallback(
     (by: 1 | -1, within = false) => {
       band.shaky = false;
       if (iLead) {
-        // The band stands where it is until the leader has read all of the section.
+        // The band stands where it is until the leader has read all of the section; of a PDF nobody marked, all of it.
+        if (unmarked) return turner.current?.turn(by, false) === 'ok' ? undefined : neighbour(by);
         if (turner.current?.turn(by, true) === 'ok') return;
         const to = at_.current + by;
         if (to >= s.steps.length || to < 0) return neighbour(by);
@@ -418,7 +420,7 @@ function OneSong(p: {
       const seen = turner.current?.at();
       if (seen !== undefined) setAt(seen);
     },
-    [iLead, s.steps, s.item, go, neighbour, left, songsNow, index],
+    [iLead, unmarked, s.steps, s.item, go, neighbour, left, songsNow, index],
   );
   const jump = (to: number) => {
     go(to, 'hand');
@@ -442,6 +444,7 @@ function OneSong(p: {
     const down = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (e.metaKey || e.ctrlKey || e.altKey || t?.closest('input,textarea,select,dialog')) return;
+      if (document.querySelector('dialog[open]')) return;
       const by = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)
         ? 1
         : ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)
@@ -605,7 +608,8 @@ function OneSong(p: {
       style={style}
       onClick={(e) => {
         // A button that was pressed by hand does not keep Space and Enter: they turn the page. By key (`detail` 0) it does.
-        if (e.detail > 0) (e.target as HTMLElement).closest<HTMLElement>('button')?.blur();
+        const t = e.target as HTMLElement;
+        if (e.detail > 0 && !t.closest('dialog')) t.closest<HTMLElement>('button')?.blur();
       }}
     >
       <header>
@@ -801,6 +805,7 @@ function OneSong(p: {
             turner={turner}
             song={s.song}
             guest={!!b.me?.guest}
+            lead={iLead}
             onBroken={() => setBroken(true)}
             onAt={setAt}
             onHand={left}
