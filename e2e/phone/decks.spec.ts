@@ -494,6 +494,10 @@ test('a narrow phone: everything in the header and in the questions of Done and 
       [320, 568],
     ] as const) {
       await p.setViewportSize({ width, height });
+      // The editor takes its height from the page's own word that it changed, which Safari gives after the size.
+      await expect
+        .poll(() => p.locator('.ph-ed').evaluate((el) => Math.round(el.getBoundingClientRect().height)))
+        .toBe(height);
       const at = `${width} wide`;
       expect(await layoutChecks(p, at)).toEqual([]);
       await shot(p, `narrow-${width}`);
