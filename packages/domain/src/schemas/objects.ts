@@ -134,6 +134,9 @@ export const Passage = z.object({
 });
 export type Passage = z.infer<typeof Passage>;
 
+/** The longest prompt of an empty box (`TextObject.prompt`). */
+export const PROMPT_MAX = 200;
+
 export const TextObject = z.object({
   id: Id,
   type: z.literal('text'),
@@ -155,6 +158,11 @@ export const TextObject = z.object({
   /** M9: the text's 3-D look (with its shape's, unless `flat`). */
   look3d: Look3d.optional().catch(undefined),
   passage: Passage.optional().catch(undefined),
+  /**
+   * What the box asks for while it is empty, where its layout says so (design/31 W13): shown in an editor and never on
+   * a screen (`withoutFrames`). On a layout itself the words of a placeholder are its prompt.
+   */
+  prompt: z.string().max(PROMPT_MAX).optional().catch(undefined),
   ...common,
 });
 export type TextObject = z.infer<typeof TextObject>;

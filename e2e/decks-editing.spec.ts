@@ -18,6 +18,8 @@ type Obj = {
   id: string;
   type: string;
   text?: string;
+  prompt?: string;
+  fill?: { b: number };
   alt?: string;
   link?: string;
   box: { x: number; y: number; w: number; h: number; rotation?: number };
@@ -375,9 +377,57 @@ test('slides: several at once, side by side, and the deck’s own layouts', asyn
       )
       .toBe(title.box.y + 10);
     await shot(page, 'layout-points');
+
+    // A box of its own that asks for something, one that stays as it is, and a background for every slide.
+    await page.keyboard.press('Escape');
+    await panel.getByRole('button', { name: 'Add placeholder' }).click();
+    await panel.getByLabel('Prompt').fill('Hymn number');
+    await shot(page, 'placeholder');
+    await menu(page, 'Insert', 'Text box');
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('Sing along');
+    await page.keyboard.press('Escape');
+    const turn = panel.getByLabel('Placeholder to fill in on each slide');
+    await expect(turn).not.toBeChecked();
+    await turn.click();
+    await expect(panel.getByLabel('Prompt')).toHaveValue('Sing along');
+    await turn.click();
+    await expect(turn).not.toBeChecked();
+    await page.getByRole('button', { name: 'Every slide' }).click();
+    const back = async () =>
+      (await slides(page)).map((s) => s.objects.find((o) => o.origin?.role === 'bg')?.fill?.b);
+    const white = await back();
+    await menu(page, 'Slide', 'Slide options');
+    const side = page.getByRole('complementary', { name: 'Side panel' });
+    const hex = side.getByLabel('Hex color');
+    await hex.fill('#dbeafe');
+    await hex.press('Enter');
+    await expect.poll(back).toEqual(white.map(() => 254));
+    await menu(page, 'Slide', 'Slide options');
+    await shot(page, 'background');
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(back).toEqual(white);
+    await page.getByRole('button', { name: 'Redo' }).click();
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(cards(page).first()).toBeVisible();
     await shot(page, 'numbered');
+
+    // A new slide in the layout asks for the hymn, and is on the new background.
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Title and points', exact: true }).click();
+    await expect.poll(async () => (await slides(page)).length).toBe(was.length + 1);
+    await expect(page.locator('.ed-prompt')).toContainText(['', '', 'Hymn number']);
+    await shot(page, 'asks');
+    const made = await openSlide(page);
+    const asks = made.objects.find((o) => o.prompt === 'Hymn number')!;
+    expect(asks).toMatchObject({ text: '' });
+    expect(made.objects[0]).toMatchObject({ fill: { b: 254 } });
+    await press(page, asks.box.x + 20, asks.box.y + asks.box.h - 20, 2);
+    await page.keyboard.type('Hymn 88');
+    await page.keyboard.press('Escape');
+    await expect
+      .poll(async () => (await openSlide(page)).objects.find((o) => o.id === asks.id)?.text)
+      .toBe('Hymn 88');
   } finally {
     hub.kill();
   }

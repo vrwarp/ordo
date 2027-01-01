@@ -105,6 +105,7 @@
   border: 1px dashed rgba(127, 140, 160, 0.8);
   color: rgba(127, 140, 160, 0.95);
   line-height: 1.2;
+  white-space: pre-line;
 }
 
 /* The Motion panel (design/36): one row a thing, with when it plays before its name. */

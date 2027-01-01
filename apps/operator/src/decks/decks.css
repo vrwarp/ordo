@@ -2176,6 +2176,18 @@ footer:has(> .look-note) {
 .deck-layouts-now p {
   margin: 0;
 }
+.deck-layouts-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.deck-layouts-box > button {
+  align-self: flex-start;
+}
+.deck-layouts-box textarea {
+  width: 100%;
+  resize: vertical;
+}
 .deck-layouts-list {
   flex: 1;
   min-height: 0;

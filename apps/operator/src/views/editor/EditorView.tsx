@@ -1163,6 +1163,7 @@ export function EditorView({
                           onPickPicture: layout ? undefined : setReplacePicId,
                           onDropFiles: (files, at) => void dropFiles(files, at),
                           spelling: !layout,
+                          frames: !!layout,
                         }
                       : {})}
                     objectTools={objectTools}

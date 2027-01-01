@@ -43,6 +43,7 @@ export {
   ObjectOrigin,
   VerseMark,
   Passage,
+  PROMPT_MAX,
   TextObject,
   ImageCrop,
   ImageObject,

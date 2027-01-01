@@ -384,7 +384,7 @@ const partName = (x: Part): string =>
     ? x.label || 'Photo'
     : x.kind === 'place'
       ? 'Add a photo here'
-      : x.label || 'Empty text box';
+      : x.label || (x.asks ? `Empty: ${x.asks}` : 'Empty text box');
 
 function Act(props: {
   icon: 'arrowUp' | 'arrowDown' | 'eye' | 'eyeOff' | 'copy' | 'grid' | 'arrange';

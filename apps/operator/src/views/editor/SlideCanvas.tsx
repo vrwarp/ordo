@@ -161,6 +161,8 @@ export function SlideCanvas(props: {
   onDropFiles?: (files: File[], at: { x: number; y: number }) => void;
   /** Decks: misspelled words are marked. */
   spelling?: boolean;
+  /** A layout: its placeholders with a prompt are outlined too, to tell them from fixed text. */
+  frames?: boolean;
   /** A press on nothing: what lies behind the objects may be meant (a countdown, design/38). */
   onEmpty?: () => void;
   /** What lies behind the objects is chosen: the slide has a frame. */
@@ -1260,7 +1262,7 @@ export function SlideCanvas(props: {
         ))}
         {slide.objects.map((o) =>
           o.type === 'text' &&
-          !o.text &&
+          (!o.text || props.frames) &&
           o.origin?.src === 'ordo' &&
           o.origin.ph &&
           inlineEditingId !== o.id ? (
@@ -1269,7 +1271,7 @@ export function SlideCanvas(props: {
               o={o}
               prompt={promptFor(o, slide, asShown, props.backgroundMediaId, scale)}
               scale={scale}
-              readOnly={!!props.readOnly}
+              readOnly={!!props.readOnly || !!o.text}
             />
           ) : null,
         )}
