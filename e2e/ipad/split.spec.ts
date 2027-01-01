@@ -35,6 +35,19 @@ test('a tablet keeps the regular layout and opens the editor with no Loading…'
       await page.evaluate(() => (window as unknown as { __ordo: { layout?: string } }).__ordo.layout),
     ).toBe('regular');
     expect(await page.evaluate(() => document.documentElement.hasAttribute('data-layout'))).toBe(false);
+    // Upright too, the text settings of a theme are whole, and Save with them.
+    await page.evaluate(() => {
+      location.hash = '#/library/themes';
+    });
+    const wide = page.viewportSize()!.width;
+    for (const part of [
+      page.getByRole('button', { name: 'All caps' }).first(),
+      page.getByRole('button', { name: 'Saved', exact: true }),
+    ]) {
+      await expect(part).toBeInViewport({ ratio: 1, timeout: 20_000 });
+      const at = (await part.boundingBox())!;
+      expect(at.x + at.width).toBeLessThanOrEqual(wide);
+    }
     await page.evaluate((id) => {
       location.hash = `#/edit/${encodeURIComponent(id)}`;
     }, song.id);

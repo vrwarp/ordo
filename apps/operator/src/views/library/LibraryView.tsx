@@ -26,7 +26,14 @@ export function LibraryView({ tab }: { tab: Tab }) {
   const restricted = useRestricted();
   const operates = useSession((s) => roleOf(s.me) === 'operate');
   return (
-    <div style={{ display: 'grid', gridTemplateRows: 'auto 1fr', height: '100%' }}>
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        gridTemplateRows: 'auto 1fr',
+        height: '100%',
+      }}
+    >
       <div className="lib-subbar">
         {TABS.filter(
           ([k]) =>
