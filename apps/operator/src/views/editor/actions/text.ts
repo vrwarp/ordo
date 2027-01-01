@@ -1,6 +1,16 @@
 /** Text: typing, a selection's format, sizes and overflow. */
 import { TEXT_OVERFLOW_KEYS, type TextObject, type TextOverflow, withTextOverflow } from '@ordo/domain';
-import { change, type TextTarget, useEditor } from '../editorStore.ts';
+import {
+  change,
+  currentSlide,
+  selectObject,
+  startInlineEditing,
+  type TextTarget,
+  useEditor,
+} from '../editorStore.ts';
+import { listKey } from '../autoList.ts';
+import { isLocked } from '../ops/group.ts';
+import { userLockOf } from '../ops/userLock.ts';
 import {
   editText,
   formatRange,
@@ -150,6 +160,33 @@ function onTexts(objectIds: readonly string[], fn: (o: TextObject) => TextObject
       objectIds.reduce((x, id) => textOnSlide(x, id, fn, p.themeId ? overrides : []), s),
     ),
   );
+}
+
+/**
+ * Tab (Shift+Tab, `back`) while a text box is typed in on the canvas: the slide's next (previous) box that can be
+ * typed in is, in the order of the stack as in PowerPoint and from the last one the first again. The caret is after
+ * its words, so that nothing written is replaced. The only box stays the one typed in: the keys never leave the slide
+ * while its caret blinks. In a list (`lists`, Decks) Tab is the list's. Whether a text box was typed in.
+ */
+export function tabTyping(back: boolean, lists: boolean): boolean {
+  const { inlineEditingId: id, inlineEditingCell, textRange } = useEditor.getState();
+  const objects = currentSlide()?.objects ?? [];
+  const here = objects.find((o) => o.id === id);
+  if (here?.type !== 'text' || inlineEditingCell !== undefined) return false;
+  const point = lists ? listKey(here, 'Tab', back, textRange.start, textRange.end) : undefined;
+  if (point) {
+    if (point !== here) onText(here.id, () => point);
+    return true;
+  }
+  const boxes = objects.filter(
+    (o) => o === here || (o.type === 'text' && !isLocked(o) && userLockOf(o) !== 'all'),
+  );
+  const next = boxes.at((boxes.indexOf(here) + (back ? -1 : 1)) % boxes.length);
+  if (next?.type !== 'text' || next === here) return true;
+  const end = next.text.length;
+  selectObject(next.id);
+  startInlineEditing(next.id, { start: end, end });
+  return true;
 }
 
 /** 'Re-fit text', on one box or on every one selected. */

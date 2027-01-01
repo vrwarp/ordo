@@ -27,7 +27,7 @@ type Obj = {
   adjust?: { brightness: number; contrast: number };
   origin?: { ph?: string; role?: string };
 };
-type Sl = { id: string; layout?: string; hidden?: boolean; objects: Obj[] };
+type Sl = { id: string; layout?: string; hidden?: boolean; notes?: string; objects: Obj[] };
 type Draft = {
   id: string;
   sections: { slides: Sl[] }[];
@@ -210,6 +210,65 @@ test('words: a list as it is typed, a misspelling put right, a link, and a look 
     await page.keyboard.press('Control+/');
     await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
     await shot(page, 'shortcuts');
+  } finally {
+    hub.kill();
+  }
+});
+
+test('Tab while typing goes to the next text box, and no word lands in the speaker notes', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    const field = page.locator('#ordo-text-editor');
+    const part = async (ph: string) => (await openSlide(page)).objects.find((o) => o.origin?.ph === ph)!;
+    const words = async () => [(await part('title')).text, (await part('subTitle')).text];
+    const typeInTitle = async () => {
+      const b = (await part('title')).box;
+      const p = await at(page, b.x + b.w / 2, b.y + b.h / 2);
+      await page.mouse.dblclick(p.x, p.y);
+      await expect(page.getByTestId('ordo-inline-canvas-editor')).toBeVisible();
+      await expect(field).toBeFocused();
+      await page.keyboard.press('End');
+    };
+
+    // The steps of the bug: the letter after Tab was lost, Enter pressed the notes' Highlight, the rest went there.
+    await typeInTitle();
+    await page.keyboard.type('Placeholder title');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('Placeholder line');
+    await expect(field).toBeFocused();
+    await expect.poll(words).toEqual(['Placeholder title', 'Placeholder line']);
+
+    // Back with Shift+Tab, and on from the last box to the first: after the words, which stay.
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.type(' one');
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.type(' two');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('!');
+    await expect.poll(words).toEqual(['Placeholder title one!', 'Placeholder line two']);
+
+    // The same with the side panel open, whose own field then has the keys.
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'More object options' }).click();
+    await expect(page.locator('#ordo-text-editor:not([data-backing-text])')).toBeVisible();
+    await typeInTitle();
+    await page.keyboard.press('Tab');
+    await page.keyboard.type(' three');
+    await expect(field).toBeFocused();
+    await expect.poll(words).toEqual(['Placeholder title one!', 'Placeholder line two three']);
+    expect((await openSlide(page)).notes ?? '').toBe('');
+
+    // Nothing typed in: Tab goes from control to control again.
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('ordo-inline-canvas-editor')).toHaveCount(0);
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('ordo-inline-canvas-editor')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+    await expect.poll(words).toEqual(['Placeholder title one!', 'Placeholder line two three']);
   } finally {
     hub.kill();
   }

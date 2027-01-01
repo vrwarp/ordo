@@ -565,6 +565,8 @@ What people who come from Google Slides missed in the editor (owner, 2026-12-24)
   `churchWords.ts` does. The dictionaries come from the hub, so no word leaves the computer. Added words stay on one computer.
 - **Brightness and contrast** (`renderer/picture-adjust.ts`): one straight line per channel, drawn with blend modes, the same on the
   outputs, in thumbnails and exports. A playing clip is drawn as it is.
+- **Tab while typing** goes to the slide's next text box, Shift+Tab to the one before (`tabTyping`, design/15 "Accessibility"); in a
+  list it indents. It used to take the keys to the speaker notes while the caret stayed on the slide.
 - **Several slides** (`slidePicks.ts`), the grid, own guides, automatic lists (`autoList.ts`), Paint format, even spacing, special
   characters, the shortcut list (Ctrl+/) and picture descriptions are in Decks on a computer; Booth's editor keeps what it had.
 
