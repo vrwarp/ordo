@@ -502,6 +502,55 @@ test('a blank deck: its + and Layout, the selection on blue, and Remove', async 
     expect(fill.y + fill.height).toBeLessThan(out.y + out.height);
     if (SHOTS) await page.locator('.gs-tools').screenshot({ path: `${SHOTS}/toolbar.png` });
 
+    // A tablet on its side: every tool of a text box stays on the toolbar.
+    const format = page.locator('.gs-tools').getByRole('button', { name: 'Format options' });
+    /** How far the button reaches past the toolbar's sides; 0: not at all. */
+    const past = () =>
+      format.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        const t = el.closest('.gs-tools')!.getBoundingClientRect();
+        return Math.max(0, b.right - t.right, t.left - b.left, b.bottom - t.bottom, t.top - b.top);
+      });
+    for (const width of [1133, 1180]) {
+      await page.setViewportSize({ width, height: 670 });
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      await expect.poll(past, `${width} wide`).toBe(0);
+      await shot(page, `toolbar-${width}`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Delete in the panel can be seen, and under the pointer too.
+    await format.click();
+    const del = page.getByRole('button', { name: 'Delete object' });
+    /** The contrast of its sign with the first surface behind it. */
+    const seen = () =>
+      del.evaluate((el) => {
+        const parts = (c: string) => c.match(/[\d.]+/g)!.map(Number);
+        const light = (c: number[]) => {
+          const [r, g, b] = c.slice(0, 3).map((v) => {
+            const x = v / 255;
+            return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+        };
+        let at: Element | null = el;
+        let behind = [255, 255, 255];
+        for (; at; at = at.parentElement) {
+          const c = parts(getComputedStyle(at).backgroundColor);
+          if ((c[3] ?? 1) < 1) continue;
+          behind = c;
+          break;
+        }
+        const [a, b] = [light(parts(getComputedStyle(el).color)), light(behind)];
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+    await expect.poll(seen).toBeGreaterThan(4.5);
+    await del.hover();
+    await expect.poll(seen).toBeGreaterThan(4.5);
+    await shot(page, 'format-options');
+    await format.click();
+    await expect(del).toHaveCount(0);
+
     await menu(page, 'File', 'Remove…');
     await shot(page, 'remove');
     await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();

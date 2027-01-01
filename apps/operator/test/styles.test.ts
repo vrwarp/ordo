@@ -72,6 +72,17 @@ describe('Decks’ look (design/31), light and dark', () => {
     expect(low).toEqual([]);
   });
 
+  it('a red button without a surface of its own is red, and one with it keeps it under the pointer', () => {
+    // `red` is checked on the panels above. The plain `.danger` has white words, and `.ghost` takes its red away.
+    expect(look).toMatch(/\.decks-look button\.ghost\.danger \{\s*color: var\(--red\);/);
+    expect(look.indexOf('button.ghost.danger {')).toBeGreaterThan(
+      look.indexOf('.decks-look button.danger {'),
+    );
+    const hover = [...look.matchAll(/([^}]*)\{\s*background-color: var\(--hover\);/g)].map((m) => m[1]!);
+    expect(hover).toHaveLength(1);
+    expect(hover[0]).toContain('.danger:not(.ghost)');
+  });
+
   it('presenting is dark whatever the computer is set to: words read on every surface of its own', () => {
     const at = new Map(
       [...look.match(/\.decks-look \.at-present \{([^}]*)\}/)![1]!.matchAll(/--([\w-]+):\s*(#\w{6});/g)].map(

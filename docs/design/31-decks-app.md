@@ -545,7 +545,8 @@ itself (LibreOffice and python-pptx open it); more than two people in a deck.
 ### 4.3 The look, after Google Slides (owner, 2026-12-24)
 
 - **The editor on a computer** (`DecksHeader.tsx`): the title with a menu bar under it (File, Edit, View, Insert, Format,
-  Slide, Arrange), one toolbar that shows the chosen object's own controls, the slide strip with plain numbers on the
+  Slide, Arrange), one toolbar that shows the chosen object's own controls (in
+  a second row where the window is too narrow for them), the slide strip with plain numbers on the
   left, and the notes as a plain page under the slide. Booth's toolbar is untouched. A tablet keeps the touch toolbar.
 - **Home**: a strip to start a deck (Blank deck, Sermon, Announcements, Lesson; one click makes it), search in the
   top bar, and cards with Present and a menu. Beside the strip's heading is **Open with presentation code** (`#/pair`), the same
