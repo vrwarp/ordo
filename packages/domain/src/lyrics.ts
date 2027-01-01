@@ -334,6 +334,13 @@ function joined(l: SongLine): SongLine {
   }
 }
 
+/** Whether line `i` is a title over the song: a section comes next, or it is the `title` with an empty line under it. */
+function standsAsTitle(lines: readonly string[], i: number, title: string): boolean {
+  const next = lines.slice(i + 1).find((l) => l.trim());
+  if (next && (parseSectionLabel(next) || /^\s*\{(?!words:)/i.test(next))) return true;
+  return normLine(lines[i]!) === normLine(title) && !lines[i + 1]?.trim();
+}
+
 /**
  * Parse plain lyrics, SongSelect's lyrics text export, or ChordPro.
  * Chords, in brackets or on a line over the words, are taken out of the lyrics and kept with their place in `chart`. A section
@@ -343,8 +350,10 @@ function joined(l: SongLine): SongLine {
  * occurrence it becomes the next free numbered section (`Chorus 2`) instead.
  *
  * Chords written as numbers become chords in the key the file names, or else in `numbersIn`.
+ *
+ * `title` is the one a person gave. The first line is then a title only where it stands like one; else it is sung.
  */
-export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
+export function parseLyrics(input: string, numbersIn?: string, title?: string): ParsedSong {
   const lines = normalizeInput(input).split('\n');
   const song: ParsedSong = { sections: [], order: [] };
   const letters = hasBracketChord(input) || lines.some((l) => isChordLine(l));
@@ -598,7 +607,14 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
       continue;
     }
     // Title heuristic: first non-empty line of a plain/SongSelect file before any section.
-    if (!ctx.current && !sawDirectiveTitle && !song.title && song.sections.length === 0 && lineIndex <= 3) {
+    if (
+      !ctx.current &&
+      !sawDirectiveTitle &&
+      !song.title &&
+      song.sections.length === 0 &&
+      lineIndex <= 3 &&
+      (!title?.trim() || standsAsTitle(lines, lineIndex - 1, title))
+    ) {
       song.title = clip(line.trim(), LYRIC_META_MAX);
       continue;
     }

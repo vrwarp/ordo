@@ -100,7 +100,10 @@ export function SongBandDialog({
                   className="small"
                   title="Its chords go over the words of the slides again. Undo takes it back."
                   onClick={() => {
-                    const f = parseLyrics(original.text);
+                    const guess = parseLyrics(original.text);
+                    // A title that was typed: the first line of the text may be sung.
+                    const f =
+                      guess.title === p.title ? guess : parseLyrics(original.text, undefined, p.title);
                     change((q) => withChartOf(q, f, mergeSong(q, f)));
                     toast('The chords are as in the file again. Undo takes it back.', 'ok');
                   }}

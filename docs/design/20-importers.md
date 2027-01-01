@@ -255,7 +255,8 @@ min(w, h) × 0.5`) are carried on shapes and images, and a shape and a picture w
   blank lines between sections, a trailing block with CCLI number and copyright.
 - Slide splitting: a section becomes slides by blank lines inside the section, else by
   the presentation's lines-per-slide setting (default 2).
-- The same parser powers New song from paste.
+- The same parser powers New song from paste. With a title typed there, the first line counts as a title only when a
+  section comes right after it, or when it is that title with an empty line under it; otherwise it is sung.
 
 ## PPTX and PDF
 
