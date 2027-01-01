@@ -96,6 +96,7 @@ export {
   replaceBackgroundWith,
   colorSlideBackground,
   removeSlideBackground,
+  slideBackgroundFrom,
   putCountdownOn,
   removeCountdownFrom,
   replaceDeckBackground,

@@ -156,14 +156,17 @@ export type Cue = {
    * background under its objects, a ProPresenter slide's or presentation's colour), so the override shows.
    */
   backgroundOverride?: true;
-  /** The slide clears the running background (only when it has none of its own). */
+  /**
+   * The slide clears the running background (only when it has none of its own). Without it a slide that has no
+   * background leaves the running one on, whichever item started it.
+   */
   clearBackground?: boolean;
   /**
-   * The slide has no background (its own, its item's or its presentation's) and its item does not keep the
-   * running one: a GO that enters the item on this cue clears the running background. Moving within the
-   * item does not.
+   * The slide shows the background of the slide after it (`Slide.backgroundFromNext`, and none of its own). The three
+   * fields above are then what that gives (`withNextBackgrounds`): the next slide's background as an override, its
+   * clear, or what the slide would show by itself where the next one brings nothing.
    */
-  clearOnEntry?: boolean;
+  backgroundFromNext?: true;
   transition?: Transition;
   mediaId?: Id;
   mediaKind?: 'video' | 'image' | 'audio';

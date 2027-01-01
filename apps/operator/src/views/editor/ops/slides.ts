@@ -12,6 +12,7 @@ import {
   type Rgba,
   type ShapeObject,
   setCell,
+  shownBackground,
   type Slide,
   type SlideObject,
   type TextObject,
@@ -334,10 +335,13 @@ export type BackgroundScope = 'slide' | 'all';
  */
 export type BackgroundMedia = PictureSize & { kind?: Media['kind']; generated?: Media['generated'] };
 
-/** Where a slide's background picture is: a bottom `role: 'bg'` picture, its own, or the presentation's. */
+/**
+ * Where a slide's background picture is: a bottom `role: 'bg'` picture, its own, the next slide's ("Same as next
+ * slide", `Slide.backgroundFromNext`), or the presentation's.
+ */
 export type SlideBackground = {
   mediaId: string;
-  from: 'object' | 'slide' | 'presentation';
+  from: 'object' | 'slide' | 'next' | 'presentation';
   /** The picture object, for `from: 'object'`. */
   objectId?: string;
 };
@@ -349,13 +353,18 @@ const isBgPicture = (o: SlideObject): o is ImageObject =>
 /**
  * The background picture a slide shows: its bottom `role: 'bg'` picture (the import's background of a 4:3
  * deck, or a picture that may be transparent, laid on white), drawn over any `backgroundMediaId`; else its
- * own `backgroundMediaId`; else the presentation's. Undefined when it has none (a solid or gradient
- * PowerPoint background, a `role: 'bg'` shape, or nothing).
+ * own `backgroundMediaId`; else, for a slide that shows the next slide's, what that is in the deck's own order
+ * (`shownBackground`); else the presentation's. Undefined when it has none (a solid or gradient PowerPoint
+ * background, a `role: 'bg'` shape, a next slide that clears it, or nothing).
  */
 export function slideBackground(p: Presentation, s: Slide): SlideBackground | undefined {
   const o = s.objects.find(isBgPicture);
   if (o) return { mediaId: o.mediaId, from: 'object', objectId: o.id };
   if (s.backgroundMediaId) return { mediaId: s.backgroundMediaId, from: 'slide' };
+  if (s.backgroundFromNext) {
+    const id = shownBackground(p, s);
+    return id ? { mediaId: id, from: id === p.backgroundMediaId ? 'presentation' : 'next' } : undefined;
+  }
   if (p.backgroundMediaId) return { mediaId: p.backgroundMediaId, from: 'presentation' };
   return undefined;
 }
@@ -454,6 +463,8 @@ function retarget(
   else next.backgroundMediaId = bg;
   // Another background in a countdown's place: what the slide had before it is not coming back.
   if (bg !== s.backgroundMediaId) delete next.backgroundBefore;
+  // A background of its own is the slide's choice from here on, not the next slide's.
+  if (bg !== undefined) delete next.backgroundFromNext;
   return next;
 }
 
@@ -526,7 +537,8 @@ export function slideColor(p: Presentation, s: Slide): Rgba | undefined {
  * The background colour of a slide, or with scope 'all' of every slide without a background picture: one plain
  * backdrop at the bottom in place of those there (`withoutBackdropObjects`), so it also works on a slide that has
  * none, and one that was unlocked and moved or resized fills the slide and is fixed again. A backdrop in its place
- * keeps its box (a 4:3 deck's may leave the bars at its sides black).
+ * keeps its box (a 4:3 deck's may leave the bars at its sides black). The slide it is chosen on no longer shows the
+ * next slide's background (`backgroundFromNext`); with scope 'all' the other slides that do are left as they are.
  */
 export function setSlideColor(
   p: Presentation,
@@ -535,8 +547,11 @@ export function setSlideColor(
   scope: BackgroundScope,
 ): Presentation {
   const fill = { ...color, a: 1 };
-  const paint = (s: Slide): Slide => {
-    if (!slideColor(p, s)) return s;
+  const paint = (from: Slide): Slide => {
+    if (from.backgroundFromNext && from.id !== slideId) return from;
+    // Chosen on a slide that shows the next slide's: it is asked what it would show without that.
+    const { backgroundFromNext: _next, ...s } = from;
+    if (!slideColor(p, s)) return from;
     const rest = withoutBackdropObjects(s.objects);
     const was = rest === s.objects ? undefined : s.objects[0];
     const fresh = backdrop(fill);
@@ -562,6 +577,45 @@ export function clearSlideBackground(p: Presentation, slideId: string): Presenta
   });
 }
 
+/**
+ * What a slide says of its background, the three choices of the Slide panel's switch: nothing, so it shows the one that
+ * runs before it (or the presentation's, where that has one); the next slide's (`Slide.backgroundFromNext`); or one of
+ * its own: a picture, a countdown, a page colour or picture an import drew, or a ProPresenter clear.
+ */
+export type BackgroundFrom = 'before' | 'next' | 'own';
+
+export function backgroundFrom(s: Slide): BackgroundFrom {
+  const own =
+    s.backgroundMediaId !== undefined ||
+    s.clearBackground === true ||
+    s.objects.some(isBgPicture) ||
+    withoutBackdropObjects(s.objects) !== s.objects;
+  return own ? 'own' : s.backgroundFromNext ? 'next' : 'before';
+}
+
+/**
+ * 'Same as before' or 'Same as next' for a slide's background (`backgroundFrom`). Either way the slide gives up what it
+ * had of its own: its picture or countdown, the unlocked background picture and the page colour an import drew, and a
+ * ProPresenter clear, so nothing of its own lies over the background it shows. `p` itself when nothing changes.
+ */
+export function setBackgroundFrom(p: Presentation, slideId: string, from: 'before' | 'next'): Presentation {
+  return withSlide(p, slideId, (s) => {
+    const next = from === 'next';
+    const kept = withoutBgShapes(s.objects.filter((o) => !isBgPicture(o)));
+    const objects = kept.length === s.objects.length ? s.objects : kept;
+    const own = s.backgroundMediaId !== undefined || s.backgroundBefore !== undefined || s.clearBackground;
+    if (!!s.backgroundFromNext === next && !own && objects === s.objects) return s;
+    const {
+      backgroundMediaId: _bg,
+      backgroundBefore: _before,
+      clearBackground: _clear,
+      backgroundFromNext: _next,
+      ...rest
+    } = s;
+    return next ? { ...rest, objects, backgroundFromNext: true } : { ...rest, objects };
+  });
+}
+
 // ---- countdown ------------------------------------------------------------------------------------------
 
 /**
@@ -583,6 +637,7 @@ export function putCountdown(
     const gone = s.objects.filter((o) => !left.has(o.id));
     const next: Slide = { ...s, objects, backgroundMediaId: mediaId };
     delete next.backgroundBefore;
+    delete next.backgroundFromNext;
     if (s.backgroundMediaId || gone.length)
       next.backgroundBefore = {
         ...(s.backgroundMediaId ? { mediaId: s.backgroundMediaId } : {}),

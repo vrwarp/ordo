@@ -191,6 +191,7 @@ function ownSettings(s: Slide): boolean {
     s.overrides?.length ||
     s.durationMs !== undefined ||
     s.clearBackground !== undefined ||
+    s.backgroundFromNext ||
     s.draw !== undefined ||
     s.cut?.length ||
     s.scripture ||

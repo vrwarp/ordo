@@ -10,6 +10,7 @@ import {
   slideNumber,
   type SlideObject,
 } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type FindQuery, FindReplaceDialog, NO_QUERY } from './FindReplaceDialog.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
@@ -725,7 +726,7 @@ export function EditorView({
     });
   };
   insertRef.current = { act: insertAction, why: insertWhyNow, textEffects: insertTextEffects };
-  const bgId = slide?.backgroundMediaId ?? p.backgroundMediaId;
+  const bgId = slide ? shownBackground(p, slide) : p.backgroundMediaId;
   const countdown = slide?.backgroundMediaId ? media(slide.backgroundMediaId)?.countdown : undefined;
   const editText = (objectId?: string) => {
     if (readOnly) return;

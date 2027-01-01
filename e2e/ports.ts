@@ -628,6 +628,7 @@ export const PORT_TABLE = {
   sections: { offset: 42, count: 2, spec: 'sections.spec.ts', what: '0 set up and run, 1 old playlists' },
   triggers: { offset: 44, count: 6, spec: 'triggers.spec.ts', what: 'hub per test' },
   'pro7-sections': { offset: 72, count: 1, spec: 'pro7-sections.spec.ts', what: 'hub' },
+  'next-background': { offset: 73, count: 1, spec: 'next-background.spec.ts', what: 'hub' },
   'pro7-music': { offset: 768, count: 1, spec: 'pro7-music.spec.ts', what: 'hub' },
   'guest-decks': { offset: 935, count: 2, spec: 'guest-decks.spec.ts', what: 'hub' },
   'decks-away': {

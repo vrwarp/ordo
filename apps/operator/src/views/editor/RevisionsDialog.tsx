@@ -1,5 +1,6 @@
 import { api } from '@ordo/client';
 import { dressedSlide, type Presentation, type Slide } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import type { RevisionInfo } from '@ordo/protocol';
 import { useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
@@ -15,7 +16,7 @@ import { discardPresentationById, flushDeck, replaceBase, save, useEditor } from
 
 export function RevisionSlideThumb({ slide, p }: { slide: Slide; p: Presentation }) {
   const media = useMediaLookup();
-  const bgId = slide.backgroundMediaId ?? p.backgroundMediaId;
+  const bgId = shownBackground(p, slide);
   const url = useThumb(
     dressedSlide(p, slide),
     {

@@ -177,6 +177,8 @@ export type SlideRec = {
   hidden?: boolean;
   lyricObjectId?: string;
   backgroundMediaId?: string;
+  /** "Same as next slide" (`Slide.backgroundFromNext`). */
+  backgroundFromNext?: true;
   /** The theme fields this slide overrides (`Slide.overrides`). */
   overrides?: string[];
   pptx?: { index: number; shown?: number; class: string; digest?: string };

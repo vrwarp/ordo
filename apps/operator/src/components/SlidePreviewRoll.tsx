@@ -8,6 +8,7 @@ import {
   type Slide,
   withSongTitleSlide,
 } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { useMemo } from 'react';
 import { useMediaLookup, useVisible } from '../hooks.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
@@ -28,7 +29,7 @@ function SlideMiniThumb({
   compact: boolean;
 }) {
   const [ref, visible] = useVisible<HTMLDivElement>();
-  const bgId = slide.backgroundMediaId ?? p.backgroundMediaId;
+  const bgId = shownBackground(p, slide);
   const bg = bgId ? stillHash(media(bgId)) : undefined;
   const url = useThumb(
     dressedSlide(p, slide),

@@ -73,6 +73,7 @@ type Slide = {
   lyricObjectId?: Id; // which text box lyric-only looks read
   backgroundMediaId?: Id; // per-slide override, rare
   clearBackground?: boolean; // showing it clears the running background (ProPresenter clear actions)
+  backgroundFromNext?: true; // "Same as next slide": it shows the background the slide after it will (ADR 0042)
   durationMs?: number; // for loop presentations
   notes?: string;
   overrides?: string[]; // paths of theme properties overridden
@@ -295,7 +296,6 @@ type PlaylistItem =
       arrangementId?: Id;
       transition?: Transition;
       backgroundMediaId?: Id;
-      keepBackground?: boolean; // entering the item keeps the running background (no clear on entry)
       audioMediaId?: Id; // item music (the pre-service loop's): plays on every slide without a sound of its own
       countdownTimer?: TimerSpec; // started when the item is entered; a countdownTo also shows as the countdown prop
       stageTimer?: StageTimerSpec; // the speaker's and crew's, on the stage only; media, timers and loops have it too (design/16)
@@ -724,7 +724,7 @@ type Cue = {
   backgroundMediaId?: Id; // the slide's own background, else the item's Background override, else the presentation's
   backgroundOverride?: true; // it is the item's override: the slide is drawn without its backdrops (below)
   clearBackground?: boolean; // the slide itself clears the running background (ProPresenter clear actions)
-  clearOnEntry?: boolean; // no background of its own, item's or presentation's: entering the item here clears it
+  backgroundFromNext?: true; // the slide shows the next slide's background: the three above are what that gives
   timer?: TimerSpec;
   timerId?: Id; // a timer cue's timer, or the item's countdown on every slide cue of the item
 };
@@ -779,14 +779,36 @@ hidden cues (`nextShownCue`, `prevShownCue`; an item whose slides are all hidden
 (`sectionsOfItem().entry`); `go` and `select` reach any cue. A slide sound's `untilCue` counts
 shown slides only, so a hidden cue inside its range keeps the sound playing when a click shows it.
 
-Item-entry effects apply on whichever cue enters a playlist item (the live cue's item changes): the
-running background is cleared when the entered slide has no background (its own, its item's or its
-presentation's) and the item does not keep it (`clearOnEntry`), and the item's countdown starts
-(`timer` on every slide cue of the item). So Next past a hidden first slide, Next item, a go-to-item key
-or MIDI jump, a click on a later slide of the continuous grid, Prev back into an earlier item and a loop
-started part-way all behave like entering on the first slide. Moving within the item does neither: a
-loop that wraps to its first slide keeps its countdown's start, and a background started within the item
-keeps running.
+The item's countdown starts on whichever cue enters a playlist item (the live cue's item changes; `timer` on
+every slide cue of the item). So Next past a hidden first slide, Next item, a go-to-item key or MIDI jump, a
+click on a later slide of the continuous grid, Prev back into an earlier item and a loop started part-way all
+behave like entering on the first slide. Moving within the item does not: a loop that wraps to its first slide
+keeps its countdown's start.
+
+A background runs on until something replaces or clears it ([ADR 0042](../adr/0042-backgrounds-run-on.md)): a slide
+cue without one (its own, its item's or its presentation's) leaves the background layer as it is, in its item
+and on entering the next. What takes it away is a slide that clears it (`clearBackground`: a ProPresenter clear
+action, or a slide without a background in a deck that contains songs), a section or trigger that clears it
+(design/47), the Clear background action, and the end of the slide or item a drawn countdown is on.
+
+A slide can show the next slide's background (`Slide.backgroundFromNext`, "Same as next slide"). `expandCues`
+works it out last, over all cues (`withNextBackgrounds`, `nextBackground.ts`), so the reducer does not know of it:
+
+- "Next" is the cue Next goes to: past hidden slides, skipped items, trigger rows and sounds (they leave the
+  screens as they are), in the next item too. A
+  slide of a skipped item looks at the rest of its own item first, since a GO to it takes the item back in. A
+  loop plays round: its last slide looks at its first.
+- The cue takes what that cue shows: its `backgroundMediaId`, as an override (`backgroundOverride`, so the
+  slide's own backdrops are not drawn over it), or its `clearBackground`. One such slide after another shows
+  what the last of them does.
+- Where that cue brings nothing (it is a video, a picture or a timer, it has no background, or its background
+  is a drawn countdown) the cue is what the slide would be by itself: the item's Background, the presentation's,
+  or none.
+- The slide's own background goes before it; it goes before the item's Background and the presentation's.
+- An item with such a slide is worked out again when the playlist changes, also where its deck is unread.
+
+In its deck alone (the editor, a card, print, a link, Send to preview) the order is the deck's own and the last
+slide has none after it: `shownBackground(p, slide)`, which every such place asks.
 
 What a preview shows behind a slide is `runningBackgrounds(cues, media)`: the background layer after a GO to each
 cue in order, in one pass. A hidden slide and a skipped item get what a jump to them would show and leave nothing for

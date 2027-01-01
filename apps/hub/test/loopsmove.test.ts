@@ -40,7 +40,6 @@ async function before() {
       kind: 'presentation',
       presentationId: welcome.id,
       hiddenSlides: [welcome.sections[0]!.slides[1]!.id],
-      keepBackground: true,
       clicks: true,
       skipped: true,
       countdownTimer: { kind: 'countdownTo', timeOfDay: '10:00', label: 'Soon' },
@@ -63,7 +62,6 @@ const LOOP = (deck: Presentation) => ({
       kind: 'presentation',
       presentationId: deck.id,
       hiddenSlides: [deck.sections[0]!.slides[1]!.id],
-      keepBackground: true,
     },
   ],
 });

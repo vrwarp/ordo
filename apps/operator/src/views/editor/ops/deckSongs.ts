@@ -575,7 +575,14 @@ function reflowParts(parts: readonly SongPart[], n: number): { parts: SongPart[]
   const common = new Map<string, Partial<Slide>>();
   const sections = [...byCode.values()].map((x) => {
     const c: Partial<Slide> = {};
-    for (const k of ['backgroundMediaId', 'theme', 'layout', 'clearBackground', 'transition'] as const) {
+    for (const k of [
+      'backgroundMediaId',
+      'theme',
+      'layout',
+      'clearBackground',
+      'backgroundFromNext',
+      'transition',
+    ] as const) {
       const v = JSON.stringify(x.slides[0]![k]);
       if (v !== undefined && x.slides.every((s) => JSON.stringify(s[k]) === v))
         Object.assign(c, { [k]: x.slides[0]![k] });
@@ -761,7 +768,7 @@ export function setSongBackground(p: Presentation, use: string, mediaId: string)
     songParts(p, use).map((x) => ({
       ...x,
       slides: x.slides.map((s) => {
-        const { clearBackground: _c, ...rest } = s;
+        const { clearBackground: _c, backgroundFromNext: _n, ...rest } = s;
         return { ...rest, backgroundMediaId: mediaId, objects: s.objects.slice(backgroundOf(s).length) };
       }),
     })),
@@ -807,7 +814,13 @@ export function setStandaloneSongBackground(p: Presentation, mediaId: string): P
     sections: p.sections.map((sec) => ({
       ...sec,
       slides: sec.slides.map((s) => {
-        const { backgroundMediaId: _bg, backgroundBefore: _before, clearBackground: _c, ...rest } = s;
+        const {
+          backgroundMediaId: _bg,
+          backgroundBefore: _before,
+          clearBackground: _c,
+          backgroundFromNext: _n,
+          ...rest
+        } = s;
         return { ...rest, objects: s.objects.slice(backgroundOf(s).length) };
       }),
     })),

@@ -59,14 +59,18 @@ it('leaves alone what did not change, and keeps both or overwrites what did', as
   expect(JSON.stringify(over.presentations)).not.toContain('Old');
 });
 
-it('keeps the running background behind imported items, and what was set here when imported again', async () => {
-  const keeps = (l: Lib) => l.playlists[0]!.items.map((it) => 'keepBackground' in it && it.keepBackground);
+it('imported again, an item of the playlist keeps what was set on it here', async () => {
+  const skips = (l: Lib) => l.playlists[0]!.items.map((it) => 'skipped' in it && it.skipped);
   const one = await bring(EMPTY, sunday(song('Line'), talk('Old')));
-  expect(keeps(one)).toEqual([true, true]);
+  expect(skips(one)).toEqual([false, false]);
   const { items } = one.playlists[0]!;
-  const { keepBackground: _k, ...off } = items[1] as Extract<PlaylistItem, { kind: 'presentation' }>;
-  const mine = { ...one, playlists: [{ ...one.playlists[0]!, items: [items[0]!, off] }] };
-  expect(keeps(await bring(mine, sunday(song('Line'), talk('Old'))))).toEqual([true, false]);
+  const mine = {
+    ...one,
+    playlists: [
+      { ...one.playlists[0]!, items: [items[0]!, { ...items[1]!, skipped: true } as PlaylistItem] },
+    ],
+  };
+  expect(skips(await bring(mine, sunday(song('Line'), talk('Old'))))).toEqual([false, true]);
 });
 
 it('files, moves and deletes folders as the hub does', () => {

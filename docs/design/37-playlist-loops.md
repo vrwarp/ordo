@@ -70,7 +70,6 @@ type LoopDeck = {
   sections?: Id[];
   hiddenSlides?: Id[];
   backgroundMediaId?: Id;
-  keepBackground?: boolean;
 };
 
 type LoopMedia = {
@@ -104,15 +103,15 @@ loop turns. The countdown and lighting of the loop start once, on entering it, a
 
 What needs care:
 
-| Point                     | What happens                                                                                                                                                                                                                                             |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Which entry a cue is from | Cues get `entryId` (the `LoopEntry.id`)                                                                                                                                                                                                                  |
-| Background                | Today it is cleared on entering an item whose slide has none. Inside a loop that must happen on entering each **deck**, or a deck without a background shows the one of the deck before. The rule (`clearOnEntry`) compares `entryId` where there is one |
-| Section positions         | `arrangementPos` counts on through the decks. Counted per deck, two "section 1" would be taken for the same one (`sectionsOfItem`, section lighting)                                                                                                     |
-| Music                     | Runs to the last cue of the loop, not of the deck. A slide with its own sound interrupts it, as today. For videos see below                                                                                                                              |
-| Hidden slides             | Skipped. A deck with nothing to show is passed over; a loop with nothing to show at all is not armed                                                                                                                                                     |
-| Clicks on slides          | Ignored, slides come up complete, as in loops today                                                                                                                                                                                                      |
-| One slide in all          | It is gone to again each time, as today                                                                                                                                                                                                                  |
+| Point                     | What happens                                                                                                                                                                                    |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which entry a cue is from | Cues get `entryId` (the `LoopEntry.id`)                                                                                                                                                         |
+| Background                | It runs on from deck to deck as from item to item: a deck without one shows that of the deck before (ADR 0042). A slide that shows the next slide's looks round the loop, the last at the first |
+| Section positions         | `arrangementPos` counts on through the decks. Counted per deck, two "section 1" would be taken for the same one (`sectionsOfItem`, section lighting)                                            |
+| Music                     | Runs to the last cue of the loop, not of the deck. A slide with its own sound interrupts it, as today. For videos see below                                                                     |
+| Hidden slides             | Skipped. A deck with nothing to show is passed over; a loop with nothing to show at all is not armed                                                                                            |
+| Clicks on slides          | Ignored, slides come up complete, as in loops today                                                                                                                                             |
+| One slide in all          | It is gone to again each time, as today                                                                                                                                                         |
 
 ### Videos and pictures
 
@@ -201,7 +200,7 @@ One step in the hub, all or nothing (`writeTx`), done once and noted in `meta`:
 | In the item                                                          | Goes to                                         |
 | -------------------------------------------------------------------- | ----------------------------------------------- |
 | `id`, `skipped`, music, countdown, lighting, transition, `showMedia` | The loop. The same `id` keeps what refers to it |
-| Arrangement, order, hidden slides, background, `keepBackground`      | Its one entry (id: the item's id and `-1`)      |
+| Arrangement, order, hidden slides, background                        | Its one entry (id: the item's id and `-1`)      |
 | `clicks`                                                             | Dropped; it had no effect in a loop             |
 | The deck's default time                                              | `defaultSlideMs`                                |
 

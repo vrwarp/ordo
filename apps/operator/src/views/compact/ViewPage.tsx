@@ -10,6 +10,7 @@ import {
   hasSongChart,
   isBandOnly,
 } from '@ordo/domain';
+import { shownBackground } from '@ordo/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NoteText } from '../../components/NoteText.tsx';
 import { SongChart } from '../../components/SongChart.tsx';
@@ -430,7 +431,7 @@ function Tile(props: {
     io.observe(el);
     return () => io.disconnect();
   }, [near]);
-  const bg = slide.backgroundMediaId ?? p.backgroundMediaId;
+  const bg = shownBackground(p, slide);
   const url = useThumb(
     slide,
     {

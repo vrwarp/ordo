@@ -230,8 +230,8 @@ describe('a section begins', () => {
 describe('what the kinds do by themselves', () => {
   it('Announcements clears the background that ran before, and not the one its first slide brings', () => {
     const lit = P('l', { presentationId: 'lit' });
-    const kept = P('k', { keepBackground: true });
-    let s = start([lit, H('ha', 'announcements'), kept]);
+    // A deck without a background would show the one that ran before it.
+    let s = start([lit, H('ha', 'announcements'), P('k')]);
     s = walk(s, next(), go(s, 'k')).s;
     expect(s.layers.background.content).toBeNull();
     let t = start([lit, H('ha', 'announcements'), P('l2', { presentationId: 'lit' })]);
@@ -528,7 +528,7 @@ describe('whatever the way', () => {
     fc
       .constantFrom('before', 'worship', 'announcements', 'sermon', 'after', undefined)
       .map((k) => (i: number) => H(`i${i}`, k)),
-    fc.record({ skipped: fc.boolean(), lit: fc.boolean(), keepBackground: fc.boolean() }).map(
+    fc.record({ skipped: fc.boolean(), lit: fc.boolean() }).map(
       ({ lit, ...o }) =>
         (i: number) =>
           P(`i${i}`, { ...o, presentationId: lit ? 'lit' : 'plain' }),

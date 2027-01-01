@@ -3,6 +3,7 @@ import {
   type DeckLook,
   newId,
   type Presentation,
+  shownBackground,
   type Slide,
   type TextObject,
 } from '@ordo/domain';
@@ -44,8 +45,7 @@ export function newWords(
 
 /** Whether a picture lies under any part of the box. */
 function overPicture(p: Presentation, s: Slide): boolean {
-  const background = s.backgroundMediaId ?? (s.clearBackground ? undefined : p.backgroundMediaId);
-  if (background || s.imported?.imageMediaId || s.pptx?.show === 'picture') return true;
+  if (shownBackground(p, s) || s.imported?.imageMediaId || s.pptx?.show === 'picture') return true;
   return s.objects.some(
     ({ type, box: b }) =>
       type === 'image' &&
