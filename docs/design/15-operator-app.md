@@ -1318,6 +1318,13 @@ that beside it on the track, in the color that reads there and no larger than th
 change of the data). The Chart section of such a chart shows Before numbers and Shadow; as another kind it keeps the prefix
 and the field for it.
 
+**Colors (2027-01-01).** The Chart section lists the series, or the slices of a pie, each with a color to choose and "Automatic" to go back
+(`ops/chartColours.ts`). A chosen color is a fill after the chart's own (for a line also a line) whose `was` names the one it stands in for; an
+imported chart is as its file has it until then. Labels on it stay readable (`slicesRead`, `placedLabel`, `labelOn`). A series keeps its color in
+another kind; a slice's is its slice's and goes when the chart is no pie any more. When the theme changes, or a slide's background to
+another color, charts made in ordo take the colors a new one would get there, in the same step (`ops/chartTheme.ts`, `inColours`): chosen colors stay,
+and where the fills are not ones ordo gives (`madeFills`) only the words and lines change. Imported charts are left alone.
+
 _Charts made and edited in the editor (`ChartTools.tsx`, `ops/chart.ts`; switch `CHART_ON`, `@ordo/domain/charts.ts`,
 read as `EditorTools.charts`; off is 0.14.0: no Chart entry, and a chart shape shows the shape section)._ Chart is the
 Insert registry's last entry (island, coarse Insert panel, Ctrl/Cmd+K "Insert: Chart…"): its gallery's tiles Column,

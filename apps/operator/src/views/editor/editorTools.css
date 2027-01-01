@@ -692,6 +692,26 @@ button.panel-hint::after {
   align-items: center;
   gap: 8px;
 }
+.chart-colors {
+  margin: 8px 0;
+}
+.chart-colors ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  margin: 4px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.chart-colors li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
 .chart-data-dock {
   position: fixed;
   left: 50%;

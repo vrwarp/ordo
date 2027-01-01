@@ -1,6 +1,7 @@
 import { CHART_LIMITS, type ChartData, newId, type Rgba, type ShapeObject } from '@ordo/domain';
 import { GOAL_LABEL_SEP } from '@ordo/domain/chartPpt.ts';
 import { contrastRatio } from '../../../components/colorMath.ts';
+import { named, withChosen, withoutChosen } from './chartColours.ts';
 import { PROGRESS_DEFAULTS } from './shapes.ts';
 
 /*
@@ -68,6 +69,17 @@ const DEEP_PALETTE: readonly Rgba[] = [
   rgb(162, 28, 175),
   rgb(71, 85, 105),
 ];
+/** The one palette of charts made before there were two. */
+const FIRST_PALETTE: readonly Rgba[] = [
+  rgb(230, 160, 0),
+  rgb(44, 165, 141),
+  rgb(228, 87, 46),
+  rgb(126, 87, 194),
+  rgb(41, 182, 246),
+  rgb(156, 204, 101),
+  rgb(236, 64, 122),
+  rgb(120, 144, 156),
+];
 /** The palette for a slide whose text is `ink`. */
 const paletteFor = (ink: Rgba) =>
   contrastRatio(ink, WHITE) < contrastRatio(ink, DARK) ? LIGHT_PALETTE : DEEP_PALETTE;
@@ -85,8 +97,8 @@ const DEFAULT_TITLE = 'Chart title';
 const sameColour = (a: Rgba, b: Rgba) => a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
 
 /** The fills: the deck colour first, then the palette without it (at least 8, so a pie's slices vary). */
-function fillsFor(c: ChartColours): ChartData['fills'] {
-  return [c.fill, ...paletteFor(c.ink).filter((p) => !sameColour(p, c.fill))].map((color) => ({ color }));
+function fillsFor(c: ChartColours, palette = paletteFor(c.ink)): ChartData['fills'] {
+  return [c.fill, ...palette.filter((p) => !sameColour(p, c.fill))].map((color) => ({ color }));
 }
 
 /** A number as people type it ("1,234.5", "$40,000", "12%", "(5)"); null for anything else. */
@@ -123,10 +135,10 @@ export function gridLimits(g: ChartGrid): { categories: number; series: number }
 }
 
 type Group = ChartData['groups'][number];
-type Series = Group['series'][number];
+export type Series = Group['series'][number];
 
 /** Every series of a chart, bars and lines on the same axes alike, in the order of its groups. */
-const seriesOf = (d: ChartData): Series[] => d.groups.flatMap((g) => g.series);
+export const seriesOf = (d: ChartData): Series[] => d.groups.flatMap((g) => g.series);
 
 /** `series` back in the groups they came from, a group with none left gone; the ones past them join the last group. */
 function regroup(groups: ChartData['groups'], series: Series[]): ChartData['groups'] {
@@ -226,7 +238,7 @@ function progressAxes(d: ChartData, goal: number | null): ChartData['axes'] {
 export function withGrid(d: ChartData, grid: ChartGrid): ChartData {
   const g = bounded(grid, gridOf(d));
   const last = d.groups[d.groups.length - 1]!;
-  const fills = Math.max(1, d.fills.length);
+  const fills = Math.max(1, ownFills(d));
   const olds = seriesOf(d);
   const shared = sharedX(d);
   const x =
@@ -257,12 +269,14 @@ export function withGrid(d: ChartData, grid: ChartGrid): ChartData {
   // Categories placed by their dates keep their days only while the categories are the ones imported.
   const dated =
     d.axes?.some((a) => a.days) && JSON.stringify(d.categories ?? []) !== JSON.stringify(g.categories);
-  const out: ChartData = {
+  let out: ChartData = {
     ...d,
     ...(dated ? { axes: d.axes!.map(({ days: _d, dayTicks: _t, ...a }) => a) } : {}),
     ...(x ? {} : { categories: g.categories }),
     groups: regroup(d.groups, series),
   };
+  // A new slice takes the next of the chart's own colours, not one that was chosen for another.
+  if (fills !== d.fills.length) out = slicesRead(named(out));
   if (chartKindOf(d) !== 'progress') return out;
   // Still the progress shape: its scale follows the goal. Grown past it (+ Row, + Series, a paste): a bar chart, as
   // the type switch makes one (visible axes, no scale pinned to the old goal), so later edits keep a usable chart.
@@ -361,16 +375,61 @@ function sliceFills(all: ChartData['fills']): ChartData['fills'] {
   return own.length >= CHART_GRID.series ? own : [...own, ...more.map((color) => ({ color }))];
 }
 
-/** A pie with its labels in the one colour that reads on its slices. */
-function slicesRead(d: ChartData): ChartData {
+/** How many of the chart's fills are its own; the colours someone chose come after them (`chartColours.ts`). */
+export const ownFills = (d: ChartData): number => d.fills.filter((f) => f.was === undefined).length;
+
+/** Which fill slice `i` of a pie has. */
+export const sliceFill = (d: ChartData, i: number): number =>
+  d.groups[0]?.series[0]?.points?.find(([j]) => j === i)?.[1].fill ?? i % Math.max(1, d.fills.length);
+
+type Point = NonNullable<Series['points']>[number];
+/** `s` with what `fn` makes of point `i`; a point with nothing of its own is not kept. */
+export function withPoint(s: Series, i: number, fn: (p: Point[1]) => Point[1]): Series {
+  const { points, ...rest } = s;
+  const own = Object.fromEntries(
+    Object.entries(fn(points?.find(([j]) => j === i)?.[1] ?? {})).filter(([, v]) => v !== undefined),
+  ) as Point[1];
+  const out = (points ?? []).filter(([j]) => j !== i);
+  if (Object.keys(own).length) out.push([i, own]);
+  out.sort(([a], [b]) => a - b);
+  return out.length ? { ...rest, points: out } : rest;
+}
+
+/**
+ * A pie with its labels in the one colour that reads on its slices; a slice of a chosen colour that this one does not
+ * read on has its label in the other.
+ */
+export function slicesRead(d: ChartData): ChartData {
   const g = d.groups[0];
   if (g?.kind !== 'pie' || !g.labels || !d.fills.length) return d;
   const n = Math.max(1, d.categories?.length ?? 0);
-  const on = sliceInk(Array.from({ length: n }, (_, i) => d.fills[i % d.fills.length]!.color));
-  const styled = withText(d, { ...(d.texts[1] ?? d.texts[0]!), color: on });
+  const fills = Array.from({ length: n }, (_, i) => d.fills[sliceFill(d, i)] ?? d.fills[0]!);
+  const own = fills.filter((f) => f.was === undefined);
+  const on = sliceInk((own.length ? own : fills).map((f) => f.color));
+  const style = d.texts[g.labels.text ?? 1] ?? d.texts[1] ?? d.texts[0]!;
+  const base = d.texts[1] ?? style;
+  let out = withText(d, { ...base, color: on });
+  const labels = { ...g.labels, text: out.at };
+  let first = g.series[0];
+  fills.forEach((f, i) => {
+    if (!first) return;
+    const other = f.was !== undefined && !readsOn(on, f.color) ? inkFor([f.color]) : on;
+    const mine = first.points?.find(([j]) => j === i)?.[1].labels;
+    // A label that was given its own colour here, and no more than that.
+    const ours = !!mine && JSON.stringify({ ...mine, text: 0 }) === JSON.stringify({ ...g.labels, text: 0 });
+    if (other !== on) {
+      out = withText(out.d, { ...base, color: other });
+      const text = out.at;
+      first = withPoint(first, i, (p) => ({ ...p, labels: { ...labels, text } }));
+      out = { ...out, d: { ...out.d, groups: [{ ...g, series: [first, ...g.series.slice(1)] }] } };
+    } else if (ours) first = withPoint(first, i, ({ labels: _l, ...p }) => p);
+  });
   return {
-    ...styled.d,
-    groups: [{ ...g, labels: { ...g.labels, text: styled.at } }, ...d.groups.slice(1)],
+    ...out.d,
+    groups: [
+      { ...g, labels, series: first ? [first, ...g.series.slice(1)] : g.series },
+      ...d.groups.slice(1),
+    ],
   };
 }
 
@@ -416,10 +475,15 @@ function placedLabel(d: ChartData): ChartData {
   const words = [d.categories?.[0] ?? '', groupedAmount(raisedS.values[0] ?? 0) + progressPrefixOf(d)];
   const chars = Math.max(...words.flatMap((w) => w.split(' ')).map((w) => w.length));
   const size = Math.floor((Math.max(share, 1 - share) * PROGRESS_ROOM) / (Math.max(1, chars) * BOLD_CHAR));
+  const track = d.fills[goalS.fill ?? 0];
   const styled = withText(d, {
     ...base,
     fontSizePx: Math.max(32, Math.min(base.fontSizePx, size)),
-    color: inside ? inkFor([fill]) : (d.texts[0]?.color ?? base.color),
+    color: inside
+      ? inkFor([fill])
+      : track?.was !== undefined && track.color.a >= 0.9
+        ? inkFor([track.color])
+        : (d.texts[0]?.color ?? base.color),
   });
   const labels = {
     ...raisedS.labels,
@@ -440,6 +504,12 @@ export function progressDrops(d: ChartData): boolean {
  * numbers of it (`progressDrops`).
  */
 export function withKind(from: ChartData, kind: ChartKind, colours: ChartColours): ChartData {
+  const { d, chosen } = withoutChosen(from);
+  // A slice's colour is that slice's; a series keeps its own in every kind.
+  return withChosen(remade(d, kind, colours), { series: chosen.series, slices: new Map() });
+}
+
+function remade(from: ChartData, kind: ChartKind, colours: ChartColours): ChartData {
   // Deepen 1: leaving the progress look, its "value of goal" label is not carried to the new kind's labels.
   const d = kind !== 'progress' && hasProgressLook(from) ? withoutLookLabels(from) : from;
   const grid = gridOf(from);
@@ -592,7 +662,14 @@ export function withElements(
     const pos = g.kind === 'pie' ? 'ctr' : g.kind === 'line' ? 't' : 'outEnd';
     const series = g.series.map((s) => {
       const { labels: _x, ...rest } = s;
-      return rest;
+      // A slice's label of a colour of its own goes with the others.
+      return (rest.points ?? []).reduce(
+        (t: Series, [i, p]) =>
+          p.labels && g.labels && p.labels.text !== undefined
+            ? withPoint(t, i, ({ labels: _l, ...own }) => own)
+            : t,
+        rest,
+      );
     });
     const { labels: _g, ...group } = g;
     out = {
@@ -955,4 +1032,60 @@ export function withoutSeries(d: ChartData, i: number): ChartData {
   }));
   const kept = { ...from, groups: groups.filter((g) => g.series.length > 0) };
   return withGrid(kept, removeSeries(gridOf(d), i));
+}
+
+// ---- the colours a chart is made in ---------------------------------------------------------------------------
+
+/** The fills ordo gives charts made in `c`, by the ways a chart comes to them: one of each kind, and a pie's kept in another. */
+function madeFills(c: ChartColours): ChartData['fills'][] {
+  const all = [fillsFor(c), fillsFor(c, FIRST_PALETTE)];
+  const pies = all.map(sliceFills);
+  return [...all, ...pies, sliceFills(paletteFor(c.ink).map((color) => ({ color })))];
+}
+const sameFills = (a: ChartData['fills'], b: ChartData['fills']) =>
+  a.length === b.length && a.every((f, i) => !f.gradient && sameColour(f.color, b[i]!.color));
+
+/** `d`, without chosen colours, as it would be made in `c`: undefined when its fills are not ones ordo gives. */
+function refilled(d: ChartData, c: ChartColours): ChartData['fills'] | undefined {
+  const ink = d.texts[0]?.color;
+  if (!ink) return undefined;
+  const track = sameColour(d.fills[0]?.color ?? ink, { ...ink, a: 0.25 });
+  const own = track ? d.fills.slice(1) : d.fills;
+  const first = own[0]?.color;
+  if (!first) return undefined;
+  const was = madeFills({ fill: first, ink });
+  const at = was.findIndex((f) => sameFills(own, f));
+  if (at < 0) return undefined;
+  const pie = at >= 2;
+  const fills = pie ? sliceFills(fillsFor(c)) : fillsFor(c);
+  return track ? [{ color: { ...c.ink, a: 0.25 } }, ...fills] : fills;
+}
+
+/**
+ * Chart `d`, made in ordo, in the colours `c` of another theme or background: its words and lines in `c.ink`, and with
+ * `fills` the colours ordo gave it in those it would give now. One that someone chose stays, and so do all in a chart whose
+ * colours are not ordo's own: only its words and lines change.
+ */
+export function inColours(d: ChartData, c: ChartColours, fills = true): ChartData {
+  const { d: own, chosen } = withoutChosen(d);
+  const ink = own.texts[0]?.color;
+  if (!ink) return d;
+  const next = fills ? refilled(own, c) : undefined;
+  const to = (x: Rgba): Rgba => {
+    if (sameColour({ ...x, a: 1 }, { ...ink, a: 1 })) return { ...c.ink, a: x.a };
+    const at = next ? own.fills.findIndex((f) => sameColour(f.color, x)) : -1;
+    return (at >= 0 && next?.[at]?.color) || x;
+  };
+  let out: ChartData = {
+    ...own,
+    fills: next ?? own.fills.map((f) => (f.color.a < 1 ? { ...f, color: to(f.color) } : f)),
+    lines: own.lines.map((l) => ({ ...l, color: to(l.color) })),
+    texts: own.texts.map((t, i) => (i < BASE_TEXTS || sameColour(t.color, ink) ? { ...t, color: c.ink } : t)),
+  };
+  out = withChosen(out, chosen);
+  const g = out.groups[0];
+  if (chartKindOf(out) === 'progress')
+    out = hasProgressLook(out) ? withProgressLook(out) : g?.series[1]?.labels ? placedLabel(out) : out;
+  else out = slicesRead(out);
+  return JSON.stringify(out) === JSON.stringify(d) ? d : out;
 }

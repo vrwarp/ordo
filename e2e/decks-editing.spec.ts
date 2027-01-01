@@ -1719,3 +1719,50 @@ test('a color under Background keeps the words readable, and Undo brings both ba
     hub.kill();
   }
 });
+
+test('the colors of a chart: one for a slice, back to automatic, and kept when the theme changes', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    await menu(page, 'Insert', 'Chart…');
+    await page.locator('[data-chart="pie"]').click();
+    await page.getByRole('button', { name: 'Done' }).click();
+    type Chart = {
+      fills: { color: { r: number; g: number; b: number }; was?: number }[];
+      texts: { color: { r: number } }[];
+    };
+    const chart = async () =>
+      (await openSlide(page)).objects.map((o) => (o as unknown as { chart?: Chart }).chart).find(Boolean)!;
+    const colors = page.getByRole('group', { name: 'Chart colors' });
+    if (!(await colors.isVisible())) await page.getByRole('button', { name: 'Format options' }).click();
+    await colors.getByRole('button', { name: 'Color of Second' }).click();
+    await page.getByRole('button', { name: 'Theme accent 4' }).first().click();
+    await page.keyboard.press('Escape');
+    const chosen = async () => (await chart()).fills.filter((f) => f.was !== undefined);
+    await expect.poll(async () => (await chosen()).length).toBe(1);
+    const [mine] = await chosen();
+    await shot(page, 'chart-colors');
+
+    const was = await chart();
+    await menu(page, 'Slide', 'Change theme…');
+    await page.getByRole('button', { name: 'Night' }).click();
+    await page.getByRole('button', { name: 'Use on every slide' }).click();
+    await expect.poll(async () => (await chart()).texts[0]!.color.r).toBe(255);
+    expect((await chart()).fills[0]).not.toEqual(was.fills[0]);
+    expect(await chosen()).toEqual([mine]);
+    await shot(page, 'chart-theme');
+    await page.keyboard.press('Control+z');
+    await expect.poll(chart).toEqual(was);
+
+    await colors.getByRole('button', { name: 'Automatic color for Second' }).click();
+    await expect.poll(async () => (await chosen()).length).toBe(0);
+  } finally {
+    hub.kill();
+  }
+});

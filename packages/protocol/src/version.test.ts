@@ -313,9 +313,11 @@ import { APP_VERSION } from './index.ts';
 // `passage.end`, and the action `biblePassage`. A 0.49.1 screen would refuse such a state, or show the slide under it.
 // 0.51.0 for QR codes: `ShapeObject.qr`, the text a code opens. A 0.50.0 editor would strip it when it saves, and the code's
 // link could not be changed any more.
+// 0.52.0 for colours chosen in a chart: `ChartFill.was` and `ChartLine.was`, which of the chart's own colours a chosen one stands in
+// for. A 0.51.0 editor would strip them when it saves, and the chosen colour could not go back, nor be told from the chart's own.
 const RECORDED = {
-  version: '0.51.0',
-  digest: '495728514b10da5683e68a67320b3fb3e8d5d03bfaca9c66fc87b00274fdfed0',
+  version: '0.52.0',
+  digest: '8819e21add03321cce92053eabf9bc4607d32e60a99e502005a96c6044bdecf4',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

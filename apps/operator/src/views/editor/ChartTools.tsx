@@ -1,6 +1,7 @@
-import type { ChartData, ShapeObject, SlideObject } from '@ordo/domain';
+import type { ChartData, Rgba, ShapeObject, SlideObject } from '@ordo/domain';
 import { type ClipboardEvent, memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
+import { ColorPill } from '../../components/ColorPicker.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { change, openChartGrid } from './editorStore.ts';
 import { useEditorOptions } from './editorTools.ts';
@@ -40,6 +41,9 @@ import {
   withProgressLook,
   PROGRESS_SHADOW,
 } from './ops/chart.ts';
+import { colourRows, withRowColor } from './ops/chartColours.ts';
+// What its charts take with them when the deck or a slide changes.
+import './ops/chartTheme.ts';
 import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 
 /*
@@ -336,8 +340,53 @@ export function ChartSection(c: ObjectSectionContext) {
           />
         </label>
       )}
+      <ChartColors c={c} d={d} />
       {hasPrefix(d) && <ProgressLookFields c={c} d={d} />}
     </fieldset>
+  );
+}
+
+/** A colour for each series, or for each slice of a pie, with the way back to the one the chart gives it. */
+function ChartColors({ c, d }: { c: ObjectSectionContext; d: ChartData }) {
+  const rows = colourRows(d);
+  const set = (i: number, color: Rgba | undefined) =>
+    c.set(
+      withChart((x) => withRowColor(x, i, color)),
+      color && `chart:${c.o.id}:color:${i}`,
+    );
+  return (
+    <div className="chart-colors" role="group" aria-label="Chart colors" data-chart-colors="">
+      <span className="small muted">Colors</span>
+      <ul>
+        {rows.map((r, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a series or slice is its place
+          <li key={i}>
+            <ColorPill
+              value={r.color}
+              alpha={false}
+              swatchOnly
+              disabled={c.readOnly}
+              ariaLabel={`Color of ${r.name}`}
+              onChange={(color) => set(i, color)}
+            />
+            <span className="ellipsis grow" title={r.name}>
+              {r.name}
+            </span>
+            {r.chosen && (
+              <button
+                type="button"
+                className="small ghost"
+                aria-label={`Automatic color for ${r.name}`}
+                title="Go back to the color the chart gives it"
+                onClick={() => set(i, undefined)}
+              >
+                Automatic
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
