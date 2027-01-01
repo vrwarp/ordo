@@ -176,7 +176,7 @@ export function SlideSoundPanel(props: {
   const notice = sound ? clipNotice('sound', m) : undefined;
   const set = (patch: SoundPatch, key?: string) => edit((s) => patchSlideSound(s, patch), key);
   return (
-    <section className="col" aria-labelledby={head}>
+    <section className="col" aria-labelledby={head} data-ed-section="sound">
       <h4 id={head}>Sound</h4>
       <div className="row">
         <span className="grow ellipsis small">{sound ? (m?.name ?? 'Missing sound') : 'None'}</span>
