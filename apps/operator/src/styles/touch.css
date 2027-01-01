@@ -133,6 +133,43 @@
     flex: 1 1 0;
     min-width: 0;
   }
+  /* Booth's goes sideways under a finger where it is wider than the screen (an upright tablet). Decks' does not. */
+  html:not(.decks-look) .editor > .toolbar.ed-toolbar-touch {
+    /* static: the reason under the bar (.ed-insert-reason) is then not cut off with the rest. */
+    position: static;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-padding-inline: 36px;
+  }
+  html:not(.decks-look) .ed-toolbar-touch > .ed-insert-reason {
+    top: auto;
+    align-self: flex-end;
+    transform: translate(-50%, calc(100% + 15px));
+  }
+  /* There is more on that side (useSideScroll): what is cut off there fades out. No room of its own: the margin takes
+     back its width and the gap. Over the row's own padding and a pixel more, so that no sliver shows at the edge. */
+  .ed-toolbar-touch[data-more~="left"]::before,
+  .ed-toolbar-touch[data-more~="right"]::after {
+    content: "";
+    position: sticky;
+    z-index: 1;
+    flex: none;
+    align-self: stretch;
+    width: 36px;
+    margin-block: -6px;
+    pointer-events: none;
+  }
+  .ed-toolbar-touch[data-more~="left"]::before {
+    left: -11px;
+    margin-right: -42px;
+    background: linear-gradient(to left, transparent, var(--bg2) 80%);
+  }
+  .ed-toolbar-touch[data-more~="right"]::after {
+    right: -11px;
+    margin-left: -42px;
+    background: linear-gradient(to right, transparent, var(--bg2) 80%);
+  }
   /* The selected object's tools float by it over the canvas pane (touchGeometry objectToolsSpot). */
   .editor .canvasbox {
     position: relative;

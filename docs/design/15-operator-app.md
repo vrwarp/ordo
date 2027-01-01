@@ -1354,7 +1354,9 @@ ungroup), Find… and 'Version N' (`components/Menu.tsx`: 44 px items, closed by
 outside or Escape, nothing on hover; its list is portalled to the body so no scrolling panel clips it, and with
 it open Tab or the Down arrow on the trigger goes to its first item, the arrows, Home and End move between the
 items, and Tab past the last closes it and goes on from the trigger; the focus moving to another control closes
-it, and a click on its padding or a disabled item leaves the focus on the list). While an object is selected its keyboard-only actions (nudge with a
+it, and a click on its padding or a disabled item leaves the focus on the list). Where the row is wider than the
+screen (an upright tablet, half a screen) Booth's goes sideways under a finger, and the edge with more behind it
+fades out; a button that the keys focus comes into view (`views/editor/page/sideScroll.ts`; owner, 2026-12-31). While an object is selected its keyboard-only actions (nudge with a
 1/10/50 px step, edit text, deselect) float in a bar just above or below it, clear of its anchors and
 rotate handle, or at the pane edge away from a box that fills the slide (`objectToolsSpot` in
 `touchGeometry.ts`); the bar overlays the pane, so the stage never moves when a selection starts. A mouse
