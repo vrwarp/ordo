@@ -481,3 +481,46 @@ test('a narrow phone: everything in the header and in the questions of Done and 
     hub.kill();
   }
 });
+
+test("the hub is away: every page of the editor says so, in a phone's words, with nothing over it", async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const { p, hub } = await opened(browser, portOf('phone-decks', 10 + phoneSlot()), makeDeck);
+  const line = p.locator('[data-hub-away]');
+  /** Whether a finger on the middle of it meets it, and nothing that lies over it. */
+  const seen = async (what: typeof line) => {
+    await expect(what).toBeInViewport({ ratio: 0.99 });
+    return what.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!top && el.contains(top);
+    });
+  };
+  try {
+    await expect(line).toHaveCount(0);
+    hub.kill();
+    await expect(line).toBeVisible({ timeout: 40_000 });
+    await expect(line).toContainText('on this phone');
+    await expect(line).not.toContainText('computer');
+    expect(await seen(line)).toBe(true);
+    expect(await seen(p.getByRole('link', { name: 'Back to decks' }))).toBe(true);
+    expect(await layoutChecks(p, 'the slides, hub away')).toEqual([]);
+    await shot(p, 'hub-away');
+
+    await part(p, 'Sunday').tap();
+    await words(p).fill('Placeholder line 1');
+    expect(await seen(line)).toBe(true);
+    expect(await seen(p.getByRole('button', { name: 'OK', exact: true }))).toBe(true);
+    expect(await seen(words(p))).toBe(true);
+    await shot(p, 'hub-away-words');
+    await tap(p, 'OK');
+    await expect(waits(p)).toBeVisible();
+
+    await hub.start();
+    await expect(line).toHaveCount(0, { timeout: 40_000 });
+    await expect(waits(p)).toBeVisible();
+  } finally {
+    hub.kill();
+  }
+});

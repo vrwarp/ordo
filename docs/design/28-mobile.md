@@ -2125,6 +2125,8 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
 - **Down to 320 px wide nothing is cut off.** Under 390 px the header gives up its gaps and Done is narrower; under 360 px Present is in
   the deck's sheet, and Italic with the other letters a tap deeper, so that what stays keeps its 44 px. A dialog is never wider than
   the screen.
+- **The hub is away**: the editor fills the screen, so the line of `HubAway.tsx` is inside it, above the header of each of its pages. It says
+  that the changes stay on this phone until Done, since nothing goes into the deck by itself (§17.4).
 - **A sheet stands on the keyboard** (`viewport.ts`, `--ph-h`), here and in Booth, so what is searched for and the button
   below a field are never behind it.
 - **The slide goes away** while the keyboard is up, which is told from `visualViewport`, and only while a field has the

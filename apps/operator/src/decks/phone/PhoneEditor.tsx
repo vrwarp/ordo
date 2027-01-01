@@ -1,5 +1,5 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppMode } from '../../components/appMode.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { useLiveIds, useResetScroll } from '../../hooks.ts';
@@ -37,7 +37,7 @@ const PhoneHistory = lazy(() => import('../../views/editor/phone/PhoneHistory.ts
  * picture; what can be changed is tapped on it or in the list under it. There is no canvas, so nothing here may load
  * Konva (test/phoneImports.test.ts). A change waits as a draft until Done.
  */
-export default function PhoneEditor({ id }: { id: string }) {
+export default function PhoneEditor({ id, notice }: { id: string; notice?: ReactNode }) {
   const p = useEditor((s) => (s.id === id ? s.draft : undefined));
   const loadError = useEditor((s) => s.loadError);
   const closed = useClosed(id);
@@ -72,6 +72,7 @@ export default function PhoneEditor({ id }: { id: string }) {
   if (!p || !slide || !opened)
     return (
       <div className="ph-ed">
+        {notice}
         <header className="ph-top">
           <Back />
         </header>
@@ -88,6 +89,7 @@ export default function PhoneEditor({ id }: { id: string }) {
   };
   return (
     <div className="ph-ed" data-phone-editor={open ? kind : boxes ? 'boxes' : 'slides'}>
+      {notice}
       {open && asText ? (
         <PhoneWords
           key={open.key}

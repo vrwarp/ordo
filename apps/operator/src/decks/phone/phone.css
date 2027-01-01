@@ -2,6 +2,16 @@
  * The deck editor on a phone (design/28 §17.3). It fills what the keyboard leaves of the screen (`--ph-h`, PhoneEditor.tsx).
  * Every control is at least 44 px each way, and every field's text 16 px, below which iOS zooms the page in.
  */
+/* ---- what is said over every page of it (HubAway.tsx) ---- */
+.ph-ed > .hub-away {
+  padding: calc(8px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px
+    max(12px, env(safe-area-inset-left));
+}
+.ph-ed > .hub-away ~ .ph-top {
+  min-height: 56px;
+  padding-top: 0;
+}
+
 /* ---- the slide ---- */
 .ph-spot {
   position: absolute;
