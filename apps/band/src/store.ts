@@ -534,6 +534,13 @@ export class Band {
   name(): string {
     return this.me?.name || 'Somebody';
   }
+  /**
+   * Said on this iPad, by the device: two people can have one name, with a PIN alone nobody has any, and what somebody
+   * says on their phone is news to their iPad on the stand.
+   */
+  saidHere(w: { dev?: string; by?: string }): boolean {
+    return w.dev ? w.dev === this.device : w.by === this.name();
+  }
   doc<K extends BandKind>(kind: K, id: string): BandData[K] | undefined {
     const d = this.docs.get(`${kind}:${id}`);
     return d && !d.gone ? dataOf(d, kind) : undefined;

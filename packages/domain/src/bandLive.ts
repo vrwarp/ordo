@@ -34,7 +34,8 @@ export type BandPos = {
   n: number;
 };
 export type BandSaid = Omit<BandChange, 'item'> & { sections?: string[] | null; skipped?: boolean };
-export type BandNext = { song: string; title: string; key?: string; by?: string; id: string };
+/** `dev`: the device that said it, as its word has it. Names are for reading: several of the band can have the same one. */
+export type BandNext = { song: string; title: string; key?: string; by?: string; dev?: string; id: string };
 /** Who leads. */
 export type BandLead = {
   id: string;
@@ -58,7 +59,13 @@ export type BandLive = {
   pos?: BandPos;
   lead?: BandLead;
   /** The last change for everyone, for "Leah set A" and its way back (ALL-13). */
-  said?: { by: string; item: string; what: 'key' | 'order' | 'note' | 'skip' | 'other'; id: string };
+  said?: {
+    by: string;
+    dev?: string;
+    item: string;
+    what: 'key' | 'order' | 'note' | 'skip' | 'other';
+    id: string;
+  };
   next?: BandNext;
 };
 
