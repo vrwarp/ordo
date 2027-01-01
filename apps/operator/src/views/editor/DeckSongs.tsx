@@ -7,7 +7,7 @@ import { useMediaLookup } from '../../hooks.ts';
 import { moveItem } from '../../lib/arrangement.ts';
 import { compareVersions, findSongs, versionsOf } from '../../lib/songVersions.ts';
 import { useLibrary } from '../../state/library.ts';
-import { toast } from '../../state/toasts.ts';
+import { dismissToast, toast } from '../../state/toasts.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { SlidePic } from './DeckTools.tsx';
 import { change, matchAgain, onlyThisOne, selectSlide, useEditor } from './editorStore.ts';
@@ -15,7 +15,6 @@ import { pasteSlides } from './ops/clipboard.ts';
 import { deckThemeOf, inThemeOf } from './ops/deckLook.ts';
 import {
   changingText,
-  linesOf,
   orderText,
   readOrder,
   setSongBackground,
@@ -26,8 +25,10 @@ import {
   type SongLookKind,
   songOrder,
   songSections,
-  songSlides,
+  slidesBySection,
+  songToAdd,
 } from './ops/deckSongs.ts';
+import { type LinesLeft, linesLeftText, linesOf } from './ops/deckLines.ts';
 import { getSlide } from './ops.ts';
 
 /** "Song…" (design/31 W14, J19, J20): one of the library's songs, put in as slides in its own look or the deck's. */
@@ -128,10 +129,10 @@ function ChosenSong({
     const deck = inThemeOf(p, after);
     const theme = deckThemeOf(p, after)?.id;
     const opts = { order, license, ...(lines ? { lines } : {}) };
-    const themed = songSlides(song, deck, { ...opts, look: 'deck' });
+    const themed = songToAdd(song, deck, { ...opts, look: 'deck' });
     return {
-      song: songSlides(song, deck, { ...opts, look: 'song' }),
-      deck: theme ? themed.map((s) => ({ ...s, theme })) : themed,
+      song: songToAdd(song, deck, { ...opts, look: 'song' }),
+      deck: theme ? { ...themed, slides: themed.slides.map((s) => ({ ...s, theme })) } : themed,
     };
   }, [p, at, song, order, license, lines]);
 
@@ -139,7 +140,7 @@ function ChosenSong({
     let ids: string[] = [];
     let full = false;
     change((d) => {
-      const r = pasteSlides(d, at, made[look]);
+      const r = pasteSlides(d, at, made[look].slides);
       ids = r.ids;
       full = !!r.full;
       return r.p;
@@ -147,15 +148,18 @@ function ChosenSong({
     if (full) toast('This section is full. Add the song to another section.', 'warn');
     if (!ids.length) return;
     selectSlide(ids[0]!);
+    const now = useEditor.getState().draft;
+    const use = now && getSlide(now, ids[0]!)?.song?.use;
+    if (use) sayLinesLeft(made[look].left, use, lines);
     onClose();
   };
-  const bg = media(made.song[0]?.backgroundMediaId ?? '');
+  const bg = media(made.song.slides[0]?.backgroundMediaId ?? '');
   const moves = bg?.kind === 'video' || (!!bg?.generated && !!motion?.enabled && motion.moving);
   const look = (kind: SongLookKind, title: string, what: string) => (
     <button type="button" disabled={bad} onClick={() => add(kind)} data-song-look={kind}>
       <b>{title}</b>
       <span className="muted small moves">{what}</span>
-      {made[kind]
+      {made[kind].slides
         .filter((s) => !s.hidden)
         .slice(0, 2)
         .map((s) => (
@@ -268,6 +272,49 @@ function ChosenSong({
         {look('deck', 'This deck’s theme', 'The colors and font of the surrounding slides')}
       </div>
     </div>
+  );
+}
+
+/** Every section of song `use` given `n` lines on a slide, and said which of them were not. */
+function putLines(use: string, n: number, anyway = false): void {
+  const s = useEditor.getState();
+  const open = s.slideId && s.draft ? getSlide(s.draft, s.slideId) : undefined;
+  let left: LinesLeft[] = [];
+  change(
+    (d) => {
+      const r = setSongLines(d, use, n, { anyway });
+      left = r.left;
+      return r.p;
+    },
+    { lockExempt: 'slide' },
+  );
+  const now = useEditor.getState().draft;
+  if (now && open && !getSlide(now, open.id)) {
+    const first = now.sections.flatMap((x) => x.slides).find((x) => x.song?.part === open.song?.part);
+    if (first) selectSlide(first.id);
+  }
+  sayLinesLeft(left, use, n);
+}
+
+/** One such message at a time: an older one would offer lines chosen before. */
+let linesSaid = 0;
+
+function sayLinesLeft(left: readonly LinesLeft[], use: string, n: number): void {
+  dismissToast(linesSaid);
+  const said = linesLeftText(left);
+  if (!said) return;
+  const deck = useEditor.getState().id;
+  linesSaid = toast(
+    said.text,
+    'warn',
+    15_000,
+    said.anyway
+      ? {
+          label: 'Change anyway',
+          // Another deck may be open by then.
+          run: () => useEditor.getState().id === deck && putLines(use, n, true),
+        }
+      : undefined,
   );
 }
 
@@ -386,27 +433,6 @@ export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Sl
     }
     return true;
   };
-  const lines = (n: number) => {
-    let skipped = 0;
-    change(
-      (d) => {
-        const r = setSongLines(d, use, n);
-        skipped = r.skipped;
-        return r.p;
-      },
-      { lockExempt: 'slide' },
-    );
-    const now = useEditor.getState().draft;
-    if (now && !getSlide(now, slide.id)) {
-      const first = now.sections.flatMap((s) => s.slides).find((s) => s.song?.part === part.part);
-      if (first) selectSlide(first.id);
-    }
-    if (skipped)
-      toast(
-        `${skipped} ${skipped > 1 ? 'sections were' : 'section was'} left as ${skipped > 1 ? 'they are' : 'it is'}: the slides differ in more than their words.`,
-        'warn',
-      );
-  };
   const steps: OrderStep[] = shown.map((x) => ({
     key: x.part,
     id: x.code,
@@ -461,9 +487,9 @@ export function DeckSongBar({ p, slide, readOnly }: { p: Presentation; slide: Sl
           }
         />
         <LinesSelect
-          value={linesOf(song.parts.flatMap((x) => x.slides))}
+          value={linesOf(slidesBySection(song.parts))}
           disabled={readOnly}
-          onChange={lines}
+          onChange={(n) => putLines(use, n)}
         />
         <Menu
           label="Look"

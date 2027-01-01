@@ -677,6 +677,20 @@ What an imported PowerPoint file brings along for new slides, as Google Slides s
   with the same title, brackets left out, or the same CCLI number; lines not in all of them are marked.
 - **Changing**: a bar above a song's slide has its order, lines per slide, look and background. The look "of the song" is
   taken from the library again; words changed in the deck stay.
+- **Lines per slide** (2027-01-01; `ops/deckLines.ts`, apart from Booth's re-flow, which stays strict): the slides of each section are
+  cut anew from all their words. Every field of a slide is placed there once. A label, hot key, stream text and where the slide came
+  from are in nobody's way; a slide that keeps just its words keeps its label, any other has none. A transition, time or
+  animation only on the first slide stays there. Another setting that differs (also the background) leaves the section as it is, and
+  the message has "Change anyway": the first slide's for all of it, a step of its own for Undo. A picture, video, shape, text box or sound of one
+  slide's own, and slides only some of which are hidden, leave it too, without that button. A slide without words stays in its place. Where
+  lines only have to be fewer, slides that differ are each cut for themselves, with what they have. Words in a box made for fewer
+  lines get smaller where they would not fit.
+- **Two languages** in two boxes are cut in step, where on every slide the lines of one go evenly into those of the other. Which boxes
+  have words and which a church's name is told from the same place on the song's other slides. In the deck's theme both languages are
+  in one box, so a later change of the lines there can part them; the lines chosen when the song is added, or before the look is
+  changed, keep them together.
+- **Checked** over the 78 songs of `reference/propresenter` (`test/deckLines.reference.test.ts`): a section stays in 10 of them at four
+  lines, 2 for a background, 8 for content in files made to try ProPresenter out.
 - **Repeats**: `followSongs` runs in the editor's `change`, beside `followLayouts`. Notes and whether a slide is hidden are each
   singing's own. A repeat deleted whole, a chorus pasted once more and a slide added to one are told apart by their keys.
 - **Locks**: the hub still gives one lock to a page. A page takes a held slide's repeats as held too (`heldBy`), so two people

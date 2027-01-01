@@ -247,3 +247,122 @@ test('multi-slide song stanzas stay locked together after setting lines per slid
     hub.kill();
   }
 });
+
+test('lines per slide of a song with ProPresenter labels and a second language, in its own look; what is in the way is said', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const a = await hubApi(PORT);
+    const made = songFromParsed(
+      parseLyrics(
+        'Verse 1\nmorning comes\nover the hill\n\nlight is here\nnight is gone\n\nChorus\nwe will sing\nall day long\n\nsing with us\nsing it out\n',
+      ),
+      { title: 'Morning Song', theme: DEFAULT_THEME },
+    );
+    const zh: Record<string, string[]> = {
+      V1: ['清晨来到\n越过山岗', '光明已临\n黑夜已过'],
+      C: ['我们歌唱\n整日不停', '同来歌唱\n放声歌唱'],
+    };
+    const song = {
+      ...made,
+      sections: made.sections.map((sec) => ({
+        ...sec,
+        slides: sec.slides.map((s, i) => ({
+          ...s,
+          label: `Slide ${i + 1}`,
+          ...(sec.short === 'C' && i ? { transition: { kind: 'crossfade', ms: 800 } } : {}),
+          objects: s.objects.flatMap((o) => [
+            { ...o, box: { x: 140, y: 120, w: 1640, h: 420, rotation: 0 } },
+            {
+              ...o,
+              id: `${o.id}-zh`,
+              text: zh[sec.short!]![i]!,
+              box: { x: 140, y: 560, w: 1640, h: 420, rotation: 0 },
+            },
+          ]),
+        })),
+      })),
+    };
+    expect((await a.post('presentations', { data: song })).ok()).toBe(true);
+    const page = await person(browser, 'Maria');
+    await page.getByRole('button', { name: /^Sermon/ }).click();
+    await expect(page.getByLabel('Deck title')).toBeVisible();
+    const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
+    const slides = async () =>
+      ((await (await a.get(`presentations/${id}`)).json()) as Presentation).sections
+        .flatMap((s) => s.slides)
+        .filter((s) => s.song)
+        .map(
+          (s) =>
+            `${s.song!.code}: ${s.objects.flatMap((o) => (o.type === 'text' ? [o.text.replace(/\n/g, ' ')] : [])).join(' | ')}`,
+        );
+    await page.getByRole('button', { name: 'Song', exact: true }).click();
+    await page
+      .locator('.song-list')
+      .getByRole('button', { name: /^Morning Song/ })
+      .click();
+    await page.locator('[data-song-look="song"]').click();
+    const verse = [
+      'V1: morning comes over the hill | 清晨来到 越过山岗',
+      'V1: light is here night is gone | 光明已临 黑夜已过',
+    ];
+    const chorus = [
+      'C: we will sing all day long | 我们歌唱 整日不停',
+      'C: sing with us sing it out | 同来歌唱 放声歌唱',
+    ];
+    await expect.poll(slides).toEqual([...verse, ...chorus]);
+
+    const lines = page.locator('[data-song-bar]').getByLabel('Lines per slide');
+    const said = page.locator('.toast', { hasText: 'left as it is' });
+    await expect(lines).toHaveValue('2');
+    const shot = (name: string) =>
+      process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined;
+    await shot('lines-2');
+
+    // The labels are in nobody's way; the chorus has a transition on its second slide, which is asked about.
+    await lines.selectOption('4');
+    const verse4 =
+      'V1: morning comes over the hill light is here night is gone | 清晨来到 越过山岗 光明已临 黑夜已过';
+    const chorus4 =
+      'C: we will sing all day long sing with us sing it out | 我们歌唱 整日不停 同来歌唱 放声歌唱';
+    await expect.poll(slides).toEqual([verse4, ...chorus]);
+    await expect(said).toContainText(
+      'Chorus was left as it is: one of its slides has a transition of its own. “Change anyway” gives it the transition of its first slide.',
+    );
+    await shot('lines-message');
+    await said.getByRole('button', { name: 'Change anyway' }).click();
+    await expect.poll(slides).toEqual([verse4, chorus4]);
+    await expect(said).toHaveCount(0);
+    await expect(lines).toHaveValue('4');
+    await shot('lines-4');
+
+    // One step back brings the chorus and its transition back; again, and it goes on.
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect.poll(slides).toEqual([verse4, ...chorus]);
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    await expect.poll(slides).toEqual([verse4, chorus4]);
+
+    await lines.selectOption('1');
+    await expect
+      .poll(slides)
+      .toEqual([
+        'V1: morning comes | 清晨来到',
+        'V1: over the hill | 越过山岗',
+        'V1: light is here | 光明已临',
+        'V1: night is gone | 黑夜已过',
+        'C: we will sing | 我们歌唱',
+        'C: all day long | 整日不停',
+        'C: sing with us | 同来歌唱',
+        'C: sing it out | 放声歌唱',
+      ]);
+    await shot('lines-1');
+    await lines.selectOption('2');
+    await expect.poll(slides).toEqual([...verse, ...chorus]);
+    await expect(said).toHaveCount(0);
+  } finally {
+    hub.kill();
+  }
+});
