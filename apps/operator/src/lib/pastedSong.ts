@@ -4,6 +4,7 @@ import {
   parseLyrics,
   parseSectionLabel,
   type Presentation,
+  songCredit,
   songFromParsed,
   type Theme,
 } from '@ordo/domain';
@@ -21,6 +22,8 @@ export function readPastedSong(raw: string): ParsedSong {
     !!l && !/^[[{(]/.test(l) && !parseSectionLabel(l) && !isChordLine(l);
   // A section or a ChordPro line first: there is no title, or `{title: …}` gives it.
   if (/^[[{(]/.test(lines[0]!) || parseSectionLabel(lines[0]!)) return parseLyrics(text);
+  // `parseLyrics` takes a line that says who wrote it, however many there are.
+  if (words(lines[0]) && lines[1] && songCredit(lines[1], true)) return parseLyrics(text);
   const titled = words(lines[0]) && (gap === 1 || gap === 2 || !!parseSectionLabel(lines[1] ?? ''));
   // The first line is sung, not a title: `parseLyrics` would take it for one.
   if (!titled) return { ...parseLyrics(`Untitled song\n\n${text}`), title: undefined };

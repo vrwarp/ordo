@@ -322,6 +322,115 @@ function sheetTop(lines: string[]): Pick<ParsedSong, 'title' | 'author' | 'key' 
   return null;
 }
 
+/** What a credit line says somebody made. */
+const MADE = '(?:words|lyrics?|text|music|tune|melody)';
+const CREDIT_BOTH = new RegExp(
+  `^${MADE}\\s*(?:and|&|\\+|/|,)\\s*${MADE}\\s*(?:by\\b\\s*:?|[:–-])\\s*(\\S.*)$`,
+  'i',
+);
+const CREDIT_COLON = new RegExp(
+  `^(?:(${MADE}|composers?|arr(?:\\.|angers?|angement)?|translat(?:ion|ors?))|(?:song)?writers?|authors?|artists?|written by)\\s*:\\s*(\\S.*)$`,
+  'i',
+);
+const CREDIT_BY = new RegExp(
+  `^(?:(${MADE}|composed|arranged|arr\\.?|translated)|written(?: and composed)?|song)\\s+by\\s+(\\S.*)$`,
+  'i',
+);
+/** Words in small letters that may stand in a list of names. */
+const AMONG_NAMES =
+  /^(?:and|by|words|lyrics|text|music|tune|arr|arranged|alt|trad|traditional|unknown|anonymous|public|domain|de|da|di|du|del|della|van|von|der|den|la|le|el|al|bin|jr|sr)$/;
+/** Words that are sung, and are in nobody's name: `Written by Your hand`. */
+const NO_NAME = /^(?:you|your|he|his|him|thy|thee|thine|the|my|our|her|us|we|it|its|all)$/i;
+
+/** Credit lines taken at one edge of a song at most. */
+const CREDITS_MAX = 12;
+
+/** Whether a text is names and nothing else. In capitals throughout, nothing tells a name from a word. */
+function onlyNames(s: string, capitals = false): boolean {
+  const words = s.match(/[\p{L}\p{M}'’.]+/gu)?.map((w) => w.replace(/\.$/, '')) ?? [];
+  if (!words.length || words.some((w) => NO_NAME.test(w))) return false;
+  if (!capitals && /\p{Lu}{3}/u.test(s) && !/\p{Ll}/u.test(s)) return false;
+  return words.every((w) => /^[\p{Lu}\p{Lo}]/u.test(w) || AMONG_NAMES.test(w));
+}
+
+/**
+ * Who made the song, where a line plainly says so: `Words and Music by …`, `Written by …`, `Music: …`, `© 2020 …`.
+ * A name alone is none: it could be sung. At an edge of the song (`names`), `Ann Example | Bo Example` is one too.
+ */
+export function songCredit(line: string, names = false): { author?: string; copyright?: string } | null {
+  const t = line.trim();
+  if (!t || t.length > LYRIC_META_MAX || parseSectionLabel(t)) return null;
+  if (/^(?:©|\(c\)\s*\d{4}|copyright\s*(?:©|\(c\)|:|\d{4}))/i.test(t))
+    return { copyright: t.replace(/^©\s*/, '') };
+  const both = CREDIT_BOTH.exec(t);
+  if (both && (onlyNames(both[1]!, true) || /[:–-]\s*$/.test(t.slice(0, -both[1]!.length))))
+    return { author: both[1]! };
+  const colon = CREDIT_COLON.exec(t);
+  if (colon) return { author: colon[1] ? t : colon[2]! };
+  // One name could be a word with a capital, and `Written By Grace Alone` a line with capitals all over.
+  const by = CREDIT_BY.exec(t);
+  if (by && / by\s/.test(t) && /\S\s+\S/.test(by[2]!) && onlyNames(by[2]!))
+    return { author: by[1] ? t : by[2]! };
+  const parts = names && t.includes('|') ? t.split('|').map((x) => x.trim()) : [];
+  if (parts.length > 1 && parts.every((x) => /\p{L}{3}/u.test(x) && onlyNames(x) && !parseSectionLabel(x)))
+    return { author: t };
+  return null;
+}
+
+/**
+ * The credit lines at the edges of a song, taken out of `lines`: under its title, before anything that is sung, and
+ * at its end, where the licence lines stand (`footed`).
+ */
+function takeCredits(
+  lines: string[],
+  titled: boolean,
+  footed: boolean,
+): { author: string[]; copyright?: string } {
+  const out: ReturnType<typeof takeCredits> = { author: [] };
+  let left = CREDITS_MAX;
+  const take = (i: number, names: boolean): boolean => {
+    if (left-- <= 0) return false;
+    const c = songCredit(lines[i]!, names);
+    if (!c) return false;
+    if (c.author) out.author.push(c.author);
+    out.copyright ??= c.copyright;
+    lines.splice(i, 1);
+    return true;
+  };
+  const sectionNext = (i: number) => !!parseSectionLabel(lines.slice(i + 1).find((l) => l.trim()) ?? '');
+  let title = titled;
+  for (let i = 0; i < lines.length; ) {
+    const t = lines[i]!.trim();
+    if (!t) i++;
+    else if (parseSectionLabel(t)) break;
+    else if (t.startsWith('{')) {
+      title ||= /^\{\s*(?:title|t)\b/i.test(t);
+      i++;
+    } else if (!title && !(songCredit(t) && CREDIT_BOTH.test(t) && sectionNext(i))) {
+      title = true;
+      i++;
+    } else if (!take(i, true)) {
+      // `By …` opens many a lyric. Right between the title and a section it is who wrote it.
+      const by = /^(?:written )?by:?\s+(\S.*)$/i.exec(t)?.[1];
+      if (!by || t.length > LYRIC_META_MAX || left <= 0 || !onlyNames(by) || !sectionNext(i)) break;
+      out.author.push(by);
+      lines.splice(i, 1);
+    }
+  }
+  const first = lines.findIndex((l) => l.trim());
+  const end: string[] = [];
+  left = CREDITS_MAX;
+  const top = out.author;
+  for (let i = lines.length - 1; i > first; i--) {
+    if (!lines[i]!.trim()) continue;
+    out.author = [];
+    if (!take(i, footed)) break;
+    end.unshift(...out.author);
+  }
+  out.author = [...top, ...end];
+  return out;
+}
+
 /** A word that a sheet pulls apart to make room for its chords, whole again: `de - clare`. */
 function joined(l: SongLine): SongLine {
   let { text, chords } = l;
@@ -507,6 +616,8 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
     Object.assign(song, rest);
     song.author ??= author;
   }
+  const credits = takeCredits(lines, !!top?.title, footer.length > 0);
+  if (credits.copyright) song.copyright ??= clip(credits.copyright, LYRIC_META_MAX);
   let lineIndex = 0;
   for (const raw of lines) {
     lineIndex++;
@@ -646,6 +757,8 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
   }
   flush();
   settle();
+  const makers = [song.author, ...credits.author].filter((a) => a !== undefined);
+  if (makers.length) song.author = clip([...new Set(makers)].join(' | '), LYRIC_META_MAX);
   if (wide > 1 && !spaced) song.flat = true;
   if (numbered) {
     const known = parseKey(song.key);
