@@ -163,3 +163,47 @@ test('header items: dividers in the grid, never live, skipped by Next and Next i
     hub.kill();
   }
 });
+
+test('the note on a song shown once stays low, however long the names are', async ({ page }) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    expect((await page.request.post(`${api}/auth/pin`, { data: { pin: '246810' } })).ok()).toBe(true);
+    const song = (title: string) =>
+      json<{ id: string }>(
+        page.request.post(`${api}/import/songselect`, {
+          data: { text: `${title}\n\nVerse 1\nPlaceholder line one\n` },
+        }),
+      );
+    const on = await song('Placeholder Song One With a Name');
+    await song('Another placeholder song with a rather long name of its own');
+    const pl = await json<{ id: string }>(
+      page.request.post(`${api}/playlists`, {
+        data: { name: 'Once', items: [{ id: 'it-1', kind: 'presentation', presentationId: on.id }] },
+      }),
+    );
+    for (const event of [
+      { k: 'goLive', playlistId: pl.id },
+      { k: 'go', cueIndex: 0, at: Date.now() },
+    ])
+      await json(page.request.post(`${api}/live/events`, { data: { id: `once-${event.k}`, event } }));
+    await page.goto(`${op}/`);
+    await page.locator('input.pin').fill('246810');
+    await page.getByRole('button', { name: 'OK' }).click();
+    await expect(page.getByRole('button', { name: 'End service' })).toBeVisible({ timeout: 20_000 });
+    await page.evaluate(() => {
+      location.hash = '#/live';
+    });
+    await page.locator('[data-live-find]').click();
+    await page.locator('.find-box').fill('rather long');
+    await expect(page.locator('.find-slides .thumb').first()).toBeVisible();
+    await page.keyboard.press('Enter');
+    const note = page.locator('[data-shown-once]');
+    await expect(note).toBeVisible();
+    // Two lines and the button; it was one word per line, and ten of them.
+    expect((await note.boundingBox())!.height).toBeLessThan(110);
+    await expect(note.locator('[data-once-back]')).toBeInViewport({ ratio: 1 });
+  } finally {
+    hub.kill();
+  }
+});
