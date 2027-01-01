@@ -11,6 +11,8 @@
  * - Closing a layer via UI (Close button, Escape, OK, backdrop) pops its history entry
  *   cleanly on the next tick — unless the close was accompanied by a forward navigation
  *   (e.g. clicking a link inside a sheet), in which case we do NOT clobber the new route.
+ * - `history.go()` lands later, not at once: a navigation made between the two (a link clicked right after
+ *   Save closed its dialog) is put back when the pop lands, or the pop would undo it.
  * - Replacing one layer with another in the same render (e.g. DeckSheet -> Version history)
  *   reuses the history slot via `replaceState` so no dead entry is left behind.
  * - If a stale/orphaned layer entry is later revisited via Back (because the user navigated
@@ -61,6 +63,13 @@ let pendingPopTimer: ReturnType<typeof setTimeout> | undefined;
  */
 let popInFlight = false;
 let popInFlightTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * The last `history.go(-n)` until it lands, however late (`popInFlight` gives up sooner): the page and the layers it
+ * pops, and `to`, the page navigated to meanwhile. The browser counts the pop from the new page's entry or from
+ * before it; either way it lands on `href` and takes the new page away, so landing there goes to `to` again.
+ */
+let poppingLayers: { href: string; ids: number[]; to?: string } | undefined;
 
 /**
  * Last observed history state & href so `popstate` can tell whether we just stepped
@@ -151,16 +160,19 @@ function clearPopInFlight(): void {
   }
 }
 
-function recordHashTransition(state: unknown): void {
+/** Returns true for a new forward navigation, false for a step to an entry that was there already. */
+function recordHashTransition(state: unknown): boolean {
   const nextHash = location.hash;
   const depthInState = readDepth(state);
+  const forward = depthInState === undefined && nextHash !== currentHash;
   if (depthInState !== undefined) {
     navDepth = depthInState;
-  } else if (nextHash !== currentHash) {
+  } else if (forward) {
     // Forward fragment navigation (`<a href="#/...">` or `location.hash = ...`):
     // browsers fire `popstate` (with null state) before `hashchange`, so treat any
     // unstamped hash change as a new forward entry and stamp its depth.
     navDepth += 1;
+    if (poppingLayers) poppingLayers.to = location.href;
     try {
       history.replaceState({ ...baseState(), [NAV_DEPTH_KEY]: navDepth }, '', location.href);
     } catch {
@@ -171,6 +183,23 @@ function recordHashTransition(state: unknown): void {
     prevHash = currentHash;
     currentHash = nextHash;
   }
+  return forward;
+}
+
+/** Our pop landed after the user had gone on to `to`: go there again, in place of the popped layers' entries. */
+function restoreNavigation(to: string): void {
+  navDepth += 1;
+  try {
+    // In the same `popstate`, before its `hashchange`: the routers never see the page in between.
+    history.pushState({ [NAV_DEPTH_KEY]: navDepth }, '', to);
+  } catch {
+    // Ignore in restricted environments.
+  }
+  prevHash = currentHash;
+  currentHash = location.hash;
+  // Layers opened on that page before a late landing lost their entries with it.
+  for (const layer of stack) if (layer.href === to) layer.needsPush = true;
+  flushDeferredPushes();
 }
 
 function onHashChange(): void {
@@ -190,7 +219,22 @@ function onPopState(event: PopStateEvent): void {
   const prevId = lastLayerId;
 
   // Update depth and hash tracking before invoking callbacks.
-  recordHashTransition(state);
+  const forward = recordHashTransition(state);
+  if (forward && poppingLayers) {
+    // A navigation overtook our `history.go(-n)`, which is still to land.
+    syncSnapshot();
+    return;
+  }
+
+  const popping = poppingLayers;
+  poppingLayers = undefined;
+  // Back onto a popped layer's own entry, long after: the pop never landed, and this is the user's Back.
+  const landed = popInFlight || currentId === undefined || !popping?.ids.includes(currentId);
+  if (popping?.to && popping.to !== popping.href && landed && location.href === popping.href) {
+    clearPopInFlight();
+    restoreNavigation(popping.to);
+    return;
+  }
 
   // This `popstate` is the completion of our own UI-close `history.go(-n)`:
   // flush any layers that opened while the pop was in flight without closing them.
@@ -270,6 +314,7 @@ function flushPendingPops(): void {
   if (marker.id !== topId) return;
 
   popInFlight = true;
+  poppingLayers = { href, ids };
   if (popInFlightTimer !== undefined) clearTimeout(popInFlightTimer);
   popInFlightTimer = setTimeout(() => {
     clearPopInFlight();
@@ -427,6 +472,7 @@ export function resetHistoryLayersForTests(): void {
     pendingPopTimer = undefined;
   }
   clearPopInFlight();
+  poppingLayers = undefined;
   if (installed && typeof window !== 'undefined') {
     window.removeEventListener('popstate', onPopState);
     window.removeEventListener('hashchange', onHashChange);
