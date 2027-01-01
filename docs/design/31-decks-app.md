@@ -285,6 +285,8 @@ prevents loss, so a lock that fails never costs work.
   and no audience window, for the journeys J10.1 to J10.6 of [prd/11](../prd/11-presenting-decks.md).
   - It is a show in everything but the window (`practiceShow`, `services/show.ts`): the same engine, keys, clicks, reload and sign-out.
     Nothing goes to the hub.
+  - Back in the editor, Undo and the text box that was open are still there, unless somebody saved the deck meanwhile (design/15 "Unsaved
+    drafts across tabs and reloads").
   - It runs a copy of the deck without the slides' own times, so every slide waits for the speaker.
   - The clock is a pure module (`decks/practiceTimes.ts`). It starts with the first slide, adds up second visits, and stands while paused.
     The run so far is in the tab's storage, so a page that is loaded again goes on, paused.
