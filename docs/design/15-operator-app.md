@@ -403,6 +403,8 @@ of an ended session or a lock too, where the Shell stays mounted.
   nobody may be there to answer (a hub update, signing out: `markBypassBeforeUnload`); and, for the service alone, a reload at
   a button of the page that says so (`reloadKnowingly`: "Reload page" of a red state, "Go to …" after "… is still live").
   Unsaved work is asked about at those buttons as before.
+- **"Sign out" asks too** ("Sign out during the service?", `state/signOut.ts`), on the same pages: the screens keep their slide,
+  but nobody can change it until someone signs in again. A phone and an edit-profile device are not asked.
 - **A browser asks only on a page somebody has used** (a click or a key since it loaded), and in its own words: the page cannot
   say why.
 - **The Electron shell** has no question of its own and would keep the window open without a word, so it asks ("Leave this

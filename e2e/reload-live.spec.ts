@@ -169,6 +169,14 @@ test('the tab is not closed in the middle of a service without a question, and a
     await expect.poll(() => hubLive(a), { timeout: 15_000 }).toBe(1);
     expect(page.isClosed()).toBe(false);
 
+    // ---- "Sign out" asks as well, and Cancel leaves the service running from here
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    const question = page.getByRole('dialog', { name: 'Sign out during the service?' });
+    await expect(question).toContainText('is live');
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    await expect(question).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'End service' })).toBeEnabled();
+
     // ---- the service ends: the tab closes without a question
     await page.getByRole('button', { name: 'End service' }).click();
     await page.locator('.backdrop button', { hasText: 'End service' }).click();

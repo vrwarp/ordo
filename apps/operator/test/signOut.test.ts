@@ -11,13 +11,21 @@ const ask = vi.hoisted(() => vi.fn());
 const logout = vi.hoisted(() => vi.fn(async () => undefined));
 const sure = vi.hoisted(() => vi.fn<(...words: unknown[]) => Promise<boolean>>());
 vi.mock('../src/components/Confirm.tsx', () => ({ choiceDialog: ask, confirmDialog: sure }));
-const app = vi.hoisted(() => ({ now: 'booth', scope: 'maria', show: false, accounts: true }));
+const app = vi.hoisted(() => ({
+  now: 'booth',
+  scope: 'maria',
+  show: false,
+  accounts: true,
+  role: 'edit',
+  phone: false,
+}));
+vi.mock('../src/lib/layout.ts', () => ({ thisIsPhone: () => app.phone }));
 vi.mock('../src/state/session.ts', () => ({
   logout,
   thisApp: () => app.now,
   scopeNow: () => app.scope,
   runsShow: () => app.show,
-  currentRole: () => 'edit',
+  currentRole: () => app.role,
   signOutForgets: () => true,
   hasAccounts: () => app.accounts,
 }));
@@ -27,6 +35,7 @@ const { markBypassBeforeUnload, setDraftJournalBackendForTests } = await import(
   '../src/state/draftJournal.ts'
 );
 const { useLive } = await import('../src/state/live.ts');
+const { useCapabilities } = await import('../src/lib/capabilities.ts');
 const { useToasts } = await import('../src/state/toasts.ts');
 const { saveForOthers } = await import('../src/state/signOut.ts');
 const { clearUnsavedRegistryForTests, upsertUnsaved } = await import('../src/state/unsaved.ts');
@@ -110,6 +119,56 @@ describe('sign out', () => {
     await guardedLogout();
     expect(logout).toHaveBeenCalledTimes(2);
     useLive.setState(was);
+  });
+
+  describe('while this page runs a live service', () => {
+    const was = useLive.getState();
+    const caps = useCapabilities.getState().caps;
+    beforeEach(() => {
+      app.role = 'operate';
+      useCapabilities.setState({ caps: { ...caps, windowManagement: true, hid: true } });
+      useLive.setState({ authority: 'hub', state: { ...was.state, mode: 'live' } });
+    });
+    afterEach(() => {
+      app.role = 'edit';
+      app.phone = false;
+      app.now = 'booth';
+      useCapabilities.setState({ caps, forced: null });
+      useLive.setState(was);
+    });
+
+    it('asks first, and stays signed in when the person does', async () => {
+      sure.mockResolvedValueOnce(false);
+      await guardedLogout();
+      expect(sure.mock.calls[0]![0]).toBe('Sign out during the service?');
+      expect(sure.mock.calls[0]![1]).toContain('is live');
+      expect(logout).not.toHaveBeenCalled();
+      sure.mockResolvedValueOnce(true);
+      await guardedLogout();
+      expect(sure).toHaveBeenCalledTimes(2);
+      expect(logout).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks nothing on a phone, on an edit-only device, for an editor, in Decks and with no service', async () => {
+      app.phone = true;
+      await guardedLogout();
+      app.phone = false;
+      useCapabilities.setState({ forced: 'edit' });
+      await guardedLogout();
+      useCapabilities.setState({ forced: null });
+      app.role = 'edit';
+      await guardedLogout();
+      app.role = 'operate';
+      app.now = 'decks';
+      app.scope = '';
+      await guardedLogout();
+      app.scope = 'maria';
+      app.now = 'booth';
+      useLive.setState({ state: { ...was.state, mode: 'idle' } });
+      await guardedLogout();
+      expect(sure).not.toHaveBeenCalled();
+      expect(logout).toHaveBeenCalledTimes(5);
+    });
   });
 
   describe('while the hub says nothing', () => {
