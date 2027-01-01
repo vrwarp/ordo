@@ -333,7 +333,8 @@ export function PlaylistEditor(props: {
   const rows = useMemo(() => playlistRows(draft.items, closed), [draft.items, closed]);
   const [copying, setCopying] = useState(false);
   const saving = outboxEntry ? outboxEntry.status : 'idle';
-  const [sel, setSel] = useState<string | undefined>(props.itemId ?? draft.items[0]?.id);
+  /** What somebody chose. Without it the first row is shown (`chosen`), and what is added goes to the end. */
+  const [sel, setSel] = useState<string | undefined>(props.itemId);
   const [addOpen, setAddOpen] = useState(false);
   const [addLoopId, setAddLoopId] = useState<string | undefined>(undefined);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -383,6 +384,11 @@ export function PlaylistEditor(props: {
   const setItem = (id: string, fn: (it: PlaylistItem) => PlaylistItem) =>
     update((p) => ({ ...p, items: changeRow(p.items, id, fn) }), `item:${id}`);
   const remove = (id: string) => update((p) => ({ ...p, items: removeRow(p.items, id) }));
+  /** Where what is added goes: after what somebody chose, else at the end. */
+  const afterChosen = () => {
+    const row = rows.find((r) => r.id === sel);
+    return row ? row.index + 1 : draft.items.length;
+  };
   const addItems = (items: PlaylistItem[], explicitLoopId?: string) => {
     const row = rows.find((r) => r.id === sel);
     const loop = explicitLoopId
@@ -400,7 +406,7 @@ export function PlaylistEditor(props: {
       if (items[0]) setSel(items[0].id);
       return;
     }
-    const at = row ? row.index + 1 : draft.items.length;
+    const at = afterChosen();
     update((p) => {
       const list = [...p.items];
       list.splice(at <= 0 ? list.length : at, 0, ...items);
@@ -751,7 +757,7 @@ export function PlaylistEditor(props: {
           onClose={() => setCopying(false)}
           onCopy={(loop) => {
             setCopying(false);
-            const at = chosen ? chosen.index + 1 : draft.items.length;
+            const at = afterChosen();
             update((p) => ({ ...p, items: p.items.toSpliced(at, 0, loop) }));
             setSel(loop.id);
           }}
@@ -1186,7 +1192,7 @@ export function PlaylistEditor(props: {
       onAddLoop={(part) => {
         const loop = part ? serviceLoop(part, draft, music) : newLoop();
         // What comes before the service comes first.
-        const at = part === 'before' ? 0 : part || !chosen ? draft.items.length : chosen.index + 1;
+        const at = part === 'before' ? 0 : part ? draft.items.length : afterChosen();
         update((p) => ({ ...p, items: p.items.toSpliced(at, 0, loop) }));
         setSel(loop.id);
       }}
