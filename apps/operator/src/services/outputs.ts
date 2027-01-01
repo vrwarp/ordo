@@ -356,7 +356,9 @@ export class OutputWindows {
   async relaunch(): Promise<void> {
     if (useLaunch.getState().busy) return;
     if (isSingleScreenBooth(capabilities()) && !useLaunch.getState().simulated) {
-      this.closeAll();
+      // Launch opens the audience only, so only that one closes: a stage opened here stays.
+      const primary = primaryAudienceOutput(settings().outputs);
+      if (primary) this.closeOne(primary.id);
       await this.openAll(false);
       return;
     }
@@ -387,6 +389,16 @@ export class OutputWindows {
     this.closeAll();
     await sleep(500);
     await this.openAll(false);
+  }
+
+  /**
+   * Relaunch under Stage on a device that opens one screen (a tablet in Booth mode): Launch there is the audience's
+   * alone, so the stage is opened by itself, as Setup's Open does.
+   */
+  async relaunchStage(o: Output): Promise<void> {
+    if (!(await this.mayTakeOver([o]))) return;
+    this.closeOne(o.id);
+    if (this.openOne(o, this.currentScreenInfo(), 0, true)) markLaunched(true);
   }
 
   /** Enabled outputs this page holds no WindowProxy for. */
@@ -602,5 +614,6 @@ export function installOutputWindows(ctl: Controller): OutputWindows {
   });
   ctl.hooks.launch = () => void current?.launch();
   ctl.hooks.relaunch = () => void current?.relaunch();
+  ctl.hooks.relaunchStage = (o) => void current?.relaunchStage(o);
   return current;
 }
