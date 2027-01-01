@@ -6,7 +6,14 @@ import {
   DEFAULT_SURFACES,
   upgradeStoredSurfaces,
 } from '@ordo/domain';
-import type { AccessMap, LibraryDelta, LibrarySnapshot, Settings } from '@ordo/protocol';
+import { NO_ANSWER } from '@ordo/client';
+import type {
+  AccessMap,
+  LibraryDelta,
+  LibrarySnapshot,
+  LibrarySnapshotDelta,
+  Settings,
+} from '@ordo/protocol';
 import { ACCESS_KINDS, applyLibraryDelta, fromSnapshot, type LibraryData } from '../lib/libraryData.ts';
 import { LIB_KEYS, type LibKey, type LibOp, type LibPatch } from './protocol.ts';
 
@@ -189,6 +196,8 @@ function diffAccess(a: AccessMap | undefined, b: AccessMap): AccessPatch | undef
 
 export type LibraryStoreDeps = {
   fetchSnapshot(): Promise<LibrarySnapshot>;
+  /** What changed after `since`, or the whole library where the hub cannot say (`GET /library/snapshot?since=`). */
+  fetchChanges?(since: number, signal: AbortSignal): Promise<LibrarySnapshotDelta | LibrarySnapshot>;
   fetchSettings(): Promise<Settings>;
   cacheGet(): Promise<LibraryData | undefined>;
   cacheSet(d: LibraryData): Promise<void>;
@@ -200,6 +209,12 @@ export type LibraryStoreDeps = {
   clearTimer?: (t: unknown) => void;
 };
 
+/** What stands between this page and the hub can answer in its place: a sign-in page of the network, for one. */
+function isHubs(a: LibrarySnapshot | LibrarySnapshotDelta): void {
+  const ok = Number.isInteger(a?.seq) && Array.isArray('changes' in a ? a.changes : a.presentations);
+  if (!ok) throw new Error(NO_ANSWER);
+}
+
 /**
  * The core worker's library: hub snapshot, `library.delta` updates, local writes from the UI, and the
  * IndexedDB copy used when the hub is unreachable at startup (design/15, design/17).
@@ -208,6 +223,8 @@ export class LibraryStore {
   data: LibraryData = emptyLibrary();
   source: 'none' | 'cache' | 'hub' = 'none';
   error?: string;
+  /** Why the last read of the whole library failed. */
+  private failure?: unknown;
   /** Bumped on every change; the main thread's read model carries the same number. */
   rev = 0;
   private persistTimer?: unknown;
@@ -282,6 +299,7 @@ export class LibraryStore {
       this.during = [];
       try {
         const snap = await this.deps.fetchSnapshot();
+        isHubs(snap);
         let data = fromSnapshot(snap);
         data.settings = withDefaults(snap.settings);
         // Waits for the copy's tokens: deltas that come meanwhile go on top below, with the others.
@@ -298,6 +316,7 @@ export class LibraryStore {
         }
         data.settings = withDefaults(data.settings);
         this.error = undefined;
+        this.failure = undefined;
         // The hub's snapshot follows the API calls behind any early local write: it already holds them.
         this.early = [];
         this.set(data, 'hub');
@@ -305,6 +324,7 @@ export class LibraryStore {
         if (refetchSettings) void this.refetchSettings();
       } catch (e) {
         this.error = e instanceof Error ? e.message : String(e);
+        this.failure = e;
         if (this.source === 'none') await this.loadCached();
         this.deps.onChange();
       } finally {
@@ -313,6 +333,33 @@ export class LibraryStore {
       }
     })();
     return this.loading;
+  }
+
+  /**
+   * What changed at the hub since the last read, asked for while no socket brings it (`ChangesPoll`), and taken as the
+   * deltas that the socket would have brought. `again`: something changed here meanwhile (a save that came back), and the
+   * answer may be older than that.
+   */
+  async catchUp(signal: AbortSignal): Promise<'taken' | 'again'> {
+    // Nothing of this hub's yet to add the changes to, or the whole library is on its way.
+    if (this.source !== 'hub' || this.loading || !this.deps.fetchChanges) {
+      await (this.loading ?? this.load());
+      if (this.failure) throw this.failure;
+      return 'taken';
+    }
+    const at = this.rev;
+    const a = await this.deps.fetchChanges(this.data.seq, signal);
+    isHubs(a);
+    if (signal.aborted || this.loading || this.rev !== at) return 'again';
+    if (!('changes' in a)) {
+      const data = { ...fromSnapshot(a), settings: withDefaults(a.settings), jobs: this.data.jobs };
+      this.set(data, 'hub');
+      this.persist();
+      return 'taken';
+    }
+    if (a.changes.length) this.applyDelta({ t: 'library.delta', v: 1, changes: a.changes });
+    if (a.seq !== this.data.seq) this.set({ ...this.data, seq: a.seq }, this.source);
+    return 'taken';
   }
 
   applyDelta(d: LibraryDelta): void {

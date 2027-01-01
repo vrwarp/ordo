@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HubClock } from './clock.ts';
-import { AUTH_RETRY_MS, HubConnection, IDLE_PING_MS, LIVE_LOST_MS, LIVE_PING_MS, STALL_MS } from './hub.ts';
+import {
+  ATTEMPT_GRACE_MS,
+  ATTEMPT_MAX_MS,
+  ATTEMPT_MS,
+  AUTH_RETRY_MS,
+  HubConnection,
+  IDLE_PING_MS,
+  LIVE_LOST_MS,
+  LIVE_PING_MS,
+  STALL_MS,
+} from './hub.ts';
 import { FakeWebSocket, installFakeWebSocket, lastSocket, welcome } from './__tests__/fakes.ts';
 
 function connect(opts: Partial<ConstructorParameters<typeof HubConnection>[0]> = {}) {
@@ -330,6 +340,186 @@ describe('HubConnection liveness', () => {
     const ws2 = lastSocket();
     ws2.open();
     expect(ws2.sent[0]).toMatchObject({ t: 'hello', role: 'output', lastSeq: 9 });
+  });
+});
+
+describe('HubConnection gives up an attempt that gets no welcome', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    installFakeWebSocket();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const sockets = () => FakeWebSocket.instances.length;
+
+  it('a handshake nobody answers: discarded after ATTEMPT_MS, and the next attempt gets through', () => {
+    const { hub, statuses, lost } = connect();
+    const ws = lastSocket();
+    vi.advanceTimersByTime(ATTEMPT_MS - 1);
+    expect(ws.closed).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(ws.closed).toBe(true);
+    expect(sockets()).toBe(1);
+    vi.advanceTimersByTime(500);
+    expect(sockets()).toBe(2);
+    // What the old one still does is not heard.
+    ws.finishClose();
+    welcome(lastSocket());
+    expect(hub.connected).toBe(true);
+    vi.advanceTimersByTime(ATTEMPT_MAX_MS - 1000);
+    expect(sockets()).toBe(2);
+    // An attempt that failed is no hub loss: nobody was told of one.
+    expect(statuses).toEqual([true]);
+    expect(lost).toEqual([]);
+    hub.stop();
+  });
+
+  it('an open socket that stays silent: the time is counted from the start of the attempt, not from the open', () => {
+    const { hub } = connect();
+    const ws = lastSocket();
+    vi.advanceTimersByTime(ATTEMPT_MS - 2000);
+    ws.open();
+    vi.advanceTimersByTime(1999);
+    expect(ws.closed).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(ws.closed).toBe(true);
+    hub.stop();
+  });
+
+  it('a welcome just in time keeps the socket', () => {
+    const { hub } = connect();
+    vi.advanceTimersByTime(ATTEMPT_MS - 1);
+    welcome(lastSocket());
+    vi.advanceTimersByTime(5000);
+    expect(hub.connected).toBe(true);
+    expect(sockets()).toBe(1);
+    hub.stop();
+  });
+
+  it('a hub that needs longer than one attempt gets longer each time, up to ATTEMPT_MAX_MS, until a welcome', () => {
+    const { hub } = connect();
+    const given: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const ws = lastSocket();
+      const n = sockets();
+      const began = Date.now();
+      while (!ws.closed) vi.advanceTimersByTime(100);
+      given.push(Date.now() - began);
+      while (sockets() === n) vi.advanceTimersByTime(1);
+    }
+    expect(given).toEqual([ATTEMPT_MS, 2 * ATTEMPT_MS, ATTEMPT_MAX_MS, ATTEMPT_MAX_MS, ATTEMPT_MAX_MS]);
+    // 25 s for a welcome is too slow for the first attempt, and not for this one.
+    vi.advanceTimersByTime(25_000);
+    welcome(lastSocket());
+    expect(hub.connected).toBe(true);
+    lastSocket().finishClose();
+    vi.advanceTimersByTime(500);
+    const ws = lastSocket();
+    vi.advanceTimersByTime(ATTEMPT_MS);
+    expect(ws.closed).toBe(true);
+    hub.stop();
+  });
+
+  it('a timer that comes late (this thread was blocked, the tab frozen) lets the queued answer be read first', () => {
+    const { hub } = connect();
+    const ws = lastSocket();
+    vi.setSystemTime(Date.now() + 60_000);
+    vi.advanceTimersByTime(ATTEMPT_MS);
+    expect(ws.closed).toBe(false);
+    welcome(ws);
+    vi.advanceTimersByTime(ATTEMPT_GRACE_MS + 1000);
+    expect(hub.connected).toBe(true);
+    expect(sockets()).toBe(1);
+    hub.stop();
+  });
+
+  it('a timer that is late every time (a throttled tab) is put off once only', () => {
+    const { hub } = connect();
+    const ws = lastSocket();
+    vi.setSystemTime(Date.now() + 50_000);
+    vi.advanceTimersByTime(ATTEMPT_MS);
+    expect(ws.closed).toBe(false);
+    vi.setSystemTime(Date.now() + 50_000);
+    vi.advanceTimersByTime(ATTEMPT_GRACE_MS);
+    expect(ws.closed).toBe(true);
+    hub.stop();
+  });
+
+  it('a refused attempt whose close never comes is given up at the slow pace of a refusal', () => {
+    const { hub } = connect();
+    const ws = lastSocket();
+    ws.open();
+    ws.receive({ t: 'bye', v: 1, reason: 'unauthorized' });
+    vi.advanceTimersByTime(ATTEMPT_MS);
+    expect(ws.closed).toBe(true);
+    expect(hub.authBlocked).toBe(true);
+    vi.advanceTimersByTime(AUTH_RETRY_MS - 1);
+    expect(sockets()).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(sockets()).toBe(2);
+    hub.stop();
+  });
+
+  it('no timer is left after stop(), nor after superseded; kick() and a close replace it', () => {
+    const a = connect().hub;
+    a.stop();
+    expect(vi.getTimerCount()).toBe(0);
+
+    const b = connect().hub;
+    const ws = lastSocket();
+    ws.open();
+    ws.receive({ t: 'bye', v: 1, reason: 'superseded' });
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    expect(lastSocket()).toBe(ws);
+    b.stop();
+
+    const c = connect().hub;
+    c.kick();
+    expect(vi.getTimerCount()).toBe(1); // the reconnect
+    vi.advanceTimersByTime(500);
+    expect(vi.getTimerCount()).toBe(1); // the new attempt
+    lastSocket().finishClose();
+    expect(vi.getTimerCount()).toBe(1);
+    c.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('resume() leaves an attempt under way alone, with its one timer', () => {
+    const { hub } = connect();
+    const ws = lastSocket();
+    vi.advanceTimersByTime(4000);
+    hub.resume();
+    expect(lastSocket()).toBe(ws);
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(ATTEMPT_MS - 4000);
+    expect(ws.closed).toBe(true);
+    hub.stop();
+  });
+
+  it('retry() starts anew at once, and does nothing while connected, stopped or refused', () => {
+    const { hub, statuses } = connect();
+    const stalled = lastSocket();
+    hub.retry();
+    expect(stalled.closed).toBe(true);
+    expect(sockets()).toBe(2);
+    expect(vi.getTimerCount()).toBe(1);
+    lastSocket().finishClose();
+    hub.retry(); // during the wait for the next attempt
+    expect(sockets()).toBe(3);
+    expect(vi.getTimerCount()).toBe(1);
+    welcome(lastSocket());
+    hub.retry();
+    expect(sockets()).toBe(3);
+    expect(statuses).toEqual([true]);
+    lastSocket().receive({ t: 'bye', v: 1, reason: 'unauthorized' });
+    lastSocket().finishClose();
+    hub.retry();
+    expect(sockets()).toBe(3);
+    hub.stop();
+    hub.retry();
+    expect(sockets()).toBe(3);
   });
 });
 

@@ -131,7 +131,8 @@ export function stillItem(): MenuItem[] {
 const SAVE_MS = 4000;
 export const hubAway = (): boolean => {
   const s = useLive.getState();
-  return !s.hubConnected && !s.hubRefused && !DEMO && !isLocalTransport();
+  // A network that only blocks live updates: the deck is saved and its files come, as ever.
+  return !s.hubConnected && !s.hubAnswers && !s.hubRefused && !DEMO && !isLocalTransport();
 };
 export const savedInTime = (saving: Promise<boolean>): Promise<boolean | 'silent'> =>
   Promise.race([saving, new Promise<'silent'>((r) => setTimeout(() => r('silent'), SAVE_MS))]);

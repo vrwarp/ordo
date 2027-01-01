@@ -22,6 +22,7 @@ import { endShow, resumeShow, useShow, useStillBackgrounds, venueMoves } from '.
 import { thumbs } from '../services/thumbs.ts';
 import { installUpdateGuard, useUpdate } from '../services/update.ts';
 import { journalLeaving, setDraftScope, shouldBypassBeforeUnload } from '../state/draftJournal.ts';
+import { askWhenSavesDiffer } from '../state/hubSaid.ts';
 import { useLive } from '../state/live.ts';
 import { useLibrary } from '../state/library.ts';
 import { offerDraftRecovery, resetDraftRecovery } from '../state/recoveryGate.ts';
@@ -40,7 +41,7 @@ import { downloadItems } from './download.ts';
 import { useGuestMode } from './guest/guestMode.ts';
 import { Home } from './Home.tsx';
 import { HereShow } from './HereShow.tsx';
-import { HubAway } from './HubAway.tsx';
+import { HubAway, PhoneHubAway } from './HubAway.tsx';
 import { useImporting } from './importing.ts';
 import { keepItems, useShowPageKept } from './keep.ts';
 import {
@@ -298,6 +299,7 @@ function Shell({
   // Which decks the service at the church locks (GET /live/summary).
   useEffect(() => (signedOut || guest ? undefined : watchVenueLive('edit')), [signedOut, guest]);
   useEffect(() => (guest ? undefined : saveForOthers()), [guest]);
+  useEffect(() => (guest ? undefined : askWhenSavesDiffer(() => controller()?.core.hubAsk())), [guest]);
   useEffect(() => {
     if (!signedOut) void checkBibleOn();
   }, [signedOut]);
@@ -359,9 +361,7 @@ function Shell({
   // The phone's editor fills the screen, over what the page says: it takes the line about the hub in.
   const waiting = !attempted && !timedOut;
   const phoneEditor = !waiting && route.name === 'edit' && phone;
-  const hubAway = !signedOut && !guest && route.name !== 'present' && route.name !== 'print' && (
-    <HubAway home={route.name === 'home'} phone={phone} />
-  );
+  const hubAway = !signedOut && !guest && <PhoneHubAway />;
   let body: ReactNode;
   if (waiting)
     body = (
@@ -402,6 +402,7 @@ function Shell({
             q={q}
             onSearch={setQ}
             guest={guest}
+            signedOut={signedOut}
             onExitGuest={onExitGuest}
             onDropoff={!guest && !phone ? () => setDropoffOpen(true) : undefined}
           />
@@ -417,7 +418,6 @@ function Shell({
             ● Presenting now. Return to presenter view
           </a>
         )}
-        {!phoneEditor && hubAway}
         <div className="page">
           <ErrorBoundary
             key={route.name}
@@ -531,6 +531,7 @@ function TopBar({
   q,
   onSearch,
   guest = false,
+  signedOut,
   onExitGuest,
   onDropoff,
 }: {
@@ -539,6 +540,7 @@ function TopBar({
   q: string;
   onSearch: (q: string) => void;
   guest?: boolean;
+  signedOut: boolean;
   onExitGuest?: (clear?: boolean) => void;
   onDropoff?: () => void;
 }) {
@@ -602,7 +604,7 @@ function TopBar({
           onChange={(e) => onSearch(e.target.value)}
         />
       )}
-      <span className="spacer" />
+      <span className="spacer">{!guest && !signedOut && <HubAway phone={phone} />}</span>
       {onDropoff && route.name !== 'import' && route.name !== 'people' && (
         <button type="button" className="ghost" data-dropoff-open onClick={onDropoff}>
           Drop-off

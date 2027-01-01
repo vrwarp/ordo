@@ -511,10 +511,15 @@ What differs from §3, and why:
   live view, Settings or Setup, and nothing outside imports Decks), not by a `DECKS_FORBIDDEN` bundle list.
 - **W2.** On a hub with accounts Decks also lists a person's own songs while Booth does not have them, which are otherwise in no list at all.
 - **W4, a deck that was left.** Unsaved work is saved from every page of Decks, not only from the deck's own (`decks/unsavedDecks.ts`): whoever
-  goes home right after the last word loses nothing. Its card says "Not saved yet" until then, and with the hub away a line on
-  every page says that changes are kept on this computer (`decks/HubAway.tsx`; on a phone they stay on the phone until Done, and the
-  line is inside its editor). What cannot be saved by itself, because the deck is
+  goes home right after the last word loses nothing. Its card says "Not saved yet" until then. What cannot be saved by itself, because the deck is
   gone or may only be viewed now, is offered as a copy.
+- **The connection is said where "Saved" is** (`state/hubSaid.ts`, `components/HubSaid.tsx`), three seconds after it went, so a hub that
+  restarts says nothing. "Saved · Updates paused": no live updates, while the hub answers and decks are saved (design/17 "Decks
+  without live updates"). "Offline" and "Offline · Not saved yet": no hub. A (?) beside the words opens a dialog on whether the
+  work is safe, what still works and what to do, with "Try again now". While updates are paused the (?) stays through "Saving…". What is
+  said when signed out and of a deck that is closed has no (?). Home and the other pages say it in the top bar, in room that is always
+  there; a tablet's editor hangs it under its full row. Nothing moves. Practice and the presenter view say nothing. A
+  save that goes otherwise than the last answer of the hub has the hub asked at once. The phone's editor keeps its line (design/28 §17.8).
 - **A page that could not be downloaded.** Decks' pages and windows come from the page registry's `chunk` (`decks/pages.tsx`, design/24), so
   Try again loads one again, or reloads Decks where the browser keeps the failure. It does not reload while a show is on, and says so; only the presenter
   view itself does, as a show cannot be driven without it, and only where the show goes on after a reload (another screen, a window, a TV). What is
