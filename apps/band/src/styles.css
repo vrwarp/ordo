@@ -86,7 +86,7 @@ small {
   min-height: 100%;
   background: var(--bg);
   color: var(--ink);
-  padding-bottom: calc(110px + env(safe-area-inset-bottom));
+  padding-bottom: max(110px + env(safe-area-inset-bottom), var(--says, 0px));
 }
 .page.mid {
   display: grid;
@@ -468,6 +468,14 @@ button.ans[data-ready="no"] {
   flex: 1;
   min-height: 0;
   position: relative;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+/* What lies under the messages is pulled up from there. The paper keeps its size and its place as they come and go. */
+.chart main::after {
+  content: "";
+  display: block;
+  height: var(--says, 0px);
 }
 .flow {
   height: 100%;
@@ -669,12 +677,29 @@ b > sup {
 }
 
 /* What it says */
-.say {
+.says {
   position: fixed;
   z-index: 5;
-  left: max(16px, env(safe-area-inset-left));
-  right: max(16px, env(safe-area-inset-right));
-  bottom: calc(14px + env(safe-area-inset-bottom));
+  inset: auto 0 0;
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px max(16px, env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  /* Beside them one touches the page. */
+  pointer-events: none;
+}
+.says:empty {
+  display: none;
+}
+.say {
+  flex: none;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -683,7 +708,7 @@ b > sup {
   border-radius: 14px;
   background: var(--sand);
   color: var(--earth);
-  box-shadow: 0 10px 34px #000b;
+  box-shadow: 0 4px 14px #0009;
 }
 .say p {
   flex: 1 1 260px;
@@ -849,6 +874,31 @@ label {
   padding: 16px 20px;
 }
 
+/* An iPad upright: what stands beside the title is narrower. */
+@media (min-width: 701px) and (max-width: 900px) {
+  .chart header {
+    gap: 8px;
+    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  }
+  .chart header .bt {
+    padding-inline: 10px;
+  }
+  .chart .tt h1 {
+    font-size: 1.2rem;
+  }
+  .chart .bpm {
+    width: 70px;
+    padding: 0 2px;
+  }
+  .chart .key {
+    width: 96px;
+  }
+  .chart .fo {
+    width: 160px;
+    padding: 0 10px;
+    font-size: 0.9rem;
+  }
+}
 @media (max-width: 700px) {
   .chart header {
     flex-wrap: wrap;

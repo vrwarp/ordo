@@ -127,6 +127,8 @@ export function PdfPages(p: {
         data-pdf={p.pdf.name}
         onScroll={() => {
           const el = box.current!;
+          // It was pulled up from under a message: the place it turned to is at the top again.
+          if (Date.now() - auto.current <= 400) el.parentElement!.scrollTop = 0;
           setNear(pageAt(el.scrollTop + el.clientHeight * 0.3));
           if (Date.now() - auto.current > 400) p.onScroll(true);
         }}

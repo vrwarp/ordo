@@ -121,8 +121,10 @@ export function App() {
       <>
         <Welcome />
         {said && (
-          <div className="say bad" role="alert">
-            <p>{said}</p>
+          <div className="says">
+            <div className="say bad" role="alert">
+              <p>{said}</p>
+            </div>
           </div>
         )}
       </>
