@@ -587,6 +587,8 @@ What people who come from Google Slides missed in the editor (owner, 2026-12-24)
   list it indents. It used to take the keys to the speaker notes while the caret stayed on the slide.
 - **Tab with nothing typed in** selects the slide's next thing, Shift+Tab the one before (`tabSelection`; design/15 "Accessibility").
 - **Written bullets** ("• One") lose the bullet where they are pasted into a paragraph that has its own (`pasteRichText`; also in Booth).
+- **A new text box** shrinks its words to fit, as the boxes of the layouts do: + Text, words pasted on the slide, a special character and
+  the phone's (`newText`'s `shrink`). Boxes from before stay as they are, and so do WordArt, callouts and Booth's.
 - **Several slides** (`slidePicks.ts`), the grid, own guides, automatic lists (`autoList.ts`), Paint format, even spacing, special
   characters, the shortcut list (Ctrl+/) and picture descriptions are in Decks on a computer; Booth's editor keeps what it had.
 

@@ -319,7 +319,7 @@ test('Tab on the slide goes through its boxes, Enter types in one, and after the
   }
 });
 
-test('a pasted list has one bullet a line', async ({
+test('a pasted list has one bullet a line, and a new text box holds what is typed in it', async ({
   browser,
 }) => {
   const hub = HubProcess.fresh(PORT);
@@ -345,6 +345,7 @@ test('a pasted list has one bullet a line', async ({
     await page.keyboard.press('Control+A');
     await page.keyboard.type('- Placeholder');
     await expect.poll(async () => (await box()).paras?.[0]?.bullet?.char).toBe('•');
+    expect((await box()).style).toMatchObject({ autofit: 'shrink' });
     for (const html of ['', '<p>• One</p><p>• Two</p>']) {
       await page.keyboard.press('Control+A');
       await page.keyboard.type('x');

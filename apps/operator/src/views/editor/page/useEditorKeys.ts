@@ -228,7 +228,7 @@ export function useEditorKeys({
           : null
         : (html && htmlToRichText(html, curTheme.textBoxDefaults)) || (plain ? { text: plain } : null);
       if (richSlice?.text.trim()) {
-        const baseObj = newText(curTheme, '');
+        const baseObj = newText(curTheme, '', !!deckKeys.current);
         const { object } = pasteRichText(baseObj, 0, 0, richSlice);
         addToSlide(st.slideId, object);
         return true;

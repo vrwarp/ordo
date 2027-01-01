@@ -702,7 +702,7 @@ export function EditorView({
   };
   const insertAction = (kind: InsertKindId) => {
     if (insertWhyNow()) return;
-    if (kind === 'text') insertObjects([newText(theme, 'Your words')]);
+    if (kind === 'text') insertObjects([newText(theme, 'Your words', app.decks)]);
     else if (kind === 'image' || kind === 'video') {
       setStageLens('canvas');
       if (kind === 'image') setImagePick(true);
@@ -1314,7 +1314,7 @@ export function EditorView({
           onClose={() => setDeckTool(undefined)}
           onInsert={(c) =>
             insertCharacters(c, () => {
-              insertObjects([newText(theme, c)], { edit: true });
+              insertObjects([newText(theme, c, app.decks)], { edit: true });
               putCaret(c.length, c.length, false);
             })
           }
