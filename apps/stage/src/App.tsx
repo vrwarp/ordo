@@ -430,7 +430,9 @@ export function App(props: { host: StageHost }) {
             className={`media-remaining${remaining.overdue ? ' overdue' : ''}`}
             dim={!remaining.running}
           >
-            <span className="timer-label">{remaining.label}</span> {remaining.value}
+            <span className="named-time">
+              <span className="timer-label">{remaining.label}</span> <span>{remaining.value}</span>
+            </span>
           </PropText>
         ) : null}
         {layout.messages ? <Messages prop={layout.messages} shown={shownMsgs} /> : null}
