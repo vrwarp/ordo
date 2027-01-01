@@ -3,6 +3,7 @@ import {
   type BandSection,
   chartGroups,
   hasWords,
+  keyBy,
   movesWithKey,
   oneLanguage,
   parseKey,
@@ -64,6 +65,8 @@ export const Lines = memo(function Lines(p: {
   words?: boolean;
   brief?: boolean;
   lang?: 'both' | 'han' | 'other';
+  /** On paper with a capo, a change of key names the key that sounds as well. */
+  sounds?: boolean;
 }) {
   let lines = readChart(p.section.lines, p.from, p.read, p.began);
   if (p.lang && p.lang !== 'both') lines = oneLanguage(lines, p.lang);
@@ -77,7 +80,11 @@ export const Lines = memo(function Lines(p: {
           // biome-ignore lint/suspicious/noArrayIndexKey: a line has no name of its own
           <Fragment key={i}>
             {l.note && <div className="dir">{l.note}</div>}
-            {l.key && <div className="dir">Key: {l.key}</div>}
+            {l.key && (
+              <div className="dir">
+                Key: {p.sounds && p.read.capo ? `${keyBy(l.key, p.read.capo)}: read ${l.key}` : l.key}
+              </div>
+            )}
             {l.bars ? (
               <Bars l={l} />
             ) : (

@@ -14,6 +14,7 @@ import {
   openSet,
   openSong,
   PHONE,
+  pdfOf,
   pill,
   say,
   setKey,
@@ -367,6 +368,104 @@ test('W8 W16 With a capo the keys are those on the page; what is added leaves a 
     await button(lena, 'For everyone').click();
     await expect(chart(lena).locator('[data-step="4"] .h')).toContainText('Up to');
     await expect(chart(lena).locator('[data-step="3"] .h')).not.toContainText('Up to');
+  });
+});
+
+test('W23 Paper is in the key its person reads, and in the band’s for anybody else', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const song = (title: string) =>
+    w.ask<{ id: string; sections: { id: string }[] }>(w.admin, 'POST', 'import/songselect', {
+      text: `{title: ${title}}\n{key: D}\n\n{comment: Verse 1}\n[D]One and [G]two\n{keychange: E}\n[E]Three and [A]four\n\n{comment: Chorus}\n[E]Five and [A]six\n`,
+    });
+  const rise = await song('Rise on Paper');
+  const twice = await song('Twice on Paper');
+  const [verse, chorus] = rise.sections.map((x) => x.id);
+  await w.ask(w.admin, 'POST', 'playlists', {
+    name: 'On paper',
+    serviceDate: dayOf(),
+    serviceTime: '10:00',
+    items: [
+      {
+        id: someId(),
+        kind: 'presentation',
+        presentationId: w.songs.well.id,
+        band: { rises: [{ at: 2, by: 2 }] },
+      },
+      { id: someId(), kind: 'presentation', presentationId: rise.id, sections: [verse, chorus, verse] },
+      { id: someId(), kind: 'presentation', presentationId: twice.id, band: { rises: [{ at: 1, by: 2 }] } },
+    ],
+  });
+  const ada = await w.ipad(browser, 'Ada', 'Guitar');
+  await openSet(ada, 'On paper');
+  await ada.evaluate(() => {
+    window.print = () => {};
+  });
+  const own = ada.getByRole('group', { name: 'Only me: the key I read' });
+  const sheet = (i: number) => ada.locator('.paper article').nth(i);
+  const key = (i: number) => sheet(i).locator('.meta b');
+  const part = (i: number, n: number) => sheet(i).locator('.body section').nth(n);
+  const chord = (i: number, n: number) => part(i, n).locator('b:not(:empty)').first();
+  const toSet = () => ada.getByRole('button', { name: '☰ Set' }).click();
+  for (const title of ['It Is Well', 'Rise on Paper', 'Twice on Paper']) {
+    await openSong(ada, title);
+    await keyOn(ada).click();
+    await button(ada, 'Capo 2 (C)').click();
+    if (title === 'It Is Well') await own.getByRole('button', { name: 'G', exact: true }).click();
+    await ada.locator('dialog.sheet').getByRole('button', { name: 'Close', exact: true }).click();
+    await toSet();
+  }
+  await test.step('her own key with her capo, and the band’s beside it', async () => {
+    await more(ada, 'Print');
+    await expect(key(0)).toHaveText('A, capo 2: read G · Band: D');
+    await expect(chord(0, 0)).toHaveText('G');
+    await expect(key(1)).toHaveText('D, capo 2: read C');
+    await expect(chord(1, 0)).toHaveText('C');
+  });
+  await test.step('a key change is named where it is', async () => {
+    await expect(part(0, 2).locator('h3')).toContainText('Up to B: read A');
+    await expect(part(0, 3).locator('h3')).not.toContainText('Up');
+    await expect(chord(0, 2)).toHaveText('A');
+    await expect(part(1, 0).locator('.dir')).toHaveText('Key: E: read D');
+    await expect(chord(1, 1)).toHaveText('D');
+    // Up from the key the song had come to, not from its first one.
+    await expect(part(2, 1).locator('h3')).toContainText('Up to F#: read E');
+    await expect(chord(2, 1)).toHaveText('E');
+  });
+  await test.step('for somebody else: the band’s key, and nothing of hers', async () => {
+    await ada.getByLabel('As I read it').uncheck();
+    await expect(key(0)).toHaveText('D');
+    await expect(chord(0, 0)).toHaveText('D');
+    await expect(part(0, 2).locator('h3')).toContainText('Up to E');
+    await ada.getByLabel('As I read it').check();
+    await ada.getByLabel('For').selectOption('keys');
+    await expect(key(0)).toHaveText('D');
+    await expect(chord(0, 0)).toHaveText('D');
+    await ada.getByLabel('For').selectOption('guitar');
+  });
+  await test.step('another key to read makes the printed sheet old', async () => {
+    await button(ada, 'Print').click();
+    await back(ada);
+    await openSong(ada, 'It Is Well');
+    await keyOn(ada).click();
+    await own.getByRole('button', { name: 'F', exact: true }).click();
+    await ada.locator('dialog.sheet').getByRole('button', { name: 'Close', exact: true }).click();
+    await toSet();
+    await more(ada, 'Print');
+    await ada.getByLabel('Songs').selectOption({ label: 'Only what changed since the last print (1)' });
+    await expect(key(0)).toHaveText('G, capo 2: read F · Band: D');
+    await back(ada);
+  });
+  await test.step('numbers, which need no capo', async () => {
+    await openSong(ada, 'It Is Well');
+    await mine(ada, 'Show', 'Numbers');
+    await toSet();
+    await more(ada, 'Print');
+    await expect(key(0)).toHaveText('G · Band: D');
+    await expect(chord(0, 0)).toHaveText('1');
+    await expect(part(0, 3).locator('h3')).toContainText('in A');
+    await expect(part(1, 0).locator('h3')).not.toContainText('in');
+    await expect(part(1, 1).locator('h3')).toContainText('in E');
+    await expect(part(1, 2).locator('h3')).toContainText('in D');
   });
 });
 
@@ -1078,6 +1177,87 @@ test('W14 The place in a long order is in sight', async ({ browser }) => {
   });
 });
 
+test('W19.g only a key that turns the chart is a pedal that works', async ({ browser }) => {
+  const page = await w.ipad(browser, 'Miriam');
+  const pedal = page.locator('[data-check="Your pedal"]');
+  const nothing = pedal.getByRole('button', { name: 'Nothing happens' });
+  const open = page.getByRole('button', { name: /Am I ready/ });
+  const held = (key: string) =>
+    page.evaluate(
+      (k) =>
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { key: k, repeat: true, bubbles: true, cancelable: true }),
+        ),
+      key,
+    );
+  await open.click();
+  await expect(pedal).toContainText('Listening now');
+  await test.step('what is for the browser says nothing, and goes to it', async () => {
+    await page.evaluate(() => {
+      const kept: string[] = [];
+      Object.assign(window, { kept });
+      // After the page had it; the browser of the test must not load anew.
+      addEventListener('keydown', (e) => {
+        if (e.defaultPrevented) kept.push(e.key);
+        if (e.key === 'F5' || e.ctrlKey) e.preventDefault();
+      });
+    });
+    for (const k of ['F5', 'Control+r', 'Control+ArrowRight', 'Alt+b', 'Shift+b', 'Shift', 'Control', 'Alt'])
+      await page.keyboard.press(k);
+    await expect(pedal).toContainText('Listening now');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: '‹ Back' })).toBeFocused();
+    await expect(pedal).toContainText('Listening now');
+    expect(await page.evaluate(() => (window as unknown as { kept: string[] }).kept)).toEqual([]);
+  });
+  await test.step('a key held since the page before is no press', async () => {
+    await held('Enter');
+    await expect(pedal).toContainText('Listening now');
+  });
+  await test.step('Space on a button is for the button', async () => {
+    await nothing.focus();
+    await page.keyboard.press('Space');
+    await expect(pedal).toContainText('Look at its battery');
+  });
+  await test.step('a key that turns nothing: the mode of the pedal, and it is still to verify', async () => {
+    await page.keyboard.press('b');
+    await expect(pedal).toContainText('“b” turns nothing. Change the mode of your pedal');
+    await expect(pedal).toHaveAttribute('data-ok', 'ask');
+  });
+  await test.step('a touched button leaves Space and Enter to the pedal', async () => {
+    await nothing.click();
+    await expect(pedal).toContainText('Look at its battery');
+    await page.keyboard.press('Space');
+    await expect(pedal).toContainText('It works: Space');
+  });
+  await test.step('every key that turns works, and the last press counts', async () => {
+    for (const k of [
+      'ArrowRight',
+      'ArrowDown',
+      'PageDown',
+      'Enter',
+      'ArrowLeft',
+      'ArrowUp',
+      'PageUp',
+      'Backspace',
+    ]) {
+      await page.keyboard.press(k);
+      await expect(pedal).toContainText(`It works: ${k}`);
+      await expect(pedal).toHaveAttribute('data-ok', 'true');
+    }
+    await page.keyboard.press('b');
+    await expect(pedal).toHaveAttribute('data-ok', 'ask');
+  });
+  await test.step('the chart turns by them', async () => {
+    await back(page);
+    await openSong(page, 'It Is Well');
+    await expect(async () => {
+      await page.keyboard.press('PageDown');
+      await expect(chart(page)).toHaveAttribute('data-song', 'Amazing Grace', { timeout: 500 });
+    }).toPass();
+  });
+});
+
 test('W36 Make a PDF follow the band; W15.c a PDF in another key', async ({ browser }) => {
   test.setTimeout(200_000);
   const song = `presentations/${w.songs.well.id}`;
@@ -1264,6 +1444,209 @@ test('W36 Make a PDF follow the band; W15.c a PDF in another key', async ({ brow
   });
 });
 
+test('W15.c A song that goes up on its way: a PDF says so where it does', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const lines = (name: string) =>
+    Array.from({ length: 12 }, (_, i) => `Line [D]${i + 1} of the [G]${name}`).join('\n');
+  const song = await w.ask<{ id: string; sections: { id: string }[] }>(w.admin, 'POST', 'import/songselect', {
+    text: `{title: Up We Go}\n{key: D}\n\n${['Verse 1', 'Chorus', 'Verse 2'].map((n) => `{comment: ${n}}\n${lines(n)}`).join('\n\n')}\n`,
+  });
+  await w.ask(w.admin, 'POST', 'playlists', {
+    name: 'Going up',
+    serviceDate: dayOf(),
+    serviceTime: '10:00',
+    items: [
+      {
+        id: someId(),
+        kind: 'presentation',
+        presentationId: song.id,
+        sections: song.sections.map((x) => x.id),
+        band: { key: 'D', rises: [{ at: 2, by: 2 }] },
+      },
+    ],
+  });
+  await w.admin.goto(`${w.url}/#/edit/${song.id}`);
+  await w.admin.locator('[data-song-chart-open]').click();
+  await w.admin.getByRole('tab', { name: 'PDFs' }).click();
+  for (const key of ['D', 'E']) {
+    await w.admin.locator('[data-pdf-input]').setInputFiles({
+      name: `Up We Go in ${key}.pdf`,
+      mimeType: 'application/pdf',
+      buffer: pdfOf(
+        ['Verse 1', 'Chorus', 'Verse 2'].map((text) => [
+          { text: `Key of ${key}`, y: 0.04 },
+          { text, y: 0.1, size: 16 },
+          { text: 'Up we go', y: 0.2 },
+        ]),
+      ),
+    });
+    await expect(w.admin.locator(`[data-pdf="Up We Go in ${key}"]`)).toContainText('3 sections found');
+  }
+  await w.admin.locator('[data-pdf-input]').setInputFiles({
+    name: 'Up We Go on one page.pdf',
+    mimeType: 'application/pdf',
+    buffer: pdfOf([
+      [
+        { text: 'Key of D', y: 0.04 },
+        { text: 'Verse 1', y: 0.1, size: 16 },
+        { text: 'Chorus', y: 0.5, size: 16 },
+        { text: 'Verse 2', y: 0.9, size: 16 },
+      ],
+    ]),
+  });
+  await expect(w.admin.locator('[data-pdf="Up We Go on one page"]')).toContainText('3 sections found');
+  await w.admin.keyboard.press('Escape');
+  await button(w.admin, 'Save').click();
+  await expect
+    .poll(
+      async () =>
+        (await w.ask<{ meta: { pdfs?: unknown[] } }>(w.admin, 'GET', `presentations/${song.id}`)).meta.pdfs
+          ?.length,
+      { timeout: 30_000 },
+    )
+    .toBe(3);
+
+  const lou = await w.ipad(browser, 'Lou', 'Keys');
+  const ned = await w.ipad(browser, 'Ned', 'Keys', { width: 820, height: 600 });
+  for (const p of [lou, ned]) await openSet(p, 'Going up');
+  await button(lou, 'Lead the band').click();
+  for (const p of [lou, ned]) await openSong(p, 'Up We Go');
+  const opensAs = (name: RegExp) => mine(ned, 'This song opens as', name);
+  await opensAs(/Up We Go in D/);
+  await pill(ned).click();
+  await expect(pill(ned)).toContainText('With Lou');
+  const to = (p: Page, i: number) => p.locator('nav[aria-label=Order] button').nth(i).click();
+  const warns = (text: string) => expect(say(ned, 'pdfkey')).toContainText(text);
+  const silent = () => expect(say(ned, 'pdfkey')).toHaveCount(0);
+  const ok = async () => {
+    await say(ned, 'pdfkey').getByRole('button', { name: 'OK' }).click();
+    await silent();
+  };
+
+  await test.step('nobody marked it: it goes by where the band is', async () => {
+    await expect(say(ned, 'unmarked')).toBeVisible();
+    await silent();
+    await expect(keyOn(ned)).not.toHaveClass(/odd/);
+    await to(lou, 2);
+    await warns('PDF in D, we play in E');
+    await expect(keyOn(ned)).toHaveClass(/odd/);
+    await expect(say(ned, 'pdfkey').getByRole('button', { name: 'Chord chart in E' })).toBeVisible();
+    await ok();
+    await to(lou, 0);
+    await expect(chart(ned)).toHaveAttribute('data-at', '0');
+    await expect(keyOn(ned)).not.toHaveClass(/odd/);
+    await silent();
+    await to(lou, 2);
+    await warns('we play in E');
+  });
+  await test.step('also for who turned it by hand', async () => {
+    await ned.keyboard.press('PageDown');
+    await expect(pill(ned)).toContainText('Back to the band');
+    await to(lou, 1);
+    await silent();
+    await to(lou, 2);
+    await warns('we play in E');
+    await pill(ned).click();
+  });
+  await test.step('OK for the first key is not for the one it goes up to', async () => {
+    await to(lou, 0);
+    await setKey(lou, 'A');
+    await warns('we play in A');
+    await ok();
+    await to(lou, 2);
+    await warns('we play in B');
+    await to(lou, 0);
+    await setKey(lou, 'C');
+    await warns('we play in C');
+    // Up into the key of the PDF.
+    await to(lou, 2);
+    await silent();
+    await to(lou, 0);
+    await setKey(lou, 'D');
+    await silent();
+  });
+  await test.step('closed and opened again, it says so again', async () => {
+    await to(lou, 2);
+    await warns('we play in E');
+    await ok();
+    await button(ned, '☰ Set').click();
+    await openSong(ned, 'Up We Go');
+    await warns('we play in E');
+    await to(lou, 0);
+    await pill(lou).click();
+    await expect(pill(ned)).toContainText('On your own');
+  });
+  await test.step('marked, and turned alone: by the section in sight', async () => {
+    await say(ned, 'unmarked').getByRole('button', { name: 'They are right' }).click();
+    await expect(ned.locator('.mark').first()).toBeVisible();
+    await to(ned, 0);
+    await silent();
+    const turnTo = async (key: string, at: string) => {
+      for (let n = 0; n < 8 && (await nowStep(ned)) !== at; n++) {
+        await ned.keyboard.press(key);
+        await ned.waitForTimeout(150);
+      }
+      await expect(chart(ned)).toHaveAttribute('data-at', at);
+    };
+    await turnTo('PageDown', '2');
+    await warns('PDF in D, we play in E');
+    await turnTo('PageUp', '1');
+    await silent();
+  });
+  await test.step('the PDF in the other key is the right one there', async () => {
+    await opensAs(/Up We Go in E/);
+    await to(ned, 0);
+    await warns('PDF in E, we play in D');
+    await to(ned, 2);
+    await silent();
+    await opensAs(/Up We Go in D/);
+    await warns('PDF in D, we play in E');
+  });
+  await test.step('the chord chart opens at the section one is at', async () => {
+    await say(ned, 'pdfkey').getByRole('button', { name: 'Chord chart in E' }).click();
+    const there = chart(ned).locator('[data-step="2"]');
+    await expect(there.locator('b:not(:empty)').first()).toHaveText('E');
+    await expect(there.locator('.h')).toBeInViewport();
+  });
+  await test.step('a last section low on the last page is the one in sight at its foot', async () => {
+    await opensAs(/Up We Go on one page/);
+    await to(ned, 0);
+    await silent();
+    await say(ned, 'unmarked').getByRole('button', { name: 'They are right' }).click();
+    for (let n = 0; n < 4 && (await nowStep(ned)) !== '2'; n++) {
+      if (!(await ned.locator('.pdf').evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop > 4)))
+        break;
+      await ned.keyboard.press('PageDown');
+      await ned.waitForTimeout(150);
+    }
+    await warns('PDF in D, we play in E');
+    await ned.keyboard.press('PageUp');
+    await silent();
+  });
+  await test.step('marked, and only the song follows: by where the band is, until it is turned by hand', async () => {
+    await opensAs(/Up We Go in D/);
+    await mine(ned, 'Who turns my pages', 'The band, by the song');
+    await button(lou, '☰ Set').click();
+    await button(lou, 'Lead the band').click();
+    await openSong(lou, 'Up We Go');
+    await to(lou, 0);
+    await to(ned, 0);
+    await pill(ned).click();
+    await expect(pill(ned)).toContainText('With Lou');
+    await silent();
+    await to(lou, 2);
+    await warns('PDF in D, we play in E');
+    await expect(chart(ned)).toHaveAttribute('data-at', '0');
+    await to(ned, 1);
+    await expect(pill(ned)).toContainText('Back to the band');
+    await silent();
+    await pill(ned).click();
+    await warns('we play in E');
+    await pill(lou).click();
+    await expect(pill(ned)).toContainText('On your own');
+  });
+});
+
 test('A page turns at the first touch, and stays where it was turned to', async ({ browser }) => {
   test.setTimeout(120_000);
   const tess = await w.ipad(browser, 'Tess', 'Guitar', { width: 820, height: 600 });
@@ -1433,9 +1816,12 @@ test('Page by page through a long song: alone, with the booth, and for whoever l
     flow.evaluate((e) => {
       const down = e.classList.contains('scroll');
       const [at, size, all] = down
-        ? [e.scrollTop, e.clientHeight, e.scrollHeight]
+        ? [e.scrollTop, e.clientHeight, 0]
         : [e.scrollLeft, e.clientWidth, e.scrollWidth];
-      return { page: at / (down ? size * 0.82 : size), left: Math.max(0, all - size - at) };
+      // Scrolling, the song ends with its last section: below it is room to bring that one to the top.
+      const last = [...e.querySelectorAll('section')].at(-1)!.getBoundingClientRect().bottom;
+      const left = down ? last - e.getBoundingClientRect().bottom : all - size - at;
+      return { page: at / (down ? size * 0.82 : size), left };
     });
   const settled = async () => {
     await tess.waitForTimeout(350);
@@ -1461,6 +1847,7 @@ test('Page by page through a long song: alone, with the booth, and for whoever l
         await title('Long Road');
         was = is;
       }
+      expect((await where()).left, 'the last line at the foot, and no empty space').toBeGreaterThan(-4);
       expect(n).toBeGreaterThan(3);
       await press();
       await title('Amazing Grace');
@@ -1568,4 +1955,80 @@ test('Page by page through a long song: alone, with the booth, and for whoever l
     await at(1);
   });
   await w.quiet();
+});
+
+test('Scrolling: a press never goes into the empty space below the song', async ({ browser }) => {
+  test.setTimeout(120_000);
+  await w.plan('Short ones', ['grace', 'fount']);
+  const uma = await w.ipad(browser, 'Uma', 'Guitar', { width: 1000, height: 600 });
+  await openSet(uma, 'Short ones');
+  await openSong(uma, 'Amazing Grace');
+  await mine(uma, 'Pages or scrolling', 'Scrolling');
+  await mine(uma, 'Columns', 'Two');
+  const flow = chart(uma).locator('.flow');
+  const places = uma.locator('nav[aria-label=Order] button');
+  const title = (name: string) => expect(chart(uma)).toHaveAttribute('data-song', name);
+  const top = () => flow.evaluate((e) => e.scrollTop);
+  /** How far the song's last section ends below the foot of the page. */
+  const below = () =>
+    flow.evaluate(
+      (e) =>
+        [...e.querySelectorAll('section')].at(-1)!.getBoundingClientRect().bottom -
+        e.getBoundingClientRect().bottom,
+    );
+  const again = async () => {
+    await title('Come, Thou Fount');
+    await button(uma, '☰ Set').click();
+    await openSong(uma, 'Amazing Grace');
+    await places.first().click();
+  };
+  await test.step('all of it is in sight: one press opens the next song', async () => {
+    await places.first().click();
+    expect(await below()).toBeLessThan(0);
+    await uma.keyboard.press('PageDown');
+    await again();
+  });
+  await test.step('at the last section, brought to the top: back, and on', async () => {
+    await places.nth(2).click();
+    await expect.poll(top).toBeGreaterThan(50);
+    await uma.keyboard.press('PageUp');
+    await expect.poll(top).toBe(0);
+    await title('Amazing Grace');
+    await places.nth(2).click();
+    await expect.poll(top).toBeGreaterThan(50);
+    await uma.keyboard.press('PageDown');
+    await again();
+  });
+  await test.step('a last section longer than the page is read to its last line, whoever turns', async () => {
+    await mine(uma, 'Columns', 'One');
+    await uma.setViewportSize({ width: 1000, height: 330 });
+    const toTheEnd = async () => {
+      await places.nth(2).click();
+      await expect.poll(top).toBeGreaterThan(50);
+      expect(await below()).toBeGreaterThan(4);
+      for (let n = 0; n < 6 && (await below()) > 4; n++) {
+        await uma.keyboard.press('PageDown');
+        await uma.waitForTimeout(100);
+      }
+      expect(Math.abs(await below())).toBeLessThanOrEqual(4);
+      await title('Amazing Grace');
+    };
+    await toTheEnd();
+    await uma.keyboard.press('PageDown');
+    await again();
+    await mine(uma, 'The pedal moves', 'Inside the section: it never leaves the band');
+    await toTheEnd();
+    await uma.keyboard.press('PageDown');
+    await uma.waitForTimeout(200);
+    expect(Math.abs(await below())).toBeLessThanOrEqual(4);
+    await title('Amazing Grace');
+    await mine(uma, 'The pedal moves', 'Page by page');
+    await button(uma, '☰ Set').click();
+    await button(uma, 'Lead the band').click();
+    await openSong(uma, 'Amazing Grace');
+    await toTheEnd();
+    await uma.keyboard.press('PageDown');
+    await title('Come, Thou Fount');
+    await pill(uma).click();
+  });
 });
