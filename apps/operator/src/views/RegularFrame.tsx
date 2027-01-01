@@ -1,6 +1,7 @@
 import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
 import { ConfirmHost } from '../components/Confirm.tsx';
 import { ContextMenuHost } from '../components/ContextMenu.tsx';
+import { DialogHost } from '../components/DialogHost.tsx';
 import { ErrorBoundary, PageError } from '../components/ErrorBoundary.tsx';
 import { useCoarsePointer } from '../components/pointer.ts';
 import { StatusBar } from '../components/StatusBar.tsx';
@@ -10,6 +11,8 @@ import { useResetScroll } from '../hooks.ts';
 import type { Profile } from '../lib/capabilities.ts';
 import type { Layout } from '../lib/layout.ts';
 import type { Route } from '../lib/route.ts';
+import { PAGES } from '../pages.ts';
+import { useBand } from '../state/band.ts';
 import { LockCover } from './LockCover.tsx';
 import { Nav } from './Nav.tsx';
 import { AskRoom } from './rooms/RoomPicker.tsx';
@@ -38,6 +41,7 @@ export function RegularFrame({ role, route, profile, signedOut, fallback, body }
   const coarse = useCoarsePointer();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const routeKey = JSON.stringify(route);
+  const after = useBand((s) => s.after);
   const pageRef = useResetScroll<HTMLDivElement>(routeKey);
 
   useEffect(() => {
@@ -75,6 +79,14 @@ export function RegularFrame({ role, route, profile, signedOut, fallback, body }
         <Suspense fallback={null}>
           <CommandPalette role={role} profile={profile} onClose={() => setPaletteOpen(false)} />
         </Suspense>
+      )}
+      {after && !signedOut && (
+        <DialogHost
+          chunk={PAGES.after}
+          props={{ plan: after, onClose: () => useBand.setState({ after: undefined }) }}
+          name="after"
+          title="What was different"
+        />
       )}
       <Toasts />
       <ConfirmHost />

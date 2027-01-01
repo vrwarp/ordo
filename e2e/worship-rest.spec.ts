@@ -211,6 +211,28 @@ test('W18 A practice nobody ended; W34 it does not count', async ({ browser }) =
   );
 });
 
+test('W18.c The notice of a service that ended works after Live is left', async () => {
+  const vic = w.admin;
+  const notice = vic.locator('.toast', { hasText: 'The service has ended.' });
+  const list = vic.getByRole('dialog', { name: 'What was different' });
+  await w.plan('Left at once', ['grace']);
+  await live(vic, 'Left at once');
+  await button(vic, 'Go live with this playlist').click();
+  await first(vic, 'Amazing Grace');
+  await end(vic);
+  // Left at once: what was played is not written down yet.
+  await vic.evaluate(() => {
+    location.hash = '#/library';
+  });
+  await expect(notice).toBeVisible();
+  await vic.evaluate(() => {
+    location.hash = '#/playlists';
+  });
+  await notice.getByRole('button', { name: 'Was it a practice?' }).click();
+  await list.getByLabel(/This was a practice/).check();
+  await expect(list.locator('[data-after]')).toHaveAttribute('data-after', 'practice');
+});
+
 test('W22 The paper is printed already; W36 a newer PDF; W11 a recording', async ({ browser }) => {
   test.setTimeout(200_000);
   const song = `presentations/${w.songs.well.id}`;

@@ -15,7 +15,7 @@ import {
   songOf,
 } from '@ordo/domain';
 import { canPair } from '@ordo/client/peerLink.ts';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Select } from '../../components/fields.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -27,9 +27,6 @@ import { addToService } from '../../services/takeLive.ts';
 import { useBand } from '../../state/band.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
-import { toast } from '../../state/toasts.ts';
-import { openOf } from '../../lib/bandPlan.ts';
-import { AfterDialog } from '../band/After.tsx';
 import { bandUrl } from '../band/BandCard.tsx';
 import { keyChoices } from '../band/SongForBand.tsx';
 import '../band/band.css';
@@ -60,37 +57,6 @@ export function RehearsalBar() {
       </button>
     </div>
   );
-}
-
-/** Once a rehearsal has ended, what was tried in it; after a service only a word that it is there (REH-3, REH-4, AFTER-1). */
-export function AfterEnd() {
-  const used = useLibrary((s) => bandUsed(s.data.presentations));
-  const run = useLive((s) =>
-    s.state.mode === 'live' ? `${s.state.rehearsal ? 'r' : 's'}${s.state.resolved?.playlist.id}` : '',
-  );
-  const was = useRef(run);
-  const [ended, setEnded] = useState<string>();
-  const [open, setOpen] = useState(false);
-  const left = useBand((s) => s.left);
-  useEffect(() => {
-    if (!run && was.current) setEnded(was.current);
-    if (run) setEnded(undefined);
-    was.current = run;
-  }, [run]);
-  const plan = ended?.slice(1);
-  const mine = plan ? left.filter((l) => l.plan === plan && Date.now() - l.at < 120_000) : [];
-  const news = mine.length > 0;
-  const tried = mine.some((l) => openOf(l).length);
-  useEffect(() => {
-    if (!ended || !news || !used) return;
-    if (ended[0] === 'r') setOpen(tried);
-    else
-      toast(tried ? 'Some of it was not as planned.' : 'The service has ended.', 'info', 20_000, {
-        label: tried ? 'What was different' : 'Was it a practice?',
-        run: () => setOpen(true),
-      });
-  }, [ended, news, tried, used]);
-  return open ? <AfterDialog plan={plan} onClose={() => setOpen(false)} /> : null;
 }
 
 /**
