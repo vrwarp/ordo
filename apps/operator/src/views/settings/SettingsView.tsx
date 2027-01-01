@@ -9,6 +9,7 @@ import { useSession } from '../../state/session.ts';
 import { dirtySettingsPagesSnapshot, useSettingsDraftStore } from '../../state/settingsDrafts.ts';
 import { AudioSettingsPage } from './AudioSettingsPage.tsx';
 import { BackupsPage } from './BackupsPage.tsx';
+import { DecksPage } from './DecksPage.tsx';
 import { DiagnosticsPage } from './DiagnosticsPage.tsx';
 import { GeneralPage } from './GeneralPage.tsx';
 import { KeymapPage } from './KeymapPage.tsx';
@@ -76,6 +77,9 @@ export function SettingsView({ page: asked, profile = 'full' }: { page: string; 
       break;
     case 'general':
       body = <GeneralPage />;
+      break;
+    case 'decks':
+      body = <DecksPage />;
       break;
     case 'rooms':
       body = <RoomsPage />;

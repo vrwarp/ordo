@@ -105,7 +105,7 @@ describe('which pages there are', () => {
   it('without accounts: the settings as before, whatever the address says', () => {
     const before = SETTINGS_PAGES.filter((p) => !NEW.includes(p));
     expect(keys('full', me())).toEqual(before);
-    expect(keys('edit', me())).toEqual(['looks', 'messages', 'general', 'pins']);
+    expect(keys('edit', me())).toEqual(['looks', 'messages', 'general', 'decks', 'pins']);
     session(me());
     for (const page of NEW) {
       const h = html(createElement(SettingsView, { page, profile: 'edit' }));

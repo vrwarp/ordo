@@ -251,7 +251,7 @@ export const DEFAULT_PHONES: PhoneSettings = { enabled: false };
 /** Generated backgrounds are off until Settings → General says so (design/32); once on, they move. */
 export const DEFAULT_MOTION: MotionSettings = { enabled: false, moving: true };
 
-/** Guest Decks access is off until Settings → PINs and phones enables it. */
+/** Guest Decks access is off until Settings → Decks enables it. */
 export const DEFAULT_GUESTS: GuestSettings = { enabled: false };
 
 /**

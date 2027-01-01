@@ -51,6 +51,8 @@ export function withDefaults(s: Partial<Settings> | undefined): Settings {
     phones: { enabled: s?.phones?.enabled === true },
     // The same for generated backgrounds, which move once they are on unless the venue asked for stills.
     motion: { enabled: s?.motion?.enabled === true, moving: s?.motion?.moving !== false },
+    // Off unless the hub says on, like `phones`.
+    guests: { enabled: s?.guests?.enabled === true },
     music: s?.music ?? [],
     serviceParts: s?.serviceParts,
     ...(s?.rooms && s.rooms.length > 1 ? { rooms: s.rooms } : {}),

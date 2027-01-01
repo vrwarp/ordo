@@ -1408,7 +1408,7 @@ first makes write through `editText` (§2.7). #24's own touch-target regressions
 
 _Revised 2026-12-25 (owner): editing comes before band access, and Decks before Booth. §17.2 has the order._
 
-**The P0 rehearsal (hub side, as built).** Turn **Phones are used during services** on in Settings → PINs and phones
+**The P0 rehearsal (hub side, as built).** Turn **Protect the hub during services** on in Settings → PINs and phones
 (owner question 11), run a rehearsal service on the booth computer with its outputs, and beside it `pnpm soak
 --phones 20 --upload-video 500 --upload-photo --minutes 60` (design/23 "Soak test"): 20 capped phones with a
 socket each and the Live now poll, one uploading a 500 MB video and a photo during the service. It passes with
@@ -1723,7 +1723,7 @@ Where this differs from the text above, this is what the code does. Three lanes 
 - **Origin and `x-ordo`** on every API write: a present foreign `Origin` is 403 `origin`; `x-ordo` is needed
   from capped sessions always and from signed-in full sessions once **Phones** is on (403
   `x_ordo_required`, "Reload ordo: this page is older than the hub."). Every ordo client sends it.
-- **The switch** `settings.phones.enabled` ("Phones are used during services", Settings → PINs and phones, off by
+- **The switch** `settings.phones.enabled` ("Protect the hub during services", Settings → PINs and phones, off by
   default) gates the full-session header here and the pacing of every heavy job (below); everything else of the hub
   lane is always on.
 - **LAN out of the global PIN bucket** (`auth_global_failures`, migration 12): the 429 says `scope`
