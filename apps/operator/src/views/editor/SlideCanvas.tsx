@@ -453,6 +453,16 @@ export function SlideCanvas(props: {
               }
             : undefined;
       }
+      // A Lock cannot be dragged: a drag from it is a box select, as from empty space. The press still selects it
+      // below (a click, a long press and a table's cell work as on any object); a drag puts that selection back.
+      if (hit === 'locked') {
+        // A finger's drag that ends on the Lock it began on is a tap to Konva too: not a click on it.
+        if (kind === 'tap' && boxedFrom.current === o.id) return;
+        if (kind === 'pointer') {
+          boxedFrom.current = undefined;
+          if (ev.button === 0 && !mods.alt) pressLocked(o.id, e as Konva.KonvaEventObject<PointerEvent>);
+        }
+      }
       // Shift toggles, so it acts once per press: on its pointer event (a mouse press fires mousedown too).
       if (mods.shift && kind !== 'pointer') return;
       const st = useEditor.getState();
@@ -892,17 +902,64 @@ export function SlideCanvas(props: {
       if (!typing) props.onEmpty?.();
       return;
     }
+    startMarquee(pos, touch, !touch && !!ev.shiftKey, {
+      clicked: (out) => {
+        if (out === 'keep') return;
+        if (backdrop) return backdrop();
+        selectObject(undefined);
+        props.onEmpty?.();
+      },
+    });
+  };
+  /** The Lock the last press began a box select on, once it was dragged (its tap is then no click). */
+  const boxedFrom = useRef<string | undefined>(undefined);
+  /** A press on a Lock (`objectHit` 'locked'), before it selects: a drag from it box-selects, a click is the press's own. */
+  const pressLocked = (id: string, e: Konva.KonvaEventObject<PointerEvent>) => {
+    // A second finger (pinch) cancels the box select.
+    if (marqueeRef.current) return marqueeRef.current.stop();
+    const st = useEditor.getState();
+    const pos = pointerOnSlide(e.target.getStage(), 1);
+    if (!pos || backgroundPress(marqueeOn, { inlineEditing: !!st.inlineEditingId, touches: 1 }) !== 'marquee')
+      return;
+    const before = { ids: [...st.objectIds], primary: st.objectId };
+    const touch = e.evt.pointerType === 'touch';
+    startMarquee(pos, touch, !touch && !!e.evt.shiftKey, {
+      dragged: () => {
+        boxedFrom.current = id;
+        endPress();
+        if (release.current) release.current.moved = true;
+        if (before.ids.length) selectObjects(before.ids, before.primary, canvasTools);
+        else selectObject(undefined);
+      },
+    });
+  };
+  /**
+   * A box select from `pos` (stage px) until the release, Escape or a second finger. `dragged`: once, when the drag
+   * passes the threshold; `clicked`: a release without a drag.
+   */
+  const startMarquee = (
+    pos: { x: number; y: number },
+    touch: boolean,
+    shift: boolean,
+    told: { dragged?: () => void; clicked?: (out: 'clear' | 'keep') => void },
+  ) => {
     const host = stageContainerRef.current;
     const at = (cx: number, cy: number) => {
       const r = host?.getBoundingClientRect();
       return r ? { x: cx - r.left, y: cy - r.top } : pos;
     };
-    const drag: MarqueeDrag = { start: pos, now: pos, touch, shift: !touch && !!ev.shiftKey };
+    const drag: MarqueeDrag = { start: pos, now: pos, touch, shift };
+    let boxed = false;
     const move = (x: number, y: number) => {
       const m = marqueeRef.current;
       if (!m) return;
       m.drag = { ...m.drag, now: at(x, y) };
-      marqueeFeed.current?.(marqueeBox(m.drag, scale) ? m.drag : undefined);
+      const box = marqueeBox(m.drag, scale);
+      if (box && !boxed) {
+        boxed = true;
+        told.dragged?.();
+      }
+      marqueeFeed.current?.(box ? m.drag : undefined);
     };
     const onMove = (ev: PointerEvent) => move(ev.clientX, ev.clientY);
     const onTouchMove = (ev: TouchEvent) => {
@@ -924,14 +981,9 @@ export function SlideCanvas(props: {
         drawnBox,
         decks,
       );
-      if (out === 'clear' && backdrop) backdrop();
-      else if (out === 'clear') {
-        selectObject(undefined);
-        props.onEmpty?.();
-      } else if (out !== 'keep') {
-        if (out.select) selectObjects(out.select.ids, out.select.primary, canvasTools);
-        else selectObject(undefined);
-      }
+      if (out === 'clear' || out === 'keep') told.clicked?.(out);
+      else if (out.select) selectObjects(out.select.ids, out.select.primary, canvasTools);
+      else selectObject(undefined);
     };
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') stop();

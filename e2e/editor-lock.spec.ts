@@ -23,6 +23,7 @@ import type { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { ffmpeg } from './pptxdecks.ts';
+import { apiJson } from './pptxlive.ts';
 
 /**
  * Follow-up 0.17.0 item 1 (`BG_FIXED_ON`, docs/design/followup-0.17.0.md "Item 1"): an imported background
@@ -41,6 +42,7 @@ import { ffmpeg } from './pptxdecks.ts';
  * - Lock position only from the right-click menu: typing still edits the text, a drag does not move it;
  *   Alt+Shift+L locks and unlocks;
  * - Ctrl+A and a box select leave a locked object out; Duplicate slide keeps the lock;
+ * - a drag that starts on a Lock is a box select, by mouse and by finger; a click or tap on it selects it;
  * - "Unlock background" (the empty-canvas menu) makes an imported background picture draggable, and a later Lock makes
  *   it fixed again; a plain colour is not unlocked, it is set in the Slide panel.
  * Its port: e2e/ports.ts row 'editor-lock'.
@@ -546,4 +548,106 @@ test('a plain background is not unlocked; its colour is set in the Slide panel',
     .poll(async () => await objectOf(page, bg.id))
     .toMatchObject({ box: bg.box, fill: { r: 32, g: 64, b: 128, a: 1 } });
   await page.screenshot({ path: join(OUT, 'background-color.png') });
+});
+
+/** A slide with a large Lock ('big') under two text boxes ('a', 'b'). */
+async function deckOnLock(): Promise<string> {
+  const text = (id: string, x: number, y: number, w: number, h: number, words: string) => ({
+    id,
+    type: 'text',
+    box: { x, y, w, h, rotation: 0 },
+    text: words,
+    style: { fontFamily: 'Inter', fontSizePx: 64, color: { r: 255, g: 255, b: 255, a: 1 } },
+    opacity: 1,
+  });
+  const p = await apiJson<{ id: string }>(await hubApi(PORT), 'presentations', {
+    post: {
+      title: 'On a Lock',
+      kind: 'slides',
+      sections: [
+        {
+          id: 'sec',
+          label: 'Main',
+          short: 'M',
+          slides: [
+            {
+              id: 's1',
+              objects: [
+                { ...text('big', 200, 150, 1500, 800, 'Under'), lock: 'all' },
+                text('a', 500, 400, 300, 140, 'One'),
+                text('b', 1000, 400, 300, 140, 'Two'),
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  return p.id;
+}
+const sortedIds = async (page: Page) => [...(await ids(page))].sort();
+
+test('a drag from a Lock box-selects what is over it; a click on it still selects it', async ({ page }) => {
+  await openEditor(page, PORT, await deckOnLock());
+  await frames(page);
+  const big = (await objectOf(page, 'big'))!;
+  expect(big.lock).toBe('all');
+  const from = { x: 400, y: 320 };
+  const overA = { x: 850, y: 650 };
+  const overBoth = { x: 1400, y: 650 };
+
+  // A click selects the Lock (so it can be unlocked); a drag from it, selected or not, takes only what is over it.
+  await expect(async () => {
+    await clickAt(page, from.x, from.y);
+    expect(await ids(page)).toEqual(['big']);
+  }).toPass({ timeout: 15_000 });
+  await drag(page, from, overBoth);
+  await expect.poll(() => sortedIds(page)).toEqual(['a', 'b']);
+  await drag(page, from, overA);
+  await expect.poll(() => ids(page)).toEqual(['a']);
+  // Shift adds to what was selected, without the Lock pressed.
+  await page.keyboard.down('Shift');
+  await drag(page, { x: 900, y: 320 }, overBoth);
+  await page.keyboard.up('Shift');
+  await expect.poll(() => sortedIds(page)).toEqual(['a', 'b']);
+  // Shift-click still adds the Lock itself.
+  await page.keyboard.down('Shift');
+  await clickAt(page, from.x, from.y);
+  await page.keyboard.up('Shift');
+  await expect.poll(() => sortedIds(page)).toEqual(['a', 'b', 'big']);
+  // A drag over nothing clears; Lock and the boxes are where they were.
+  await drag(page, { x: 300, y: 700 }, { x: 700, y: 900 });
+  await expect.poll(() => ids(page)).toEqual([]);
+  expect(await objectOf(page, 'big')).toEqual(big);
+  expect((await objectOf(page, 'a'))!.box).toMatchObject({ x: 500, y: 400 });
+});
+
+test('touch: a one-finger drag from a Lock, ending on it, box-selects; a tap selects the Lock', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  try {
+    await openEditor(page, PORT, await deckOnLock());
+    await frames(page);
+    const from = await canvasPoint(page, 400, 320);
+    const to = await canvasPoint(page, 1400, 650);
+    await expect(async () => {
+      await page.touchscreen.tap(from.x, from.y);
+      await frames(page);
+      expect(await ids(page)).toEqual(['big']);
+    }).toPass({ timeout: 15_000 });
+    const cdp = await context.newCDPSession(page);
+    const at = (k: number) => [{ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, id: 1 }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+    for (let i = 1; i <= 12; i++)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i / 12) });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await frames(page);
+    await expect.poll(() => sortedIds(page)).toEqual(['a', 'b']);
+    await page.waitForTimeout(600);
+    expect(await sortedIds(page), 'no late tap or long press takes the Lock').toEqual(['a', 'b']);
+  } finally {
+    await context.close();
+  }
 });

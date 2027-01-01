@@ -99,3 +99,21 @@ describe('a press on a fixed background', () => {
     expect(objectHit(backdrop(), { ...ON, marquee: false })).toBe('empty');
   });
 });
+
+describe('a press on a user-locked object', () => {
+  const ON = { marquee: true, bgFixed: true, objectLock: true };
+  const a = objs[0]!;
+  it('a Lock starts a box select; Lock position only and an unlocked object are pressed as objects', () => {
+    expect(objectHit({ ...a, lock: 'all' }, ON)).toBe('locked');
+    expect(objectHit({ ...a, lock: 'position' }, ON)).toBe('object');
+    expect(objectHit(a, ON)).toBe('object');
+    // The content mark of imported art is not a Lock.
+    expect(objectHit({ ...a, locked: true }, ON)).toBe('object');
+    // A fixed background stays no hit target.
+    expect(objectHit({ ...backdrop(), lock: 'all' }, ON)).toBe('empty');
+  });
+  it('with either switch off it is an object', () => {
+    expect(objectHit({ ...a, lock: 'all' }, { ...ON, objectLock: false })).toBe('object');
+    expect(objectHit({ ...a, lock: 'all' }, { ...ON, marquee: false })).toBe('object');
+  });
+});
