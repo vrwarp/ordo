@@ -5,6 +5,11 @@ import {
   chart,
   dayOf,
   IPAD,
+  someId,
+  nowStep,
+  order,
+  live,
+  first,
   keyOn,
   openSet,
   openSong,
@@ -723,10 +728,44 @@ test('W36 Make a PDF follow the band; W15.c a PDF in another key', async ({ brow
     await grace.locator('nav[aria-label=Order] button').nth(1).click();
     await expect.poll(() => page(ben)).toBeLessThan(0.5);
   });
+  await test.step('turned by hand, the order says which section is in sight', async () => {
+    const lit = ben.locator('nav[aria-label=Order] button.mine, nav[aria-label=Order] button.on');
+    await ben.locator('nav[aria-label=Order] button').nth(1).click();
+    await expect(pill(ben)).toContainText('Back to the band');
+    await expect(chart(ben)).toHaveAttribute('data-at', '1');
+    for (let n = 0; n < 4; n++) {
+      await ben.keyboard.press('PageDown');
+      await ben.waitForTimeout(150);
+    }
+    await expect(chart(ben)).toHaveAttribute('data-at', '3');
+    await expect(lit.last()).toHaveText('V2');
+    for (let n = 0; n < 4 && (await nowStep(ben)) !== '0'; n++) {
+      await ben.keyboard.press('PageUp');
+      await ben.waitForTimeout(150);
+    }
+    await expect(chart(ben)).toHaveAttribute('data-at', '0');
+    await pill(ben).click();
+    await expect(pill(ben)).toContainText('With Grace');
+  });
   await step('W15.c', 'the key changes: the PDF says so, and the chord chart is one touch away', async () => {
     await setKey(grace, 'B');
     await expect(say(ben, 'pdfkey')).toContainText('PDF in D, we play in B');
     await shot(ben, 'W15.c');
+    await test.step('OK is for this key: another one says so again, and the same one later too', async () => {
+      const ok = async () => {
+        await say(ben, 'pdfkey').getByRole('button', { name: 'OK' }).click();
+        await expect(say(ben, 'pdfkey')).toHaveCount(0);
+      };
+      await ok();
+      await setKey(grace, 'C');
+      await expect(say(ben, 'pdfkey')).toContainText('we play in C');
+      await ok();
+      await button(ben, 'Light').click();
+      await expect(button(ben, 'Dark')).toBeVisible();
+      await expect(say(ben, 'pdfkey')).toHaveCount(0);
+      await setKey(grace, 'B');
+      await expect(say(ben, 'pdfkey')).toContainText('we play in B');
+    });
     await say(ben, 'pdfkey').getByRole('button', { name: 'Chord chart in B' }).click();
     await expect(chart(ben).locator('section b:not(:empty)').first()).toHaveText('B');
   });
@@ -806,4 +845,186 @@ test('A page turns at the first touch, and stays where it was turned to', async 
     await tess.setViewportSize({ width: 810, height: 600 });
     await stays(1);
   });
+});
+
+/** A song whose sections take more than one page of letters this large. */
+const LONG = `{title: Long Road}\n{key: G}\n{time: 4/4}\n{tempo: 90}\n\n${[
+  ['Verse 1', 14],
+  ['Chorus', 4],
+  ['Verse 2', 14],
+]
+  .map(
+    ([name, n]) =>
+      `{comment: ${name}}\n${Array.from({ length: Number(n) }, (_, i) => `Line [G]${i + 1} of the [C]${name}, and [D]on it [G]goes`).join('\n')}`,
+  )
+  .join('\n\n')}\n`;
+
+test('Page by page through a long song: alone, with the booth, and for whoever leads', async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const long = await w.ask<{ id: string; sections: { id: string; label: string }[] }>(
+    w.admin,
+    'POST',
+    'import/songselect',
+    { text: LONG },
+  );
+  const id = (label: string) => long.sections.find((s) => s.label === label)!.id;
+  const [v1, c, v2] = ['Verse 1', 'Chorus', 'Verse 2'].map(id);
+  await w.ask(w.admin, 'POST', 'playlists', {
+    name: 'Long',
+    serviceDate: dayOf(),
+    serviceTime: '10:00',
+    items: [
+      { id: someId(), kind: 'presentation', presentationId: long.id, sections: [v1, c, v2, c] },
+      { id: someId(), kind: 'presentation', presentationId: w.songs.grace.id },
+    ],
+  });
+  const tess = await w.ipad(browser, 'Tara', 'Guitar', { width: 820, height: 600 });
+  const theo = await w.ipad(browser, 'Theo', 'Keys');
+  for (const p of [tess, theo]) {
+    await openSet(p, 'Long');
+    await openSong(p, 'Long Road');
+  }
+  await mine(tess, 'Columns', 'One');
+  const flow = chart(tess).locator('.flow');
+  const where = () =>
+    flow.evaluate((e) => {
+      const down = e.classList.contains('scroll');
+      const [at, size, all] = down
+        ? [e.scrollTop, e.clientHeight, e.scrollHeight]
+        : [e.scrollLeft, e.clientWidth, e.scrollWidth];
+      return { page: at / (down ? size * 0.82 : size), left: Math.max(0, all - size - at) };
+    });
+  const settled = async () => {
+    await tess.waitForTimeout(350);
+    return where();
+  };
+  const at = async (n: number) => expect((await settled()).page).toBeCloseTo(n, 1);
+  const press = (key = 'PageDown') => tess.keyboard.press(key);
+  const title = (name: string) => expect(chart(tess)).toHaveAttribute('data-song', name);
+
+  for (const layout of ['Pages', 'Scrolling'])
+    await test.step(`${layout}: each press is one page, to the last, and then the next song`, async () => {
+      await mine(tess, 'Pages or scrolling', layout);
+      await tess.locator('nav[aria-label=Order] button').first().click();
+      await at(0);
+      let n = 0;
+      for (let was = await where(); was.left > 4; n++) {
+        expect(n).toBeLessThan(20);
+        await press();
+        const is = await settled();
+        expect(is.page - was.page > 0.98 || is.left <= 4, `press ${n + 1}: ${was.page} to ${is.page}`).toBe(
+          true,
+        );
+        await title('Long Road');
+        was = is;
+      }
+      expect(n).toBeGreaterThan(3);
+      await press();
+      await title('Amazing Grace');
+      await button(tess, '☰ Set').click();
+      await openSong(tess, 'Long Road');
+    });
+  await mine(tess, 'Pages or scrolling', 'Pages');
+
+  await test.step('whoever leads reads all of a section before the band goes on', async () => {
+    await button(tess, '☰ Set').click();
+    await button(tess, 'Lead the band').click();
+    await openSong(tess, 'Long Road');
+    await expect(pill(tess)).toContainText('You lead');
+    await pill(theo).click();
+    await expect(pill(theo)).toContainText('With Tara');
+    const band = (i: number) => expect(chart(theo)).toHaveAttribute('data-at', String(i));
+    await tess.locator('nav[aria-label=Order] button').first().click();
+    await at(0);
+    await band(0);
+    await press();
+    await at(1);
+    await band(0);
+    await press('PageUp');
+    await at(0);
+    await press();
+    let n = 1;
+    while ((await nowStep(tess)) === '0') {
+      expect(++n).toBeLessThan(8);
+      await press();
+      await settled();
+    }
+    await band(1);
+    // All of it was seen: the verse ended on the last page before this one.
+    expect(
+      await flow.evaluate((e) => {
+        const last = [...e.querySelector('[data-step="0"]')!.getClientRects()].at(-1)!;
+        const box = e.getBoundingClientRect();
+        return Math.round((box.left - last.right) / e.clientWidth);
+      }),
+    ).toBeLessThanOrEqual(0);
+    await pill(tess).click();
+    await expect(pill(tess)).not.toContainText('You lead');
+  });
+
+  await test.step('inside the section: to its end and back, and never out of it', async () => {
+    await mine(tess, 'The pedal moves', 'Inside the section: it never leaves the band');
+    await tess.locator('nav[aria-label=Order] button').first().click();
+    await at(0);
+    for (let n = 0; n < 6; n++) {
+      await press();
+      await tess.waitForTimeout(100);
+    }
+    const end = (await settled()).page;
+    expect(end).toBeGreaterThan(0.9);
+    await title('Long Road');
+    await expect(chart(tess)).toHaveAttribute('data-at', '0');
+    const inSight = () =>
+      flow.evaluate((e) => {
+        const box = e.getBoundingClientRect();
+        const last = [...e.querySelector('[data-step="0"]')!.getClientRects()].at(-1)!;
+        return last.left >= box.left - 2 && last.right <= box.right + 2;
+      });
+    expect(await inSight()).toBe(true);
+    for (let n = 0; n < 6; n++) {
+      await press('PageUp');
+      await tess.waitForTimeout(100);
+    }
+    await at(0);
+    await mine(tess, 'The pedal moves', 'Page by page');
+  });
+
+  await test.step('with the booth: one press shows the next page', async () => {
+    const vic = w.admin;
+    await live(vic, 'Long');
+    await button(vic, 'Go live with this playlist').click();
+    await first(vic, 'Long Road');
+    await expect(pill(tess)).toContainText('With the band');
+    await at(0);
+    await press();
+    await at(1);
+    await expect(pill(tess)).toContainText('Back to the band');
+    await pill(tess).click();
+    await expect(pill(tess)).toContainText('With the band');
+  });
+
+  await test.step('who turns alone keeps the page, whatever the booth and the band do', async () => {
+    const vic = w.admin;
+    await pill(tess).click();
+    await tess.getByRole('group', { name: 'Who turns my pages' }).getByRole('button', { name: 'Me' }).click();
+    await tess.locator('dialog.sheet').getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(pill(tess)).toContainText('You turn');
+    await tess.locator('nav[aria-label=Order] button').first().click();
+    await press();
+    await at(1);
+    await order(vic).nth(1).click();
+    await expect(pill(tess)).toContainText('Chorus');
+    await at(1);
+    await button(theo, '☰ Set').click();
+    await openSong(theo, 'Amazing Grace');
+    await setKey(theo, 'E');
+    await expect(say(tess, 'notice')).toContainText('Amazing Grace in E');
+    await at(1);
+    await button(tess, 'Light').click();
+    await expect(button(tess, 'Dark')).toBeVisible();
+    await at(1);
+  });
+  await w.quiet();
 });

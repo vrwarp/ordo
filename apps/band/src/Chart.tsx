@@ -397,6 +397,8 @@ function OneSong(p: {
     (by: 1 | -1, within = false) => {
       band.shaky = false;
       if (iLead) {
+        // The band stands where it is until the leader has read all of the section.
+        if (turner.current?.turn(by, true) === 'ok') return;
         const to = at_.current + by;
         if (to >= s.steps.length || to < 0) return neighbour(by);
         go(to, 'hand');
@@ -507,6 +509,10 @@ function OneSong(p: {
   const [flash, setFlash] = useState(false);
   const [dim, setDim] = useState(true);
   const [nudge, setNudge] = useState(true);
+  // "OK" is for these two keys: when the band changes again, it is said again.
+  const pdfKeys = `${paper?.id}|${paper?.key}|${playKey}`;
+  const [pdfOk, setPdfOk] = useState<string>();
+  useEffect(() => setPdfOk((was) => (was === pdfKeys ? was : undefined)), [pdfKeys]);
 
   // ---- the page ----
   const theme = me.theme ?? 'dark';
@@ -786,7 +792,8 @@ function OneSong(p: {
             song={s.song}
             guest={!!b.me?.guest}
             onBroken={() => setBroken(true)}
-            onScroll={(byHand) => byHand && left()}
+            onAt={setAt}
+            onHand={left}
           />
         ) : (
           <Flow
@@ -965,7 +972,7 @@ function OneSong(p: {
         >
           {b.notice.text}
         </Say>
-      ) : paper && playKey && !sameKey(paper.key, playKey) && nudge ? (
+      ) : paper && playKey && !sameKey(paper.key, playKey) && pdfOk !== pdfKeys ? (
         <Say
           id="pdfkey"
           acts={[
@@ -974,7 +981,7 @@ function OneSong(p: {
                   [`Chord chart in ${playKey}`, () => b.write('mine', s.song, { ...mine, open: 'chart' })],
                 ] as const)
               : []),
-            ['OK', () => setNudge(false)],
+            ['OK', () => setPdfOk(pdfKeys)],
           ]}
         >
           PDF in {paper.key ?? 'an unknown key'}, we play in {playKey}.
@@ -1282,17 +1289,19 @@ function Flow(p: {
         const size = pages ? b.clientWidth : b.clientHeight;
         const all = pages ? b.scrollWidth : b.scrollHeight;
         const e = el(cur.current);
-        if (within && e) {
-          const to = here + by * (pages ? step() : size * 0.8);
-          const [lo, hi] = [
+        const far = pages ? step() * p.cols : size * 0.82;
+        if (within) {
+          if (!e) return 'end';
+          const lo = Math.max(
+            0,
             pages ? Math.floor((place(e) + 4) / step()) * step() : place(e) - size * 0.04,
-            end(e),
-          ];
-          if (by > 0 ? to < hi - 4 : to >= lo - 4) move(to);
+          );
+          if (by > 0 ? Math.min(end(e), all) <= here + size + 4 : here <= lo + 4) return 'end';
+          move(by > 0 ? here + far : Math.max(lo, here - far));
           return 'ok';
         }
         if (by > 0 ? here + size >= all - 4 : here <= 4) return 'end';
-        move(here + by * (pages ? step() * p.cols : size * 0.82));
+        move(here + by * far);
         // Where the hand went is where it is now: a resize keeps to it.
         cur.current = seen();
         return 'ok';
