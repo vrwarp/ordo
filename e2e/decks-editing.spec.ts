@@ -303,6 +303,7 @@ test('Tab on the slide goes through its boxes, Enter types in one, and after the
     await page.keyboard.press('Escape');
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Enter');
+    await expect(page.locator('#ordo-text-editor')).toBeFocused();
     await page.keyboard.press('End');
     await page.keyboard.type('!');
     await expect.poll(words).toEqual(['Placeholder one!', 'Placeholder two']);
