@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { Presentation } from '@ordo/domain';
+import type { ItemAccess } from '@ordo/protocol';
 import type { MenuItem } from './Menu.tsx';
 
 /** The slides of a file on this computer, as a deck to take them from; `close` when done with it. */
@@ -30,6 +31,17 @@ export type AppMode = {
   file?: (p: Presentation) => MenuItem[];
   /** "Make a copy" of a deck, which opens. Absent in Booth, whose editor makes its own. */
   copy?: (p: Presentation) => Promise<void>;
+  /** What a template's editor can do besides (design/50). Absent in Booth. */
+  template?: {
+    /** Starts a deck from it, and opens that. */
+    use: (p: Presentation) => Promise<void>;
+    /** Asks for a name and who has it, and saves deck or template `id` as a new template. */
+    saveAs: (id: string) => void;
+    /** It is open now: remembered as it is, to be put back later. True: it was just made, and opens on its layouts. */
+    opened: (p: Presentation) => boolean;
+    /** Who else has it, in words; empty when nobody does. */
+    others: (a: ItemAccess) => string;
+  };
   /** Links to this deck for people without a PIN. Absent in Booth. */
   share?: (id: string) => void;
   /** Archives or deletes a deck, whichever is chosen when asked. Absent in Booth. */

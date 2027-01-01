@@ -26,6 +26,7 @@ import { useClosed } from '../../views/editor/useDeckEditing.ts';
 import './phone.css';
 import { type Part, partsOf, shiftSlide, slidesOf } from './phoneEdit.ts';
 import { PhonePhoto } from './PhonePhoto.tsx';
+import { TemplateSlides } from './TemplateSlides.tsx';
 import { PhoneSheet } from './PhoneSheet.tsx';
 import { PhoneWords } from './PhoneWords.tsx';
 
@@ -328,6 +329,7 @@ function SlidesPage({
         <PhoneSheet title={sheet === 'new' ? 'New slide' : 'Layout'} onClose={shut}>
           <div className="layout-pop ph-layouts">
             <LayoutTiles p={p} apply={sheet === 'layout'} onDone={shut} />
+            {sheet === 'new' && <TemplateSlides p={p} onDone={shut} />}
           </div>
         </PhoneSheet>
       )}

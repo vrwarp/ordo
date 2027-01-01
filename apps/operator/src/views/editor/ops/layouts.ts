@@ -694,7 +694,7 @@ export function setNumbers(p: Presentation, on: boolean, open?: Slide): Presenta
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Whether two slides show the same background, whatever their objects are called. */
-function sameBackground(a: Slide, b: Slide, shared?: string): boolean {
+export function sameBackground(a: Slide, b: Slide, shared?: string): boolean {
   const [pa, pb] = [plainBackdrop(a), plainBackdrop(b)];
   const of = (s: Slide) =>
     backgroundOf(s).map(({ id: _i, origin: _o, locked: _l, alt: _a, ...o }) =>
@@ -722,7 +722,7 @@ export function hidesBackground(was: Slide, now: Slide, shared?: string): boolea
 }
 
 /** `s` on the background of `from`. */
-function onBackgroundOf(s: Slide, from: Slide): Slide {
+export function onBackgroundOf(s: Slide, from: Slide): Slide {
   const {
     backgroundMediaId: _m,
     backgroundBefore: _b,

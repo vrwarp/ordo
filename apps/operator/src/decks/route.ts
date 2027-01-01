@@ -9,12 +9,13 @@ export type DecksRoute =
   | { name: 'home' }
   | { name: 'edit'; id: string }
   | { name: 'import' }
+  | { name: 'templates' }
   | { name: 'copyright' }
   | { name: 'present'; id: string }
   | { name: 'practice'; id: string }
   | { name: 'print'; id: string }
   /** People, teams and the history of access, for admins (design/34 §4.1). */
-  | { name: 'people'; tab: 'people' | 'teams' | 'history' };
+  | { name: 'people'; tab: 'people' | 'teams' | 'history' | 'sharing' };
 
 export function parseDecksRoute(hash: string): DecksRoute {
   const [head, a] = hash.replace(/^#\/?/, '').split('?')[0]!.split('/').filter(Boolean).map(decodePart);
@@ -26,8 +27,9 @@ export function parseDecksRoute(hash: string): DecksRoute {
   if (head === 'people')
     return {
       name: 'people',
-      tab: a === 'teams' || a === 'history' ? a : 'people',
+      tab: a === 'teams' || a === 'history' || a === 'sharing' ? a : 'people',
     };
+  if (head === 'templates') return { name: 'templates' };
   if (head === 'copyright') return { name: 'copyright' };
   return { name: 'home' };
 }

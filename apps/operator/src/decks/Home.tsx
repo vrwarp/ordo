@@ -12,12 +12,12 @@ import { copyDeck, patchDeck, removeDeck } from './actions.ts';
 import { useBibleOn } from './bibleOn.ts';
 import { DeckCard, renameItem } from './DeckCard.tsx';
 import { listDecks } from './deckList.ts';
-import { shareDeck } from './dialogs.ts';
+import { ask, shareDeck } from './dialogs.ts';
 import { downloadItems } from './download.ts';
 import { useFolder, useHomeLists } from './homeStore.ts';
 import { importFiles } from './importing.ts';
 import { LostDrafts, useDraftList } from './LostDrafts.tsx';
-import { NewDeckStrip, PAGE } from './NewDeckStrip.tsx';
+import { NewDeckStrip, PAGE, TemplatesFound } from './NewDeckStrip.tsx';
 import { Shelves } from './Shelves.tsx';
 
 /** What a card's menu offers on a hub without accounts (or in Guest Mode): everyone may do everything locally. */
@@ -25,6 +25,9 @@ const plainMenu =
   (folders: readonly Folder[], guest = false) =>
   (p: Presentation, locked: boolean): MenuItem[] => [
     { label: 'Make a copy', onSelect: () => void copyDeck(p) },
+    ...(!guest && p.kind !== 'song'
+      ? [{ label: 'Save as template…', onSelect: () => ask({ do: 'template', id: p.id }) }]
+      : []),
     renameItem(p, locked),
     ...(!guest ? [{ label: 'Share a link…', onSelect: () => shareDeck(p.id) }] : []),
     ...downloadItems(p.id),
@@ -114,6 +117,7 @@ function EveryDeck({ phone, q, guest = false }: { phone: boolean; q: string; gue
       )}
       {!words && <NewDeckStrip folderId={folder} guest={guest} />}
       <div className="decks-home">
+        {words && <TemplatesFound words={words} guest={guest} />}
         <nav className="decks-folders" aria-label="Folders">
           <button
             type="button"

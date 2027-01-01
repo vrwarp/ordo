@@ -4,8 +4,10 @@ import {
   arrangedSections,
   type Box,
   hasSongChart,
+  isTemplate,
   type Media,
   dressing,
+  EVERY_LAYOUT,
   SVG_HEAD_BYTES,
   slideNumber,
   type SlideObject,
@@ -34,7 +36,7 @@ import { useLiveIds, useMediaLookup } from '../../hooks.ts';
 import { useProfile } from '../../lib/capabilities.ts';
 import { useLibrary } from '../../state/library.ts';
 import { roleNow, useSession } from '../../state/session.ts';
-import { toast } from '../../state/toasts.ts';
+import { dismissToast, toast } from '../../state/toasts.ts';
 import {
   addToSlide,
   insertOnSlide,
@@ -92,8 +94,9 @@ import { deckTheme } from './deckTheme.ts';
 import { themeColors } from './ops/deckLook.ts';
 import { ThemeDialog } from './ThemeDialog.tsx';
 import type { DeckTool } from './DecksHeader.tsx';
-import { layoutArtOf, LayoutsPanel } from './LayoutsPanel.tsx';
+import { editLayouts, layoutArtOf, LayoutsPanel } from './LayoutsPanel.tsx';
 import { openLayout } from './ops/layouts.ts';
+import { TemplateBar } from './TemplateBar.tsx';
 import { useSlidePicks } from './slidePicks.ts';
 import { insertCharacters, putCaret, stopPaint } from './textCommands.ts';
 import { SongBandDialog } from '../band/SongBand.tsx';
@@ -179,6 +182,9 @@ const NUDGES = [
   ['Down', 0, 1, 180],
   ['Right', 1, 0, 90],
 ] as const;
+
+/** The message about something a layout draws, one at a time. */
+let artSaid: number | undefined;
 
 /** The full slide editor (prd/03, design/15). */
 export function EditorView({
@@ -302,9 +308,10 @@ export function EditorView({
     };
   }, [libRev, baseRev, ed.saving, closed]);
   const presentRef = useRef<((fromHere: boolean) => void) | undefined>(undefined);
-  presentRef.current = app.present
-    ? (fromHere) => app.present?.(id, fromHere ? useEditor.getState().slideId : undefined)
-    : undefined;
+  presentRef.current =
+    app.present && !(libP && isTemplate(libP))
+      ? (fromHere) => app.present?.(id, fromHere ? useEditor.getState().slideId : undefined)
+      : undefined;
   const hubConnected = useLive((s) => s.hubConnected);
   const [step, setStep] = useState<(typeof STEPS)[number]>(10);
   // Look previews: open by default on a touch device in landscape, collapsed in narrow portrait and on
@@ -626,13 +633,17 @@ export function EditorView({
     !ed.saving &&
     otherRev >= libP.rev &&
     libP.rev !== dismissedRev;
+  const template = app.decks && isTemplate(p);
   const banners = (
     <>
+      {template && closed !== 'gone' && (
+        <TemplateBar p={p} closed={closed} layouts={!!layout} locked={deckLocked} />
+      )}
       <DraftBanner id={id} closed={!!closed} margin={BANNER_MARGIN} />
       <EditorBanners
         live={live.has(id)}
         own={
-          closed ? (
+          closed && !(template && closed === 'view' && !ed.dirty) ? (
             <ClosedBar p={p} why={closed} unsaved={ed.dirty} margin={BANNER_MARGIN} />
           ) : !deckLocked && ed.notYours && ed.dirty && !ed.saving ? (
             <NotYoursBar p={p} margin={BANNER_MARGIN} />
@@ -735,6 +746,18 @@ export function EditorView({
     });
   };
   insertRef.current = { act: insertAction, why: insertWhyNow, textEffects: insertTextEffects };
+  /** A press on what a layout draws (`dressing`): whose it is, and the way there. */
+  const pressedArt = (artId: string) => {
+    const from = p.meta.layouts?.find((l) => l.slide.objects.some((o) => `layout:${o.id}` === artId));
+    if (!from) return;
+    if (artSaid !== undefined) dismissToast(artSaid);
+    artSaid = toast(
+      from.id === EVERY_LAYOUT ? 'This is on every slide.' : `This is on the layout “${from.name}”.`,
+      'info',
+      8000,
+      { label: 'Edit layouts', run: () => editLayouts(from.id) },
+    );
+  };
   const bgId = slide ? shownBackground(p, slide) : p.backgroundMediaId;
   const countdown = slide?.backgroundMediaId ? media(slide.backgroundMediaId)?.countdown : undefined;
   const editText = (objectId?: string) => {
@@ -1187,6 +1210,7 @@ export function EditorView({
                           onPickPicture: layout ? undefined : setReplacePicId,
                           onDropFiles: (files, at) => void dropFiles(files, at),
                           spelling: !layout,
+                          onArt: layout || deckLocked ? undefined : pressedArt,
                           frames: !!layout,
                         }
                       : {})}

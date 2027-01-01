@@ -1,4 +1,4 @@
-import type { Presentation, Slide, SlideObject } from '@ordo/domain';
+import { isTemplate, type Presentation, type Slide, type SlideObject } from '@ordo/domain';
 import { type ReactNode, useRef } from 'react';
 import { accessTo, mayManage, useHasOwners } from '../../lib/access.ts';
 import { setSpelling, spellingOn } from '../../spelling/spelling.ts';
@@ -216,7 +216,9 @@ export function DecksHeader(h: DecksHeaderProps) {
     if (!slide) return;
     change((q) => shiftSlide(q, slide.id, by), { lockExempt: 'slide' });
   };
-  const present = () => app.present?.(p.id, slide?.id);
+  /** Others start decks from it: it is not shown to an audience itself. */
+  const template = isTemplate(p);
+  const present = () => !template && app.present?.(p.id, slide?.id);
   // With accounts somebody else's editor neither archives nor deletes it.
   const access = useLibrary((s) => accessTo(s.data, 'presentations', p.id));
   const removes = mayManage(access);
@@ -234,7 +236,7 @@ export function DecksHeader(h: DecksHeaderProps) {
           label: 'Download',
           items: (app.downloads?.(p.id) ?? []).map(fromItem) as ContextMenuEntry[],
         },
-        ...(app.keep?.(p.id) ?? []).map(fromItem),
+        ...(template ? [] : (app.keep?.(p.id) ?? []).map(fromItem)),
         LINE,
         { label: 'Rename', disabled: deckLocked, onSelect: () => title.current?.select() },
         { label: 'Version history', disabled: !!h.closed, onSelect: h.onHistory },
@@ -242,7 +244,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         ...(removes
           ? [
               LINE,
-              ...(accounts && !p.archived
+              ...(accounts && !p.archived && !template
                 ? [{ label: 'Archive', disabled: deckLocked, onSelect: () => app.archive?.(p.id) }]
                 : []),
               {
@@ -311,8 +313,7 @@ export function DecksHeader(h: DecksHeaderProps) {
     {
       name: 'View',
       items: () => [
-        { label: 'Present', shortcut: 'F5', onSelect: present },
-        LINE,
+        ...(template ? [] : [{ label: 'Present', shortcut: 'F5', onSelect: present }, LINE]),
         {
           kind: 'submenu',
           label: 'Zoom',
@@ -541,7 +542,7 @@ export function DecksHeader(h: DecksHeaderProps) {
           <div className="gs-name-row">
             <input
               ref={title}
-              aria-label="Deck title"
+              aria-label={template ? 'Template name' : 'Deck title'}
               className="gs-title"
               value={p.title}
               style={{ width: `${Math.min(46, Math.max(8, p.title.length + 2))}ch` }}
@@ -577,7 +578,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         <span className="gs-round-slot">
           <CommentsButton deckId={p.id} open={h.comments} onClick={h.onComments} icon />
         </span>
-        {app.present && (
+        {app.present && !template && (
           <span className="gs-present-split">
             <button type="button" className="gs-present" onClick={present}>
               <Icon name="play" size={16} />

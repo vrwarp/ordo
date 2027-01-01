@@ -1,5 +1,5 @@
 import { fileUrl } from '@ordo/client';
-import type { Media } from '@ordo/domain';
+import { isTemplate, type Media } from '@ordo/domain';
 import { confirmDialog } from '../components/Confirm.tsx';
 import type { MenuItem } from '../components/Menu.tsx';
 import { accessTo, mayEdit } from '../lib/access.ts';
@@ -7,7 +7,10 @@ import { fetchOriginal, originalOf, pptxEnding } from '../lib/originalFile.ts';
 import { upsertLocal, useLibrary } from '../state/library.ts';
 import { dismissToast, errorText, toast } from '../state/toasts.ts';
 import { useUnsaved } from '../state/unsaved.ts';
+import { useGuestMode } from './guest/guestMode.ts';
+import { ask, type OpenAs } from './dialogs.ts';
 import { editHash, printHash } from './route.ts';
+import { accessFor, madeWords, openToAll, teamFor } from './templates.ts';
 
 /** Handing a deck out (design/31 W6, W11; J12, J13): print or PDF, a PowerPoint file, a deck file. */
 const lookup = () => {
@@ -66,11 +69,18 @@ async function asPowerPoint(id: string): Promise<void> {
   toast('Exported PowerPoint file with each slide as an image and your notes as text.', 'ok', 8000);
 }
 
-async function asDeckFile(id: string): Promise<void> {
+export async function asDeckFile(id: string, withoutFonts?: ReadonlySet<string>): Promise<void> {
   const p = await savedDeck(id);
   if (!p) return;
+  // A template is made to be given away: its maker chooses which of the church's fonts go along.
+  if (isTemplate(p) && !withoutFonts) {
+    const fonts = (await import('./deckFile.ts')).uploadedFamilies(p, useLibrary.getState().data.fonts);
+    if (fonts.length) return ask({ do: 'file-fonts', id, fonts });
+  }
   const r = await withProgress('Creating deck file', async (tell) =>
-    (await import('./deckFile.ts')).saveDeckFile(p, lookup(), useLibrary.getState().data.fonts, tell),
+    (await import('./deckFile.ts')).saveDeckFile(p, lookup(), useLibrary.getState().data.fonts, tell, {
+      withoutFonts,
+    }),
   );
   if (!r) return;
   giveFile(r.file, `${p.title}.ordo`);
@@ -85,12 +95,20 @@ async function asDeckFile(id: string): Promise<void> {
 
 export async function openDeckFiles(files: readonly File[], folderId?: string, team?: string): Promise<void> {
   for (const f of files) {
+    const head = await (await import('./deckFile.ts')).deckFileHead(f);
+    // A guest has no church to give a template to: for them it is a deck.
+    const as: OpenAs | undefined =
+      head?.template && !useGuestMode.getState().active
+        ? await new Promise((done) => ask({ do: 'open-template', title: head.title, done }))
+        : { as: 'deck' };
+    if (!as) continue;
+    const whose = as.as === 'template' ? as.who : undefined;
     const r = await withProgress(`Opening ${f.name}`, async (tell) =>
       (await import('./deckFile.ts')).openDeckFile(
         f,
         useLibrary.getState().data.fonts,
         tell,
-        folderId,
+        as.as === 'template' ? undefined : folderId,
         (families) =>
           confirmDialog(
             'Add its fonts too?',
@@ -98,7 +116,8 @@ export async function openDeckFiles(files: readonly File[], folderId?: string, t
             'Add the fonts',
           ),
         false,
-        team,
+        as.as === 'template' ? teamFor(whose) : team,
+        as.as === 'template' ? { template: true, who: accessFor(whose) } : {},
       ),
     );
     if (!r) continue;
@@ -109,8 +128,16 @@ export async function openDeckFiles(files: readonly File[], folderId?: string, t
         'warn',
         10_000,
       );
-    else toast(`Imported “${r.deck.title}”.`, 'ok');
-    if (files.length === 1) location.hash = editHash(r.deck.id);
+    else if (as.as === 'template') toast(madeWords(r.deck.title, whose), 'ok', 8000);
+    else
+      toast(`Imported “${r.deck.title}”.${!folderId && !team && openToAll() ? ` ${openToAll()}` : ''}`, 'ok');
+    if (r.noFont.length)
+      toast(
+        `${r.noFont.length === 1 ? `The font ${r.noFont[0]} is` : `The fonts ${r.noFont.join(', ')} are`} not in the file. Words in ${r.noFont.length === 1 ? 'it' : 'them'} are shown in a similar font until you choose another.`,
+        'warn',
+        12_000,
+      );
+    if (files.length === 1) location.hash = as.as === 'template' ? '#/templates' : editHash(r.deck.id);
   }
 }
 
