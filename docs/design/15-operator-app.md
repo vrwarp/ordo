@@ -303,7 +303,9 @@ tapped button; `openerFor`, `trackPresses`). The regular layout's dialog and mar
 2. The app requests `window.getScreenDetails()` (Window Management API permission,
    remembered per origin). For each enabled output it finds the screen matching the saved
    `ScreenRef` by label, then by position; unmatched outputs open on the primary screen
-   and show a placement dialog.
+   and show a placement dialog. In the desktop app (`apps/shell`) on a computer with one display, full-screen windows
+   would cover Booth, so Launch, Relaunch and Setup's Open first ask (`mayCover`: small windows, full screen, or Cancel).
+   Small windows are then the setting of Setup; full screen is asked once for each opening of the page.
 3. `window.open(outputUrl + '?token=…', 'ordo-out-' + k, 'popup,left=…,top=…,width=…,height=…')`
    with the screen's bounds. The handle stays on the main thread (open, close, focus only).
    The host calls `offerPort(win, origin, outputId)` and transfers its end into the core, which

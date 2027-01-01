@@ -81,7 +81,8 @@ export function DeviceSetupView() {
     setPopups(allowed ? 'allowed' : 'blocked');
   };
 
-  const open = (o: Output) => {
+  const open = async (o: Output) => {
+    if ((await outputWindows()?.mayCover([o])) === false) return;
     const target = planLaunch([o], displays.list)[0]?.screen ?? {
       label: '',
       left: 0,

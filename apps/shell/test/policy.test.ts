@@ -7,6 +7,7 @@ import {
   LEAVE_QUESTION,
   normalizeHubAddress,
   parseFeatures,
+  screenWindow,
   startupSwitches,
 } from '../src/policy.ts';
 
@@ -106,5 +107,25 @@ describe('the question before a page is left', () => {
     expect(LEAVE_QUESTION.buttons[LEAVE]).toBe('Leave');
     expect(LEAVE_QUESTION.defaultId).not.toBe(LEAVE);
     expect(LEAVE_QUESTION.cancelId).not.toBe(LEAVE);
+  });
+});
+
+describe('screenWindow', () => {
+  const d = { x: 1920, y: 0, width: 1920, height: 1080 };
+  it('fills its display without a frame when there is another one', () => {
+    expect(screenWindow(d, false)).toEqual({ ...d, frame: false, fullscreen: true });
+  });
+  it('on the only display it has a frame, and a smaller window to go back to', () => {
+    expect(screenWindow({ ...d, x: 0 }, true)).toEqual({
+      x: 480,
+      y: 270,
+      width: 960,
+      height: 540,
+      frame: true,
+      fullscreen: true,
+    });
+    const laptop = screenWindow({ x: 0, y: 0, width: 1280, height: 720 }, true);
+    expect(laptop.width).toBeLessThan(1280);
+    expect(laptop.height).toBeLessThan(720);
   });
 });

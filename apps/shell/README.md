@@ -11,7 +11,8 @@ What the shell does is main-process policy (`src/main.ts`, rules in `src/policy.
   `window.open(url, name, 'popup,fullscreen,left=…,top=…,width=…,height=…')`. The shell opens that as a
   frameless full-screen window on the display the rectangle names, keeps the opener (ADR 0003) and grants
   full screen without a gesture, so the output's own `requestFullscreen()` succeeds and no "Enter full screen"
-  prompt shows.
+  prompt shows. On a computer with one display that window lies over Booth, so it keeps a frame: Escape leaves full
+  screen and a small window with a title bar is left, to move or close. (Booth asks first and offers small windows.)
 - **Permissions without prompts or Chrome policies** (design/22 step 4 and 6), for the hub's origins only:
   Window Management, WebHID, MIDI, microphone (device labels), speaker selection, wake lock, pop-ups, autoplay
   with sound, no background throttling.

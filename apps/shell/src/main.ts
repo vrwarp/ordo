@@ -4,7 +4,8 @@
  * bridge (no preload, no IPC). Everything here is main-process policy:
  *
  * - `window.open` from a hub page with the `fullscreen` feature (lib/screens.ts windowFeatures) opens a
- *   frameless fullscreen window on the display it names, with the opener kept (ADR 0003);
+ *   frameless fullscreen window on the display it names, with the opener kept (ADR 0003); with one display it has a
+ *   frame, and Escape leaves full screen, because it lies over Booth;
  * - the hub's origins get the permissions the venue PC sets by Chrome policy in design/22 (Window Management,
  *   HID, MIDI, fullscreen without a gesture, autoplay with sound, pop-ups), and nothing else loads;
  * - a page that asks before it is left (Booth with a service live, or with work unsaved) gets the question Chrome
@@ -34,6 +35,7 @@ import {
   LEAVE,
   LEAVE_QUESTION,
   parseFeatures,
+  screenWindow,
   type ShellConfig,
   startupSwitches,
 } from './policy.ts';
@@ -155,7 +157,7 @@ function openHandler(details: { url: string; features: string }): WindowOpenHand
       x: Math.round((f.left ?? 0) + (f.width ?? 0) / 2),
       y: Math.round((f.top ?? 0) + (f.height ?? 0) / 2),
     });
-    Object.assign(options, d.bounds, { frame: false, fullscreen: true });
+    Object.assign(options, screenWindow(d.bounds, screen.getAllDisplays().length === 1));
   }
   // outlivesOpener: an output keeps running when the operator window closes or crashes, as in Chrome.
   return { action: 'allow', outlivesOpener: true, overrideBrowserWindowOptions: options };
@@ -193,8 +195,19 @@ function askBeforeLeaving(wc: WebContents, e: { preventDefault(): void }): void 
   if (choice === LEAVE) e.preventDefault();
 }
 
+/** Windows opened small ("Small windows"): their page may not put itself in full screen, only a click there may. */
+const small = new WeakSet<WebContents>();
+
 app.on('web-contents-created', (_e, wc) => {
   wc.setWindowOpenHandler(openHandler);
+  wc.on('did-create-window', (win, { options }) => {
+    if (!options.fullscreen) small.add(win.webContents);
+    // Escape ends the page's full screen; on the only display the window has to leave it too (policy.ts screenWindow).
+    else if (options.frame)
+      win.webContents.on('leave-html-full-screen', () => {
+        if (!win.isDestroyed()) win.setFullScreen(false);
+      });
+  });
   wc.on('will-navigate', (e, url) => guardNavigation(wc, e, url));
   wc.on('will-redirect', (e, url) => guardNavigation(wc, e, url));
   wc.on('will-attach-webview', (e) => e.preventDefault());
@@ -212,7 +225,10 @@ function installPermissions(): void {
   const ses = session.defaultSession;
   const originOk = (origin: string) => !!site && site.origins.includes(origin.replace(/\/$/, ''));
   ses.setPermissionCheckHandler(
-    (_wc, permission, origin) => HUB_PERMISSIONS.has(permission) && originOk(origin),
+    (wc, permission, origin) =>
+      HUB_PERMISSIONS.has(permission) &&
+      originOk(origin) &&
+      !((permission as string) === 'automatic-fullscreen' && wc && small.has(wc)),
   );
   ses.setPermissionRequestHandler((_wc, permission, done, details) =>
     done(HUB_PERMISSIONS.has(permission) && isHubUrl(details.requestingUrl, site)),
