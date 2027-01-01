@@ -45,7 +45,7 @@ export {
   mergeTheirs,
   adoptJobSaves,
 } from './store/save.ts';
-export { type ChangeOpts, change, onlyThisOne, matchAgain, undo, redo } from './store/edit.ts';
+export { type ChangeOpts, change, onlyThisOne, matchAgain, undo, redo, withTheme } from './store/edit.ts';
 export {
   flushDeck,
   dropDraft,

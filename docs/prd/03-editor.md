@@ -47,7 +47,11 @@ handle, and a turn stored in an imported table is kept and drawn):
 - Themes: a named set of default object styles plus a default lyric box geometry. Songs
   inherit the theme; a per-slide override is stored as the difference and shown with a
   marker. "Reset to theme" removes overrides. Applying a theme to a presentation rewrites
-  nothing until the user confirms.
+  nothing until the user confirms. Saving a theme with another look (or bringing back an earlier
+  version of it) changes no song by itself: Library, Themes says how many songs use it and offers to
+  update them. Accepted, each song gets what Apply gives it and is saved as a new version; songs that
+  could not be updated (only to be viewed, edited by someone, changed meanwhile, unsaved changes here) are
+  named with the reason.
 - Fonts: the family picker lists fonts uploaded to the hub and Google Fonts added via
   search ([prd/05](05-library-media-import.md)). Every output loads the same font files.
 - Align to slide and Screen placement (Center, Lower third, Tall lower third, Top) move the whole
