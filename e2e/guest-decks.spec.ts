@@ -119,6 +119,32 @@ test('Guest Decks & Bridges: admin gate, local guest deck, claim (B2), drop-off 
     // 6. Bridge B4 (Guest Edit Pass) & G4 (Shared-Link Fork):
     const allDecks = (await (await api.get('presentations')).json()) as { id: string; title: string }[];
     const graceDeck = allDecks.find((d) => d.title === 'Grace & Hope')!;
+    const withBlank = await (await api.get(`presentations/${graceDeck.id}`)).json();
+    // A second text box on the second slide.
+    const verse = withBlank.sections[0].slides[1].objects.find((o: { type: string }) => o.type === 'text');
+    withBlank.sections[0].slides[1].objects.push({
+      ...verse,
+      id: crypto.randomUUID(),
+      text: 'Placeholder points',
+      box: { x: 200, y: 800, w: 1500, h: 200, rotation: 0 },
+    });
+    // A third slide, white and with no text box.
+    withBlank.sections[0].slides.push({
+      id: crypto.randomUUID(),
+      objects: [
+        {
+          id: crypto.randomUUID(),
+          type: 'shape',
+          shape: 'rect',
+          box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+          fill: { r: 255, g: 255, b: 255, a: 1 },
+          opacity: 1,
+          radius: 0,
+          origin: { src: 'ordo', role: 'bg' },
+        },
+      ],
+    });
+    expect((await api.put(`presentations/${graceDeck.id}`, { data: withBlank })).ok()).toBe(true);
     const linkRes = await api.post(`presentations/${graceDeck.id}/links`, {
       data: { can: 'edit', notes: false, days: 7 },
     });
@@ -143,6 +169,44 @@ test('Guest Decks & Bridges: admin gate, local guest deck, claim (B2), drop-off 
     expect(edited.sections[0]!.slides[0]!.objects).toEqual([
       { ...was[0]!, text: 'Grace & Hope (Polished by Guest)' },
     ]);
+
+    // Every text box of a slide is offered with its words, and each goes back to its own.
+    await collabPage.locator('[data-guest-edit-slide="2"]').click();
+    const boxes = collabPage.locator('[data-guest-edit-text]');
+    await expect(boxes).toHaveCount(2);
+    await expect(boxes.nth(0)).toHaveValue('John 3:16');
+    await expect(boxes.nth(1)).toHaveValue('Placeholder points');
+    await boxes.nth(1).fill('Placeholder points, changed');
+    await collabPage.locator('[data-guest-save-slide]').click();
+    await expect(collabPage.locator('[data-guest-slide-editor]')).toHaveCount(0);
+    await expect(collabPage.locator('#slide-2 img')).toHaveAttribute(
+      'alt',
+      /John 3:16.*Placeholder points, changed/,
+    );
+
+    // Words on the slide without a text box can be read there: dark on its white.
+    const third = collabPage.locator('#slide-3 img');
+    const darkest = () =>
+      third.evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
+        const g = c.getContext('2d')!;
+        g.drawImage(img, 0, 0);
+        const { data } = g.getImageData(0, 0, c.width, c.height);
+        let least = 255;
+        for (let i = 0; i < data.length; i += 4) least = Math.min(least, data[i]!);
+        return least;
+      });
+    // A slide is drawn once it is near the window.
+    await collabPage.locator('#slide-3').scrollIntoViewIfNeeded();
+    await expect.poll(darkest).toBeGreaterThan(240);
+    await collabPage.locator('[data-guest-edit-slide="3"]').click();
+    await collabPage.locator('[data-guest-edit-text]').fill('Placeholder words');
+    await collabPage.locator('[data-guest-save-slide]').click();
+    await expect(collabPage.locator('[data-guest-slide-editor]')).toHaveCount(0);
+    await expect(third).toHaveAttribute('alt', /Placeholder words/);
+    // Read again while the new picture takes the old one's place.
+    await expect(async () => expect(await darkest()).toBeLessThan(100)).toPass({ timeout: 15_000 });
 
     // Fork into Guest Decks (G4)
     await collabPage.getByRole('button', { name: 'Open local copy in Guest Decks' }).click();

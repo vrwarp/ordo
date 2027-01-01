@@ -599,9 +599,37 @@ describe('an edit link and the slide it changes', () => {
     const s = setup({ layout: 'lay', objects: [plain] } as never, { layouts: [layout] } as never);
     const v = s.sharing.view(s.l()).deck;
     expect(JSON.stringify(v.slides)).toContain('Our church');
-    expect(v.editable).toEqual({ [s.id]: 'own' });
+    expect(v.editable).toEqual({ [s.id]: ['own'] });
     s.sharing.guestSaveSlide(s.l(), s.id, { objects: typed(v.slides[0]!, 'own', 'Yours') }, 'Sam');
     expect(s.slide().objects.map((o) => o.id)).toEqual(['own']);
+  });
+
+  it('offers every text box of a slide in its order, an empty title too, and not its footer', () => {
+    const box = (id: string, text: string, ph?: string) =>
+      ({
+        ...textObject(id, text),
+        ...(ph ? { origin: { src: 'ordo', role: 'body', ph } } : {}),
+      }) as unknown as Slide['objects'][number];
+    const s = setup({
+      objects: [
+        box('title', '', 'title'),
+        box('points', 'Placeholder one\nPlaceholder two', 'body'),
+        box('foot', 'Placeholder footer', 'ftr:0'),
+        box('more', 'Placeholder three'),
+      ],
+    });
+    const v = s.sharing.view(s.l()).deck;
+    expect(v.editable).toEqual({ [s.id]: ['title', 'points', 'more'] });
+    const objects = typed(v.slides[0]!, 'points', 'Placeholder four').map((o) =>
+      o.id === 'more' ? { ...o, text: 'Placeholder five' } : o,
+    ) as Slide['objects'];
+    s.sharing.guestSaveSlide(s.l(), s.id, { objects, rev: v.rev }, 'Sam');
+    expect(s.slide().objects.map((o) => (o as { text: string }).text)).toEqual([
+      '',
+      'Placeholder four',
+      'Placeholder footer',
+      'Placeholder five',
+    ]);
   });
 
   it('does not type over what somebody else changed since', () => {
@@ -639,11 +667,31 @@ describe('an edit link and the slide it changes', () => {
   it('does not change a locked box, and puts words on a slide that has none', () => {
     const s = setup({ objects: [{ ...textObject('own', 'One'), locked: true }] });
     const v = s.sharing.view(s.l()).deck;
-    expect(v.editable).toEqual({ [s.id]: null });
+    expect(v.editable).toEqual({ [s.id]: [] });
     const save = (objects: Slide['objects']) => s.sharing.guestSaveSlide(s.l(), s.id, { objects }, 'Sam');
     expect(() => save(typed(v.slides[0]!, 'own', 'Two'))).toThrow(/cannot be changed/);
     save([...v.slides[0]!.objects, textObject('new', 'Added')]);
     expect(s.slide().objects.map((o) => o.id)).toEqual(['own', 'new']);
+  });
+
+  it('names the look of a slide that gets a new box, to an edit link alone', () => {
+    const look = (r: number) => {
+      const c = { r, g: 20, b: 30, a: 1 };
+      return { titleFont: 'Caladea', bodyFont: 'Carlito', title: c, body: c, background: c };
+    };
+    const names = 'dk1 lt1 dk2 lt2 accent1 accent2 accent3 accent4 accent5 accent6 hlink folHlink'.split(' ');
+    const colors = Object.fromEntries(names.map((n) => [n, look(3).title]));
+    const themes = [{ id: 't', name: 'T', colors, look: look(1) }];
+    const looks = (slide: object, meta: object) => {
+      const s = setup(slide as never, meta as never);
+      const view = s.sharing.createLink(s.deck.id, { can: 'view', notes: false, days: 1 });
+      expect(s.sharing.view(s.sharing.open(view.id, view.secret)).deck.looks).toBeUndefined();
+      return s.sharing.view(s.l()).deck.looks?.[s.id];
+    };
+    expect(looks({ objects: [] }, {})).toBeUndefined();
+    expect(looks({ objects: [], theme: 't' }, { themes })).toEqual(look(1));
+    expect(looks({ objects: [], theme: 't' }, { themes, look: look(2) })).toEqual(look(2));
+    expect(looks({ objects: [textObject('own', 'One')] }, { look: look(2) })).toBeUndefined();
   });
 });
 

@@ -273,8 +273,10 @@ The doors for guests, added in 0.40.0, follow the same rule (`apps/hub/test/gues
   what strangers send whole, in small bodies. What nobody has looked at stays when its link ends.
   Accepting names the version that was looked at: when the guest sent another since, the hub refuses (`newer_version`) and that one
   is shown. One that is accepted cannot be accepted again, as that would undo what was done to the deck since.
-- **An edit link** changes the words of one slide and can add one text box. All else of the slide stays as it is stored, a guest
-  can name no picture or file, and words that somebody changed meanwhile are not typed over.
+- **An edit link** changes the words of one slide, in any of its text boxes, and can add one box where it has none to type in.
+  All else of the slide stays as it is stored, a guest can name no picture or file, and words that somebody changed meanwhile
+  are not typed over. The new box has the font and colour of a new text box in the editor, and an outline over a picture
+  (`decks/guest/newWords.ts`): the link names the look of such slides.
 
 How it is kept right:
 
