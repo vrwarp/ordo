@@ -315,7 +315,8 @@ tapped button; `openerFor`, `trackPresses`). The regular layout's dialog and mar
    `window.postMessage` is handed to the core alongside, for a window that never takes a port.
 4. The output, on load, calls `requestFullscreen({ screen })` for its screen. Chrome
    allows this on a window opened by a gesture.
-5. Relaunch closes every handle, waits 500 ms, and repeats.
+5. Relaunch closes every handle, waits 500 ms, and repeats. A tablet in Booth mode opens one screen with Launch and
+   Relaunch, the first audience screen; Relaunch under Stage in the top bar opens the stage there (`relaunchStage`).
 6. Stage opens the same way with the stage origin.
 
 Window names are stable so a reload of the operator can re-acquire windows by opening

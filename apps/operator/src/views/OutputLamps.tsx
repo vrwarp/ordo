@@ -6,7 +6,8 @@ import { Icon } from '../components/Icons.tsx';
 import { usePopupOf } from '../components/popupOf.ts';
 import { dotTitle, outputDot, screenStatus } from '../lib/health.ts';
 import { keyOf, withKey } from '../lib/keyLabel.ts';
-import { dispatch } from '../services/controller.ts';
+import { useSingleScreenBooth } from '../lib/capabilities.ts';
+import { controller, dispatch } from '../services/controller.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { setUi } from '../state/ui.ts';
@@ -64,6 +65,7 @@ export function OutputLamps({ onLive }: { onLive: boolean }) {
   const outputs = useLibrary((s) => s.data.settings.outputs);
   const relaunchKey = useLibrary((s) => keyOf(s.data.settings.keymap, 'relaunchOutputs'));
   const health = useLive((s) => s.health);
+  const oneScreen = useSingleScreenBooth();
   const [group, setGroup] = useState<Group | undefined>(undefined);
   const open = group !== undefined;
   const lampsRef = useRef<HTMLDivElement>(null);
@@ -115,6 +117,8 @@ export function OutputLamps({ onLive }: { onLive: boolean }) {
   const groups = GROUPS.map((g) => ({ ...g, list: groupOf(outputs, g.id) })).filter((g) => g.list.length);
   if (!groups.length) return null;
   const shown = groups.find((g) => g.id === group);
+  // Where Launch opens the audience only, Relaunch under Stage opens the stage.
+  const stage = oneScreen && shown?.id === 'stage' ? shown.list[0] : undefined;
   const close = (then: () => void) => () => {
     setGroup(undefined);
     then();
@@ -174,9 +178,17 @@ export function OutputLamps({ onLive }: { onLive: boolean }) {
                 type="button"
                 className="small"
                 data-launch
-                aria-label="Relaunch screens"
-                title={withKey('Close every screen and open it again', relaunchKey)}
-                onClick={close(() => dispatch({ id: 'relaunchOutputs' }))}
+                aria-label={stage ? `Relaunch ${stage.name}` : 'Relaunch screens'}
+                title={
+                  stage
+                    ? `Open ${stage.name} on this device`
+                    : withKey('Close every screen and open it again', relaunchKey)
+                }
+                onClick={close(() =>
+                  stage
+                    ? void controller()?.hooks.relaunchStage?.(stage)
+                    : dispatch({ id: 'relaunchOutputs' }),
+                )}
               >
                 <Icon name="restart" size={12} />
                 Relaunch

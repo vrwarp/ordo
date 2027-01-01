@@ -2,7 +2,7 @@ import type { Presentation } from '@ordo/domain';
 import { apiRoom, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
 import type { WeekendAnswer } from '../core/protocol.ts';
 import type { SavedHere } from '../core/waiting.ts';
-import type { ItemBand, LiveEvent, LiveState, ResolvedPlaylist, Take, TimerSpec } from '@ordo/domain';
+import type { ItemBand, LiveEvent, LiveState, Output, ResolvedPlaylist, Take, TimerSpec } from '@ordo/domain';
 import { settleTextEdits } from '@ordo/live-state';
 import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
@@ -60,6 +60,8 @@ const ASK_AGAIN_MS = 10_000;
 type Hooks = {
   launch?: () => void;
   relaunch?: () => void;
+  /** Relaunch under Stage on a device that opens one screen (services/outputs.ts). */
+  relaunchStage?: (o: Output) => void;
   onHealth?: (h: Record<string, OutputHealthEntry>) => void;
   onRtc?: (m: RtcSignalIn) => void;
   onPair?: (m: RtcSignalIn) => void;

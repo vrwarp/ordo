@@ -100,6 +100,16 @@ test.describe('iPad presentation support for Booth and Decks', () => {
       // Dismiss the setup banner.
       await page.locator('[data-manual-display-banner]').getByRole('button', { name: 'Got it' }).click();
       await expect(page.locator('[data-manual-display-banner]')).toHaveCount(0);
+
+      // Relaunch under Stage opens the stage, and the audience tab stays as it is.
+      await page.bringToFront();
+      await page.getByRole('button', { name: /^Stage screens:/ }).click();
+      await page.getByRole('dialog', { name: 'Stage screens' }).getByText('Relaunch').click();
+      await expect.poll(() => popups.length, { timeout: 10_000 }).toBe(2);
+      await expect.poll(() => popups[1]!.url(), { timeout: 10_000 }).toContain('/stage/');
+      expect(audiencePage.isClosed()).toBe(false);
+      await expect(page.locator('[data-manual-display-banner]')).toHaveCount(0);
+      await popups[1]!.close();
       await audiencePage.close();
 
       // 6. Standalone Home Screen PWA guard: opt-in toggle stays visible, cannot enable Booth mode, directs to Safari.
