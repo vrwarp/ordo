@@ -2,6 +2,7 @@ import type { ChartData } from '@ordo/domain';
 import { formatValue } from './format.ts';
 import type { Mark } from './layout.ts';
 import {
+  bandLabels,
   catAxisOf,
   type Cx,
   dataLabel,
@@ -381,7 +382,8 @@ function box3d(c: Cx, area: Rect): void {
     const m = (t: string) => c.m(t, st);
     const band = Math.max(1, w / Math.max(1, across ? count - 1 : n));
     const all = across ? vText : cText;
-    let lines = all.map((t) => (m(t) > band ? wrapLabel(t, band, 4, m) : [t]));
+    const names = across ? undefined : bandLabels(all, band, m);
+    let lines = all.map((t, i) => (m(t) > band ? (names?.[i] ?? wrapLabel(t, band, 4, m)) : [t]));
     const wide = Math.max(0, ...lines.flat().map(m));
     const skip = Math.max(1, ca?.skip ?? Math.ceil(wide / band - 0.02));
     if (skip > 1) lines = all.map((t) => [t]);
