@@ -39,6 +39,7 @@ import {
   usePlaylistOutbox,
 } from '../../state/playlistOutbox.ts';
 import { looksOnly, useSession } from '../../state/session.ts';
+import { takeUpPlan } from '../../state/draftsHere.ts';
 import { toast } from '../../state/toasts.ts';
 import { KeepOffline } from './KeepOffline.tsx';
 import './plans.css';
@@ -99,6 +100,10 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
       }),
     [plan, presentation, media, fonts, music, parts, presets, looks],
   );
+  const person = useSession((s) => (s.me?.person ?? s.offlinePerson)?.id);
+  useEffect(() => {
+    if (!reads) void takeUpPlan(id, person);
+  }, [id, person, reads]);
   useEffect(() => {
     if (!undo) return;
     const t = setTimeout(() => setUndo(undefined), UNDO_MS);

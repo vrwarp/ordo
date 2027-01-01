@@ -1,4 +1,4 @@
-import type { Presentation } from '@ordo/domain';
+import type { Playlist, Presentation } from '@ordo/domain';
 import { API_PREFIX, type AuthMeRes, type DeckDraft, type DeckDraftPut } from '@ordo/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyLibrary } from '../src/core/libraryStore.ts';
@@ -10,7 +10,13 @@ import {
 } from '../src/state/draftJournal.ts';
 import { lateLines, waitingLines } from '../src/lib/waitingDrafts.ts';
 import { askDrafts, useDeckDrafts } from '../src/state/deckDrafts.ts';
-import { askDraftsHere, useDraftsHere, waitingHere } from '../src/state/draftsHere.ts';
+import { askDraftsHere, takeUpPlan, useDraftsHere, waitingHere } from '../src/state/draftsHere.ts';
+import {
+  discardPlaylistDraft,
+  resetPlaylistOutboxForTests,
+  updatePlaylistDraft,
+  usePlaylistOutbox,
+} from '../src/state/playlistOutbox.ts';
 import { useLibrary } from '../src/state/library.ts';
 import { startApp, useSession } from '../src/state/session.ts';
 import { useToasts } from '../src/state/toasts.ts';
@@ -384,6 +390,43 @@ describe('what an earlier page load left on this phone', () => {
     expect(here({ person: 'u1' })).toEqual({ d1: 'Sermon' });
     expect(here({ person: 'u2' })).toEqual({});
     expect(here()).toEqual({});
+  });
+
+  it('of a plan comes back when the plan is opened, for who made it, and nothing is sent by itself', async () => {
+    const plan = { id: 'p1', rev: 2, name: 'Plan', items: [] } as unknown as Playlist;
+    const lib = useLibrary.getState();
+    useLibrary.setState({ data: { ...lib.data, playlists: [plan] } });
+    setDraftAuthor('u1');
+    updatePlaylistDraft(plan, (p) => ({ ...p, name: 'Plan, changed' }));
+    await journalFlushNow();
+    // The page goes before the save: its timers and what it held go with it.
+    vi.clearAllTimers();
+    usePlaylistOutbox.setState({ entries: {} });
+    load();
+    await askDraftsHere();
+    const plans = (person: string) =>
+      waitingHere(useDraftsHere.getState().left, known({ person, playlists: [plan] })).plans;
+    expect(plans('u1')).toEqual({ p1: 'Plan' });
+    expect(plans('u2')).toEqual({});
+
+    await takeUpPlan('p1', 'u2');
+    expect(usePlaylistOutbox.getState().entries).toEqual({});
+    await takeUpPlan('p1', 'u1');
+    expect(usePlaylistOutbox.getState().entries.p1).toMatchObject({
+      baseRev: 2,
+      status: 'error',
+      draft: { name: 'Plan, changed' },
+    });
+    expect(plans('u1')).toEqual({});
+
+    // Discarded: it does not come back.
+    discardPlaylistDraft('p1');
+    await journalFlushNow();
+    load();
+    await takeUpPlan('p1', 'u1');
+    expect(usePlaylistOutbox.getState().entries).toEqual({});
+    resetPlaylistOutboxForTests();
+    useLibrary.setState({ data: lib.data });
   });
 
   it('is not what is saved already, nor what was put in or discarded on another device', async () => {

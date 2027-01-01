@@ -2,12 +2,13 @@ import type { Playlist, Presentation } from '@ordo/domain';
 import type { DraftRow } from '@ordo/protocol';
 import { create } from 'zustand';
 import { same } from '../lib/jsonEqual.ts';
-import { journalLeftBehind, ownKey, type StoredDraft } from './draftJournal.ts';
+import { journalDrop, journalLeftBehind, ownKey, type StoredDraft } from './draftJournal.ts';
+import { restorePlaylistDraftFromJournal, usePlaylistOutbox } from './playlistOutbox.ts';
 
 /**
  * What an earlier page load left unsaved on this phone. A phone loads its page again after a lock or another app, and
  * never asks "Restore unsaved drafts?": a deck's draft comes back when the deck is opened to edit, and until then only
- * the journal knows of it.
+ * the journal knows of it. A plan's comes back when the plan is opened (`takeUpPlan`).
  */
 export const useDraftsHere = create<{ left?: readonly StoredDraft[] }>(() => ({}));
 
@@ -22,6 +23,23 @@ export const takenUp = (id: string): void =>
   useDraftsHere.setState((s) => ({
     left: s.left?.filter((d) => !(d.entry.kind === 'presentation' && d.entry.id === id)),
   }));
+
+/**
+ * A plan was opened: what an earlier page load changed in it and had not saved is this page's own draft again, and the
+ * plan says "Not saved" with Try again and Discard. Nothing is sent by itself: it may be days old.
+ */
+export async function takeUpPlan(id: string, person: string | undefined): Promise<void> {
+  await askDraftsHere();
+  const mine = (useDraftsHere.getState().left ?? [])
+    .filter((d) => d.entry.kind === 'playlist' && d.entry.id === id && !(d.entry.by && d.entry.by !== person))
+    .sort((a, b) => b.entry.updatedAt - a.entry.updatedAt)[0];
+  // Changed on this page meanwhile: that draft is the newer one, and the older one stays told.
+  if (mine?.entry.kind !== 'playlist' || usePlaylistOutbox.getState().entries[id]) return;
+  const { baseRev, draft, base, sent } = mine.entry;
+  restorePlaylistDraftFromJournal(id, baseRev, draft, base, sent);
+  journalDrop(mine);
+  useDraftsHere.setState((s) => ({ left: s.left?.filter((d) => d !== mine) }));
+}
 
 const content = (x: Presentation | Playlist) => {
   const { rev: _r, createdAt: _c, updatedAt: _u, ...rest } = x as Presentation & Record<string, unknown>;
@@ -46,9 +64,9 @@ type Known = {
 export function waitingHere(
   left: readonly StoredDraft[] | undefined,
   { person, rows, presentations, playlists }: Known,
-): { decks: Record<string, string>; playlists: string[] } {
+): { decks: Record<string, string>; plans: Record<string, string> } {
   const decks: Record<string, string> = {};
-  const plans: string[] = [];
+  const plans: Record<string, string> = {};
   for (const { entry } of left ?? []) {
     if (entry.by && entry.by !== person) continue;
     if (entry.kind === 'presentation') {
@@ -58,8 +76,10 @@ export function waitingHere(
       decks[entry.id] = saved?.title ?? entry.draft.title;
     } else if (entry.kind === 'playlist') {
       const saved = playlists.find((p) => p.id === entry.id);
-      if (!isSaved(saved, entry.draft)) plans.push(entry.draft.name);
+      // One that was deleted has nothing to put it into; without a library it may still be there.
+      if (!saved && playlists.length) continue;
+      if (!isSaved(saved, entry.draft)) plans[entry.id] = saved?.name ?? entry.draft.name;
     }
   }
-  return { decks, playlists: plans };
+  return { decks, plans };
 }

@@ -429,7 +429,7 @@ export function restorePlaylistDraftFromJournal(
     draft,
     sent,
     status: 'error',
-    error: 'Not saved in the last session',
+    error: 'the page closed before it was sent',
   };
   usePlaylistOutbox.setState((s) => ({
     entries: { ...s.entries, [id]: entry },

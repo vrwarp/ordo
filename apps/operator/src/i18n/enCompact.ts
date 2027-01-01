@@ -132,7 +132,7 @@ export const enCompact = {
   'more.askingDrafts': 'Looking for drafts…',
   'more.draftsUnknown':
     'No drafts on this phone. ordo does not answer, so drafts from your other devices are not listed.',
-  'more.plansHere': 'Changes that are not saved yet, kept on this phone: {names}',
+  'more.notSaved': 'not saved yet',
   'more.offlinePacks': 'Offline plans',
   'more.rehearsalPrefs': 'Rehearsal & display',
   'more.keepAwake': 'Keep screen awake while viewing',

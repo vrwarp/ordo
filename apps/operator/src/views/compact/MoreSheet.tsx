@@ -80,11 +80,16 @@ export function MoreSheet({ onClose }: { onClose: () => void }) {
     id,
     title: presentations.find((p) => p.id === id)?.title ?? (name || 'Untitled deck'),
   }));
-  const pendingPlans = Object.entries(planEntries).map(([id, entry]) => ({
-    id,
-    title: playlists.find((p) => p.id === id)?.name ?? entry.draft.name,
-    error: entry.status === 'error' ? entry.error : undefined,
-  }));
+  const pendingPlans = [
+    ...Object.entries(planEntries).map(([id, entry]) => ({
+      id,
+      title: playlists.find((p) => p.id === id)?.name ?? entry.draft.name,
+      error: entry.status === 'error' ? entry.error : undefined,
+    })),
+    ...Object.entries(left.plans)
+      .filter(([id]) => !planEntries[id])
+      .map(([id, title]) => ({ id, title, error: t('more.notSaved') })),
+  ];
   const hasPending = pendingDecks.length > 0 || pendingPlans.length > 0;
 
   return (
@@ -110,17 +115,15 @@ export function MoreSheet({ onClose }: { onClose: () => void }) {
           <section className="compact-more-card" data-more-drafts>
             <h4>{t('more.pendingDrafts')}</h4>
             {!hasPending ? (
-              !left.playlists.length && (
-                <p className="muted small" data-more-none>
-                  {t(
-                    asked
-                      ? 'more.noPendingDrafts'
-                      : asked === undefined
-                        ? 'more.askingDrafts'
-                        : 'more.draftsUnknown',
-                  )}
-                </p>
-              )
+              <p className="muted small" data-more-none>
+                {t(
+                  asked
+                    ? 'more.noPendingDrafts'
+                    : asked === undefined
+                      ? 'more.askingDrafts'
+                      : 'more.draftsUnknown',
+                )}
+              </p>
             ) : (
               <>
                 {pendingDecks.map((d) => (
@@ -155,11 +158,6 @@ export function MoreSheet({ onClose }: { onClose: () => void }) {
                   </div>
                 ))}
               </>
-            )}
-            {left.playlists.length > 0 && (
-              <p className="muted small" dir="auto" data-more-plans-here>
-                {t('more.plansHere', { names: left.playlists.join(', ') })}
-              </p>
             )}
           </section>
 
