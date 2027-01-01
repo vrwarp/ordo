@@ -107,6 +107,9 @@ A heading without a section is what it is today: a divider.
 leaves the screens as they are unless an action clears them. **Run when an item starts** moves it onto that item. It
 takes the place of today's action rows ("Clear all", "Logo", "Black").
 
+It is not offered in Live while a service runs: an item's settings are read-only there, so a new one could never be told what to do.
+Playlists offers it all the time, as what is changed there is for the next service.
+
 Two rules keep it the exception:
 
 - Nothing in the normal way of doing things offers it or asks about it.

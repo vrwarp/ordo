@@ -42,6 +42,7 @@ export function AddItemsPanel({
   title = 'Library browser',
   addLabel = 'Add to playlist',
   only,
+  inService,
 }: {
   onAdd: (items: PlaylistItem[]) => void;
   /** Absent where a loop cannot be filled (Live). */
@@ -53,6 +54,8 @@ export function AddItemsPanel({
   addLabel?: string;
   /** Only decks and songs can be chosen. */
   only?: 'presentation';
+  /** It goes into the service that runs, where nobody can set up a custom trigger afterwards: none is offered. */
+  inService?: boolean;
 }) {
   const lib = useLibrary((s) => s.data);
   const [q, setQ] = useState('');
@@ -261,14 +264,16 @@ export function AddItemsPanel({
             </div>
           </div>
 
-          <div className="prop-section">
-            <div className="prop-section-title">More</div>
-            <div>
-              <button type="button" className="small" onClick={() => onAdd([newTrigger()])}>
-                Custom trigger
-              </button>
+          {!inService && (
+            <div className="prop-section">
+              <div className="prop-section-title">More</div>
+              <div>
+                <button type="button" className="small" onClick={() => onAdd([newTrigger()])}>
+                  Custom trigger
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       ) : (
         <VirtualList
