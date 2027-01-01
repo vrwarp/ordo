@@ -2122,6 +2122,9 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
 - **No canvas.** `test/phoneImports.test.ts` fails if a static import reaches Konva, the computer's editor or the
   bent-text code, or if the page itself reaches the preset shapes. Several editor files were split for it (`deckArea.ts`,
   the renderer's `text/wordRange.ts`) and import the renderer's parts by name instead of its barrel.
+- **Down to 320 px wide nothing is cut off.** Under 390 px the header gives up its gaps and Done is narrower; under 360 px Present is in
+  the deck's sheet, and Italic with the other letters a tap deeper, so that what stays keeps its 44 px. A dialog is never wider than
+  the screen.
 - **A sheet stands on the keyboard** (`viewport.ts`, `--ph-h`), here and in Booth, so what is searched for and the button
   below a field are never behind it.
 - **The slide goes away** while the keyboard is up, which is told from `visualViewport`, and only while a field has the

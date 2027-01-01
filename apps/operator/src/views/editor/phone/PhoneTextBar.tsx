@@ -20,10 +20,10 @@ export function PhoneTextBar({
   onSheet: (s: 'colour' | 'tools') => void;
 }) {
   const align = f.align === 'center' || f.align === 'right' ? f.align : 'left';
-  const press = (label: string, run: () => void, face: ReactNode, on?: boolean | 'mixed') => (
+  const press = (label: string, run: () => void, face: ReactNode, on?: boolean | 'mixed', more = '') => (
     <button
       type="button"
-      className={`ghost ph-tool${on === true ? ' on' : ''}`}
+      className={`ghost ph-tool${on === true ? ' on' : ''}${more}`}
       aria-label={label}
       {...(on === undefined ? {} : { 'aria-pressed': on })}
       disabled={off}
@@ -36,7 +36,8 @@ export function PhoneTextBar({
   return (
     <div className="ph-bar" role="toolbar" aria-label="Text tools">
       {press('Bold', f.toggleBold, <b>B</b>, f.bold)}
-      {press('Italic', f.toggleItalic, <i>I</i>, f.italic)}
+      {/* Eight do not fit under 360 px: there this one is with the other letters (PhoneTextTools.tsx). */}
+      {press('Italic', f.toggleItalic, <i>I</i>, f.italic, ' ph-wide')}
       {press('Smaller', () => f.stepSize(-1), <span className="ph-a small">A</span>)}
       {press('Larger', () => f.stepSize(1), <span className="ph-a">A</span>)}
       {press(

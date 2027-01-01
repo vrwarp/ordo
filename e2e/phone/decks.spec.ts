@@ -84,6 +84,31 @@ async function phone(browser: Browser): Promise<Page> {
   await touchDevice(page);
   return page;
 }
+/** The pages of a deck on a hub of its own, signed in with the PIN. */
+async function opened(
+  browser: Browser,
+  port: number,
+  make: (page: Page) => Promise<Deck>,
+  first?: (page: Page) => Promise<void>,
+): Promise<{ p: Page; hub: HubProcess }> {
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  try {
+    const p = await phone(browser);
+    await first?.(p);
+    await p.goto(`http://decks.localhost:${port}`);
+    await p.locator('input.pin').fill(EDIT_PIN);
+    await tap(p, 'OK');
+    await expect(p.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+    const deck = await make(p);
+    await p.goto(`http://decks.localhost:${port}/#/edit/${deck.id}`);
+    await expect(p.locator('[data-slide-position]')).toBeVisible();
+    return { p, hub };
+  } catch (e) {
+    hub.kill();
+    throw e;
+  }
+}
 const waits = (page: Page) => page.locator('[data-draft-waits]');
 const words = (page: Page) => page.getByRole('textbox', { name: 'Text' });
 const tap = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true }).tap();
@@ -392,6 +417,66 @@ test('a new deck gets slides, another layout and moved boxes, and goes back to a
     await p.getByRole('dialog', { name: 'Restore version' }).getByRole('button', { name: 'Restore' }).tap();
     await expect(p.locator('.ph-title')).toHaveText('Sermon');
     expect((await deckOf(p, id)).title).toBe('Sermon');
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a narrow phone: everything in the header and in the questions of Done and Back is on the screen', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { p, hub } = await opened(browser, portOf('phone-decks', 8 + phoneSlot()), makeDeck);
+  /** What of a dialog, or of its buttons, is past the sides of the screen. */
+  const past = (name: string) =>
+    p.getByRole('dialog', { name }).evaluate((el) =>
+      [el, ...el.querySelectorAll('button')]
+        .map((x) => ({ what: x.textContent?.slice(0, 20), r: x.getBoundingClientRect() }))
+        .filter(({ r }) => r.left < -0.5 || r.right > window.innerWidth + 0.5)
+        .map(({ what, r }) => `${what}: ${Math.round(r.left)}..${Math.round(r.right)}`),
+    );
+  const aside = () => p.locator('.ph-ed').evaluate((el) => el.scrollLeft);
+  try {
+    await tap(p, 'Hide');
+    await expect(waits(p)).toBeVisible();
+    for (const [width, height] of [
+      [375, 667],
+      [360, 740],
+      [320, 568],
+    ] as const) {
+      await p.setViewportSize({ width, height });
+      const at = `${width} wide`;
+      expect(await layoutChecks(p, at)).toEqual([]);
+      await shot(p, `narrow-${width}`);
+      await tap(p, 'Done');
+      await expect(p.getByRole('dialog', { name: 'Save to deck?' })).toBeVisible();
+      expect(await past('Save to deck?'), at).toEqual([]);
+      await shot(p, `narrow-${width}-save`);
+      await p.getByRole('dialog').getByRole('button', { name: 'Cancel' }).tap();
+      expect(await aside(), `${at}: nothing moved aside`).toBe(0);
+      await p.getByRole('link', { name: 'Back to decks' }).tap();
+      await expect(p.getByRole('dialog', { name: 'Save before leaving?' })).toBeVisible();
+      expect(await past('Save before leaving?'), at).toEqual([]);
+      await p.getByRole('dialog').getByRole('button', { name: 'Close' }).first().tap();
+      await expect(p.getByRole('dialog')).toHaveCount(0);
+      expect(await aside(), `${at}: nothing moved aside`).toBe(0);
+    }
+    // On the narrowest, what has no room in a row is a tap deeper: Present, and Italic.
+    await expect(p.getByRole('button', { name: 'Present', exact: true })).toHaveCount(0);
+    await tap(p, 'Deck settings');
+    await tap(p, 'Present…');
+    await expect(p.getByRole('dialog', { name: 'Present' })).toBeVisible();
+    await tap(p, 'Close');
+    await part(p, 'Sunday').tap();
+    await expect(p.getByRole('toolbar', { name: 'Text tools' })).toBeVisible();
+    expect(await layoutChecks(p, 'the words, 320 wide', { focusFields: false })).toEqual([]);
+    await expect(p.getByRole('button', { name: 'Italic', exact: true })).toHaveCount(0);
+    await tap(p, 'More text tools');
+    await tap(p, 'Italic');
+    await expect(p.getByRole('button', { name: 'Italic', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   } finally {
     hub.kill();
   }

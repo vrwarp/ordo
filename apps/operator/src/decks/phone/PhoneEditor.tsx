@@ -204,7 +204,7 @@ function SlidesPage({
         {presentOpts.length > 0 && (
           <button
             type="button"
-            className="ghost ph-icon"
+            className={`ghost ph-icon${closed ? '' : ' ph-wide'}`}
             aria-label="Present"
             aria-haspopup="dialog"
             onClick={() => setSheet('present')}
@@ -327,6 +327,7 @@ function SlidesPage({
           slide={slide}
           n={at + 1}
           held={held}
+          onPresent={presentOpts.length > 0 ? () => setSheet('present') : undefined}
           onHistory={() => setSheet('history')}
           onClose={shut}
         />
@@ -465,6 +466,8 @@ function DeckSheet(props: {
   slide: Slide;
   n: number;
   held: boolean;
+  /** Under 360 px the header has no room for Present, so it is here. */
+  onPresent?: () => void;
   onHistory: () => void;
   onClose: () => void;
 }) {
@@ -483,6 +486,11 @@ function DeckSheet(props: {
             }}
           />
         </label>
+        {props.onPresent && (
+          <button type="button" className="ph-narrow" aria-haspopup="dialog" onClick={props.onPresent}>
+            <Icon name="play" size={18} /> Present…
+          </button>
+        )}
         <button type="button" onClick={props.onHistory}>
           <Icon name="history" size={18} /> Version history…
         </button>

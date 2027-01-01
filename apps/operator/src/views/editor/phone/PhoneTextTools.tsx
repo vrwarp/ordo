@@ -102,6 +102,16 @@ export function PhoneTextTools(props: {
     <div className="ph-tools">
       <FontPicker value={f.font} label="Font" noTag mixed={f.fontMixed} onChange={f.setFont} />
       <div className="ph-row" role="group" aria-label="Letters">
+        <button
+          type="button"
+          className={`ph-narrow${f.italic === true ? ' on' : ''}`}
+          aria-label="Italic"
+          aria-pressed={f.italic}
+          disabled={off}
+          onClick={f.toggleItalic}
+        >
+          <i>I</i>
+        </button>
         {TOGGLES.map(([k, name, face]) => (
           <button
             key={k}
