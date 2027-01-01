@@ -485,6 +485,7 @@ export const PORT_TABLE = {
     spec: 'accounts-tabs.spec.ts',
     what: '0 hub with accounts, 1 the pretend Google',
   },
+  'live-touch': { offset: 981, count: 1, spec: 'live-touch.spec.ts', what: 'hub' },
   'touch-holds': { offset: 720, count: 1, spec: 'touch-holds.spec.ts', what: 'hub' },
   'phone-decks': {
     offset: 982,
