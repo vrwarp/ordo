@@ -213,6 +213,8 @@ move at once and needed 33 MB for each step at 4K.
 "Use on all slides"; then a list of what moves, in order, with its effect, side, start, time and "One paragraph at a time". Play shows it
 over the canvas: the slide before, the transition, then the clicks one after another. A slide with effects has a mark in the
 list of slides. The presenter view shows the slide at its click, "Next click" beside it, and "click 2 of 4".
+A blank line between paragraphs that come in one at a time takes no click (`buildTimeline`): it keeps its effect, and comes in by itself
+once something is typed on it.
 
 **PowerPoint and Google Slides in.** `packages/pptx-scene`: `transition.ts` and `builds.ts`. Google exports ordinary PowerPoint
 effects (§2). What is only alike is shown as the nearest one and said in the import report. Decks imported before 0.30.0 get their
