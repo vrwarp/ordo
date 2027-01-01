@@ -271,6 +271,12 @@ export const PORT_TABLE = {
     spec: 'ipad/chart.spec.ts',
     what: '0 landscape, 1 portrait, 2 chromium-tablet',
   },
+  'ipad-toolbar': {
+    offset: 244,
+    count: 3,
+    spec: 'ipad/toolbar.spec.ts',
+    what: '0 webkit-ipad, 1 webkit-ipad-portrait, 2 chromium-tablet',
+  },
   'ipad-tools-timing': {
     offset: 241,
     count: 3,

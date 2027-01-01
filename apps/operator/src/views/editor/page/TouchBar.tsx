@@ -1,5 +1,12 @@
 import type { Presentation, Slide, Theme, SlideObject } from '@ordo/domain';
-import type { Dispatch, MouseEvent, ReactNode, RefObject, SetStateAction } from 'react';
+import {
+  type Dispatch,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+  useRef,
+} from 'react';
 import { fmtShortcut } from '../../../components/ContextMenu.tsx';
 import { backWords } from './back.ts';
 import { type Route, routeHash } from '../../../lib/route.ts';
@@ -16,8 +23,9 @@ import type { EditorTools } from '../editorTools.ts';
 import { InsertReason } from '../InsertIsland.tsx';
 import type { InsertKindId } from '../insertKinds.ts';
 import { OPEN_CANVAS } from './editorUi.ts';
+import { useSideScroll } from './sideScroll.ts';
 
-/** The editor's top bar under a finger: one row, with menus. */
+/** The editor's top bar under a finger: one row, with menus. Booth's scrolls sideways where it does not fit. */
 export function TouchBar({
   add,
   addBtn,
@@ -86,8 +94,10 @@ export function TouchBar({
   tools: EditorTools;
   z: (to: ZOrder) => void;
 }) {
+  const bar = useRef<HTMLDivElement>(null);
+  useSideScroll(bar);
   return (
-    <div className="toolbar ed-toolbar-touch">
+    <div className="toolbar ed-toolbar-touch" ref={app.decks ? undefined : bar}>
       <a className="btn small ghost" href={routeHash(back)} onClick={onBackClick}>
         <Icon name="chevronLeft" size={13} /> {app.decks ? 'Decks' : backWords(back).label}
       </a>
