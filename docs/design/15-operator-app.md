@@ -1335,7 +1335,9 @@ Legend and Data labels checkboxes, the title's words, Edit data. Every write goe
 history step (typing merges per cell). The chart is the stored `ShapeObject.chart` (no new field); its text is
 projection-sized (at least 32 pt, 64 px, P9: axes, legend and data labels 64 px, title 80 px, the progress
 value 96 px; review finding ux-7) in the theme's font, its colors the deck color
-rule's first and a fixed palette after it, its ink white or black by the slide's background. A chart keeps the
+rule's first and a fixed palette after it (light colors on a dark slide, deep ones on a light one), its ink white or black by the
+slide's background. A pie's labels have one color that reads on every slice; a color of the chart on which it would not is left
+out when a chart is made a pie (`sliceFills`, `slicesRead`). A chart keeps the
 neutral floating bar. Tested by `test/chartOps.test.ts`, `test/chartUi.test.ts`, `e2e/editor-chart.spec.ts` and
 `e2e/ipad/chart.spec.ts` (touch audit with the gallery, the grid and the section open).
 

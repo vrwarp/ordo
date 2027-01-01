@@ -43,17 +43,34 @@ export interface ChartColours {
 
 const WHITE: Rgba = { r: 255, g: 255, b: 255, a: 1 };
 const DARK: Rgba = { r: 17, g: 17, b: 17, a: 1 };
-/** The series colours after the first: projection-legible, distinct on dark and light backgrounds. */
-const SERIES_PALETTE: readonly Rgba[] = [
-  { r: 230, g: 160, b: 0, a: 1 },
-  { r: 44, g: 165, b: 141, a: 1 },
-  { r: 228, g: 87, b: 46, a: 1 },
-  { r: 126, g: 87, b: 194, a: 1 },
-  { r: 41, g: 182, b: 246, a: 1 },
-  { r: 156, g: 204, b: 101, a: 1 },
-  { r: 236, g: 64, b: 122, a: 1 },
-  { r: 120, g: 144, b: 156, a: 1 },
+const rgb = (r: number, g: number, b: number): Rgba => ({ r, g, b, a: 1 });
+/**
+ * The series colours after the first, distinct from each other: light ones on a dark slide, where near black reads on
+ * every one of them, and deep ones on a light slide, where white does.
+ */
+const LIGHT_PALETTE: readonly Rgba[] = [
+  rgb(230, 160, 0),
+  rgb(77, 182, 172),
+  rgb(255, 138, 101),
+  rgb(179, 157, 219),
+  rgb(79, 195, 247),
+  rgb(156, 204, 101),
+  rgb(244, 143, 177),
+  rgb(176, 190, 197),
 ];
+const DEEP_PALETTE: readonly Rgba[] = [
+  rgb(180, 83, 9),
+  rgb(15, 118, 110),
+  rgb(190, 18, 60),
+  rgb(109, 40, 217),
+  rgb(3, 105, 161),
+  rgb(77, 124, 15),
+  rgb(162, 28, 175),
+  rgb(71, 85, 105),
+];
+/** The palette for a slide whose text is `ink`. */
+const paletteFor = (ink: Rgba) =>
+  contrastRatio(ink, WHITE) < contrastRatio(ink, DARK) ? LIGHT_PALETTE : DEEP_PALETTE;
 
 /**
  * Text styles: [0] axes and legend, [1] data labels, [2] title, [3] the progress value. Logical px (1920 canvas).
@@ -69,7 +86,7 @@ const sameColour = (a: Rgba, b: Rgba) => a.r === b.r && a.g === b.g && a.b === b
 
 /** The fills: the deck colour first, then the palette without it (at least 8, so a pie's slices vary). */
 function fillsFor(c: ChartColours): ChartData['fills'] {
-  return [c.fill, ...SERIES_PALETTE.filter((p) => !sameColour(p, c.fill))].map((color) => ({ color }));
+  return [c.fill, ...paletteFor(c.ink).filter((p) => !sameColour(p, c.fill))].map((color) => ({ color }));
 }
 
 /** A number as people type it ("1,234.5", "$40,000", "12%", "(5)"); null for anything else. */
@@ -321,6 +338,42 @@ function inkFor(fills: readonly Rgba[]): Rgba {
   return worst(WHITE) >= worst(DARK) ? WHITE : DARK;
 }
 
+/** The least contrast a label has with the slice it is on. */
+const SLICE_CONTRAST = 3.5;
+/** What reads on a fill; one that the slide shows through has no colour of its own to read on. */
+const readsOn = (ink: Rgba, fill: Rgba) => fill.a >= 0.9 && contrastRatio(ink, fill) >= SLICE_CONTRAST;
+/** White or near black, whichever reads on more of `fills`, and then on the worst of them. */
+function sliceInk(fills: readonly Rgba[]): Rgba {
+  const good = (c: Rgba) => fills.filter((f) => readsOn(c, f)).length;
+  const [w, k] = [good(WHITE), good(DARK)];
+  return w === k ? inkFor(fills) : w > k ? WHITE : DARK;
+}
+
+/** The fills a pie of the chart takes: its own without those no label of one colour would read on, then a palette it does. */
+function sliceFills(all: ChartData['fills']): ChartData['fills'] {
+  // The see-through track of a progress chart is no slice's.
+  const solid = all.filter((f) => f.color.a >= 0.9);
+  const on = sliceInk((solid.length ? solid : all).map((f) => f.color));
+  const own = solid.filter((f) => readsOn(on, f.color));
+  const more = (on === WHITE ? DEEP_PALETTE : LIGHT_PALETTE).filter(
+    (p) => readsOn(on, p) && !own.some((f) => sameColour(f.color, p)),
+  );
+  return own.length >= CHART_GRID.series ? own : [...own, ...more.map((color) => ({ color }))];
+}
+
+/** A pie with its labels in the one colour that reads on its slices. */
+function slicesRead(d: ChartData): ChartData {
+  const g = d.groups[0];
+  if (g?.kind !== 'pie' || !g.labels || !d.fills.length) return d;
+  const n = Math.max(1, d.categories?.length ?? 0);
+  const on = sliceInk(Array.from({ length: n }, (_, i) => d.fills[i % d.fills.length]!.color));
+  const styled = withText(d, { ...(d.texts[1] ?? d.texts[0]!), color: on });
+  return {
+    ...styled.d,
+    groups: [{ ...g, labels: { ...g.labels, text: styled.at } }, ...d.groups.slice(1)],
+  };
+}
+
 /** The text styles `textStyles` gives a chart; the ones after them are for one use each (`withText`). */
 const BASE_TEXTS = 4;
 
@@ -393,8 +446,15 @@ export function withKind(from: ChartData, kind: ChartKind, colours: ChartColours
   const old = d.groups[0]!;
   const olds = seriesOf(d);
   const own = old.labels ?? olds.find((s) => s.labels)?.labels;
-  // A progress chart's label is as large as its bar; another kind's are of the usual size, in the chart's own colour.
-  const labels = own && chartKindOf(from) === 'progress' && d.texts.length > 1 ? { ...own, text: 1 } : own;
+  // A progress chart's label is made for its bar, and a pie's for its slices; another kind's are in the chart's own style.
+  const plain = d.texts[1];
+  const made = d.texts[own?.text ?? 0];
+  const fitted =
+    !!plain &&
+    (chartKindOf(from) === 'progress' ||
+      (old.kind === 'pie' &&
+        JSON.stringify({ ...made, color: 0 }) === JSON.stringify({ ...plain, color: 0 })));
+  const labels = own && fitted ? { ...own, text: 1 } : own;
   const ink = d.texts[0]?.color ?? colours.ink;
   const fills = d.fills.length >= 8 ? d.fills : fillsFor(colours);
   const lineColours = fills.slice(0, CHART_GRID.series).map((f) => f.color);
@@ -425,14 +485,15 @@ export function withKind(from: ChartData, kind: ChartKind, colours: ChartColours
   const { axes: _axes, plot: _plot, view: _view, ...rest } = keep;
   switch (kind) {
     case 'pie':
-      return {
+      return slicesRead({
         ...rest,
+        fills: sliceFills(fills),
         categories: grid.categories,
         groups: [
           { kind: 'pie', vary: true, series, ...(labels ? { labels: { ...labels, pos: 'ctr' } } : {}) },
         ],
         ...(d.legend ? {} : { legend: { pos: 'r', text: 0 } }),
-      };
+      });
     case 'line':
       return {
         ...rest,
@@ -543,6 +604,7 @@ export function withElements(
         ...out.groups.slice(1),
       ],
     };
+    if (on.labels) out = slicesRead(out);
   }
   return out;
 }

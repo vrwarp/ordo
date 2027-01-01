@@ -1,9 +1,11 @@
-import type { ChartData } from '@ordo/domain';
+import type { ChartData, Rgba } from '@ordo/domain';
 import { goalLabelled } from '@ordo/domain/chartPpt.ts';
 import { layoutChart, type Mark } from '@ordo/renderer/chart/layout.ts';
 import { describe, expect, it } from 'vitest';
+import { contrastRatio } from '../src/components/colorMath.ts';
 import {
   type ChartColours,
+  chartKindOf,
   gridOf,
   hasPrefix,
   newChart,
@@ -14,6 +16,8 @@ import {
   withPrefix,
   withProgressLook,
 } from '../src/views/editor/ops/chart.ts';
+import { LOOK_PRESETS } from '../src/views/editor/ops/deckLook.ts';
+import { insertColours } from '../src/views/editor/shapeInsert.ts';
 
 /** What a chart made in ordo says, and that it can be read: the progress label's order, and labels on their colours. */
 
@@ -125,5 +129,63 @@ describe('a progress chart as another kind', () => {
     expect(hasPrefix(withElements(newChart('column', colours, 'Inter').chart!, { labels: true }))).toBe(
       false,
     );
+  });
+});
+
+const over = (top: Rgba, under: Rgba): Rgba => ({
+  r: top.r * top.a + under.r * (1 - top.a),
+  g: top.g * top.a + under.g * (1 - top.a),
+  b: top.b * top.a + under.b * (1 - top.a),
+  a: 1,
+});
+
+describe('labels read in every theme', () => {
+  const slices = (d: ChartData) => d.categories!.map((_, i) => d.fills[i % d.fills.length]!.color);
+  const label = (d: ChartData) => d.texts[d.groups[0]!.labels!.text!]!.color;
+  const pieReads = (d: ChartData, bg: Rgba) => {
+    for (const f of slices(d)) expect(contrastRatio(label(d), f)).toBeGreaterThanOrEqual(3.5);
+    expect(contrastRatio(slices(d)[0]!, bg)).toBeGreaterThanOrEqual(3);
+  };
+  it('has the 13 themes', () => expect(LOOK_PRESETS.length).toBe(13));
+  for (const { name, look, accents } of LOOK_PRESETS)
+    for (const used of [[], [look.title, look.body], [...accents]])
+      it(`${name}, with ${used.length} colors in the deck`, () => {
+        const bg = look.background;
+        const c = insertColours(
+          used.map((color) => ({ color, uses: 1 })),
+          { kind: 'solid', color: bg },
+        );
+        const pie = newChart('pie', c, 'Inter').chart!;
+        pieReads(pie, bg);
+        const grid = gridOf(pie);
+        for (let i = 0; i < 9; i++) {
+          grid.categories.push(`More ${i}`);
+          grid.series[0]!.values.push(10);
+        }
+        pieReads(withGrid(pie, grid), bg);
+        // Another kind made a pie, labels put back, and a progress chart with its see-through track.
+        pieReads(
+          withElements(withKind(newChart('column', c, 'Inter').chart!, 'pie', c), { labels: true }),
+          bg,
+        );
+        pieReads(withKind(progress(40_000, '', c), 'pie', c), bg);
+        expect(withKind(pie, 'column', c).groups[0]!.labels!.text).toBe(1);
+
+        for (const raised of [0, 10_000, 40_000, 50_000, 90_000, 100_000]) {
+          const d = progress(raised, '', c);
+          const [goal, bar] = d.groups[0]!.series;
+          const ink = d.texts[bar!.labels!.text!]!.color;
+          const fill = d.fills[bar!.fill!]!.color;
+          const on = bar!.labels!.pos === 'inEnd' ? fill : over(d.fills[goal!.fill!]!.color, bg);
+          expect(contrastRatio(ink, on)).toBeGreaterThanOrEqual(3);
+          expect(contrastRatio(fill, bg)).toBeGreaterThanOrEqual(3);
+        }
+      });
+  it('a chart of another kind keeps what its colors are; a pie made of it changes only those no label reads on', () => {
+    const c = { fill: { r: 200, g: 20, b: 20, a: 1 }, ink: { r: 0, g: 0, b: 0, a: 1 } };
+    const d = newChart('column', c, 'Inter').chart!;
+    expect(chartKindOf(d)).toBe('column');
+    expect(withKind(d, 'pie', c).fills).toEqual(d.fills);
+    expect(withKind(d, 'line', c).fills).toEqual(d.fills);
   });
 });
