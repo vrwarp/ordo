@@ -12,6 +12,7 @@ import { fileFormGuard } from '../fileForm.ts';
 import { history, syncActiveToSessions } from './sessions.ts';
 import { isDraftDirty } from './sent.ts';
 import { closeStaleChartGrid } from './chartGrid.ts';
+import { same } from '../merge.ts';
 import { fixSelection, type SelectTools } from './select.ts';
 
 /*
@@ -159,10 +160,27 @@ export function matchAgain(use: string, part: string): void {
   useEditor.setState({ songEdit: undefined });
 }
 
+/** Undo and redo leave a slide someone else has as it is: what would change it is refused, and nothing moves. */
+function stepBlocked(from: Presentation, to: Presentation): boolean {
+  const slides = (p: Presentation) => new Map(p.sections.flatMap((s) => s.slides).map((s) => [s.id, s]));
+  const [was, will] = [slides(from), slides(to)];
+  // By content: a snapshot moved onto someone's save holds equal slides, not the same ones.
+  const other = changedSlides(from, to)
+    .filter((id) => !same(was.get(id), will.get(id)))
+    .map((id) => heldBy(id))
+    .find(Boolean);
+  if (other) toast(`${other.name || 'Someone else'} is editing a slide this would change.`, 'warn');
+  return !!other;
+}
+
 export function undo(tools: SelectTools = tools018Of()): void {
   const s = useEditor.getState();
   if (!s.draft || closedNow(s.draft.id)) return;
   const prev = history.undo(s.draft);
+  if (prev && stepBlocked(s.draft, prev)) {
+    history.redo(prev);
+    return;
+  }
   if (prev) {
     const dirty = isDraftDirty(s.base, prev);
     useEditor.setState({
@@ -183,6 +201,10 @@ export function redo(tools: SelectTools = tools018Of()): void {
   const s = useEditor.getState();
   if (!s.draft || closedNow(s.draft.id)) return;
   const next = history.redo(s.draft);
+  if (next && stepBlocked(s.draft, next)) {
+    history.undo(next);
+    return;
+  }
   if (next) {
     const dirty = isDraftDirty(s.base, next);
     useEditor.setState({

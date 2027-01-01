@@ -361,7 +361,9 @@ export function EditorView({
   // Someone else edits the open slide (design/31 W4), or their last words are still on the way: it is only looked at.
   const lockState = useLocks();
   const slideHeld = ed.id === id && (!!heldBy(ed.slideId, lockState) || lockState.settling);
-  const readOnly = deckLocked || slideHeld;
+  // A song in the Lyric Script: every slide is on the page, so a slide someone has locks itself only (SongScript).
+  const reflow = p?.kind === 'song' && (songMode ?? (coarse ? 'canvas' : 'reflow')) === 'reflow';
+  const readOnly = deckLocked || (reflow ? ed.id === id && lockState.settling : slideHeld);
   const [chords, setChords] = useState(false);
   useDeckLocks(id, ed.id === id && !deckLocked);
   useDeckSaving(id, app.decks, deckLocked);
@@ -473,6 +475,7 @@ export function EditorView({
 
   const { pasteFromUi } = useEditorKeys({
     readOnly,
+    canSave: !deckLocked,
     readOnlyNow,
     tools,
     present: presentRef,
@@ -603,7 +606,6 @@ export function EditorView({
               : 'Saved';
   // A song in the Lyric Script or a deck in the Speaker Notes view has no stage pane.
   const song = p.kind === 'song';
-  const reflow = song && (songMode ?? (coarse ? 'canvas' : 'reflow')) === 'reflow';
   const deckNotesStudio = !song && deckMode === 'notes';
   const scriptStudio = reflow || deckNotesStudio;
   studioRef.current = scriptStudio;
@@ -1040,7 +1042,16 @@ export function EditorView({
             readOnly={readOnly}
             selectedSlideId={slide?.id}
             onSwitchToCanvas={() => setSongMode('canvas')}
-            banners={banners}
+            holderOf={(slideId) => {
+              const other = heldBy(slideId, lockState);
+              return other && (other.name || 'Someone else');
+            }}
+            banners={
+              <>
+                <LockBar slideId={slide?.id} />
+                {banners}
+              </>
+            }
           />
         </ErrorBoundary>
       ) : deckNotesStudio ? (
