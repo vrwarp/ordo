@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { wordsOf } from '../src/spelling/spelling.ts';
 import { listKey, startedList } from '../src/views/editor/autoList.ts';
 import { openPresentation, useEditor } from '../src/views/editor/editorStore.ts';
+import { newText } from '../src/views/editor/ops.ts';
 import { addLayoutSlide, followLayouts, setNumbers, updateLayout } from '../src/views/editor/ops/layouts.ts';
 import { moveSlides, pickedSlides, pickSlide, useSlidePicks } from '../src/views/editor/slidePicks.ts';
 import { painted } from '../src/views/editor/textCommands.ts';
@@ -110,6 +111,13 @@ it('range slide picks extend, shrink, cross the anchor, and clear on a plain ste
   pickSlide('b');
   expect(pickedSlides()).toEqual(['b']);
   expect(useSlidePicks.getState().ids).toEqual([]);
+});
+
+describe('a new text box', () => {
+  it('shrinks its words to fit where Decks adds it, and is as it was in Booth', () => {
+    expect(newText(DEFAULT_THEME, 'Placeholder', true).style.autofit).toBe('shrink');
+    expect(newText(DEFAULT_THEME, 'Placeholder').style).toEqual(DEFAULT_THEME.textBoxDefaults);
+  });
 });
 
 describe('layouts of the deck', () => {

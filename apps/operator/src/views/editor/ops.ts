@@ -17,6 +17,7 @@ import {
   type TextStyle,
   type Theme,
   titleSectionId,
+  withTextOverflow,
 } from '@ordo/domain';
 import { freeCode, insertSection, moveItem } from '../../lib/arrangement.ts';
 import { defaultTheme } from '../../lib/defaultTheme.ts';
@@ -451,13 +452,14 @@ export function duplicateSection(p: Presentation, sectionId: string): Presentati
 
 // ---- objects ----
 
-export function newText(theme: Theme, text = 'Text'): TextObject {
+/** A new text box. `shrink`: its words shrink to fit it, as in the boxes of Decks' layouts; else they run on below it. */
+export function newText(theme: Theme, text = 'Text', shrink = false): TextObject {
   return {
     id: newId(),
     type: 'text',
     box: { x: 360, y: 390, w: 1200, h: 300, rotation: 0 },
     text,
-    style: { ...theme.textBoxDefaults },
+    style: shrink ? withTextOverflow({ ...theme.textBoxDefaults }, 'shrink') : { ...theme.textBoxDefaults },
     opacity: 1,
   };
 }

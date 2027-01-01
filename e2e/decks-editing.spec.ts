@@ -263,13 +263,99 @@ test('Tab while typing goes to the next text box, and no word lands in the speak
     await expect.poll(words).toEqual(['Placeholder title one!', 'Placeholder line two three']);
     expect((await openSlide(page)).notes ?? '').toBe('');
 
-    // Nothing typed in: Tab goes from control to control again.
+    // Nothing typed in, the last box selected: Tab goes on to the controls.
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('ordo-inline-canvas-editor')).toHaveCount(0);
     await page.keyboard.press('Tab');
     await expect(page.getByTestId('ordo-inline-canvas-editor')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true);
     await expect.poll(words).toEqual(['Placeholder title one!', 'Placeholder line two three']);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('Tab on the slide goes through its boxes, Enter types in one, and after the last the keys go on', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    const typing = page.getByTestId('ordo-inline-canvas-editor');
+    const onPage = () => page.evaluate(() => document.activeElement === document.body);
+    const words = async () =>
+      (await openSlide(page)).objects.filter((o) => o.origin?.ph).map((o) => o.text ?? '');
+
+    // A new slide, and no mouse from here on.
+    await page.keyboard.press('Control+m');
+    await expect(cards(page)).toHaveCount(2);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(typing).toBeVisible();
+    await page.keyboard.type('Placeholder one');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Tab');
+    expect(await onPage()).toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(typing).toBeVisible();
+    await page.keyboard.type('Placeholder two');
+    await expect.poll(words).toEqual(['Placeholder one', 'Placeholder two']);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('End');
+    await page.keyboard.type('!');
+    await expect.poll(words).toEqual(['Placeholder one!', 'Placeholder two']);
+    expect((await openSlide(page)).notes ?? '').toBe('');
+
+    // Out at either end: the slide never keeps the keys.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Tab');
+    expect(await onPage()).toBe(true);
+    await page.keyboard.press('Tab');
+    expect(await onPage()).toBe(false);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a pasted list has one bullet a line, and a new text box holds what is typed in it', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    const box = async () => (await openSlide(page)).objects.findLast((o) => o.type === 'text')!;
+    const paste = (plain: string, html = '') =>
+      page.evaluate(
+        ([t, h]) => {
+          const data = new DataTransfer();
+          data.setData('text/plain', t!);
+          if (h) data.setData('text/html', h);
+          document.activeElement!.dispatchEvent(
+            new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+          );
+        },
+        [plain, html],
+      );
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    await page.getByRole('button', { name: '+ Text', exact: true }).click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('- Placeholder');
+    await expect.poll(async () => (await box()).paras?.[0]?.bullet?.char).toBe('•');
+    expect((await box()).style).toMatchObject({ autofit: 'shrink' });
+    for (const html of ['', '<p>• One</p><p>• Two</p>']) {
+      await page.keyboard.press('Control+A');
+      await page.keyboard.type('x');
+      await expect.poll(async () => (await box()).text).toBe('x');
+      await page.keyboard.press('Control+A');
+      await paste('• One\n• Two', html);
+      await expect.poll(async () => (await box()).text).toBe('One\nTwo');
+      expect((await box()).paras?.map((p) => p?.bullet?.char)).toEqual(['•', '•']);
+    }
   } finally {
     hub.kill();
   }

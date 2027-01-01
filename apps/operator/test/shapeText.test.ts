@@ -2,7 +2,7 @@
 import type { Presentation, ShapeObject, SlideObject, TextObject } from '@ordo/domain';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { typeInShape } from '../src/views/editor/actions/shapeText.ts';
-import { deleteSelection, duplicateSelection, typeText } from '../src/views/editor/actions.ts';
+import { deleteSelection, duplicateSelection, typeText, tabSelection } from '../src/views/editor/actions.ts';
 import { groupCommandFor, ungroupSelection, setPairBox } from '../src/views/editor/actions/groups.ts';
 import {
   change,
@@ -364,6 +364,17 @@ describe('typing in a shape', () => {
     typeText(id, '');
     stopInlineEditing();
     expect(stored()).toEqual([rect('a', B(0, 0, 300, 300), G(7)), c]);
+  });
+
+  it('Tab stops once at a shape with its words, and Enter types in them', () => {
+    open([...pair(rect('a', B(0, 0, 300, 300))), textBox('c', B(0, 900, 300, 60))]);
+    expect(tabSelection(false)).toBe(true);
+    expect(useEditor.getState()).toMatchObject({ objectIds: ['a', 'a-t'], objectId: 'a-t' });
+    expect(typeInShape(useEditor.getState().objectId!)).toBe(true);
+    expect(typing()).toBe('a-t');
+    stopInlineEditing();
+    expect(tabSelection(false)).toBe(true);
+    expect(useEditor.getState().objectIds).toEqual(['c']);
   });
 
   it('comes in with the shape', () => {

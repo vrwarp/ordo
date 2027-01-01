@@ -73,6 +73,11 @@ export function keyPlace(
   return 'control';
 }
 
+/** A control that lies on the canvas (a picture frame's "Add an image", a table's handles): Tab goes on from it as usual. */
+export function controlOnCanvas(t: EventTarget | null): boolean {
+  return !!(t as El | null)?.closest?.('button, a[href], [tabindex]');
+}
+
 /**
  * Whether the editor's slide/object clipboard handlers apply at `place` for `mode`.
  * - `'field'` and `'dialog'` keep their own copy/cut/paste.

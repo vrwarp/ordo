@@ -310,6 +310,42 @@ describe('a reload with the editor open', () => {
     expect(await journalReadAll()).toHaveLength(1);
   });
 
+  it('asks nothing when the save had landed and only this page’s copy of the library is older', async () => {
+    library('none');
+    const asked = answer('restore');
+    const landed = { ...deck({ title: 'An hour of work' }), rev: 4 };
+    await crash();
+    hub(() => [200, landed]);
+    await checkStartupDraftRecovery('edit');
+    expect(asked).not.toHaveBeenCalled();
+    expect(await journalReadAll()).toHaveLength(0);
+
+    // The hub has something else, or does not answer: the words are offered.
+    for (const a of [[200, { ...landed, title: 'Sermon' }], 'away'] as Answer[]) {
+      await crash();
+      hub(() => a);
+      asked.mockClear();
+      await checkStartupDraftRecovery('edit');
+      expect(asked).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('a hub that says nothing holds the question for a moment only', async () => {
+    library('none');
+    const asked = answer('restore');
+    await crash();
+    hub(() => new Promise<Answer>(() => undefined));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const done = checkStartupDraftRecovery('edit');
+      await vi.advanceTimersByTimeAsync(5000);
+      await done;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
   it('a second reload before anyone answered loses neither draft', async () => {
     library('none');
     openPresentation(deck());

@@ -145,6 +145,21 @@ export async function draftsLeft(
   return { drafts, asCopies, unsure };
 }
 
+/** A hub that says nothing holds the question no longer than this. */
+const ASK_HUB_MS = 3000;
+
+/**
+ * Whether the hub has this draft as it is. The library may be this computer's older copy, or from just before a save that
+ * was on its way when the page was left: a save that landed is nothing to ask about. Not known: false, and it is asked.
+ */
+async function hubHas({ entry }: StoredDraft): Promise<boolean> {
+  if (entry.kind !== 'presentation') return false;
+  const now = api<Presentation>(`/presentations/${encodeURIComponent(entry.id)}`).catch(() => undefined);
+  const late = new Promise<undefined>((r) => setTimeout(r, ASK_HUB_MS));
+  const remote = await Promise.race([now, late]);
+  return !!remote && same(presContent(entry.draft), presContent(remote));
+}
+
 /**
  * Inspect `ordo-drafts` once the library has loaded (and no live service is running on this operator PC,
  * so a modal never blocks live keys). Drops entries that already match the hub, and prompts
@@ -159,7 +174,10 @@ export async function checkStartupDraftRecovery(
   if (checkedThisLoad) return;
   checkedThisLoad = true;
 
-  const { drafts: recoverable, asCopies } = await draftsLeft(role);
+  const { drafts, asCopies } = await draftsLeft(role);
+  const saved = await Promise.all(drafts.map(hubHas));
+  for (const [i, d] of drafts.entries()) if (saved[i]) journalDrop(d);
+  const recoverable = drafts.filter((_, i) => !saved[i]);
   if (recoverable.length === 0) return;
   if (!stillClear()) {
     checkedThisLoad = false;
