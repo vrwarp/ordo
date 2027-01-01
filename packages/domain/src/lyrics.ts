@@ -44,8 +44,19 @@ const ABBR_RES = SECTION_PATTERNS.map((p) => ({ p, re: new RegExp(`^${p.abbr}${N
 /** Trailing repeat markers on a label: `x2`, `×2`, `2x`, `(x2)`, `(repeat)`, `repeat 3 times`. */
 const REPEAT_RE = /\s*\(?\s*(?:[x×]\s*(\d+)|(\d+)\s*[x×]|repeat(?:\s*(\d+)\s*(?:times|x))?)\s*\)?\s*:?$/i;
 /** `Words and Music by Somebody`, `Lyrics: Somebody`. */
-const CREDIT_RE =
-  /^\s*\(?(?:words|lyrics?|music|text|tune)(?:\s*(?:,|&|\+|\/|and)\s*(?:words|lyrics?|music|text|tune)){0,2}\s*(?:\bby\b|:)\s*:?\s*([^)]+?)\)?\s*$/i;
+const CREDIT_RE = (() => {
+  const what = '(?:words|lyrics?|music|text|tune|musik|worte)';
+  return new RegExp(
+    `^${what}(?:\\s*(?:,|&|\\+|/|and\\b|und\\b)\\s*${what}){0,2}\\s*(?:\\b(?:by|von)\\b|:)\\s*:?\\s*(.+)$`,
+    'i',
+  );
+})();
+/** Who a line says wrote the song. Only what stands before the first label may be asked: words can begin so too. */
+export function creditIn(line: string): string | undefined {
+  const t = line.trim();
+  if (t.length > LYRIC_META_MAX || hasBracketChord(t)) return undefined;
+  return CREDIT_RE.exec(/^\((.+)\)$/.exec(t)?.[1] ?? t)?.[1]?.trim();
+}
 /** ChordPro short section directives (`{soc}` … `{eob}`) and their long forms. */
 export const CHORDPRO_SECTION_DIRECTIVES: Record<string, string> = {
   soc: 'start_of_chorus',
@@ -437,10 +448,38 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
     }
     for (let i = 0; i < cur._repeat; i++) song.order[cur._orderIndex + i] = label;
   };
-  const labelled = new Set(lines.map((l) => parseSectionLabel(l)?.label));
+  /** The name of the section that a line begins, if it begins one. */
+  const begins = (raw: string): string | undefined => {
+    const line = raw.trim();
+    const alone = /^\[([^\][]+)\]$/.exec(line)?.[1];
+    if (alone && lettersAreChords && knowsChord(alone)) return undefined;
+    const name = parseSectionLabel(line)?.label;
+    const dir = name ? null : parseDirective(line);
+    const key = dir && (CHORDPRO_SECTION_DIRECTIVES[dir.name] ?? dir.name);
+    if (!dir || !key?.startsWith('start_of_')) return name;
+    const kind = key.slice('start_of_'.length);
+    const named = /^label\s*=\s*["'](.*)["']/i.exec(dir.val)?.[1] ?? dir.val;
+    return parseSectionLabel(named || (kind === 'verse' ? 'Verse 1' : kind))?.label;
+  };
+  const labelled = new Set(lines.map(begins));
+  // Who wrote it, between the title and the first label. Without a label nobody can tell it from the words.
+  const credits: string[] = [];
+  const firstLabel = lines.findIndex((l) => begins(l));
+  for (let i = firstLabel - 1; i >= 0; i--) {
+    const who = creditIn(lines[i]!);
+    if (!who) continue;
+    credits.unshift(who);
+    lines.splice(i, 1);
+  }
   /** Words that stand before the first label: they take no name that the text gives to others. */
   const startUnnamed = () => {
-    const l = ['Verse 1', 'Intro', 'Misc'].find((x) => !labelled.has(x)) ?? 'Verse 1';
+    const free = ['Verse 1', 'Intro', 'Misc'].find((x) => !labelled.has(x));
+    const l =
+      free ??
+      nextFreeLabel(
+        'Misc',
+        [...labelled].filter((x) => x !== undefined),
+      );
     startSection(l, parseSectionLabel(l)!.short);
   };
   const startSection = (label: string, short: string, repeat = 1) => {
@@ -517,8 +556,6 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
     song.author ??= author;
   }
   let lineIndex = 0;
-  /** Who wrote it, from the lines before the words. */
-  const credits: string[] = [];
   for (const raw of lines) {
     lineIndex++;
     const line = raw.trimEnd();
@@ -608,13 +645,6 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
       flush();
       continue;
     }
-    const credit = ctx.current ? undefined : CREDIT_RE.exec(line)?.[1];
-    if (credit) {
-      if (!credits.length && song.author) continue;
-      credits.push(credit.trim());
-      song.author = clip([...new Set(credits)].join(', '), LYRIC_META_MAX);
-      continue;
-    }
     // Title heuristic: first non-empty line of a plain/SongSelect file before any section.
     if (!ctx.current && !sawDirectiveTitle && !song.title && song.sections.length === 0 && lineIndex <= 3) {
       song.title = clip(line.trim(), LYRIC_META_MAX);
@@ -664,6 +694,8 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
   }
   flush();
   settle();
+  const wrote = credits.filter((c, i) => credits.indexOf(c) === i && !song.author?.includes(c));
+  if (wrote.length) song.author = clip([song.author, ...wrote].filter(Boolean).join(', '), LYRIC_META_MAX);
   if (wide > 1 && !spaced) song.flat = true;
   if (numbered) {
     const known = parseKey(song.key);

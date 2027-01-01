@@ -376,6 +376,33 @@ describe('what stands before the first label', () => {
     ]);
   });
 
+  it('reads credits with brackets in them, before the title, and beside an author that is known', () => {
+    expect(song('My Title\nMusic by Ann (ASCAP)').author).toBe('Ann (ASCAP)');
+    const first = song('Words by A\nMusic by B\nText: C\nMy Title');
+    expect([first.title, first.author, first.sections.length]).toEqual(['My Title', 'A, B, C', 2]);
+    expect(song('{title: T}\n{artist: Ann}\nMusic: Ben').author).toBe('Ann, Ben');
+  });
+
+  it('takes no words for a credit: not without a label, and not with chords', () => {
+    const s = parseLyrics('My Title\n\nMusic by the river\nFlows along\n\nSecond');
+    expect(s.author).toBeUndefined();
+    expect(s.sections[0]!.stanzas.flat()).toEqual(['Music by the river', 'Flows along', 'Second']);
+    const c = song('My Title\n\nMusic: [G]fills the [C]air');
+    expect(c.author).toBeUndefined();
+    expect(c.sections[0]!.stanzas).toEqual([['Music: fills the air']]);
+  });
+
+  it('counts the names that directives give, and finds a free one when all are taken', () => {
+    const names = (t: string) => parseLyrics(t).sections.map((x) => x.label);
+    expect(names('{title: T}\nSome words\n\n{sov}\nOne\n{eov}')).toEqual(['Intro', 'Verse 1']);
+    expect(names('My Title\nSome words\n\nVerse 1\na\n\nIntro\nb\n\nMisc\nc')).toEqual([
+      'Misc 2',
+      'Verse 1',
+      'Intro',
+      'Misc',
+    ]);
+  });
+
   it('a line of a verse that speaks of music is not a credit', () => {
     const s = parseLyrics('My Title\n\nVerse 1\nMusic by the river\n');
     expect(s.author).toBeUndefined();

@@ -69,10 +69,10 @@ export function thisIsPhone(
 // The screen of this page, decided once as the phone class is, and for the same reason.
 let large: boolean | undefined;
 
-/** The screen's shorter side is as wide as the regular layout needs, so only a keyboard or a split makes it low. */
+/** No phone's screen, so only a keyboard or a split makes its window low. */
 function largeScreen(): boolean {
   const s = deviceScreen();
-  large ??= !!s && Math.min(s.width ?? 0, s.height ?? 0) >= 700;
+  large ??= !!s?.width && !!s.height && !smallScreen(s);
   return large;
 }
 

@@ -284,6 +284,8 @@
     height: auto;
     min-height: 48px;
   }
+}
+@media (pointer: coarse) and (max-width: 1000px) and (min-height: 700px) {
   .op > .op-main-split {
     display: grid;
     grid-template-columns: 280px minmax(0, 1fr);

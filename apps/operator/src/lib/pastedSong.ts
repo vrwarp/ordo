@@ -1,4 +1,5 @@
 import {
+  creditIn,
   isChordLine,
   type ParsedSong,
   parseLyrics,
@@ -24,7 +25,9 @@ export function readPastedSong(raw: string): ParsedSong {
   const titled = words(lines[0]) && (gap === 1 || gap === 2 || !!parseSectionLabel(lines[1] ?? ''));
   // The first line is sung, not a title: `parseLyrics` would take it for one.
   if (!titled) return { ...parseLyrics(`Untitled song\n\n${text}`), title: undefined };
-  if (gap !== 2 || !words(lines[1])) return parseLyrics(text);
+  // `Words and Music by …` is read there.
+  const credited = lines.some((l) => !!parseSectionLabel(l)) && lines.slice(0, 2).some((l) => creditIn(l));
+  if (gap !== 2 || credited || !words(lines[1])) return parseLyrics(text);
   const song = parseLyrics([lines[0]!, ...text.split('\n').slice(2)].join('\n'));
   return { ...song, author: song.author ?? lines[1]!.slice(0, 300) };
 }

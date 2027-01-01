@@ -17,3 +17,13 @@ export function launchedEarlier(): boolean {
     return false;
   }
 }
+
+/** Windows on this screen stand for the venue's (Settings → Screens; for trying things out). */
+export const SIMULATED_KEY = 'ordo.simulatedWindows';
+export function readSimulated(): boolean {
+  try {
+    return localStorage.getItem(SIMULATED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}

@@ -17,6 +17,14 @@ describe('a song pasted on a phone', () => {
     );
   });
 
+  it('takes a credit for who wrote it, above or below the title', () => {
+    for (const top of ['My Title\nWords and Music by Somebody', 'Words and Music by Somebody\nMy Title']) {
+      const s = readPastedSong(`${top}\n\nVerse 1\nOne\n\nVerse 2\nTwo`);
+      expect([s.title, s.author]).toEqual(['My Title', 'Somebody']);
+      expect(s.sections.map((x) => x.label)).toEqual(['Verse 1', 'Verse 2']);
+    }
+  });
+
   it('draws its words in the theme’s lyric box', () => {
     for (const s of song('Title\n\nVerse 1\nOne\nTwo\nThree').sections[0]!.slides) {
       expect(s.objects[0]!.box).toEqual(DEFAULT_THEME.lyricBox);

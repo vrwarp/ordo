@@ -18,7 +18,7 @@ import { noteSavedScreens, useLive } from '../state/live.ts';
 import { toast } from '../state/toasts.ts';
 import type { Controller } from './controller.ts';
 import { log } from './log.ts';
-import { launchedEarlier, markLaunched } from '../state/launched.ts';
+import { launchedEarlier, markLaunched, readSimulated, SIMULATED_KEY } from '../state/launched.ts';
 import { missingHandles } from './reacquire.ts';
 
 type ScreenDetailed = ScreenInfo & { availLeft?: number; availTop?: number };
@@ -29,15 +29,6 @@ type WindowWithScreens = Window & {
 /** The single audience output a single-screen Booth (e.g. iPad) launches: the first enabled non-stage output. */
 export function primaryAudienceOutput(outputs: readonly Output[]): Output | undefined {
   return outputs.find((o) => o.enabled && o.kind !== 'stage');
-}
-
-const SIMULATED_KEY = 'ordo.simulatedWindows';
-function readSimulated(): boolean {
-  try {
-    return localStorage.getItem(SIMULATED_KEY) === '1';
-  } catch {
-    return false;
-  }
 }
 
 export type LaunchStore = {

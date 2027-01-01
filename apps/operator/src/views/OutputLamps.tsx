@@ -8,7 +8,7 @@ import { dotTitle, outputDot, screenStatus } from '../lib/health.ts';
 import { useSingleScreenBooth } from '../lib/capabilities.ts';
 import { keyOf, withKey } from '../lib/keyLabel.ts';
 import { dispatch } from '../services/controller.ts';
-import { primaryAudienceOutput, useLaunch } from '../services/outputs.ts';
+import { readSimulated } from '../state/launched.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { setUi } from '../state/ui.ts';
@@ -67,7 +67,6 @@ export function OutputLamps({ onLive }: { onLive: boolean }) {
   const relaunchKey = useLibrary((s) => keyOf(s.data.settings.keymap, 'relaunchOutputs'));
   const health = useLive((s) => s.health);
   const single = useSingleScreenBooth();
-  const simulated = useLaunch((s) => s.simulated);
   const [group, setGroup] = useState<Group | undefined>(undefined);
   const open = group !== undefined;
   const lampsRef = useRef<HTMLDivElement>(null);
@@ -120,8 +119,7 @@ export function OutputLamps({ onLive }: { onLive: boolean }) {
   if (!groups.length) return null;
   const shown = groups.find((g) => g.id === group);
   // With one screen only the audience is opened from here (design/15): no Relaunch beside what it would not open.
-  const relaunches =
-    !single || simulated || !!shown?.list.some((o) => o.id === primaryAudienceOutput(outputs)?.id);
+  const relaunches = group !== 'stage' || !single || readSimulated();
   const close = (then: () => void) => () => {
     setGroup(undefined);
     then();
