@@ -269,13 +269,13 @@ LIVE-1 and LIVE-2 do not break ALL-8: they change what comes later. What the aud
 
 ### Rehearse
 
-| No.   | Requirement                                                                                                                                                                                               | From          |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| REH-1 | Booth **must** have "Rehearse" beside "Go live": charts and stage follow, the audience's screens stay as they are, and it does not count as played. "Show the audience" can be switched on                | W18           |
-| REH-2 | Booth **must** say all the time that it is a rehearsal, and go live from the same slide with one press                                                                                                    | W18           |
+| No.   | Requirement                                                                                                                                                                                                                                            | From          |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
+| REH-1 | Booth **must** have "Rehearse" beside "Go live": charts and stage follow, the audience's screens stay as they are, and it does not count as played. "Show the audience" can be switched on                                                             | W18           |
+| REH-2 | Booth **must** say all the time that it is a rehearsal, and go live from the same slide with one press                                                                                                                                                 | W18           |
 | REH-3 | At its end ordo **must** list the keys, orders and notes that were tried, and the items and slides that were skipped, and offer to keep each for Sunday. What is not kept stays available for a week. A key or an order can also become the song's own | W15, W16, W18 |
-| REH-4 | A service that was started by "Go live" for a practice **must** be markable as one afterwards                                                                                                             | W18, W34      |
-| REH-5 | Booth **must** show the operator what the band sees of a song: the order with its band-only sections, and the notes for everyone                                                                          | W18           |
+| REH-4 | A service that was started by "Go live" for a practice **must** be markable as one afterwards                                                                                                                                                          | W18, W34      |
+| REH-5 | Booth **must** show the operator what the band sees of a song: the order with its band-only sections, and the notes for everyone                                                                                                                       | W18           |
 
 ### When the connection goes
 

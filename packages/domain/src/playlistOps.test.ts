@@ -108,7 +108,7 @@ it('a copy has new ids, keeps the order of a song and forgets what was hidden an
 
 it('a copy of what a service ran from leaves what Go live put in, and keeps what somebody set', () => {
   const part = { typeId: 'part-before', minutes: 3 };
-  const mine = { do: 'countdown', timer: { kind: 'countdown', durationMs: 60_000 } } as const;
+  const mine = { do: 'countdown', timer: { kind: 'countdownTo', timeOfDay: '11:11' } } as const;
   const p = list(
     { id: 'h', kind: 'header', title: 'Before', part },
     { id: 't', kind: 'trigger', title: 'Mine', actions: [mine] },
