@@ -2131,8 +2131,11 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
   below a field are never behind it.
 - **The field shows the line of its caret** when that is set by a tap on the slide (`showCaret`, `fieldSelection.ts`): browsers
   scroll to a caret for a key, and not for a selection that is set.
-- **The slide goes away** while the keyboard is up, which is told from `visualViewport`, and only while a field has the
-  focus.
+- **The slide of the words' page takes what is left** over the field and its tools, and is away where that is less than 72 px. With
+  less than 260 px to see (a phone on its side with the keyboard up, whether the browser lays the keyboard over the page or makes
+  the page shorter) the page is the header, the field, which is several lines high then, and the tools; what is said about the slide
+  and the hub comes back with the slide, when the keyboard closes. In Booth the slide goes away while the keyboard is up, which is
+  told from `visualViewport`, and only while a field has the focus.
 - **A photo is drawn again before it is sent** (`photoFile.ts`): upright, at most 3,840 px, and without the place and time
   the camera wrote. A HEIC photo works where the browser can read it, else the page says what to do.
 - **A photo's frame stays where it is on the slide.** Turning a photo a quarter swaps the sides of its box about the same

@@ -223,9 +223,11 @@ export function PhoneWords({
           OK
         </button>
       </header>
-      <div className="ph-slide ph-words-stage" ref={stageRef} onClick={onTapStage}>
-        <SlidePic slide={slide} deck={p} width={960} />
-        <canvas ref={caretCanvasRef} className="ph-words-caret" aria-hidden="true" />
+      <div className="ph-words-room">
+        <div className="ph-slide ph-words-stage" ref={stageRef} onClick={onTapStage}>
+          <SlidePic slide={slide} deck={p} width={960} />
+          <canvas ref={caretCanvasRef} className="ph-words-caret" aria-hidden="true" />
+        </div>
       </div>
       <div className="ph-words" inert={!!sheet}>
         <LockBar slideId={slide.id} />

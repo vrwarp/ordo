@@ -17,7 +17,7 @@ import {
   useDraftEditing,
   useSavedBanner,
 } from '../../views/editor/phone/PhoneParts.tsx';
-import { useViewportHeight } from '../../components/viewport.ts';
+import { useLowerThan, useViewportHeight } from '../../components/viewport.ts';
 import { done } from '../../views/editor/phoneDraft.ts';
 import { duplicateOnPhone } from '../../views/editor/phone/phoneSlides.ts';
 import { deleteSlideAction } from '../../views/editor/slideActions.ts';
@@ -32,6 +32,9 @@ import { PhoneWords } from './PhoneWords.tsx';
 const PhoneBoxes = lazy(() => import('./PhoneBoxes.tsx'));
 const PhoneHistory = lazy(() => import('../../views/editor/phone/PhoneHistory.tsx'));
 
+/** With less height than this the header, the field and its tools leave no room for a slide that could be read. */
+const LOW_PX = 260;
+
 /**
  * A deck on a phone (design/28 §17.3 to §17.5): its slides, and their words, photos and order. The slide is a drawn
  * picture; what can be changed is tapped on it or in the list under it. There is no canvas, so nothing here may load
@@ -43,6 +46,7 @@ export default function PhoneEditor({ id, notice }: { id: string; notice?: React
   const closed = useClosed(id);
   const opened = useDraftEditing(id, !closed);
   useViewportHeight();
+  const low = useLowerThan(LOW_PX);
   const [part, setPart] = useState<Pick<Part, 'key' | 'id' | 'kind' | 'cell'>>();
   const [initialTap, setInitialTap] = useState<{ x: number; y: number }>();
   const [boxes, setBoxes] = useState(false);
@@ -88,7 +92,11 @@ export default function PhoneEditor({ id, notice }: { id: string; notice?: React
     setPart(x);
   };
   return (
-    <div className="ph-ed" data-phone-editor={open ? kind : boxes ? 'boxes' : 'slides'}>
+    <div
+      className="ph-ed"
+      data-phone-editor={open ? kind : boxes ? 'boxes' : 'slides'}
+      data-low={(low && asText) || undefined}
+    >
       {notice}
       {open && asText ? (
         <PhoneWords

@@ -594,3 +594,84 @@ test('a line that is tapped on the slide is the one that the field shows', async
     hub.kill();
   }
 });
+
+test('on its side with the keyboard up, the field, its tools and OK are all to be seen', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  let keyboard!: Awaited<ReturnType<typeof phoneKeyboard>>;
+  const { p, hub } = await opened(
+    browser,
+    portOf('phone-decks', 14 + phoneSlot()),
+    makeLines,
+    async (page) => {
+      keyboard = await phoneKeyboard(page, 210);
+    },
+  );
+  const slide = p.locator('.ph-words-stage');
+  /** What of the page cannot be seen or tapped in what the keyboard leaves. */
+  const hidden = () =>
+    p.evaluate(() => {
+      const out: string[] = [];
+      const ed = document.querySelector('.ph-ed')!;
+      if (ed.scrollTop || ed.scrollLeft) out.push(`the page is scrolled by ${ed.scrollTop}`);
+      const seen = window.visualViewport!.height;
+      for (const el of ed.querySelectorAll<HTMLElement>(
+        '.ph-top button, .ph-words textarea, .ph-bar button',
+      )) {
+        const r = el.getBoundingClientRect();
+        const name = el.getAttribute('aria-label') ?? el.textContent;
+        const on = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (r.top < -0.5 || r.bottom > seen + 0.5) out.push(`${name}: ${r.top}..${r.bottom} of ${seen}`);
+        else if (r.height < 43.5) out.push(`${name}: ${r.height} high`);
+        else if (!on || !el.contains(on)) out.push(`${name}: under something`);
+      }
+      return out;
+    });
+  const lines = () =>
+    words(p).evaluate((el) => el.clientHeight / Number.parseFloat(getComputedStyle(el).lineHeight));
+  try {
+    await p.setViewportSize({ width: 839, height: 412 });
+    await tapLine(p, 5);
+    await expect(words(p)).toBeFocused();
+    await expect(slide).toBeVisible();
+    expect(await hidden()).toEqual([]);
+
+    // As on an iPhone: the keyboard lies over the page.
+    await keyboard.up(true);
+    await expect(slide).toBeHidden();
+    await expect.poll(hidden).toEqual([]);
+    expect(await lines()).toBeGreaterThan(3);
+    await p.keyboard.type('x');
+    await expect(words(p)).toHaveValue(/x/);
+    expect(await hidden()).toEqual([]);
+    await expect.poll(() => caretLine(p)).toEqual({ line: 5, seen: true });
+    await shot(p, 'sideways-over');
+    // A small one leaves less.
+    await p.setViewportSize({ width: 667, height: 350 });
+    await expect.poll(hidden).toEqual([]);
+
+    // Upright with little left, the slide is smaller and nothing else is pushed out.
+    await p.setViewportSize({ width: 375, height: 500 });
+    await expect(slide).toBeVisible();
+    await expect.poll(hidden).toEqual([]);
+    const b = (await slide.boundingBox())!;
+    expect(b.y + b.height).toBeLessThanOrEqual((await words(p).boundingBox())!.y);
+    expect(Math.abs(b.width / b.height - 16 / 9)).toBeLessThan(0.05);
+    await keyboard.up(false);
+
+    // As in Chrome on Android: the page itself gets shorter.
+    await p.setViewportSize({ width: 839, height: 202 });
+    await expect(slide).toBeHidden();
+    await expect.poll(hidden).toEqual([]);
+    await p.keyboard.type('y');
+    expect(await hidden()).toEqual([]);
+    await shot(p, 'sideways-shorter');
+    await p.setViewportSize({ width: 839, height: 412 });
+    await expect(slide).toBeVisible();
+    await tap(p, 'OK');
+    await expect(waits(p)).toBeVisible();
+  } finally {
+    hub.kill();
+  }
+});
