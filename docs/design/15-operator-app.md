@@ -1619,7 +1619,9 @@ capability profile (`deviceProfile('operate')`, never the session's profile: the
 device the edit profile) is not `full` and `matchMedia('(max-width: 699px), (max-height: 499px)')`
 matches, `regular` otherwise; the booth computer never gets it, whatever its window or PIN. `useLayout` runs
 once at the top of `App` and follows the viewport, except that a change from regular to compact waits
-while the editor is open (an iPad Split View narrowing switches at the next navigation); compact to
+while the editor is open (an iPad Split View narrowing switches at the next navigation), and while a field
+has the focus or a dialog or panel is open (an Android tablet's keyboard in landscape takes the page under
+500 px; the other layout would drop what was typed), until a second after that ends; compact to
 regular is immediate. `main.tsx` decides it before the first render (`startLayout`), so the sign-in
 screen is compact from its first paint. The compact layout sets `html[data-layout="compact"]` (removed
 on the regular layout) and is on `window.__ordo.layout`. The **phone class** (`isPhone`) is an edit-

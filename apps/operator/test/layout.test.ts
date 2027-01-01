@@ -9,6 +9,7 @@ import {
   applyLayout,
   COMPACT_QUERY,
   currentLayout,
+  inUse,
   isPhone,
   layoutFor,
   nextLayout,
@@ -99,6 +100,21 @@ describe('nextLayout', () => {
     expect(nextLayout('regular', 'compact', 'edit')).toBe('regular');
     expect(nextLayout('regular', 'compact', 'library')).toBe('compact');
     expect(nextLayout('regular', 'compact', 'previews')).toBe('compact');
+  });
+
+  it('regular -> compact waits while someone types or has a window open', () => {
+    expect(nextLayout('regular', 'compact', 'library', true)).toBe('regular');
+    expect(nextLayout('regular', 'compact', 'library', false)).toBe('compact');
+    expect(nextLayout('compact', 'compact', 'library', true)).toBe('compact');
+    const page = (focused: boolean, dialog: boolean) =>
+      ({
+        activeElement: { matches: () => focused },
+        querySelector: () => (dialog ? {} : null),
+      }) as unknown as Document;
+    expect(inUse(page(true, false))).toBe(true);
+    expect(inUse(page(false, true))).toBe(true);
+    expect(inUse(page(false, false))).toBe(false);
+    expect(inUse(undefined)).toBe(false);
   });
 
   it('compact -> regular happens at once, the editor open or not', () => {
