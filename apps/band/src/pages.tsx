@@ -31,6 +31,8 @@ import { dayText, Pick, when } from './ui.tsx';
 import { fromHome, iosVersion, isIpad, newVersion, takeNewVersion } from './update.ts';
 import { stayOn, wakeRefused, wakeSubscribe } from './wake.ts';
 
+const DAY = 86_400_000;
+
 function Page(p: { title: string; sub?: string; onBack: () => void; children: ReactNode; top?: ReactNode }) {
   return (
     <div className="page">
@@ -187,7 +189,7 @@ export function HomeHint() {
   );
 }
 
-export function Ready(p: { plan: BandPlan | undefined; onBack: () => void }) {
+export function Ready(p: { plan: BandPlan | undefined; onBack: () => void; onSignIn: () => void }) {
   const b = useBand();
   const [pedal, setPedal] = useState('');
   const [tried, setTried] = useState(false);
@@ -210,7 +212,10 @@ export function Ready(p: { plan: BandPlan | undefined; onBack: () => void }) {
   const n = p.plan ? b.songsOf(p.plan).length : 0;
   const old = !b.at || Date.now() - b.at > 15 * 60_000;
   const until = b.me?.until;
-  const soon = !!until && until - Date.now() < 7 * 86_400_000;
+  // Without the hub it is the clock that says so; a guest's code may outlast its hour.
+  const ended = b.net === 'signin' || (b.net !== 'ok' && !b.me?.guest && !!until && until < Date.now());
+  // A PIN never lasts a week, and goes on with use: it is no reason to be unready.
+  const soon = !ended && !b.me?.pin && !!until && until - Date.now() < 7 * DAY;
   const links = b.talk?.linked() ?? 0;
   const ios = iosVersion();
   const noPedal = !!b.mine().pedal?.none;
@@ -240,18 +245,31 @@ export function Ready(p: { plan: BandPlan | undefined; onBack: () => void }) {
     },
     {
       t: 'Signed in',
-      d: until ? `Until ${dayText(today(until))}${soon ? '. Sign in anew before Sunday' : ''}` : 'No end',
-      ok: !soon && b.net !== 'signin',
+      d:
+        b.net === 'signin'
+          ? NET.signin
+          : !until
+            ? 'No end'
+            : ended
+              ? `It ended ${when(until)}. Sign in when you have a connection`
+              : `Until ${today(until) > today(Date.now() + DAY) ? dayText(today(until)) : when(until)}${
+                  b.me?.pin
+                    ? ', and longer while ordo is open. Then it asks for the PIN again'
+                    : soon
+                      ? '. Sign in anew before Sunday'
+                      : ''
+                }`,
+      ok: !soon && !ended,
       act:
-        soon && !b.me?.guest ? (
+        b.net === 'signin' ? (
+          <button type="button" className="bt go" onClick={p.onSignIn}>
+            Sign in
+          </button>
+        ) : soon && !b.me?.guest ? (
           <button
             type="button"
             className="bt go"
-            onClick={() =>
-              void api('/auth/logout', { method: 'POST', json: {} }).then(() =>
-                location.assign('../?then=band'),
-              )
-            }
+            onClick={() => void api('/auth/logout', { method: 'POST', json: {} }).then(p.onSignIn)}
           >
             Sign in anew
           </button>

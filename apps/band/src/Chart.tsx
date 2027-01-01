@@ -79,7 +79,12 @@ export type Alone = {
   into?: boolean;
 };
 
-export function ChartPage(p: { open: Open; onOpen: (o: Open) => void; onSet: () => void }) {
+export function ChartPage(p: {
+  open: Open;
+  onOpen: (o: Open) => void;
+  onSet: () => void;
+  onSignIn: () => void;
+}) {
   const b = useBand();
   const plan = p.open.plan ? b.planOf(p.open.plan) : undefined;
   const lone = p.open.song ? b.songs.get(p.open.song) : undefined;
@@ -117,7 +122,15 @@ export function ChartPage(p: { open: Open; onOpen: (o: Open) => void; onSet: () 
     );
   return (
     <SongSafe key={s.item + s.song} s={s} onSet={p.onSet}>
-      <OneSong s={s} gone={!now} plan={plan} songs={songs} onOpen={p.onOpen} onSet={p.onSet} />
+      <OneSong
+        s={s}
+        gone={!now}
+        plan={plan}
+        songs={songs}
+        onOpen={p.onOpen}
+        onSet={p.onSet}
+        onSignIn={p.onSignIn}
+      />
     </SongSafe>
   );
 }
@@ -181,6 +194,8 @@ const going: {
   lead?: string;
   notLead?: string;
   notBooth?: string;
+  /** The end of the sign-in they have been told of. */
+  notSignIn?: number;
 } = { away: false };
 /** A song somebody picks from the set: another one than the band's is a look ahead, and the band's own is the way back (W26). */
 export function picked(o: Open): void {
@@ -206,6 +221,11 @@ const keepPlace = (o: Open, at: number) => {
     // It is only for coming back.
   }
 };
+/** Signing in leads back to what is open now, however long ago it was opened. */
+export const holdPlace = (o: Open) => {
+  const l = JSON.parse(localStorage.getItem(PLACE) ?? 'null') as { at?: number } | null;
+  keepPlace(o, l?.at ?? 0);
+};
 /** It went with the band when the page ended: opened again without the hub it knows of nobody, and says so (W30.g). */
 const WENT = 'ordo.band.went';
 const wentBefore = Date.now() - Number(localStorage.getItem(WENT) ?? 0) < 6 * 3600_000;
@@ -218,6 +238,7 @@ function OneSong(p: {
   songs: PlannedSong[];
   onOpen: (o: Open) => void;
   onSet: () => void;
+  onSignIn: () => void;
 }) {
   const b = useBand();
   const me = b.mine();
@@ -987,6 +1008,22 @@ function OneSong(p: {
       ) : b.net === 'gone' ? (
         <Say id="gone" tone="bad">
           Your access has ended. The chart stays until the service is over.
+        </Say>
+      ) : b.net === 'signin' && going.notSignIn !== (b.me?.until ?? 0) ? (
+        <Say
+          id="signin"
+          acts={[
+            ['Sign in', p.onSignIn],
+            [
+              'Not now',
+              () => {
+                going.notSignIn = b.me?.until ?? 0;
+                again();
+              },
+            ],
+          ]}
+        >
+          Your sign-in has ended. The chart stays, but a new key or order may not reach it.
         </Say>
       ) : dark && dim ? (
         <Say

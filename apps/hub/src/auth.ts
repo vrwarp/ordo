@@ -32,8 +32,9 @@ export type Principal =
       cap: SessionCap;
       /** Whose session it is; absent: a PIN's. */
       person?: Person;
-      /** A person's session: its end (ms) and "Keep me signed in". */
+      /** Its end (ms). A PIN's moves on with use, a person's stays. */
       until?: number;
+      /** A person's session: "Keep me signed in". */
       keep?: boolean;
       /** A PIN session on an enrolled booth computer. */
       booth?: { id: string; name: string };
@@ -503,15 +504,14 @@ export class Auth {
       this.write(() => this.db.prepare(`DELETE FROM sessions WHERE id = ?`).run(id));
       return null;
     }
+    let until = row.expires_at;
     if (now - row.last_seen > 30_000) {
-      const ttl = row.remembered ? REMEMBERED_SESSION_MS : SESSION_MS;
+      until = now + (row.remembered ? REMEMBERED_SESSION_MS : SESSION_MS);
       this.write(() =>
-        this.db
-          .prepare(`UPDATE sessions SET last_seen = ?, expires_at = ? WHERE id = ?`)
-          .run(now, now + ttl, id),
+        this.db.prepare(`UPDATE sessions SET last_seen = ?, expires_at = ? WHERE id = ?`).run(now, until, id),
       );
     }
-    return { id, role: row.role, cap: 'full', ...this.boothOf(id) };
+    return { id, role: row.role, cap: 'full', until, ...this.boothOf(id) };
   }
 
   // ---- people's sessions (design/34 §3.3) ----
@@ -620,13 +620,16 @@ export class Auth {
       this.write(() => this.db.prepare(`DELETE FROM capped_sessions WHERE id = ?`).run(id));
       return null;
     }
-    if (now - row.last_seen > 30_000)
+    let until = row.expires_at;
+    if (now - row.last_seen > 30_000) {
+      until = now + SESSION_MS;
       this.write(() =>
         this.db
           .prepare(`UPDATE capped_sessions SET last_seen = ?, expires_at = ? WHERE id = ?`)
-          .run(now, now + SESSION_MS, id),
+          .run(now, until, id),
       );
-    return { id, role: 'edit', cap: readCap(row.cap), ...this.boothOf(id) };
+    }
+    return { id, role: 'edit', cap: readCap(row.cap), until, ...this.boothOf(id) };
   }
 
   /**
