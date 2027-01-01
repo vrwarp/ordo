@@ -116,6 +116,7 @@ Resizable 3-column split (`SplitPane` default `260px | 1fr | 340px`, min `200px 
      - Render one primary 16:9 Program monitor on top (defaulting to the primary Audience output; clicking a mini-monitor promotes it to the primary slot) flanked on its right edge by live dual-channel vertical LED VU meters (fed from `masterHealth.meters`).
      - Directly below the primary monitor, render remaining enabled outputs (`Stream`, `Stage`, etc.) in a 2-up horizontal grid of `16:9` mini-monitors with health LED and name overlay.
      - Replace plain `"Output not open"` centered text with a recessed monitor state (offline screen icon plus `Offline`, `Black`, `Standby`, or `No slide`). A slide is drawn in place of a missing image only for a connected window.
+   - **Notices** (`Toasts.tsx`) lie over the top of the large monitor on this page, where nothing is pressed: never over the bottom bar, the slides or the stage's tools.
    - **Bottom (`StageTools` and `LiveSpeakerNotesCard`):** Fixed flex region organized into 4 flush segmented tabs (`Message` | `Timers` | `Banner` | `Notes`), each displaying an active dot badge when live (active stage message, running timer, live lower third, or current slide cue notes). Inside each tab, controls use `27px` inputs, 1-click preset chips, and tabular countdown readouts, fitting on `1080p` displays without right-rail scrolling.
 
 4. **Bottom: `LayerBar.tsx` (`46px` switcher strip)**

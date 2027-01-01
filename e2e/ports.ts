@@ -492,6 +492,7 @@ export const PORT_TABLE = {
     spec: 'phone/decks.spec.ts',
     what: '0 webkit-iphone (hub, the pretend Google), 2 chromium-android (the same); 4 and 6 test 2, 5 and 7 test 3 (hub)',
   },
+  'live-notices': { offset: 982, count: 1, spec: 'live-notices.spec.ts', what: 'hub' },
   'phone-words': {
     offset: 733,
     count: 4,

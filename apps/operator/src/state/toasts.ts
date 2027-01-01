@@ -11,7 +11,12 @@ export type Toast = {
 /** One button in the message, such as Undo: the message goes when it is pressed. */
 export type ToastAct = { label: string; run: () => void };
 
-export const useToasts = create<{ list: Toast[] }>(() => ({ list: [] }));
+export const useToasts = create<{ list: Toast[]; place?: HTMLElement }>(() => ({ list: [] }));
+
+/** A page's own place for the notices (a ref of it): the Live page keeps them off what is pressed in a service. */
+export function toastPlace(el: HTMLElement | null): void {
+  useToasts.setState({ place: el ?? undefined });
+}
 
 let n = 0;
 export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, act?: ToastAct): number {
