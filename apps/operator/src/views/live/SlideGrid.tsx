@@ -26,6 +26,7 @@ import { Kbd } from '../../components/fields.tsx';
 import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
 import { InlineArrangementStrip } from '../../components/InlineArrangementStrip.tsx';
 import { deckLink } from '../../lib/access.ts';
+import { type Followed, wentOn } from '../../lib/followLive.ts';
 import { armDot, waitingForLive } from '../../lib/health.ts';
 import { keyOf } from '../../lib/keyLabel.ts';
 import {
@@ -317,7 +318,7 @@ export function PlaylistItemSection({
   // An item with an order of its own shows it until the button hides it.
   const [arrange, setArrange] = useState<boolean>();
   const showArrange = arrange ?? hasCustomOrder;
-  // Opened by hand during a service: the grid does not scroll away from it (Follow live).
+  // Opened by hand during a service: the grid does not scroll away from it while the order changes (Follow live).
   const arranging = arrange === true && liveHere;
   useEffect(() => {
     if (!arranging) return;
@@ -913,10 +914,15 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
     }
   }, [items.length]);
 
-  // If followLive is on (and operator is not actively arranging or typing a hotfix), scroll the live slide into view.
+  // If followLive is on (and operator is not typing a hotfix), scroll the live slide into view. An open Arrange strip
+  // holds the page still while its order is dragged or typed, and when only the order changed; a GO is followed.
   // Skip auto-scrolling on internal loop auto-advance ticks so operators can scroll down to prep upcoming items.
   const prevLiveItemRef = useRef<number | undefined>(undefined);
+  const followedRef = useRef<Followed>({ cues: [], live: undefined });
   useEffect(() => {
+    const now: Followed = { cues: state.cues, live: state.live };
+    const went = wentOn(followedRef.current, now);
+    followedRef.current = now;
     const curCue = state.live !== undefined ? state.cues[state.live] : undefined;
     const curItem = curCue?.itemIndex;
     const sameLoop =
@@ -925,7 +931,11 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
       prevLiveItemRef.current === curItem;
     prevLiveItemRef.current = op.live ? curItem : undefined;
     if (sameLoop) return;
-    if (followLive && op.live && state.live !== undefined && arrangingOpenCount === 0 && !hotfix) {
+    const ordering = !!scrollPaneRef.current?.querySelector(
+      '[data-arrangement-strip] :is(input:focus, .sort-dragging)',
+    );
+    const held = arrangingOpenCount > 0 && (ordering || !went);
+    if (followLive && op.live && state.live !== undefined && !held && !hotfix) {
       const el = scrollPaneRef.current?.querySelector('.thumb.live');
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
