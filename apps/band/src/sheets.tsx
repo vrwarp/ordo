@@ -48,6 +48,9 @@ const keysFor = (k: string | undefined): string[] => {
 
 export function KeySheet(p: {
   s: PlannedSong;
+  /** The key the chart is in without a shift, and how far the song has gone up where one is. */
+  base: string | undefined;
+  up: number;
   plan: string | undefined;
   alone: Alone;
   onAlone: (a: Alone) => void;
@@ -125,11 +128,14 @@ export function KeySheet(p: {
           [0, 'As it is'] as const,
           ...([1, 2, -1] as const).map(
             (n) =>
-              [n, `${n > 0 ? '+' : '−'}${n === 2 ? '1' : '½'}${s.key ? ` ${keyBy(s.key, n)}` : ''}`] as const,
+              [
+                n,
+                `${n > 0 ? '+' : '−'}${n === 2 ? '1' : '½'}${p.base ? ` ${keyBy(p.base, n + p.up)}` : ''}`,
+              ] as const,
           ),
           ...(song?.links ?? []).flatMap((l) => {
-            const [a, z] = [parseKey(s.key), parseKey(l.key)];
-            if (!a || !z || sameKey(s.key, l.key)) return [];
+            const [a, z] = [parseKey(p.base), parseKey(l.key)];
+            if (!a || !z || sameKey(p.base, l.key)) return [];
             const up = (KEYS_SHOWN.length + semis(z) - semis(a)) % 12;
             return [[up > 6 ? up - 12 : up, `${l.name}: ${keyName(keyAt(z, 0))}`] as const];
           }),

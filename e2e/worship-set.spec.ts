@@ -287,6 +287,24 @@ test('W16 A song that goes up twice: each place names the key it is in', async (
     await places.nth(0).click();
     await expect(keyOn(ivy)).toHaveAttribute('data-key', 'D');
   });
+  await test.step('only me: each button names the key the chart will show, also from a key of her own', async () => {
+    const places = ivy.locator('nav[aria-label=Order] button');
+    const shift = ivy.getByRole('group', { name: 'Only me, until this song is closed' });
+    const own = ivy.getByRole('group', { name: 'Only me: the key I read' });
+    await keyOn(ivy).click();
+    await own.getByRole('button', { name: 'A', exact: true }).click();
+    await expect(shift.getByRole('button')).toHaveText(['As it is', '+½ Bb', '+1 B', '−½ Ab']);
+    await shift.getByRole('button', { name: '+1 B' }).click();
+    await expect(keyOn(ivy)).toHaveAttribute('data-key', 'B');
+    await keyOn(ivy).click();
+    await shift.getByRole('button', { name: 'As it is' }).click();
+    // Where the song has gone up already.
+    await places.nth(2).click();
+    await expect(keyOn(ivy)).toHaveAttribute('data-key', 'B');
+    await keyOn(ivy).click();
+    await shift.getByRole('button', { name: '+½ C' }).click();
+    await expect(keyOn(ivy)).toHaveAttribute('data-key', 'C');
+  });
 });
 
 test('W10 Somebody stands in; W23 an iPad is flat; W35 somebody leaves', async ({ browser }) => {

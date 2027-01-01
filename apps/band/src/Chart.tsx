@@ -1039,6 +1039,8 @@ function OneSong(p: {
       {sheet === 'key' && (
         <KeySheet
           s={{ ...p.s }}
+          base={baseKey}
+          up={up}
           plan={planId}
           alone={alone}
           onAlone={setAlone}
