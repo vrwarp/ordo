@@ -17,6 +17,7 @@ import { uploadMedia } from '../../services/upload.ts';
 import { useLibrary } from '../../state/library.ts';
 import { toast } from '../../state/toasts.ts';
 import { navigate } from '../../useRoute.ts';
+import './plans.css';
 
 /**
  * Create a new service plan directly from a phone (+ New in Plans tab).
@@ -109,6 +110,9 @@ export function NewPlanSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** What was typed when the sheet closed without a song: Back, a touch beside it and an ended sign-in all close it. */
+let keptSong = '';
+
 /**
  * Create a new song from pasted lyrics (SongSelect, Notes, WhatsApp) directly from phone Library.
  * Splits them into slides as the computer does (lib/pastedSong.ts), via POST /presentations (cap: 'light'), then opens Words Editor.
@@ -116,8 +120,13 @@ export function NewPlanSheet({ onClose }: { onClose: () => void }) {
 export function NewSongSheet({ onClose }: { onClose: () => void }) {
   const general = useLibrary((s) => s.data.settings.general);
   const themes = useLibrary((s) => s.data.themes);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(keptSong);
+  const [kept, setKept] = useState(!!keptSong.trim());
   const [busy, setBusy] = useState(false);
+  const write = (next: string) => {
+    keptSong = next;
+    setText(next);
+  };
 
   const create = async () => {
     const trimmed = text.trim();
@@ -132,6 +141,7 @@ export function NewSongSheet({ onClose }: { onClose: () => void }) {
         }),
       });
       toast(`Created “${created.title}”.`, 'ok');
+      keptSong = '';
       onClose();
       navigate({ name: 'edit', id: created.id });
     } catch (e) {
@@ -161,13 +171,27 @@ export function NewSongSheet({ onClose }: { onClose: () => void }) {
           Paste a title and lyrics from SongSelect, Notes, or a message. Ordo splits them into slides
           automatically.
         </p>
+        {kept && (
+          <div className="row" data-new-song-kept>
+            <span className="grow muted">This is what you typed before.</span>
+            <button
+              type="button"
+              onClick={() => {
+                write('');
+                setKept(false);
+              }}
+            >
+              Clear
+            </button>
+          </div>
+        )}
         <textarea
           rows={7}
           dir="auto"
           aria-label="Song lyrics"
           placeholder={'Song Title\nAuthor\n\nVerse 1\nFirst line of lyrics\nSecond line of lyrics'}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => write(e.target.value)}
           style={{ width: '100%', fontSize: 16, padding: '10px', borderRadius: 8 }}
         />
       </div>

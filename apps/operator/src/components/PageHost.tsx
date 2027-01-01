@@ -1,7 +1,7 @@
 import { createElement, type FunctionComponent, type ReactNode, useState } from 'react';
 import { type Chunk, hubAnswers, retryOrReload, useChunk } from '../pages.ts';
 import { useLive } from '../state/live.ts';
-import { PageError } from './ErrorBoundary.tsx';
+import { PageError, type PagePart } from './ErrorBoundary.tsx';
 
 /**
  * Whether this page may reload to load a page again: never while a service runs from it (the venue PC live, or
@@ -41,6 +41,9 @@ export function PageHost<P extends object>(host: {
   name: string;
   /** What shows while it loads, when not "Loading…" (the first-run setup keeps the session wait's words). */
   loading?: ReactNode;
+  /** Decks' own Try again, which knows its shows (decks/pages.tsx); else `retryPage`. */
+  retry?: (chunk: Chunk<unknown>) => Promise<boolean>;
+  part?: PagePart;
 }) {
   const s = useChunk(host.chunk);
   const [held, setHeld] = useState(false);
@@ -50,7 +53,8 @@ export function PageHost<P extends object>(host: {
       <PageError
         route={host.name}
         held={held}
-        retry={() => void retryPage(host.chunk as Chunk<unknown>).then(setHeld)}
+        part={host.part}
+        retry={() => void (host.retry ?? retryPage)(host.chunk as Chunk<unknown>).then(setHeld)}
       />
     );
   if (host.loading !== undefined) return host.loading;

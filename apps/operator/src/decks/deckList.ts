@@ -341,11 +341,13 @@ export const isInside = (l: Pick<HomeLists, 'folders'>, folder: string, other: s
   folder === other || foldersAbove(l.folders, folder).some((f) => f.id === other);
 
 /** The small marks of a card: who can open it, as far as whoever looks may know. */
-export type Mark = 'private' | 'shared' | 'booth';
-export function marksOf(a: ItemAccess): Mark[] {
+export type Mark = 'private' | 'link' | 'shared' | 'booth';
+export function marksOf(a: ItemAccess, now = Date.now()): Mark[] {
   const others = !!(a.shared || a.teams?.length || a.everyone);
+  // Nobody has it by name, and anyone may by a link that works.
+  const alone = (a.linked ?? 0) > now ? ('link' as const) : ('private' as const);
   return [
-    ...(a.mine && !others && !a.booth ? (['private'] as const) : []),
+    ...(a.mine && !others && !a.booth ? [alone] : []),
     ...((a.mine || mayManage(a)) && others ? (['shared'] as const) : []),
     // What lives in Booth says so by being "From Booth".
     ...(a.booth && teamOf(a) !== 'booth' ? (['booth'] as const) : []),

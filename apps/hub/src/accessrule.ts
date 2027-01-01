@@ -54,6 +54,8 @@ export type Grants = {
   everyone?: ShareCan;
   users?: Record<string, ShareCan>;
   teams?: Record<string, ShareCan>;
+  /** When the last link that its owner made ends (ms since the epoch): it says who has the deck, and gives nobody anything here. */
+  linked?: number;
   /** A song: Booth's to change; whoever has Decks may look at it, to copy it into a deck. */
   song?: true;
   /**
@@ -213,6 +215,7 @@ export function accessOf(v: Viewer, g: Grants | undefined, app?: OrdoApp): ItemA
     ...(g.everyone ? { everyone: g.everyone } : {}),
     ...(teams.length ? { teams } : {}),
     ...((mine || ours) && (g.users || g.teams) ? { shared: true as const } : {}),
+    ...(mine && g.linked ? { linked: g.linked } : {}),
     ...(g.held ? { held: true as const } : {}),
   };
 }

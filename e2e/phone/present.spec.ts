@@ -103,7 +103,7 @@ async function makeDeck(page: Page, title: string): Promise<{ id: string }> {
 }
 
 test('present on another computer (code) from Decks home and PhoneEditor', async ({ browser }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const port = portOf('phone-present', phoneSlot());
   const decks = `http://decks.localhost:${port}`;
   const hub = HubProcess.fresh(port);
@@ -201,8 +201,40 @@ test('present on another computer (code) from Decks home and PhoneEditor', async
     await roomPage.locator('[data-pair-submit]').click();
     await expect(roomPage.locator('[data-pair-presenting]')).toBeVisible();
     await expect(p.locator('[data-count]')).toHaveText('2 / 3');
+
+    // 3. The room follows again after the phone stood still, lost the network, or loaded the page again
+    /** The slide the room's computer is on, counted from 0. */
+    const inRoom = () =>
+      roomPage.evaluate(
+        () => (window as unknown as { __ordo: { state(): { live?: number } } }).__ordo.state().live ?? -1,
+      );
+    await expect.poll(inRoom).toBe(1);
+    // A phone that is locked, or shows another app, runs nothing of the page.
+    await p.evaluate(() => {
+      const until = Date.now() + 7000;
+      while (Date.now() < until);
+    });
+    await p.getByRole('button', { name: 'Next', exact: true }).tap();
+    await expect.poll(inRoom, { timeout: 10_000 }).toBe(2);
+
+    await p.context().setOffline(true);
+    await p.getByRole('button', { name: 'Back', exact: true }).tap();
+    await expect(p.locator('[data-count]')).toHaveText('2 / 3');
+    await expect(p.locator('[data-pair-away]')).toBeVisible({ timeout: 15_000 });
+    expect(await inRoom()).toBe(2);
+    await p.context().setOffline(false);
+    await expect.poll(inRoom, { timeout: 15_000 }).toBe(1);
+    await expect(p.locator('[data-pair-away]')).toHaveCount(0);
+
+    await p.reload();
+    await expect(p.locator('[data-count]')).toHaveText('2 / 3');
+    await expect(p.locator('[data-window-closed]')).toHaveCount(0);
+    await p.getByRole('button', { name: 'Next', exact: true }).tap();
+    await expect.poll(inRoom, { timeout: 10_000 }).toBe(2);
+
     await p.getByRole('button', { name: 'End show', exact: true }).tap();
     await expect(p.locator('[data-phone-editor]')).toBeVisible();
+    await expect(roomPage.locator('[data-pair-entry]')).toBeVisible({ timeout: 10_000 });
   } finally {
     hub.kill();
   }

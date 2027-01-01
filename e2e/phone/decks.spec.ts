@@ -1,5 +1,6 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { startPretendGoogle } from '../../apps/hub/test/pretend-google.ts';
+import { DEFAULT_LYRIC_STYLE } from '../../packages/domain/src/defaults.ts';
 import { DEFAULT_LOOK, LOOK_PRESETS } from '../../apps/operator/src/views/editor/ops/deckLook.ts';
 import { layoutSlide } from '../../apps/operator/src/views/editor/ops/layouts.ts';
 import { HubProcess } from '../hubproc.ts';
@@ -76,6 +77,54 @@ const makeDeck = (page: Page) =>
     archived: false,
   });
 
+/** One text of six lines over the middle of the slide. */
+const LINES = [1, 2, 3, 4, 5, 6].map((n) => `Placeholder line ${n}`);
+const makeLines = (page: Page) =>
+  ask<Deck>(page, 'POST', 'presentations', {
+    title: 'Six lines',
+    kind: 'slides',
+    meta: { tags: [] },
+    sections: [
+      {
+        id: 's',
+        label: '',
+        short: '',
+        slides: [
+          {
+            id: 'one',
+            objects: [
+              {
+                id: 'lines',
+                type: 'text',
+                box: { x: 160, y: 120, w: 1600, h: 840, rotation: 0 },
+                text: LINES.join('\n'),
+                style: DEFAULT_LYRIC_STYLE,
+                opacity: 1,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    arrangements: [],
+    archived: false,
+  });
+/** A tap on one of them, on the slide as it is drawn: the six stand in its middle. */
+async function tapLine(page: Page, n: number): Promise<void> {
+  const b = (await page.locator('.ph-slide').boundingBox())!;
+  const y = 540 + (n - 3.5) * DEFAULT_LYRIC_STYLE.fontSizePx * 1.2;
+  await page.touchscreen.tap(b.x + b.width / 2, b.y + (y / 1080) * b.height);
+}
+/** The line of the field that has the caret, and whether all of it is to be seen. */
+const caretLine = (page: Page) =>
+  words(page).evaluate((el: HTMLTextAreaElement) => {
+    const css = getComputedStyle(el);
+    const high = Number.parseFloat(css.lineHeight);
+    const line = el.value.slice(0, el.selectionEnd).split('\n').length;
+    const top = Number.parseFloat(css.paddingTop) + (line - 1) * high;
+    return { line, seen: top >= el.scrollTop - 1 && top + high <= el.scrollTop + el.clientHeight + 1 };
+  });
+
 async function phone(browser: Browser): Promise<Page> {
   const ctx = await browser.newContext(test.info().project.use);
   await ctx.addInitScript(() => localStorage.setItem('ordo.test', '1'));
@@ -83,6 +132,31 @@ async function phone(browser: Browser): Promise<Page> {
   page.setDefaultTimeout(10_000);
   await touchDevice(page);
   return page;
+}
+/** The pages of a deck on a hub of its own, signed in with the PIN. */
+async function opened(
+  browser: Browser,
+  port: number,
+  make: (page: Page) => Promise<Deck>,
+  first?: (page: Page) => Promise<void>,
+): Promise<{ p: Page; hub: HubProcess }> {
+  const hub = HubProcess.fresh(port);
+  await hub.start();
+  try {
+    const p = await phone(browser);
+    await first?.(p);
+    await p.goto(`http://decks.localhost:${port}`);
+    await p.locator('input.pin').fill(EDIT_PIN);
+    await tap(p, 'OK');
+    await expect(p.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+    const deck = await make(p);
+    await p.goto(`http://decks.localhost:${port}/#/edit/${deck.id}`);
+    await expect(p.locator('[data-slide-position]')).toBeVisible();
+    return { p, hub };
+  } catch (e) {
+    hub.kill();
+    throw e;
+  }
 }
 const waits = (page: Page) => page.locator('[data-draft-waits]');
 const words = (page: Page) => page.getByRole('textbox', { name: 'Text' });
@@ -392,6 +466,211 @@ test('a new deck gets slides, another layout and moved boxes, and goes back to a
     await p.getByRole('dialog', { name: 'Restore version' }).getByRole('button', { name: 'Restore' }).tap();
     await expect(p.locator('.ph-title')).toHaveText('Sermon');
     expect((await deckOf(p, id)).title).toBe('Sermon');
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a narrow phone: everything in the header and in the questions of Done and Back is on the screen', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { p, hub } = await opened(browser, portOf('phone-decks', 8 + phoneSlot()), makeDeck);
+  /** What of a dialog, or of its buttons, is past the sides of the screen. */
+  const past = (name: string) =>
+    p.getByRole('dialog', { name }).evaluate((el) =>
+      [el, ...el.querySelectorAll('button')]
+        .map((x) => ({ what: x.textContent?.slice(0, 20), r: x.getBoundingClientRect() }))
+        .filter(({ r }) => r.left < -0.5 || r.right > window.innerWidth + 0.5)
+        .map(({ what, r }) => `${what}: ${Math.round(r.left)}..${Math.round(r.right)}`),
+    );
+  const aside = () => p.locator('.ph-ed').evaluate((el) => el.scrollLeft);
+  try {
+    await tap(p, 'Hide');
+    await expect(waits(p)).toBeVisible();
+    for (const [width, height] of [
+      [375, 667],
+      [360, 740],
+      [320, 568],
+    ] as const) {
+      await p.setViewportSize({ width, height });
+      const at = `${width} wide`;
+      expect(await layoutChecks(p, at)).toEqual([]);
+      await shot(p, `narrow-${width}`);
+      await tap(p, 'Done');
+      await expect(p.getByRole('dialog', { name: 'Save to deck?' })).toBeVisible();
+      expect(await past('Save to deck?'), at).toEqual([]);
+      await shot(p, `narrow-${width}-save`);
+      await p.getByRole('dialog').getByRole('button', { name: 'Cancel' }).tap();
+      expect(await aside(), `${at}: nothing moved aside`).toBe(0);
+      await p.getByRole('link', { name: 'Back to decks' }).tap();
+      await expect(p.getByRole('dialog', { name: 'Save before leaving?' })).toBeVisible();
+      expect(await past('Save before leaving?'), at).toEqual([]);
+      await p.getByRole('dialog').getByRole('button', { name: 'Close' }).first().tap();
+      await expect(p.getByRole('dialog')).toHaveCount(0);
+      expect(await aside(), `${at}: nothing moved aside`).toBe(0);
+    }
+    // On the narrowest, what has no room in a row is a tap deeper: Present, and Italic.
+    await expect(p.getByRole('button', { name: 'Present', exact: true })).toHaveCount(0);
+    await tap(p, 'Deck settings');
+    await tap(p, 'Present…');
+    await expect(p.getByRole('dialog', { name: 'Present' })).toBeVisible();
+    await tap(p, 'Close');
+    await part(p, 'Sunday').tap();
+    await expect(p.getByRole('toolbar', { name: 'Text tools' })).toBeVisible();
+    expect(await layoutChecks(p, 'the words, 320 wide', { focusFields: false })).toEqual([]);
+    await expect(p.getByRole('button', { name: 'Italic', exact: true })).toHaveCount(0);
+    await tap(p, 'More text tools');
+    await tap(p, 'Italic');
+    await expect(p.getByRole('button', { name: 'Italic', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  } finally {
+    hub.kill();
+  }
+});
+
+test("the hub is away: every page of the editor says so, in a phone's words, with nothing over it", async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const { p, hub } = await opened(browser, portOf('phone-decks', 10 + phoneSlot()), makeDeck);
+  const line = p.locator('[data-hub-away]');
+  /** Whether a finger on the middle of it meets it, and nothing that lies over it. */
+  const seen = async (what: typeof line) => {
+    await expect(what).toBeInViewport({ ratio: 0.99 });
+    return what.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!top && el.contains(top);
+    });
+  };
+  try {
+    await expect(line).toHaveCount(0);
+    hub.kill();
+    await expect(line).toBeVisible({ timeout: 40_000 });
+    await expect(line).toContainText('on this phone');
+    await expect(line).not.toContainText('computer');
+    expect(await seen(line)).toBe(true);
+    expect(await seen(p.getByRole('link', { name: 'Back to decks' }))).toBe(true);
+    expect(await layoutChecks(p, 'the slides, hub away')).toEqual([]);
+    await shot(p, 'hub-away');
+
+    await part(p, 'Sunday').tap();
+    await words(p).fill('Placeholder line 1');
+    expect(await seen(line)).toBe(true);
+    expect(await seen(p.getByRole('button', { name: 'OK', exact: true }))).toBe(true);
+    expect(await seen(words(p))).toBe(true);
+    await shot(p, 'hub-away-words');
+    await tap(p, 'OK');
+    await expect(waits(p)).toBeVisible();
+
+    await hub.start();
+    await expect(line).toHaveCount(0, { timeout: 40_000 });
+    await expect(waits(p)).toBeVisible();
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a line that is tapped on the slide is the one that the field shows', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { p, hub } = await opened(browser, portOf('phone-decks', 12 + phoneSlot()), makeLines);
+  try {
+    await tapLine(p, 5);
+    await expect(words(p)).toBeFocused();
+    await expect.poll(() => caretLine(p)).toEqual({ line: 5, seen: true });
+    await shot(p, 'line-5');
+    await tapLine(p, 1);
+    await expect.poll(() => caretLine(p)).toEqual({ line: 1, seen: true });
+    await tapLine(p, 6);
+    await expect.poll(() => caretLine(p)).toEqual({ line: 6, seen: true });
+    // From the list the caret stands after the last word.
+    await tap(p, 'OK');
+    await part(p, LINES[0]!).tap();
+    await expect.poll(() => caretLine(p)).toEqual({ line: 6, seen: true });
+  } finally {
+    hub.kill();
+  }
+});
+
+test('on its side with the keyboard up, the field, its tools and OK are all to be seen', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  let keyboard!: Awaited<ReturnType<typeof phoneKeyboard>>;
+  const { p, hub } = await opened(
+    browser,
+    portOf('phone-decks', 14 + phoneSlot()),
+    makeLines,
+    async (page) => {
+      keyboard = await phoneKeyboard(page, 210);
+    },
+  );
+  const slide = p.locator('.ph-words-stage');
+  /** What of the page cannot be seen or tapped in what the keyboard leaves. */
+  const hidden = () =>
+    p.evaluate(() => {
+      const out: string[] = [];
+      const ed = document.querySelector('.ph-ed')!;
+      if (ed.scrollTop || ed.scrollLeft) out.push(`the page is scrolled by ${ed.scrollTop}`);
+      const seen = window.visualViewport!.height;
+      for (const el of ed.querySelectorAll<HTMLElement>(
+        '.ph-top button, .ph-words textarea, .ph-bar button',
+      )) {
+        const r = el.getBoundingClientRect();
+        const name = el.getAttribute('aria-label') ?? el.textContent;
+        const on = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (r.top < -0.5 || r.bottom > seen + 0.5) out.push(`${name}: ${r.top}..${r.bottom} of ${seen}`);
+        else if (r.height < 43.5) out.push(`${name}: ${r.height} high`);
+        else if (!on || !el.contains(on)) out.push(`${name}: under something`);
+      }
+      return out;
+    });
+  const lines = () =>
+    words(p).evaluate((el) => el.clientHeight / Number.parseFloat(getComputedStyle(el).lineHeight));
+  try {
+    await p.setViewportSize({ width: 839, height: 412 });
+    await tapLine(p, 5);
+    await expect(words(p)).toBeFocused();
+    await expect(slide).toBeVisible();
+    expect(await hidden()).toEqual([]);
+
+    // As on an iPhone: the keyboard lies over the page.
+    await keyboard.up(true);
+    await expect(slide).toBeHidden();
+    await expect.poll(hidden).toEqual([]);
+    expect(await lines()).toBeGreaterThan(3);
+    await p.keyboard.type('x');
+    await expect(words(p)).toHaveValue(/x/);
+    expect(await hidden()).toEqual([]);
+    await expect.poll(() => caretLine(p)).toEqual({ line: 5, seen: true });
+    await shot(p, 'sideways-over');
+    // A small one leaves less.
+    await p.setViewportSize({ width: 667, height: 350 });
+    await expect.poll(hidden).toEqual([]);
+
+    // Upright with little left, the slide is smaller and nothing else is pushed out.
+    await p.setViewportSize({ width: 375, height: 500 });
+    await expect(slide).toBeVisible();
+    await expect.poll(hidden).toEqual([]);
+    const b = (await slide.boundingBox())!;
+    expect(b.y + b.height).toBeLessThanOrEqual((await words(p).boundingBox())!.y);
+    expect(Math.abs(b.width / b.height - 16 / 9)).toBeLessThan(0.05);
+    await keyboard.up(false);
+
+    // As in Chrome on Android: the page itself gets shorter.
+    await p.setViewportSize({ width: 839, height: 202 });
+    await expect(slide).toBeHidden();
+    await expect.poll(hidden).toEqual([]);
+    await p.keyboard.type('y');
+    expect(await hidden()).toEqual([]);
+    await shot(p, 'sideways-shorter');
+    await p.setViewportSize({ width: 839, height: 412 });
+    await expect(slide).toBeVisible();
+    await tap(p, 'OK');
+    await expect(waits(p)).toBeVisible();
   } finally {
     hub.kill();
   }

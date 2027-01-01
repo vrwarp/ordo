@@ -33,14 +33,19 @@ const setRow = (id: string, row: DraftRow | undefined) =>
     return { rows: row ? { ...rest, [id]: row } : rest };
   });
 
-/** Ask for all of them (Home). Never throws: without an answer the last one stays. */
-export async function askDrafts(): Promise<void> {
-  if (!keepsDrafts()) return useDeckDrafts.setState({ rows: undefined });
+/** Ask for all of them (Home). Never throws: without an answer the last one stays, and it is false. */
+export async function askDrafts(): Promise<boolean> {
+  if (!keepsDrafts()) {
+    useDeckDrafts.setState({ rows: undefined });
+    return true;
+  }
   try {
     const list = await api<DraftRow[]>('/drafts');
     useDeckDrafts.setState({ rows: Object.fromEntries(list.map((d) => [d.presentationId, d])) });
+    return true;
   } catch {
     /* an older hub, or none: the decks are listed without the note */
+    return false;
   }
 }
 

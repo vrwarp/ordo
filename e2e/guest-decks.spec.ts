@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { DEFAULT_LOOK } from '../apps/operator/src/views/editor/ops/deckLook.ts';
+import { layoutSlide } from '../apps/operator/src/views/editor/ops/layouts.ts';
 import { closeContextsAfterEach } from './contexts.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
@@ -117,6 +119,32 @@ test('Guest Decks & Bridges: admin gate, local guest deck, claim (B2), drop-off 
     // 6. Bridge B4 (Guest Edit Pass) & G4 (Shared-Link Fork):
     const allDecks = (await (await api.get('presentations')).json()) as { id: string; title: string }[];
     const graceDeck = allDecks.find((d) => d.title === 'Grace & Hope')!;
+    const withBlank = await (await api.get(`presentations/${graceDeck.id}`)).json();
+    // A second text box on the second slide.
+    const verse = withBlank.sections[0].slides[1].objects.find((o: { type: string }) => o.type === 'text');
+    withBlank.sections[0].slides[1].objects.push({
+      ...verse,
+      id: crypto.randomUUID(),
+      text: 'Placeholder points',
+      box: { x: 200, y: 800, w: 1500, h: 200, rotation: 0 },
+    });
+    // A third slide, white and with no text box.
+    withBlank.sections[0].slides.push({
+      id: crypto.randomUUID(),
+      objects: [
+        {
+          id: crypto.randomUUID(),
+          type: 'shape',
+          shape: 'rect',
+          box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+          fill: { r: 255, g: 255, b: 255, a: 1 },
+          opacity: 1,
+          radius: 0,
+          origin: { src: 'ordo', role: 'bg' },
+        },
+      ],
+    });
+    expect((await api.put(`presentations/${graceDeck.id}`, { data: withBlank })).ok()).toBe(true);
     const linkRes = await api.post(`presentations/${graceDeck.id}/links`, {
       data: { can: 'edit', notes: false, days: 7 },
     });
@@ -141,6 +169,44 @@ test('Guest Decks & Bridges: admin gate, local guest deck, claim (B2), drop-off 
     expect(edited.sections[0]!.slides[0]!.objects).toEqual([
       { ...was[0]!, text: 'Grace & Hope (Polished by Guest)' },
     ]);
+
+    // Every text box of a slide is offered with its words, and each goes back to its own.
+    await collabPage.locator('[data-guest-edit-slide="2"]').click();
+    const boxes = collabPage.locator('[data-guest-edit-text]');
+    await expect(boxes).toHaveCount(2);
+    await expect(boxes.nth(0)).toHaveValue('John 3:16');
+    await expect(boxes.nth(1)).toHaveValue('Placeholder points');
+    await boxes.nth(1).fill('Placeholder points, changed');
+    await collabPage.locator('[data-guest-save-slide]').click();
+    await expect(collabPage.locator('[data-guest-slide-editor]')).toHaveCount(0);
+    await expect(collabPage.locator('#slide-2 img')).toHaveAttribute(
+      'alt',
+      /John 3:16.*Placeholder points, changed/,
+    );
+
+    // Words on the slide without a text box can be read there: dark on its white.
+    const third = collabPage.locator('#slide-3 img');
+    const darkest = () =>
+      third.evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
+        const g = c.getContext('2d')!;
+        g.drawImage(img, 0, 0);
+        const { data } = g.getImageData(0, 0, c.width, c.height);
+        let least = 255;
+        for (let i = 0; i < data.length; i += 4) least = Math.min(least, data[i]!);
+        return least;
+      });
+    // A slide is drawn once it is near the window.
+    await collabPage.locator('#slide-3').scrollIntoViewIfNeeded();
+    await expect.poll(darkest).toBeGreaterThan(240);
+    await collabPage.locator('[data-guest-edit-slide="3"]').click();
+    await collabPage.locator('[data-guest-edit-text]').fill('Placeholder words');
+    await collabPage.locator('[data-guest-save-slide]').click();
+    await expect(collabPage.locator('[data-guest-slide-editor]')).toHaveCount(0);
+    await expect(third).toHaveAttribute('alt', /Placeholder words/);
+    // Read again while the new picture takes the old one's place.
+    await expect(async () => expect(await darkest()).toBeLessThan(100)).toPass({ timeout: 15_000 });
 
     // Fork into Guest Decks (G4)
     await collabPage.getByRole('button', { name: 'Open local copy in Guest Decks' }).click();
@@ -272,6 +338,136 @@ test('a guest sends the pictures of a deck: they are seen in the review, and com
       await api.get(`presentations/${list.find((d) => d.title === 'With a picture')!.id}`)
     ).text();
     expect(deck).toContain(hall!.id);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a room computer that is signed in takes a presentation code, and the speaker’s box for it is a dialog like the others', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const api = await hubApi(PORT);
+    const made = await api.post('presentations', {
+      data: {
+        title: 'Placeholder deck',
+        kind: 'slides',
+        meta: { tags: [], look: DEFAULT_LOOK },
+        sections: [
+          {
+            id: 's',
+            label: '',
+            short: '',
+            slides: [
+              layoutSlide('title', DEFAULT_LOOK, { title: 'Placeholder title', subtitle: 'Placeholder one' }),
+              layoutSlide('title', DEFAULT_LOOK, { title: 'Placeholder title', subtitle: 'Placeholder two' }),
+            ],
+          },
+        ],
+        arrangements: [],
+        archived: false,
+      },
+    });
+    expect(made.ok(), await made.text()).toBe(true);
+    const deck = (await made.json()) as { id: string };
+
+    const signedIn = async (name: string) => {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      await ctx.addInitScript((n) => {
+        localStorage.setItem('ordo.test', '1');
+        localStorage.setItem('ordo.myName', n);
+      }, name);
+      const page = await ctx.newPage();
+      await page.goto(`${DECKS}/`);
+      await page.locator('input.pin').fill(EDIT_PIN);
+      await page.getByRole('button', { name: 'OK' }).click();
+      await expect(page.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+      return page;
+    };
+
+    // The speaker's box: the keyboard is in it, and Escape and Back close it and nothing else.
+    const speaker = await signedIn('Speaker');
+    const go = (hash: string) =>
+      speaker.evaluate((h) => {
+        location.hash = h;
+      }, hash);
+    const edit = `#/edit/${deck.id}`;
+    await go(edit);
+    const arrow = speaker.getByRole('button', { name: 'Where to present' });
+    const box = speaker.getByRole('dialog', { name: 'Present on another computer' });
+    const open = async () => {
+      await arrow.click();
+      await speaker.getByRole('menuitem', { name: 'Present on another computer (code)…' }).click();
+      await expect(box.locator('[data-pair-dialog]')).toBeVisible();
+    };
+    const keysInBox = () => box.evaluate((el) => el.contains(document.activeElement));
+    await open();
+    await expect.poll(keysInBox).toBe(true);
+    for (let i = 0; i < 4; i++) {
+      await speaker.keyboard.press('Tab');
+      expect(await keysInBox()).toBe(true);
+    }
+    await speaker.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+    await expect(arrow).toBeFocused();
+    await expect(speaker).toHaveURL(`${DECKS}/${edit}`);
+
+    await open();
+    await speaker.goBack();
+    await expect(box).toHaveCount(0);
+    await expect(speaker).toHaveURL(`${DECKS}/${edit}`);
+    await expect(arrow).toBeVisible();
+
+    // It doesn't stay over another page, nor come back with the first one.
+    await open();
+    await go('#/import');
+    await expect(speaker.getByRole('heading', { name: 'Import decks' })).toBeVisible();
+    await expect(box).toHaveCount(0);
+    await go(edit);
+    await expect(arrow).toBeVisible();
+    await expect(box).toHaveCount(0);
+
+    await open();
+    await box.locator('[data-pair-mint]').click();
+    const code = (await box.locator('[data-pair-code-display] strong').textContent())!.trim();
+    expect(code).toMatch(/^\d{6}$/);
+
+    // The room computer is signed in: the button is on its home, on a small phone's width too.
+    const room = await signedIn('Room');
+    const enter = room.getByRole('link', { name: 'Open with presentation code' });
+    await room.setViewportSize({ width: 360, height: 740 });
+    await expect(enter).toBeInViewport();
+    const at = (await enter.boundingBox())!;
+    expect(at.x).toBeGreaterThanOrEqual(0);
+    expect(at.x + at.width).toBeLessThanOrEqual(360);
+    await room.setViewportSize({ width: 1280, height: 800 });
+    await enter.click();
+    await expect(room.locator('[data-pair-entry]')).toBeVisible();
+
+    // The way back is Decks, still signed in.
+    await room.getByRole('link', { name: 'Back to Decks' }).click();
+    await expect(room.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+    await expect(room.locator('input.pin')).toHaveCount(0);
+
+    // The code opens the show there, and the speaker's box gives way to the presenter view, which stays.
+    await enter.click();
+    await room.locator('[data-pair-code-input]').fill(code);
+    await room.locator('[data-pair-submit]').click();
+    await expect(room.locator('[data-pair-presenting]')).toBeVisible();
+    await expect(speaker.locator('.presenter')).toBeVisible();
+    await expect(box).toHaveCount(0);
+    await expect(speaker.locator('[data-count]')).toHaveText('1 / 2');
+    await speaker.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(speaker.locator('[data-count]')).toHaveText('2 / 2');
+    await expect(speaker).toHaveURL(`${DECKS}/#/present/${deck.id}`);
+
+    await speaker.getByRole('button', { name: 'End show' }).click();
+    await expect(arrow).toBeVisible();
+    await expect(box).toHaveCount(0);
+    await expect(room.locator('[data-pair-entry]')).toBeVisible({ timeout: 10_000 });
   } finally {
     hub.kill();
   }

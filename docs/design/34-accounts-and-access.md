@@ -165,6 +165,8 @@ Set for each person on the People page. The two are independent.
 - **Whoever can edit it can share it**, as in Google Docs: with people, teams, Booth, everyone in Decks and by link, and can
   change or end what others gave. There is no switch for this; to keep a deck to oneself, share it as "can view". Being able
   to edit only through Booth does not count, and a PIN shares nothing but taking out of Booth: it has no name.
+- **A deck is not called private while a link opens it.** The Share window says that anyone with the link can open it too, and
+  the owner's card on Home says Link instead of Private, until the last link they made has ended.
 - Moving it takes "can edit" on it, on the folder it is in and on the one it goes to. Taking it out of a folder is the same
   move, to no folder: it is then in its owner's My decks, with the shares of its own. This asks first only when somebody
   gains or loses access.
@@ -273,8 +275,10 @@ The doors for guests, added in 0.40.0, follow the same rule (`apps/hub/test/gues
   what strangers send whole, in small bodies. What nobody has looked at stays when its link ends.
   Accepting names the version that was looked at: when the guest sent another since, the hub refuses (`newer_version`) and that one
   is shown. One that is accepted cannot be accepted again, as that would undo what was done to the deck since.
-- **An edit link** changes the words of one slide and can add one text box. All else of the slide stays as it is stored, a guest
-  can name no picture or file, and words that somebody changed meanwhile are not typed over.
+- **An edit link** changes the words of one slide, in any of its text boxes, and can add one box where it has none to type in.
+  All else of the slide stays as it is stored, a guest can name no picture or file, and words that somebody changed meanwhile
+  are not typed over. The new box has the font and colour of a new text box in the editor, and an outline over a picture
+  (`decks/guest/newWords.ts`): the link names the look of such slides.
 
 How it is kept right:
 

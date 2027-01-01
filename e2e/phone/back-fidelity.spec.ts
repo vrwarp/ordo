@@ -163,6 +163,19 @@ test('Phone Booth compact: native Back unwinds bottom sheets and nested detail r
     await p.getByRole('button', { name: 'OK' }).tap();
     await expect(p.getByText('Sunday Morning')).toBeVisible();
 
+    // New plan, before any plan was opened: laid out as it is after one (its styles come with it).
+    await p.locator('[data-new-plan]').tap();
+    const sheet = p.locator('[data-new-plan-sheet]');
+    await expect(sheet).toBeVisible();
+    // Both read in one go: the sheet slides in.
+    const [date, time] = await sheet
+      .locator('input[type="date"], input[type="time"]')
+      .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
+    expect(Math.abs(date!.y - time!.y)).toBeLessThan(2);
+    expect(time!.x).toBeGreaterThanOrEqual(date!.right);
+    await p.goBack();
+    await expect(p.getByRole('dialog')).toBeHidden();
+
     // More sheet on compact Plans tab
     await checkBackFidelity(
       p,
@@ -205,6 +218,24 @@ test('Phone Booth compact: native Back unwinds bottom sheets and nested detail r
       { label: 'leave ViewPage -> Plan', expected: { dialogs: [], hash: `#/playlists/${pl.id}` } },
       { label: 'leave Plan -> Plans', expected: { dialogs: [], hash: '#/playlists' } },
     ]);
+
+    // A song typed into New song is still there after Back, and after a touch beside the sheet.
+    await p.goto(`${op}/#/library`);
+    const words = 'Placeholder song\n\nVerse 1\nPlaceholder line one\n';
+    const lyrics = p.getByLabel('Song lyrics');
+    const openNew = () => p.locator('[data-new-song]').tap();
+    await openNew();
+    await lyrics.fill(words);
+    await p.goBack();
+    await expect(p.getByRole('dialog')).toBeHidden();
+    await openNew();
+    await expect(lyrics).toHaveValue(words);
+    await p.touchscreen.tap(20, 20);
+    await expect(p.getByRole('dialog')).toBeHidden();
+    await openNew();
+    await expect(lyrics).toHaveValue(words);
+    await p.locator('[data-new-song-kept]').getByRole('button', { name: 'Clear' }).tap();
+    await expect(lyrics).toHaveValue('');
   } finally {
     hub.kill();
   }

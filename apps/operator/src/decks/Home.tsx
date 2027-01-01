@@ -112,7 +112,7 @@ function EveryDeck({ phone, q, guest = false }: { phone: boolean; q: string; gue
           <b>{inFolder ? `Drop to import into “${inFolder.name}”` : 'Drop to import'}</b>
         </div>
       )}
-      {!words && <NewDeckStrip folderId={folder} />}
+      {!words && <NewDeckStrip folderId={folder} guest={guest} />}
       <div className="decks-home">
         <nav className="decks-folders" aria-label="Folders">
           <button

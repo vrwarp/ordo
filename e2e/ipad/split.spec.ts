@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { portOf } from '../ports.ts';
-import { json, PIN, SONG, signInByTapping, startHub, tabletSlot } from './ipadhelpers.ts';
+import { json, PIN, shot, SONG, signInByTapping, startHub, tabletSlot } from './ipadhelpers.ts';
 
 /**
  * Phones P0, the code split, on a tablet (design/28 decision 3, principle 1): an iPad (both orientations) and an
@@ -35,6 +35,19 @@ test('a tablet keeps the regular layout and opens the editor with no Loading…'
       await page.evaluate(() => (window as unknown as { __ordo: { layout?: string } }).__ordo.layout),
     ).toBe('regular');
     expect(await page.evaluate(() => document.documentElement.hasAttribute('data-layout'))).toBe(false);
+    // Upright too, the text settings of a theme are whole, and Save with them.
+    await page.evaluate(() => {
+      location.hash = '#/library/themes';
+    });
+    const wide = page.viewportSize()!.width;
+    for (const part of [
+      page.getByRole('button', { name: 'All caps' }).first(),
+      page.getByRole('button', { name: 'Saved', exact: true }),
+    ]) {
+      await expect(part).toBeInViewport({ ratio: 1, timeout: 20_000 });
+      const at = (await part.boundingBox())!;
+      expect(at.x + at.width).toBeLessThanOrEqual(wide);
+    }
     await page.evaluate((id) => {
       location.hash = `#/edit/${encodeURIComponent(id)}`;
     }, song.id);
@@ -45,6 +58,77 @@ test('a tablet keeps the regular layout and opens the editor with no Loading…'
       async () => (await navigator.serviceWorker.ready).active?.scriptURL ?? '',
     );
     expect(script).toMatch(/\/sw\.js$/);
+  } finally {
+    await api.dispose();
+    hub.kill();
+  }
+});
+
+test('typed words stay when the keyboard or a narrower window makes the page small', async ({ page }) => {
+  const { hub, api, url } = await startHub(portOf('ipad-split', tabletSlot()));
+  const layout = () =>
+    page.evaluate(() => (window as unknown as { __ordo: { layout?: string } }).__ordo.layout);
+  // No headless browser has an on-screen keyboard: the page gets the height Android Chrome leaves it.
+  const open = { width: 1180, height: 746 };
+  const keyboard = { width: 1180, height: 396 };
+  const narrow = { width: 590, height: 746 };
+  try {
+    const plan = await json<{ id: string }>(
+      api.post('playlists', { data: { name: 'Placeholder plan', items: [] } }),
+    );
+    await page.setViewportSize(open);
+    await signInByTapping(page, url);
+    const words = 'Verse 1\nPlaceholder line one\nPlaceholder line two';
+    const dialog = page.getByRole('dialog', { name: 'New song from lyrics' });
+    const lyrics = dialog.getByRole('textbox', { name: 'Lyrics' });
+    for (const small of [keyboard, narrow]) {
+      await page.goto(`${url}#/library`);
+      await page.getByRole('button', { name: 'New song' }).tap();
+      await lyrics.fill(words);
+      await page.setViewportSize(small);
+      // Longer than the page waits after the last touch.
+      await page.waitForTimeout(1500);
+      await expect(lyrics).toHaveValue(words);
+      await shot(page, `new-song-${small.width}x${small.height}`);
+      if (small === narrow) {
+        // Nothing open and nothing typed in: the narrow page gets its own layout.
+        await dialog.getByRole('button', { name: 'Cancel' }).tap();
+        await expect.poll(layout).toBe('compact');
+      }
+      await page.setViewportSize(open);
+      await expect.poll(layout).toBe('regular');
+      if (small === keyboard) {
+        await expect(lyrics).toHaveValue(words);
+        await dialog.getByRole('button', { name: 'Cancel' }).tap();
+      }
+    }
+
+    const search = page.locator('[data-add-popover] input');
+    for (const small of [keyboard, narrow]) {
+      await page.goto(`${url}#/playlists/${plan.id}`);
+      await page.getByRole('button', { name: 'Add to playlist' }).first().tap();
+      await search.fill('Placeholder');
+      await page.setViewportSize(small);
+      await page.waitForTimeout(1500);
+      await expect(search).toHaveValue('Placeholder');
+      await shot(page, `add-${small.width}x${small.height}`);
+      await page.setViewportSize(open);
+      await expect(search).toHaveValue('Placeholder');
+      await page.keyboard.press('Escape');
+    }
+
+    // A search field with no window around it: the keyboard goes a moment after the field is left.
+    await page.goto(`${url}#/library`);
+    await page
+      .getByRole('searchbox')
+      .or(page.getByPlaceholder(/^Search/))
+      .first()
+      .tap();
+    await page.setViewportSize(keyboard);
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.waitForTimeout(300);
+    expect(await layout()).toBe('regular');
+    await page.setViewportSize(open);
   } finally {
     await api.dispose();
     hub.kill();

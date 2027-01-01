@@ -209,6 +209,7 @@ export class CoreEngine {
       sendHome: () => this.changes.sendHome(),
       submit: (cmd, aid) => this.submit(cmd, aid),
       notTaken: (reason) => this.notices.notTaken(reason),
+      takenLater: (name) => this.notices.takenLater(name),
       post,
       log,
     });

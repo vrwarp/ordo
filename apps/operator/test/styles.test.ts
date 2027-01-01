@@ -30,6 +30,16 @@ describe('operator styles (prd/02 usability)', () => {
       expect(contrast(muted, token(bg))).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('the table handles, its add bars and the size label take their colours from the look, light or dark', () => {
+    for (const name of ['tbl-dim-badge', 'tbl-grip-rail', 'tbl-append-col,\\s*\\.tbl-append-row']) {
+      const rule = css.match(new RegExp(`\\n\\.${name} \\{([^}]*)\\}`))?.[1];
+      expect(rule, name).toMatch(/\n\s*color: var\(--fg2?\);/);
+      // A surface of its own colour would be dark under the dark words of a light look.
+      if (name !== 'tbl-dim-badge')
+        expect(rule, name).toMatch(/background: color-mix\(in srgb, var\(--bg2\)/);
+    }
+  });
+
   it('live-view controls are at least 36 px high', () => {
     const rule = css.match(/\.op button,[\s\S]*?\{([\s\S]*?)\}/);
     expect(rule?.[1]).toMatch(/min-height:\s*36px/);
@@ -53,6 +63,20 @@ describe('Decks’ look (design/31), light and dark', () => {
     expect(colours(dark)).toEqual(colours(light));
   });
 
+  it('a surface of its own has words of its own: the note under the toolbar, a log, the chosen one of a row or list', () => {
+    const rule = (from: string, sel: string) =>
+      from.match(new RegExp(`(?:^|\\n)${sel.replace(/[.():]/g, '\\$&')}[^{]*\\{([^}]*)\\}`))?.[1];
+    const note = rule(look, '.gs-tools .ed-floating-overflow');
+    expect(note).toMatch(/background: var\(--bg2\);/);
+    expect(note).toMatch(/\n\s*color: var\(--fg\);/);
+    const log = rule(css, '.logbox')!;
+    const of = (what: string) => log.match(new RegExp(`\\n\\s*${what}: (#\\w{6});`))![1]!;
+    expect(contrast(of('color'), of('background'))).toBeGreaterThanOrEqual(4.5);
+    // White words, so not on the pale ground that any other button gets under the pointer.
+    expect(rule(look, '.decks-look .segmented-bar button.active')).toMatch(/var\(--accent\)/);
+    expect(rule(look, '.decks-look .select-option.selected')).toMatch(/color: var\(--link\);/);
+  });
+
   it.each([
     ['light', light!],
     ['dark', dark!],
@@ -70,6 +94,17 @@ describe('Decks’ look (design/31), light and dark', () => {
     check('fg2', 'tag');
     check('#ffffff', 'accent2');
     expect(low).toEqual([]);
+  });
+
+  it('a red button without a surface of its own is red, and one with it keeps it under the pointer', () => {
+    // `red` is checked on the panels above. The plain `.danger` has white words, and `.ghost` takes its red away.
+    expect(look).toMatch(/\.decks-look button\.ghost\.danger \{\s*color: var\(--red\);/);
+    expect(look.indexOf('button.ghost.danger {')).toBeGreaterThan(
+      look.indexOf('.decks-look button.danger {'),
+    );
+    const hover = [...look.matchAll(/([^}]*)\{\s*background-color: var\(--hover\);/g)].map((m) => m[1]!);
+    expect(hover).toHaveLength(1);
+    expect(hover[0]).toContain('.danger:not(.ghost)');
   });
 
   it('presenting is dark whatever the computer is set to: words read on every surface of its own', () => {

@@ -131,7 +131,8 @@
   border-color: transparent;
   background: transparent;
 }
-.decks-look :is(button, .btn):hover:not(:disabled):not(.primary):not(.starter) {
+/* A red button keeps its red under the pointer: its words are white. */
+.decks-look :is(button, .btn):hover:not(:disabled):not(.primary, .starter, .danger:not(.ghost)) {
   background-color: var(--hover);
 }
 .decks-look button.on:not(.primary) {
@@ -149,6 +150,10 @@
   border-color: transparent;
   background: #b3261e;
   color: #fff;
+}
+/* On what is behind it: red itself, also under the pointer. */
+.decks-look button.ghost.danger {
+  color: var(--red);
 }
 .decks-look .slide-pic {
   background: #fff;
@@ -307,8 +312,10 @@
   border-left: 0;
   border-radius: 0 20px 20px 0;
 }
+/* As long as the chosen object's buttons make it: in a window too narrow for them they go on in a second row. */
 .gs-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   min-height: 40px;
@@ -338,9 +345,9 @@
 }
 .gs-tools :is(.ed-floating-inner, .ed-floating-stack) {
   display: flex;
-  flex-flow: row nowrap;
+  flex-flow: row wrap;
   align-items: center;
-  gap: 13px;
+  gap: 2px 13px;
   padding: 0;
   border: 0;
   background: none;
@@ -357,6 +364,7 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg2);
+  color: var(--fg);
 }
 .editor.gs > .gs-top {
   position: relative;
@@ -568,11 +576,6 @@
     background: var(--on);
   }
 }
-@media (max-width: 1100px) {
-  .gs-tools {
-    flex-wrap: wrap;
-  }
-}
 
 /* A finger needs 44 px both ways. */
 @media (pointer: coarse) {
@@ -616,4 +619,13 @@
 /* A look's sample is light words, so its tile stays dark when it is the picked one. */
 .decks-look .look-tiles .look-tile.on {
   background: #1f4a7a;
+}
+
+/* The chosen one of a row keeps its surface under the pointer: its words are white. */
+.decks-look .segmented-bar button.active:not(.primary):hover:not(:disabled),
+.decks-look .ed-seg-bar button.small.on:hover:not(:disabled) {
+  background-color: var(--accent);
+}
+.decks-look .select-option.selected {
+  color: var(--link);
 }

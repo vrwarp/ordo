@@ -20,22 +20,40 @@ function StarterPic({ slide }: { slide: Slide }) {
   );
 }
 
-/** "Start a new deck": a blank one, or a starting point, as pictures of their first slides. */
+/**
+ * "Start a new deck": a blank one, or a starting point, as pictures of their first slides. Beside it the way in for a
+ * room computer that somebody is signed in on: what "Present on another computer" asks for.
+ */
 export function NewDeckStrip({
   folderId,
   team,
   note,
+  guest = false,
 }: {
   folderId?: string;
   /** Whose a deck in no folder is (`newIn`). */
   team?: string;
   note?: string;
+  /** Someone in Guest Decks has the sign-in screen's button for a code. */
+  guest?: boolean;
 }) {
   const tiles = useMemo(() => STARTERS.map((s) => ({ ...s, slide: starterDeck(s.id).slides[0]! })), []);
   return (
     <section className="decks-start" aria-label="Start a new deck">
       <div>
-        <h2>Start a new deck</h2>
+        <div className="decks-start-head">
+          <h2>Start a new deck</h2>
+          {!guest && (
+            <a
+              className="btn"
+              href="#/pair"
+              data-pair-open
+              title="Show a deck on this computer with the code from the speaker’s device"
+            >
+              Open with presentation code
+            </a>
+          )}
+        </div>
         {note && (
           <p className="muted decks-start-note ellipsis" title={note}>
             {note}

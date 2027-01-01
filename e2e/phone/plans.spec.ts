@@ -221,3 +221,48 @@ test('shortly before the service it asks first, and a live plan can still be edi
     hub.kill();
   }
 });
+
+test('a plan’s change the phone had not saved when its page went is offered again', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { hub, api, url } = await startPhoneHub(portOf('phone-plans', phoneSlot()));
+  try {
+    const { ids, next, get } = await seed(api);
+    const order = async () => (await get()).items.map((i) => i.presentationId);
+    const p = await phone(browser);
+    await signInPhone(p, url);
+    await p.goto(`${url}#/playlists/${next.id}`);
+    const saves = `**/api/v1/playlists/${next.id}`;
+    await p.route(saves, (r) => (r.request().method() === 'PUT' ? r.abort() : r.continue()));
+    await tap(p, 'Edit');
+    await tap(p, 'Move Be Thou My Vision up');
+    await expect(p.locator('[data-plan-unsaved]')).toBeVisible();
+    await p.goto(`${url}#/playlists`);
+    p.on('dialog', (d) => void d.accept());
+    await p.reload();
+    await p.unroute(saves);
+
+    const openMore = () => p.locator('nav.tabbar').getByRole('button', { name: 'More' }).tap();
+    const more = p.locator('[data-more-drafts]');
+    await openMore();
+    await expect(more).toContainText('Next service · not saved yet');
+    await shot(p, 'left-more');
+    expect(await order()).toEqual([ids[0], ids[1]]);
+    await more.getByRole('button', { name: 'Review' }).tap();
+    const line = p.locator('[data-plan-unsaved]');
+    await expect(line).toContainText('Not saved: the page closed before it was sent');
+    await shot(p, 'left-plan');
+
+    // Still there after another reload; then it is saved.
+    await p.reload();
+    await expect(line).toBeVisible();
+    await line.getByRole('button', { name: 'Try again' }).tap();
+    await expect.poll(order).toEqual([ids[1], ids[0]]);
+    await expect(line).toBeHidden();
+    await p.goto(`${url}#/playlists`);
+    await p.reload();
+    await openMore();
+    await expect(more).toContainText('All edits are synced.');
+  } finally {
+    hub.kill();
+  }
+});

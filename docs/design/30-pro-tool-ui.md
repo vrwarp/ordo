@@ -116,6 +116,7 @@ Resizable 3-column split (`SplitPane` default `260px | 1fr | 340px`, min `200px 
      - Render one primary 16:9 Program monitor on top (defaulting to the primary Audience output; clicking a mini-monitor promotes it to the primary slot) flanked on its right edge by live dual-channel vertical LED VU meters (fed from `masterHealth.meters`).
      - Directly below the primary monitor, render remaining enabled outputs (`Stream`, `Stage`, etc.) in a 2-up horizontal grid of `16:9` mini-monitors with health LED and name overlay.
      - Replace plain `"Output not open"` centered text with a recessed monitor state (offline screen icon plus `Offline`, `Black`, `Standby`, or `No slide`). A slide is drawn in place of a missing image only for a connected window.
+   - **Notices** (`Toasts.tsx`) lie over the top of the large monitor on this page, where nothing is pressed: never over the bottom bar, the slides or the stage's tools.
    - **Bottom (`StageTools` and `LiveSpeakerNotesCard`):** Fixed flex region organized into 4 flush segmented tabs (`Message` | `Timers` | `Banner` | `Notes`), each displaying an active dot badge when live (active stage message, running timer, live lower third, or current slide cue notes). Inside each tab, controls use `27px` inputs, 1-click preset chips, and tabular countdown readouts, fitting on `1080p` displays without right-rail scrolling.
 
 4. **Bottom: `LayerBar.tsx` (`46px` switcher strip)**
@@ -124,6 +125,10 @@ Resizable 3-column split (`SplitPane` default `260px | 1fr | 340px`, min `200px 
      - **Inline media transport:** Compact play/pause and restart icon buttons, tabular `00:00 / -00:00` readout, and `Stop audio`, always visible.
      - **Master audio trim:** Compact `−` `0 dB` `+` `Mute` strip.
      - **`CLEAR ALL [F2]` button (`36px` height):** Crimson button on the far right with an animated `1 s` hold-progress fill bar across the button face when held (`HoldGuard`).
+
+5. **Under a finger (an iPad, an Android tablet)**
+   - Up to `1000px` wide (upright, or beside another app) the playlist runs down the left side, the slides have the rest of the width, and the monitors and the stage's tools lie side by side below the slides. These parts have no dividers. The bottom bar has two rows, `Blank slide` and `Clear all` on the lower one; nothing in it, in the top bar or in the navigation lies off the screen.
+   - Wider, the three columns stay. The monitors give way so that the stage's tools keep at least `200px`, and a finger drags the dividers.
 
 ### 5.2 `Playlists` prep view (`views/playlists/*`)
 

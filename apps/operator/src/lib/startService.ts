@@ -21,6 +21,7 @@ import {
   usePlaylistOutbox,
 } from '../state/playlistOutbox.ts';
 import { useSession } from '../state/session.ts';
+import { useUi } from '../state/ui.ts';
 import { type UnsavedItem, useUnsaved } from '../state/unsaved.ts';
 import { endIn, liveIn, rooms, thisRoom } from '../state/room.ts';
 import { errorText, toast } from '../state/toasts.ts';
@@ -279,6 +280,23 @@ export async function startService(
   by?: Room['usual'],
   rehearse = false,
 ): Promise<boolean> {
+  // Live shows this playlist from the press on: the one picked there before would still offer its own Go live.
+  const before = useUi.getState().selectedPlaylistId;
+  useUi.setState({ selectedPlaylistId: playlistId });
+  useLive.setState({ goingLive: playlistId });
+  let started = false;
+  try {
+    started = await askAndStart(playlistId, by, rehearse);
+  } finally {
+    if (!started) {
+      if (useLive.getState().goingLive === playlistId) useLive.setState({ goingLive: undefined });
+      if (useUi.getState().selectedPlaylistId === playlistId) useUi.setState({ selectedPlaylistId: before });
+    }
+  }
+  return started;
+}
+
+async function askAndStart(playlistId: string, by: Room['usual'] | undefined, rehearse: boolean) {
   rehearseNext(rehearse ? playlistId : undefined);
   await flushPlaylist(playlistId);
   if (!(await settleRefused(playlistId))) return false;
@@ -329,7 +347,7 @@ export async function startService(
     controller()?.goLive(playlistId);
     return true;
   }
-  useLive.setState({ localGoLive: playlistId, localAlone: alone });
+  useLive.setState({ localGoLive: playlistId, localAlone: alone, goingLive: undefined });
   controller()?.offlineCheck(playlistId);
   return true;
 }

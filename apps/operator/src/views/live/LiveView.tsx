@@ -6,9 +6,10 @@ import { PAGES } from '../../pages.ts';
 import { useLaunch } from '../../services/outputs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
+import { toastPlace } from '../../state/toasts.ts';
 import { setUi, useUi } from '../../state/ui.ts';
 import { TakeOver } from '../band/TakeOver.tsx';
-import { AfterEnd, BandStrip, RehearsalBar } from './BandStrip.tsx';
+import { BandStrip, RehearsalBar } from './BandStrip.tsx';
 import { DegradedBanner } from './DegradedBanner.tsx';
 import { HubStorageBanner } from './HubStorageBanner.tsx';
 import { DiagnosticsPanel } from './DiagnosticsPanel.tsx';
@@ -110,10 +111,20 @@ export function LiveView() {
                       size: screens > 3 ? 496 : 440,
                       min: 220,
                       max: 680,
-                      content: <ProgramView />,
+                      content: (
+                        <div className="op-monitors">
+                          <ProgramView />
+                          {/* The notices lie over the large monitor: nothing is pressed there. */}
+                          <div className="toasts no-print" ref={toastPlace}>
+                            <GoLivePrepareToast />
+                          </div>
+                        </div>
+                      ),
                     },
                     {
                       id: 'stage-tools',
+                      // On a touch screen the monitors give way: its tabs, a field and a row of 44 px buttons.
+                      min: coarse ? 200 : undefined,
                       content: <StageTools />,
                     },
                   ]}
@@ -130,10 +141,6 @@ export function LiveView() {
       <ConflictDialog />
       <EndedUsedDialog />
       <GoLiveErrorDialog />
-      <div className="toasts golive no-print">
-        <GoLivePrepareToast />
-      </div>
-      <AfterEnd />
       <LocalGoLiveDialog />
       <DiagnosticsPanel />
     </div>

@@ -58,9 +58,22 @@
   padding: 16px 24px 20px;
 }
 .decks-start h2 {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 16px;
   font-weight: 500;
+}
+/* On a narrow phone the code's button goes below the heading. */
+.decks-start-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+}
+/* The shared dialog is at least 380 px wide, more than a small phone has. */
+.dialog:has([data-pair-dialog]) {
+  min-width: min(380px, 94vw);
 }
 .decks-starters {
   display: grid;
@@ -284,7 +297,8 @@
   height: 100%;
   object-fit: contain;
 }
-/* The next slide and those after it, in the room under the controls: cut off where the row ends. */
+/* The next slide and those after it, in the room under the controls. The next one is always whole, and no wider than the
+   slide above it; those after it are cut off where the row ends. */
 .presenter-coming {
   display: flex;
   flex: 1 1 0;
@@ -296,14 +310,15 @@
 .presenter-coming > div {
   display: flex;
   flex: 1;
+  align-items: flex-start;
   gap: 10px;
   min-height: 0;
   overflow: hidden;
+  container-type: size;
 }
 .presenter-coming .slide-pic {
   flex: none;
-  width: auto;
-  height: 100%;
+  width: min(100cqw, 100cqh * 16 / 9);
 }
 .presenter-coming .later {
   opacity: 0.55;
@@ -829,15 +844,71 @@
 .mp-clock .mp-elapsed {
   color: var(--fg2);
 }
-.mp-clock .mp-practice-dot {
-  padding: 1px 6px;
+.mp-clock.practice {
+  flex-direction: column;
+  gap: 2px;
+}
+.mp-clock .total {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.mp-clock :is(.mp-practice-dot, .paused) {
+  padding: 0 6px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   color: var(--accent);
   font-size: 11px;
   font-weight: 600;
+  line-height: 16px;
 }
-.mp-clock .mp-video {
+.mp-clock .paused {
+  background: var(--amber-fg);
+  color: var(--amber-bg);
+}
+.mp-practice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 53px;
+  padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--line);
+  background: var(--bg2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mp-practice[data-paused] {
+  background: var(--amber-bg);
+}
+.mp-practice[data-paused] :is(.muted, .left:not(.over)) {
+  color: var(--amber-fg);
+}
+.mp-practice-times {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 18px;
+}
+.mp-practice-times > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mp-practice .left {
+  font-size: 14px;
+  font-weight: 600;
+}
+.mp-practice button {
+  flex: none;
+  min-width: 76px;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+:is(.mp-clock, .mp-practice) .mp-video {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -2869,7 +2940,7 @@ footer:has(> .look-note) {
   min-height: 44px;
   font-size: 20px;
 }
-:is(.practice-page, .practice-clock) :is(.wrong, .over) {
+:is(.practice-page, .practice-clock, .mp-practice) :is(.wrong, .over) {
   color: var(--red);
 }
 .practice-total {

@@ -179,7 +179,7 @@ function backingAt(
 }
 
 /** Sync the backing `#ordo-text-editor` textarea's focus and selection with `[start, end)` and `caret`. */
-function syncBackingTextarea(start: number, end: number, caret: number): void {
+export function syncBackingTextarea(start: number, end: number, caret: number): void {
   const el = textField();
   if (!el || el.disabled) return;
   if (document.activeElement !== el) el.focus({ preventScroll: true });

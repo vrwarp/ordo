@@ -107,6 +107,9 @@ A heading without a section is what it is today: a divider.
 leaves the screens as they are unless an action clears them. **Run when an item starts** moves it onto that item. It
 takes the place of today's action rows ("Clear all", "Logo", "Black").
 
+It is not offered in Live while a service runs: an item's settings are read-only there, so a new one could never be told what to do.
+Playlists offers it all the time, as what is changed there is for the next service.
+
 Two rules keep it the exception:
 
 - Nothing in the normal way of doing things offers it or asks about it.
@@ -185,7 +188,7 @@ trigger?: { title: string; actions: TriggerAction[] };
 - **`triggerOf(header, type)` in `packages/domain` turns a section into a list of actions.** The live state knows only that list. A new kind of
   section is a change there and nowhere else.
 - **At Go live the actions are copied into the playlist the service runs from**, as `withMusic` does with songs. A change in the settings counts from
-  the next Go live.
+  the next Go live. A playlist made from a past service leaves them behind: its headings do what the playlist and the settings say then.
 - **What a repeat does is not stored.** It follows from the action: a stage look, a clear and a preset set something, a step moves, music and timers begin once.
 - The limits are those of the neighbours: at most 8 actions in a trigger, 50 section types.
 

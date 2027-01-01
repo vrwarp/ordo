@@ -310,7 +310,9 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
         onPointerLeave={clearUp}
         onPointerCancel={clearUp}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
+          // A mouse press leaves the focus here: while a service is live, Space stays the next-slide key (the
+          // keyboard driver takes it), as on every other button of the bar; only Enter presses this one.
+          if (e.key === 'Enter' || (e.key === ' ' && s.mode !== 'live')) {
             e.preventDefault();
             dispatch({ id: 'clearAll' });
           }

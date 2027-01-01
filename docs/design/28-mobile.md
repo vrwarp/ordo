@@ -658,7 +658,8 @@ _Since 2026-12-25 this is step 4 of §17.2: it starts with the playlist revision
 - **Layout class**: `compact | regular`, `compact` when `profile !== 'full'` and
   `matchMedia('(max-width: 699px), (max-height: 499px)')` matches. It is on `window.__ordo` beside the
   profile for tests. An iPhone in landscape (844x390) stays compact; an iPad in a narrow Split View gets
-  the compact views (with its own, uncapped session).
+  the compact views (with its own, uncapped session). A page that is regular stays so while someone types or
+  has a dialog or panel open (design/15 "layout class").
 - **Forced profile guard**: `?profile=full` or `ordo.profile` is ignored on a device with neither Window
   Management nor WebHID, and on a phone whatever its browser has (it would give a broken operator there). The hub's cap, not this guard, is what
   protects a phone's cookie.
@@ -2122,10 +2123,20 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
 - **No canvas.** `test/phoneImports.test.ts` fails if a static import reaches Konva, the computer's editor or the
   bent-text code, or if the page itself reaches the preset shapes. Several editor files were split for it (`deckArea.ts`,
   the renderer's `text/wordRange.ts`) and import the renderer's parts by name instead of its barrel.
+- **Down to 320 px wide nothing is cut off.** Under 390 px the header gives up its gaps and Done is narrower; under 360 px Present is in
+  the deck's sheet, and Italic with the other letters a tap deeper, so that what stays keeps its 44 px. A dialog is never wider than
+  the screen.
+- **The hub is away**: the editor fills the screen, so the line of `HubAway.tsx` is inside it, above the header of each of its pages. It says
+  that the changes stay on this phone until Done, since nothing goes into the deck by itself (§17.4).
 - **A sheet stands on the keyboard** (`viewport.ts`, `--ph-h`), here and in Booth, so what is searched for and the button
   below a field are never behind it.
-- **The slide goes away** while the keyboard is up, which is told from `visualViewport`, and only while a field has the
-  focus.
+- **The field shows the line of its caret** when that is set by a tap on the slide (`showCaret`, `fieldSelection.ts`): browsers
+  scroll to a caret for a key, and not for a selection that is set.
+- **The slide of the words' page takes what is left** over the field and its tools, and is away where that is less than 72 px. With
+  less than 260 px to see (a phone on its side with the keyboard up, whether the browser lays the keyboard over the page or makes
+  the page shorter) the page is the header, the field, which is several lines high then, and the tools; what is said about the slide
+  and the hub comes back with the slide, when the keyboard closes. In Booth the slide goes away while the keyboard is up, which is
+  told from `visualViewport`, and only while a field has the focus.
 - **A photo is drawn again before it is sent** (`photoFile.ts`): upright, at most 3,840 px, and without the place and time
   the camera wrote. A HEIC photo works where the browser can read it, else the page says what to do.
 - **A photo's frame stays where it is on the slide.** Turning a photo a quarter swaps the sides of its box about the same
@@ -2138,7 +2149,10 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
 - **One script.** `SongScript.tsx` is the script of both frames. The computer hands in its right-click menu and its
   lighting; the phone hands in what opens a slide's sheet. The phone's words, drafts and Done are those of Decks
   (`views/editor/phone/`), so §17.4 took the place of §2.7's save bar and of its question on leaving. A phone signed in
-  with a PIN keeps its draft itself.
+  with a PIN keeps its draft itself. What an earlier page load left on the phone is told like the hub's drafts
+  (`state/draftsHere.ts`): on the Library's row, on the song's page and in More, not for another person who signed in
+  on the same phone. More says "All edits are synced." only once the hub has answered. A plan's change comes back when the
+  plan is opened (or with Review in More): the plan then says "Not saved" with Try again and Discard.
 - **A song has a page**, `#/view/<id>`, with its words or its slides (§2.5). From a plan it is in that plan's order, with
   what the plan hides marked. Rows of the Library and of a plan open it. On a computer the link opens the previews.
 - **Search** strips the marks of every script (§2.4), and shows the line it found with its section.

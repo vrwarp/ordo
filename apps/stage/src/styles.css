@@ -119,6 +119,24 @@ body,
   letter-spacing: 0.04em;
 }
 
+/* A video's name and its time left: a long name is cut, the time never. */
+.named-time {
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+.named-time > * {
+  flex: none;
+}
+
+.named-time > .timer-label {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .messages {
   justify-content: safe flex-end;
   gap: 12px;

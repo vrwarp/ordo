@@ -1,7 +1,14 @@
 import { NoteText } from '../components/NoteText.tsx';
 import { api, ApiFailure, setFilesBase } from '@ordo/client';
-import { type Font, type Media, SLIDE_LINK, type Slide, slideWords } from '@ordo/domain';
-import { shownBackground } from '@ordo/domain';
+import {
+  type DeckLook,
+  type Font,
+  type Media,
+  SLIDE_LINK,
+  shownBackground,
+  type Slide,
+  slideWords,
+} from '@ordo/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Comment, CommentBox, CommentThread, threads } from '../components/Comments.tsx';
 import { Toasts } from '../components/Toasts.tsx';
@@ -25,11 +32,15 @@ type Shared = {
   backgroundMediaId?: string;
   pictures: Record<string, string>;
   fonts: Font[];
-  /** Slides whose words an edit link changes, each with its text box; null: the words go into a new one. */
-  editable?: Record<string, string | null>;
+  /** Slides whose words an edit link changes, each with its text boxes; without any, the words go into a new one. */
+  editable?: Record<string, string[]>;
+  /** The looks of those that get a new one, where the deck names one. */
+  looks?: Record<string, DeckLook>;
   guestDecks?: true;
 };
 const POLL_MS = 15_000;
+/** The box that is made for a slide without one. */
+const NEW_BOX = '';
 
 export function SharedDeck({ id, secret }: { id: string; secret: string }) {
   const at = `/shared/${encodeURIComponent(id)}`;
@@ -40,7 +51,8 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
   /** The slide being typed on and the deck's version, as they were when typing began: the deck is read again meanwhile. */
   const [editing, setEditing] = useState<{ slide: Slide; rev: number }>();
   const editingSlideId = editing?.slide.id;
-  const [editText, setEditText] = useState('');
+  /** The words of each text box typed on, in the slide's order. */
+  const [editTexts, setEditTexts] = useState<{ id: string; text: string }[]>([]);
   const [editNotes, setEditNotes] = useState('');
   const [guestName, setGuestName] = useState(() => useLocks.getState().name || 'Guest');
   const [savingSlide, setSavingSlide] = useState(false);
@@ -192,8 +204,9 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
   // Bridge B4: Save edits to a single visible slide via the scoped edit pass.
   const startEditSlide = (s: Slide) => {
     if (!deck) return;
-    const box = s.objects.find((o) => o.id === deck.editable?.[s.id]);
-    setEditText(box?.type === 'text' ? box.text : '');
+    const may = new Set(deck.editable?.[s.id]);
+    const boxes = s.objects.flatMap((o) => (o.type === 'text' && may.has(o.id) ? [o] : []));
+    setEditTexts(boxes.length ? boxes.map(({ id, text }) => ({ id, text })) : [{ id: NEW_BOX, text: '' }]);
     setEditNotes(s.notes ?? '');
     setEditing({ slide: s, rev: deck.rev });
   };
@@ -203,37 +216,14 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
     const { slide: s } = editing;
     setSavingSlide(true);
     try {
-      let updatedObjects = s.objects;
-      const idx = s.objects.findIndex((o) => o.id === deck?.editable?.[s.id]);
-      if (idx >= 0) {
-        updatedObjects = s.objects.map((o, i) =>
-          i === idx && o.type === 'text' ? { ...o, text: editText } : o,
-        );
-      } else if (editText.trim()) {
-        const { newId } = await import('@ordo/domain');
-        updatedObjects = [
-          ...s.objects,
-          {
-            id: newId(),
-            type: 'text' as const,
-            text: editText,
-            box: { x: 120, y: 200, w: 1680, h: 680, rotation: 0 },
-            opacity: 1,
-            style: {
-              fontFamily: 'Inter',
-              fontSizePx: 64,
-              fontWeight: 600,
-              fontStyle: 'normal' as const,
-              color: { r: 255, g: 255, b: 255, a: 1 },
-              align: 'center' as const,
-              valign: 'middle' as const,
-              lineHeight: 1.25,
-              letterSpacing: 0,
-              padding: 0,
-              transform: 'none' as const,
-            },
-          },
-        ];
+      const typed = new Map(editTexts.map((t) => [t.id, t.text]));
+      let updatedObjects = s.objects.map((o) =>
+        o.type === 'text' && typed.has(o.id) ? { ...o, text: typed.get(o.id)! } : o,
+      );
+      const added = typed.get(NEW_BOX);
+      if (added?.trim()) {
+        const { newWords } = await import('./guest/newWords.ts');
+        updatedObjects = [...updatedObjects, newWords(added, s, deck!, deck?.looks?.[s.id])];
       }
       const next = await api<Shared>(`${at}/slides/${encodeURIComponent(s.id)}`, {
         method: 'PUT',
@@ -331,15 +321,23 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
                   data-guest-edit-name
                 />
               </label>
-              <label className="field">
-                <span className="small">Slide {i + 1} text</span>
-                <textarea
-                  rows={4}
-                  value={editText}
-                  onChange={(e) => setEditText(e.target.value)}
-                  data-guest-edit-text
-                />
-              </label>
+              {editTexts.map((t, k) => (
+                <label className="field" key={t.id}>
+                  <span className="small">
+                    Slide {i + 1} text{editTexts.length > 1 && `, box ${k + 1} of ${editTexts.length}`}
+                  </span>
+                  <textarea
+                    rows={Math.min(10, Math.max(editTexts.length > 1 ? 2 : 4, t.text.split('\n').length))}
+                    placeholder={t.id === NEW_BOX ? undefined : 'This box is empty'}
+                    value={t.text}
+                    onChange={(e) => {
+                      const text = e.target.value;
+                      setEditTexts((was) => was.map((x) => (x.id === t.id ? { ...x, text } : x)));
+                    }}
+                    data-guest-edit-text
+                  />
+                </label>
+              ))}
               <div className="row" style={{ gap: 8 }}>
                 <button
                   type="button"

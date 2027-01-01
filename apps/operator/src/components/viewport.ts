@@ -33,6 +33,25 @@ export function useViewportHeight(on = true): void {
   }, [on]);
 }
 
+/** Whether less than `px` of the page's height is seen: a phone on its side with the keyboard up. */
+export function useLowerThan(px: number): boolean {
+  const [low, setLow] = useState(false);
+  useLayoutEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    // A page that is pinched larger is as high as it was.
+    const see = () => setLow(Math.min(vv.height * Math.max(1, vv.scale), window.innerHeight) < px);
+    see();
+    vv.addEventListener('resize', see);
+    window.addEventListener('resize', see);
+    return () => {
+      vv.removeEventListener('resize', see);
+      window.removeEventListener('resize', see);
+    };
+  }, [px]);
+  return low;
+}
+
 /** Whether the keyboard is up: there is much less to see than there was. A keyboard on the table takes nothing. */
 export function useKeyboardUp(): boolean {
   const [up, setUp] = useState(false);

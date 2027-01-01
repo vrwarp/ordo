@@ -11,6 +11,7 @@ import {
   useComments,
   useDeckComments,
 } from '../../state/deckComments.ts';
+import { pageScope } from '../../state/session.ts';
 
 export function CommentsButton(props: {
   deckId: string;
@@ -52,6 +53,8 @@ export function CommentsPanel(props: {
   const list = useComments((s) => s.list);
   // Whoever may only look says what they think, and takes back their own words (design/34 §4.2).
   const edits = mayEdit(useAccess('presentations', p.id));
+  // Nobody finds another's words in the box.
+  const keep = (on: string) => `${pageScope()} ${p.id} ${on}`;
   const [all, setAll] = useState(false);
   const [resolved, setResolved] = useState(false);
   const slides = p.sections.flatMap((s) => s.slides);
@@ -105,6 +108,7 @@ export function CommentsPanel(props: {
               ))}
             <CommentThread
               {...t}
+              keep={keep(t.first.id)}
               onAnswer={(text) => addComment(p.id, t.first.slideId, text, t.first.id)}
               onResolve={edits ? (v) => void resolveComment(p.id, t.first.id, v) : undefined}
               mayDelete={(c) => edits || !!c.mine}
@@ -126,6 +130,7 @@ export function CommentsPanel(props: {
       {slideId && !all && (
         <CommentBox
           key={slideId}
+          keep={keep(slideId)}
           label="Comment on this slide"
           onSay={(text) => addComment(p.id, slideId, text)}
         />

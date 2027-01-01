@@ -473,7 +473,7 @@ button.ed-saved-pill {
   gap: 6px 8px;
 }
 .theme-placement .ed-box-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
 }
 .ed-box-grid input {
   width: 100%;

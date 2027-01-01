@@ -179,3 +179,51 @@ test('long words say that they do not fit', async ({ browser }) => {
     hub.kill();
   }
 });
+
+test('words kept on the phone are still told after the page loads again', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { hub, api, url } = await startPhoneHub(portOf('phone-words', phoneSlot()));
+  try {
+    const text = 'Placeholder song\n\nVerse 1\nPlaceholder line one\nPlaceholder line two\n';
+    const made = (await (await api.post('import/songselect', { data: { text } })).json()) as Song;
+    const p = await phone(browser);
+    await signInPhone(p, url);
+    const more = p.locator('[data-more-drafts]');
+    const openMore = () => p.locator('nav.tabbar').getByRole('button', { name: 'More' }).tap();
+    await openMore();
+    await expect(more).toContainText('All edits are synced.');
+    await p.getByRole('dialog').getByRole('button', { name: 'Close' }).tap();
+
+    await p.goto(`${url}#/edit/${made.id}`);
+    await field(p, 0).fill('Placeholder line changed');
+    await expect(waits(p)).toBeVisible();
+    await tap(p, 'Back');
+    await p.getByRole('dialog').getByRole('button', { name: 'Keep draft' }).tap();
+    await p.goto(`${url}#/library`);
+    await p.reload();
+
+    const row = p.locator(`a[href="#/view/${made.id}"]`);
+    await expect(row).toContainText('Your changes are not in it yet');
+    await openMore();
+    await expect(more).toContainText('Placeholder song');
+    await expect(more).not.toContainText('synced');
+    await shot(p, 'more-left');
+    await p.getByRole('dialog').getByRole('button', { name: 'Close' }).tap();
+    await row.tap();
+    await expect(p.locator('[data-view-waits]')).toBeVisible();
+    await shot(p, 'view-left');
+    await p.locator('[data-view-waits]').getByRole('link').tap();
+    await expect(field(p, 0)).toHaveValue('Placeholder line changed');
+    await tap(p, 'Done');
+    await p.getByRole('dialog').getByRole('button', { name: 'Save to song' }).tap();
+    await expect(waits(p)).toHaveCount(0);
+    await p.goto(`${url}#/library`);
+    await expect(row).toBeVisible();
+    await expect(row).not.toContainText('Your changes are not in it yet');
+    await openMore();
+    await expect(more).toContainText('All edits are synced.');
+  } finally {
+    await api.dispose();
+    hub.kill();
+  }
+});

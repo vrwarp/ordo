@@ -165,6 +165,24 @@ test('W2 One song, looked at before it is saved', async ({ browser }) => {
   });
 });
 
+test('New song with a typed title keeps the first line of the words', async ({ browser }) => {
+  const grace = await w.signedIn(browser, 'Grace', BOOTH, 'prepare');
+  const box = await paste(
+    grace,
+    'Placeholder line one\nPlaceholder line two\nPlaceholder line three\nPlaceholder line four',
+  );
+  await box.getByLabel('Title', { exact: true }).fill('Typed title');
+  await expect(box.locator('[data-song-preview] .fallback-text')).toHaveText([
+    'Placeholder line one\nPlaceholder line two',
+    'Placeholder line three\nPlaceholder line four',
+  ]);
+  await box.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(box).toHaveCount(0);
+  const [song] = await named('Typed title');
+  expect(song!.sections.map((s) => [s.label, s.slides.length])).toEqual([['Verse 1', 2]]);
+  expect(JSON.stringify(song!.sections[0]!.slides[0])).toContain('Placeholder line one');
+});
+
 test('W2 A PDF of a song', async ({ browser }) => {
   const grace = await w.signedIn(browser, 'Grace', BOOTH, 'prepare');
   const box = await chords(grace, 'It Is Well', 'PDFs');

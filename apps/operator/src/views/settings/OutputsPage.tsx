@@ -182,7 +182,7 @@ export function OutputsPage() {
       {singleScreen && (
         <div className="banner" data-single-screen-note>
           {primary
-            ? `This device opens only the primary audience screen (${primary.name}). Stage monitors and other screens stay on the venue computer or can open via their links.`
+            ? `Launch on this device opens only the primary audience screen (${primary.name}). To open a stage screen here as well, use Relaunch under Stage in the top bar, or Setup.`
             : 'This device opens only one audience screen. Turn on an audience screen below.'}
         </div>
       )}

@@ -365,6 +365,7 @@ export class Pairing {
       createdAt: e.createdAt,
       expiresAt: new Date(e.sessionExpiresAt).toISOString(),
       comments: 0,
+      answers: 0,
     };
   }
 

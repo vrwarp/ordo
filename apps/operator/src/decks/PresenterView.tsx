@@ -123,6 +123,7 @@ export function PresenterView({ id }: { id: string }) {
   const practice = useShow((s) => s.where === 'practice');
   const onTv = useShow((s) => s.where === 'tv');
   const onPair = useShow((s) => s.where === 'pair');
+  const pairAway = useShow((s) => s.where === 'pair' && !s.windowClosed && !!s.pairAway);
   const tvSilent = useShow((s) => s.where === 'tv' && !s.windowClosed && !!s.tvSilent);
   const tvPlainer = useShow((s) => s.where === 'tv' && !s.windowClosed && !!s.tvPlainer);
   const tvLoops = useShow((s) => (s.where === 'tv' && !s.windowClosed ? (s.tvLoops ?? 0) : 0));
@@ -206,6 +207,7 @@ export function PresenterView({ id }: { id: string }) {
         onTv={onTv}
         onPair={onPair}
         windowClosed={windowClosed}
+        pairAway={pairAway}
         tvSilent={tvSilent}
         tvPlainer={tvPlainer}
         tvLoops={tvLoops}
@@ -315,6 +317,14 @@ export function PresenterView({ id }: { id: string }) {
               {onTv ? 'Connect to a TV' : 'Reopen window'}
             </button>
           )}
+        </div>
+      )}
+      {pairAway && (
+        <div className="banner amber row" data-pair-away role="status">
+          <span className="grow">
+            The room computer can’t be reached and may show an older slide. The show goes on here, and it
+            takes up the current slide once the connection is back.
+          </span>
         </div>
       )}
       {tvSilent && (

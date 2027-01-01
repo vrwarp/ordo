@@ -47,7 +47,11 @@ handle, and a turn stored in an imported table is kept and drawn):
 - Themes: a named set of default object styles plus a default lyric box geometry. Songs
   inherit the theme; a per-slide override is stored as the difference and shown with a
   marker. "Reset to theme" removes overrides. Applying a theme to a presentation rewrites
-  nothing until the user confirms.
+  nothing until the user confirms. Saving a theme with another look (or bringing back an earlier
+  version of it) changes no song by itself: Library, Themes says how many songs use it and offers to
+  update them. Accepted, each song gets what Apply gives it and is saved as a new version; songs that
+  could not be updated (only to be viewed, edited by someone, changed meanwhile, unsaved changes here) are
+  named with the reason.
 - Fonts: the family picker lists fonts uploaded to the hub and Google Fonts added via
   search ([prd/05](05-library-media-import.md)). Every output loads the same font files.
 - Align to slide and Screen placement (Center, Lower third, Tall lower third, Top) move the whole
@@ -70,6 +74,8 @@ handle, and a turn stored in an imported table is kept and drawn):
   moves to the next cell and adds a row after the last one, as in PowerPoint; with a cell picked, Tab and the
   arrow keys pick the next cell (Tab past the last one leaves the slide). Find and replace also finds text in
   tables. A table is never the lyric box.
+- While typing in a text box, Tab and Shift+Tab go to the next and the previous text box of the slide (in Decks, in a
+  list, they indent and outdent the item).
 - Undo and redo within an editing session; save creates a presentation revision
   ([prd/05](05-library-media-import.md), version history).
 - Keyboard: arrow nudges, Shift for 10 px, Ctrl+D duplicate, Delete, Ctrl+Z, Ctrl+Y,

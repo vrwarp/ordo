@@ -33,6 +33,8 @@ import {
   enterPresentation,
   mergeTheirs,
   openPresentation,
+  parkActivePresentation,
+  reloadLatest,
   resetEditorSessionsForTests,
   restorePresentationDraftFromJournal,
   save,
@@ -164,6 +166,77 @@ function held(): { answer: Promise<void>; go: () => void } {
   });
   return { answer, go: () => go() };
 }
+
+describe('a saved deck opened again, back from another page (Practice)', () => {
+  /** Typed in, saved, and left with its text box open. */
+  const left = async () => {
+    library([deck()]);
+    decks();
+    hub(saves);
+    openPresentation(deck());
+    note('one', 'typed');
+    useEditor.setState({ slideId: 'two', inlineEditingId: 'box', textRange: { start: 2, end: 4, caret: 4 } });
+    expect(await save()).toBe(true);
+    parkActivePresentation();
+    return useEditor.getState().base!;
+  };
+
+  it('goes on as it was left: what was done can be undone, and the text box is open', async () => {
+    const saved = await left();
+    hub(() => [200, structuredClone(saved)]);
+    await enterPresentation('d1');
+    expect(useEditor.getState()).toMatchObject({
+      dirty: false,
+      canUndo: true,
+      slideId: 'two',
+      inlineEditingId: 'box',
+      textRange: { start: 2, end: 4, caret: 4 },
+    });
+    undo();
+    expect(notesOf(useEditor.getState().draft)).toEqual(['one', 'two']);
+  });
+
+  it('with the hub away too, where the copy on this computer is the same version', async () => {
+    const saved = await left();
+    hub(() => 'away');
+    await enterPresentation('d1', structuredClone(saved));
+    expect(useEditor.getState()).toMatchObject({ canUndo: true, loadError: undefined });
+  });
+
+  it('is loaded afresh when somebody else saved it meanwhile', async () => {
+    const saved = await left();
+    hub(() => [200, { ...saved, rev: saved.rev + 1, title: 'Placeholder title' }]);
+    await enterPresentation('d1');
+    expect(useEditor.getState()).toMatchObject({ canUndo: false, inlineEditingId: undefined });
+    expect(useEditor.getState().draft?.title).toBe('Placeholder title');
+  });
+
+  it('keeps what was typed and saved while the hub’s answer was on its way', async () => {
+    const saved = await left();
+    const gate = held();
+    hub(async (r) => {
+      if (r.method !== 'GET') return saves(r);
+      await gate.answer;
+      return [200, structuredClone(saved)];
+    });
+    const opening = enterPresentation('d1');
+    note('two', 'typed at once');
+    expect(await save()).toBe(true);
+    gate.go();
+    await opening;
+    expect(notesOf(useEditor.getState().draft)).toEqual(['typed', 'typed at once']);
+    expect(useEditor.getState().base?.rev).toBe(saved.rev + 1);
+  });
+
+  it('“Load the latest” still drops what was done here', async () => {
+    const saved = await left();
+    note('two', 'not wanted');
+    hub(() => [200, structuredClone(saved)]);
+    await reloadLatest();
+    expect(notesOf(useEditor.getState().draft)).toEqual(['typed', 'two']);
+    expect(useEditor.getState()).toMatchObject({ dirty: false, canUndo: false });
+  });
+});
 
 describe('a deck opened again while Home is saving it', () => {
   const start = (then: (r: Sent) => Answer) => {

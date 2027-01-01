@@ -211,6 +211,68 @@ test('W18 A practice nobody ended; W34 it does not count', async ({ browser }) =
   );
 });
 
+test('W18.c The notice of a service that ended works after Live is left', async () => {
+  const vic = w.admin;
+  const notice = vic.locator('.toast', { hasText: 'The service has ended.' });
+  const list = vic.getByRole('dialog', { name: 'What was different' });
+  await w.plan('Left at once', ['grace']);
+  await live(vic, 'Left at once');
+  await button(vic, 'Go live with this playlist').click();
+  await first(vic, 'Amazing Grace');
+  await end(vic);
+  // Left at once: what was played is not written down yet.
+  await vic.evaluate(() => {
+    location.hash = '#/library';
+  });
+  await expect(notice).toBeVisible();
+  await vic.evaluate(() => {
+    location.hash = '#/playlists';
+  });
+  await notice.getByRole('button', { name: 'Was it a practice?' }).click();
+  await list.getByLabel(/This was a practice/).check();
+  await expect(list.locator('[data-after]')).toHaveAttribute('data-after', 'practice');
+});
+
+test('W18 What a rehearsal skipped is offered, to be there on Sunday or not', async () => {
+  const vic = w.admin;
+  const plan = await w.plan('With skips', ['grace', 'fount', 'holy']);
+  const now = () =>
+    w
+      .ask<{ items: { skipped?: boolean; hiddenSlides?: string[] }[] }>(vic, 'GET', `playlists/${plan.id}`)
+      .then((p) => p.items.map((it) => [!!it.skipped, it.hiddenSlides?.length ?? 0]));
+  const row = (title: string) => vic.locator('.playlist-item-section', { hasText: title });
+  await live(vic, 'With skips');
+  await vic.locator('[data-rehearse]').click();
+  await first(vic, 'Amazing Grace');
+  await vic.locator(`[data-skip-item="${plan.items[2]!.id}"]`).click({ force: true });
+  await row('Come, Thou Fount').locator('.slide-grid .thumb').nth(1).click({ button: 'right' });
+  await vic.getByRole('menuitem', { name: 'Skip slide' }).click();
+  await row('Amazing Grace').locator('.slide-grid .thumb').last().click({ button: 'right' });
+  await vic.getByRole('menuitem', { name: 'Skip slide' }).click();
+  await end(vic);
+  const list = vic.getByRole('dialog', { name: 'What was different' });
+  const left = (title: string) => list.locator(`[data-after="practice"] [data-left="${title}"]`);
+  await expect(left('Holy, Holy, Holy')).toContainText('skipped');
+  await expect(left('Come, Thou Fount')).toContainText('1 slide skipped (Verse 1)');
+  await expect(left('Amazing Grace')).toContainText('1 slide skipped (Verse 3)');
+  expect(await now()).toEqual([
+    [false, 0],
+    [false, 0],
+    [false, 0],
+  ]);
+  for (const title of ['Holy, Holy, Holy', 'Come, Thou Fount']) {
+    await left(title).getByRole('button', { name: 'Keep for With skips' }).click();
+    await expect(left(title)).toHaveCount(0);
+  }
+  await left('Amazing Grace').getByRole('button', { name: 'Let go' }).click();
+  await expect(left('Amazing Grace')).toHaveCount(0);
+  expect(await now()).toEqual([
+    [false, 0],
+    [false, 1],
+    [true, 0],
+  ]);
+});
+
 test('W22 The paper is printed already; W36 a newer PDF; W11 a recording', async ({ browser }) => {
   test.setTimeout(200_000);
   const song = `presentations/${w.songs.well.id}`;

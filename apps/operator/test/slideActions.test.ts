@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/components/Confirm.tsx', () => ({ confirmDialog: vi.fn(async () => true) }));
 
 import { confirmDialog } from '../src/components/Confirm.tsx';
+import { starterDeck } from '../src/decks/starters.ts';
 import { useToasts } from '../src/state/toasts.ts';
 import { filteredRows } from '../src/views/editor/DeckNotesEditor.tsx';
 import {
@@ -104,6 +105,33 @@ describe('sections', () => {
     ]);
     expect(draft().arrangements[0]!.sectionIds).toEqual(draft().sections.map((s) => s.id));
     expect(useEditor.getState().slideId).toBe(draft().sections[3]!.slides[0]!.id);
+  });
+
+  it('begins a deck’s section with a slide in the look of the deck, by its Section layout', () => {
+    const first = starterDeck('blank').slides[0]!;
+    const deck: Presentation = {
+      id: 'deck',
+      title: 'Deck',
+      kind: 'slides',
+      meta: { tags: [] },
+      sections: [{ id: 'one', label: 'Slides', short: 'S', slides: [first] }],
+      arrangements: [],
+      audio: [],
+    } as unknown as Presentation;
+    openPresentation(deck);
+    addSectionAction('Second part', true);
+    const made = draft().sections[1]!.slides[0]!;
+    expect(useEditor.getState().slideId).toBe(made.id);
+    expect(made.layout).toBe('section');
+    // Its background is that of the slide before it, and its title waits for words.
+    expect(made.objects[0]).toEqual({ ...first.objects[0]!, id: made.objects[0]!.id });
+    expect(made.objects.some((o) => o.type === 'text' && o.text === '' && o.origin?.ph === 'title')).toBe(
+      true,
+    );
+    // Booth's own slides are on black, and a new section of it stays so.
+    openPresentation({ ...deck, id: 'booth' });
+    addSectionAction('Second part');
+    expect(draft().sections[1]!.slides[0]!.objects).toEqual([]);
   });
 
   it('repeats the one Blank of a song in its arrangement', () => {

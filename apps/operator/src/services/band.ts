@@ -24,6 +24,7 @@ import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { toast } from '../state/toasts.ts';
 import { useSession } from '../state/session.ts';
+import { watchEnd } from './afterEnd.ts';
 import { controller } from './controller.ts';
 import { log } from './log.ts';
 
@@ -249,11 +250,14 @@ export function startBand(): () => void {
     }
     if (s.state !== was.state || s.authority !== was.authority) look();
   });
+  // For who runs services here; an iPad that only prepares has no Live page either.
+  const offEnd = controller()?.role === 'operate' ? watchEnd() : undefined;
   const again = setInterval(() => void refreshBand(), LOOK_AGAIN_MS);
   running = () => {
     over = true;
     taking = undefined;
     off();
+    offEnd?.();
     clearInterval(again);
     talk?.close();
     useBand.setState({ talk: undefined, hub: false });

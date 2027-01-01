@@ -129,6 +129,24 @@
   border-color: var(--amber, #fbbf24);
   color: var(--amber, #fbbf24);
 }
+/* Under a finger: side by side, each as high as its 44 px buttons. */
+@media (pointer: coarse) {
+  .band-strip {
+    display: flex;
+    gap: 0.75rem;
+  }
+  .band-strip-row {
+    flex: 1 1 42%;
+    block-size: 2.75rem;
+  }
+  .band-strip-row:first-child {
+    flex-basis: 58%;
+  }
+  .band-crew {
+    flex: none;
+    min-inline-size: 7rem;
+  }
+}
 .band-people {
   margin: 0;
   padding: 0;

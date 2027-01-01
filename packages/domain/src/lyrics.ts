@@ -322,6 +322,123 @@ function sheetTop(lines: string[]): Pick<ParsedSong, 'title' | 'author' | 'key' 
   return null;
 }
 
+/** What a credit line says somebody made. */
+const MADE = '(?:words|lyrics?|text|music|tune|melody)';
+const CREDIT_BOTH = new RegExp(
+  `^${MADE}\\s*(?:and|&|\\+|/|,)\\s*${MADE}\\s*(?:by\\b\\s*:?|[:–-])\\s*(\\S.*)$`,
+  'i',
+);
+const CREDIT_COLON = new RegExp(
+  `^(?:(${MADE}|composers?|arr(?:\\.|angers?|angement)?|translat(?:ion|ors?))|(?:song)?writers?|authors?|artists?|written by)\\s*:\\s*(\\S.*)$`,
+  'i',
+);
+const CREDIT_BY = new RegExp(
+  `^(?:(${MADE}|composed|arranged|arr\\.?|translated)|written(?: and composed)?|song)\\s+by\\s+(\\S.*)$`,
+  'i',
+);
+/** Words in small letters that may stand in a list of names. */
+const AMONG_NAMES =
+  /^(?:and|by|words|lyrics|text|music|tune|arr|arranged|alt|trad|traditional|unknown|anonymous|public|domain|de|da|di|du|del|della|van|von|der|den|la|le|el|al|bin|jr|sr)$/;
+/** Words that are sung, and are in nobody's name: `Written by Your hand`. */
+const NO_NAME = /^(?:you|your|he|his|him|thy|thee|thine|the|my|our|her|us|we|it|its|all)$/i;
+
+/** Credit lines taken at one edge of a song at most. */
+const CREDITS_MAX = 12;
+
+/** Whether a text is names and nothing else. In capitals throughout, nothing tells a name from a word. */
+function onlyNames(s: string, capitals = false): boolean {
+  const words = s.match(/[\p{L}\p{M}'’.]+/gu)?.map((w) => w.replace(/\.$/, '')) ?? [];
+  if (!words.length || words.some((w) => NO_NAME.test(w))) return false;
+  if (!capitals && /\p{Lu}{3}/u.test(s) && !/\p{Ll}/u.test(s)) return false;
+  return words.every((w) => /^[\p{Lu}\p{Lo}]/u.test(w) || AMONG_NAMES.test(w));
+}
+
+/**
+ * Who made the song, where a line plainly says so: `Words and Music by …`, `Written by …`, `Music: …`, `© 2020 …`.
+ * A name alone is none: it could be sung. At an edge of the song (`names`), `Ann Example | Bo Example` is one too.
+ */
+export function songCredit(line: string, names = false): { author?: string; copyright?: string } | null {
+  const whole = line.trim();
+  const t = /^\(([^()]+(?:\([^()]*\)[^()]*)*)\)$/.exec(whole)?.[1]?.trim() ?? whole;
+  // With chords over it, it is sung: `Music: [G]fills the air`.
+  if (!t || t.length > LYRIC_META_MAX || parseSectionLabel(t) || hasBracketChord(t)) return null;
+  if (/^(?:©|\(c\)\s*\d{4}|copyright\s*(?:©|\(c\)|:|\d{4}))/i.test(t))
+    return { copyright: t.replace(/^©\s*/, '') };
+  const both = CREDIT_BOTH.exec(t);
+  if (both && (onlyNames(both[1]!, true) || /[:–-]\s*$/.test(t.slice(0, -both[1]!.length))))
+    return { author: both[1]! };
+  const colon = CREDIT_COLON.exec(t);
+  if (colon) return { author: colon[1] ? t : colon[2]! };
+  // One name could be a word with a capital, and `Written By Grace Alone` a line with capitals all over.
+  const by = CREDIT_BY.exec(t);
+  if (by && / by\s/.test(t) && /\S\s+\S/.test(by[2]!) && onlyNames(by[2]!))
+    return { author: by[1] ? t : by[2]! };
+  const parts = names && t.includes('|') ? t.split('|').map((x) => x.trim()) : [];
+  if (parts.length > 1 && parts.every((x) => /\p{L}{3}/u.test(x) && onlyNames(x) && !parseSectionLabel(x)))
+    return { author: t };
+  return null;
+}
+
+/**
+ * The credit lines at the edges of a song, taken out of `lines`: under its title, before anything that is sung, and
+ * at its end, where the licence lines stand (`footed`).
+ */
+function takeCredits(
+  lines: string[],
+  titled: boolean,
+  footed: boolean,
+): { author: string[]; copyright?: string } {
+  const out: ReturnType<typeof takeCredits> = { author: [] };
+  let left = CREDITS_MAX;
+  const take = (i: number, names: boolean): boolean => {
+    if (left-- <= 0) return false;
+    const c = songCredit(lines[i]!, names);
+    if (!c) return false;
+    if (c.author) out.author.push(c.author);
+    out.copyright ??= c.copyright;
+    lines.splice(i, 1);
+    return true;
+  };
+  const after = (i: number) => lines.slice(i + 1).filter((l) => l.trim());
+  const sectionNext = (i: number) => !!parseSectionLabel(after(i)[0] ?? '');
+  /** Over the title: a section follows, or one line (the title, or one more credit) and then a section. */
+  const overTitle = (i: number) => {
+    const next = after(i);
+    return next.slice(0, 2).some((l) => parseSectionLabel(l));
+  };
+  let title = titled;
+  for (let i = 0; i < lines.length; ) {
+    const t = lines[i]!.trim();
+    if (!t) i++;
+    else if (parseSectionLabel(t)) break;
+    else if (t.startsWith('{')) {
+      title ||= /^\{\s*(?:title|t)\b/i.test(t);
+      i++;
+    } else if (!title && !(songCredit(t) && CREDIT_BOTH.test(t) && overTitle(i))) {
+      title = true;
+      i++;
+    } else if (!take(i, true)) {
+      // `By …` opens many a lyric. Right between the title and a section it is who wrote it.
+      const by = /^(?:written )?by:?\s+(\S.*)$/i.exec(t)?.[1];
+      if (!by || t.length > LYRIC_META_MAX || left <= 0 || !onlyNames(by) || !sectionNext(i)) break;
+      out.author.push(by);
+      lines.splice(i, 1);
+    }
+  }
+  const first = lines.findIndex((l) => l.trim());
+  const end: string[] = [];
+  left = CREDITS_MAX;
+  const top = out.author;
+  for (let i = lines.length - 1; i > first; i--) {
+    if (!lines[i]!.trim()) continue;
+    out.author = [];
+    if (!take(i, footed)) break;
+    end.unshift(...out.author);
+  }
+  out.author = [...top, ...end];
+  return out;
+}
+
 /** A word that a sheet pulls apart to make room for its chords, whole again: `de - clare`. */
 function joined(l: SongLine): SongLine {
   let { text, chords } = l;
@@ -334,6 +451,13 @@ function joined(l: SongLine): SongLine {
   }
 }
 
+/** Whether line `i` is a title over the song: a section comes next, or it is the `title` with an empty line under it. */
+function standsAsTitle(lines: readonly string[], i: number, title: string): boolean {
+  const next = lines.slice(i + 1).find((l) => l.trim());
+  if (next && (parseSectionLabel(next) || /^\s*\{(?!words:)/i.test(next))) return true;
+  return normLine(lines[i]!) === normLine(title) && !lines[i + 1]?.trim();
+}
+
 /**
  * Parse plain lyrics, SongSelect's lyrics text export, or ChordPro.
  * Chords, in brackets or on a line over the words, are taken out of the lyrics and kept with their place in `chart`. A section
@@ -343,8 +467,10 @@ function joined(l: SongLine): SongLine {
  * occurrence it becomes the next free numbered section (`Chorus 2`) instead.
  *
  * Chords written as numbers become chords in the key the file names, or else in `numbersIn`.
+ *
+ * `title` is the one a person gave. The first line is then a title only where it stands like one; else it is sung.
  */
-export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
+export function parseLyrics(input: string, numbersIn?: string, title?: string): ParsedSong {
   const lines = normalizeInput(input).split('\n');
   const song: ParsedSong = { sections: [], order: [] };
   const letters = hasBracketChord(input) || lines.some((l) => isChordLine(l));
@@ -434,6 +560,25 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
     }
     for (let i = 0; i < cur._repeat; i++) song.order[cur._orderIndex + i] = label;
   };
+  /** The name of the section that a line begins, if it begins one. */
+  const begins = (raw: string): string | undefined => {
+    const line = raw.trim();
+    const alone = /^\[([^\][]+)\]$/.exec(line)?.[1];
+    if (alone && lettersAreChords && knowsChord(alone)) return undefined;
+    const name = parseSectionLabel(line)?.label;
+    const dir = name ? null : parseDirective(line);
+    const key = dir && (CHORDPRO_SECTION_DIRECTIVES[dir.name] ?? dir.name);
+    if (!dir || !key?.startsWith('start_of_')) return name;
+    const kind = key.slice('start_of_'.length);
+    const named = /^label\s*=\s*["'](.*)["']/i.exec(dir.val)?.[1] ?? dir.val;
+    return parseSectionLabel(named || (kind === 'verse' ? 'Verse 1' : kind))?.label;
+  };
+  const given = new Set(lines.flatMap((l) => begins(l) ?? []));
+  /** Words before the first label: they take no name that the text gives to others, so Verse 1 stays Verse 1. */
+  const startUnnamed = () => {
+    const free = ['Verse 1', 'Intro', 'Misc'].find((x) => !given.has(x)) ?? nextFreeLabel('Misc', [...given]);
+    startSection(free, parseSectionLabel(free)!.short);
+  };
   const startSection = (label: string, short: string, repeat = 1) => {
     flush();
     settle();
@@ -507,6 +652,8 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
     Object.assign(song, rest);
     song.author ??= author;
   }
+  const credits = takeCredits(lines, !!top?.title, footer.length > 0);
+  if (credits.copyright) song.copyright ??= clip(credits.copyright, LYRIC_META_MAX);
   let lineIndex = 0;
   for (const raw of lines) {
     lineIndex++;
@@ -514,7 +661,7 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
     // `{words: A}`: somebody said that this line is no chord (songMerge.ts `lineIsWords`).
     const sung = /^\{words:\s?(.+)\}$/i.exec(line.trim())?.[1];
     if (sung) {
-      if (!ctx.current) startSection('Verse 1', 'V1');
+      if (!ctx.current) startUnnamed();
       const cur = ctx.current as unknown as Cur;
       const read =
         over === undefined ? { text: clip(sung, LYRIC_LINE_MAX), chords: [] } : overWords(over, sung, knows);
@@ -598,11 +745,18 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
       continue;
     }
     // Title heuristic: first non-empty line of a plain/SongSelect file before any section.
-    if (!ctx.current && !sawDirectiveTitle && !song.title && song.sections.length === 0 && lineIndex <= 3) {
+    if (
+      !ctx.current &&
+      !sawDirectiveTitle &&
+      !song.title &&
+      song.sections.length === 0 &&
+      lineIndex <= 3 &&
+      (!title?.trim() || standsAsTitle(lines, lineIndex - 1, title))
+    ) {
       song.title = clip(line.trim(), LYRIC_META_MAX);
       continue;
     }
-    if (!ctx.current) startSection('Verse 1', 'V1');
+    if (!ctx.current) startUnnamed();
     const cur = ctx.current as unknown as Cur;
     const aside = chordChart ? directionBehind(line) : null;
     const played = aside && isChordLine(aside.chords, false, knows) ? aside.chords : line;
@@ -646,6 +800,8 @@ export function parseLyrics(input: string, numbersIn?: string): ParsedSong {
   }
   flush();
   settle();
+  const makers = [song.author, ...credits.author].filter((a) => a !== undefined);
+  if (makers.length) song.author = clip([...new Set(makers)].join(' | '), LYRIC_META_MAX);
   if (wide > 1 && !spaced) song.flat = true;
   if (numbered) {
     const known = parseKey(song.key);

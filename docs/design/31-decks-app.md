@@ -236,7 +236,8 @@ prevents loss, so a lock that fails never costs work.
 
 ### W7. The full presenter view, and a fix while it is up (J2, J3, J5)
 
-- **Built so far:** the next slides under the controls, a grid of every slide to jump by (hidden ones too), the
+- **Built so far:** the next slides under the controls (the next one always whole and no wider than the slide that is
+  on, those after it cut off where the row ends), a grid of every slide to jump by (hidden ones too), the
   notes' size (A− and A+), and a line between the slide and the notes that is dragged. The browser remembers the
   line, the grid and the size (`presenterPrefs.ts`). The clock, the time since Present, a number then Enter, the time
   left of a video, black and **Update show** ([section 4.8](#48-black-and-update-show-as-built-2026-12-26)).
@@ -285,9 +286,13 @@ prevents loss, so a lock that fails never costs work.
   and no audience window, for the journeys J10.1 to J10.6 of [prd/11](../prd/11-presenting-decks.md).
   - It is a show in everything but the window (`practiceShow`, `services/show.ts`): the same engine, keys, clicks, reload and sign-out.
     Nothing goes to the hub.
+  - Back in the editor, Undo and the text box that was open are still there, unless somebody saved the deck meanwhile (design/15 "Unsaved
+    drafts across tabs and reloads").
   - It runs a copy of the deck without the slides' own times, so every slide waits for the speaker.
   - The clock is a pure module (`decks/practiceTimes.ts`). It starts with the first slide, adds up second visits, and stands while paused.
     The run so far is in the tab's storage, so a page that is loaded again goes on, paused.
+  - A narrow window and a phone (`MobilePresenterView.tsx`) show the same clock: the total in the top bar, with "Paused" below it in place of
+    "Practice", and in a row of fixed height below the bar the time left, this slide's time, Start over and Pause or Resume.
   - The last whole run and the target of 50 decks stay on the device, as times under the person's scope and the deck's id.
   - "Use these times in the deck" is one ordinary save, so Version history takes it back.
 - **Handouts** (three slides to a page with lines to write on, or six; prd/11 J12.1 to J12.3). Built 2026-12-30: `decks/PrintPage.tsx`.
@@ -506,8 +511,13 @@ What differs from §3, and why:
 - **W2.** On a hub with accounts Decks also lists a person's own songs while Booth does not have them, which are otherwise in no list at all.
 - **W4, a deck that was left.** Unsaved work is saved from every page of Decks, not only from the deck's own (`decks/unsavedDecks.ts`): whoever
   goes home right after the last word loses nothing. Its card says "Not saved yet" until then, and with the hub away a line on
-  every page says that changes are kept on this computer (`decks/HubAway.tsx`). What cannot be saved by itself, because the deck is
+  every page says that changes are kept on this computer (`decks/HubAway.tsx`; on a phone they stay on the phone until Done, and the
+  line is inside its editor). What cannot be saved by itself, because the deck is
   gone or may only be viewed now, is offered as a copy.
+- **A page that could not be downloaded.** Decks' pages and windows come from the page registry's `chunk` (`decks/pages.tsx`, design/24), so
+  Try again loads one again, or reloads Decks where the browser keeps the failure. It does not reload while a show is on, and says so; only the presenter
+  view itself does, as a show cannot be driven without it, and only where the show goes on after a reload (another screen, a window, a TV). What is
+  not saved is kept or asked about as at any reload.
 - **W4, saves.** No route that saves one slide. A save sends the deck as before; one that meets another merges by slide
   and box (`merge.ts`) and, where both changed the same slide, keeps both versions (`ops/keepBoth.ts`). Automatic saves of
   one person within ten minutes fold into one revision on the hub (`?auto=1`).
@@ -535,10 +545,16 @@ itself (LibreOffice and python-pptx open it); more than two people in a deck.
 ### 4.3 The look, after Google Slides (owner, 2026-12-24)
 
 - **The editor on a computer** (`DecksHeader.tsx`): the title with a menu bar under it (File, Edit, View, Insert, Format,
-  Slide, Arrange), one toolbar that shows the chosen object's own controls, the slide strip with plain numbers on the
+  Slide, Arrange), one toolbar that shows the chosen object's own controls (in
+  a second row where the window is too narrow for them), the slide strip with plain numbers on the
   left, and the notes as a plain page under the slide. Booth's toolbar is untouched. A tablet keeps the touch toolbar.
 - **Home**: a strip to start a deck (Blank deck, Sermon, Announcements, Lesson; one click makes it), search in the
-  top bar, and cards with Present and a menu.
+  top bar, and cards with Present and a menu. Beside the strip's heading is **Open with presentation code** (`#/pair`), the same
+  button the sign-in screen has: a room computer that somebody is signed in on takes a code too. A guest (Guest Decks) has it
+  on the sign-in screen only.
+- **Present on another computer (code)…** (`decks/guest/PairDialog.tsx`) is the shared dialog: Escape and the browser's Back close
+  it, the focus stays in it and goes back to the button it was opened from. It closes when the page changes, as it is about the
+  deck on that page.
 - **Light and dark** follow the computer's setting (`decks/look.css`; every color is a token with both values, and
   `styles.test.ts` holds their contrast at 4.5:1). Presenting is always dark. Booth stays dark.
 - **Layouts change a slide too**: Layout on the toolbar gives an existing slide another layout and keeps its words
@@ -565,6 +581,8 @@ What people who come from Google Slides missed in the editor (owner, 2026-12-24)
   `churchWords.ts` does. The dictionaries come from the hub, so no word leaves the computer. Added words stay on one computer.
 - **Brightness and contrast** (`renderer/picture-adjust.ts`): one straight line per channel, drawn with blend modes, the same on the
   outputs, in thumbnails and exports. A playing clip is drawn as it is.
+- **Tab while typing** goes to the slide's next text box, Shift+Tab to the one before (`tabTyping`, design/15 "Accessibility"); in a
+  list it indents. It used to take the keys to the speaker notes while the caret stayed on the slide.
 - **Several slides** (`slidePicks.ts`), the grid, own guides, automatic lists (`autoList.ts`), Paint format, even spacing, special
   characters, the shortcut list (Ctrl+/) and picture descriptions are in Decks on a computer; Booth's editor keeps what it had.
 
@@ -678,6 +696,19 @@ do Clear all, Logo and the end; a slide that turns by itself does not. A click w
 - **A sound from an earlier slide** goes on while the new deck still has it reaching this far, and stops otherwise.
 - **Media and fonts** the held slide needs stay in the show's copy even when the new deck has them no longer.
 - Services are not updated this way: it is a show's only, and what a service may change about itself waits while a slide is held.
+
+### 4.8a A room computer that is out of reach (2026-12-31)
+
+"Present on another computer" goes over the hub (`services/pairShow.ts`, `apps/output/src/pair-bus.ts`), and a phone sleeps, loses
+the network or loads the page again in the middle of a talk. None of that ends the show in the room:
+
+- **It catches up by itself.** What could not be sent is not sent late: with the connection back, the room is given the
+  state as it is. A show's window that stopped waiting for its opener (5 s of silence) goes on with its next word.
+- **A request is given up after a few seconds**, since over a connection that is gone it may get no answer for minutes.
+- **The speaker is told.** The room computer says how it is every second. After 6 s without a word the presenter view says that
+  it can't be reached and may show an older slide, until it is heard again. One that ended the session is "disconnected".
+- **A reload takes the room up again**, from the show's mark in the tab. A clicker's keys from before are not done again.
+- **End show** ends the pairing, and keeps trying for about a minute where the network is away.
 
 ### 4.9 What is left, and in which order (2026-12-29)
 

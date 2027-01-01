@@ -271,6 +271,12 @@ export const PORT_TABLE = {
     spec: 'ipad/chart.spec.ts',
     what: '0 landscape, 1 portrait, 2 chromium-tablet',
   },
+  'ipad-toolbar': {
+    offset: 244,
+    count: 3,
+    spec: 'ipad/toolbar.spec.ts',
+    what: '0 webkit-ipad, 1 webkit-ipad-portrait, 2 chromium-tablet',
+  },
   'ipad-tools-timing': {
     offset: 241,
     count: 3,
@@ -375,9 +381,9 @@ export const PORT_TABLE = {
   // golive-prepare (design/29 §2.3 M8): Go live prepared beside the running service.
   'golive-prepare': {
     offset: 450,
-    count: 2,
+    count: 3,
     spec: 'golive-prepare.spec.ts',
-    what: '0 hub with a slowed library (Go live again during a service), 1 hub (size ceiling)',
+    what: '0 hub with a slowed library (Go live again during a service), 1 hub (size ceiling), 2 hub with a slowed library (Go live from Playlists)',
   },
   // live-frame (sub-wave 2): crowded slides, pictures past a screen's prepared count and effects past one frame of
   // units drawn whole, from the underlay frame under the live raster.
@@ -485,13 +491,15 @@ export const PORT_TABLE = {
     spec: 'accounts-tabs.spec.ts',
     what: '0 hub with accounts, 1 the pretend Google',
   },
+  'live-touch': { offset: 981, count: 1, spec: 'live-touch.spec.ts', what: 'hub' },
   'touch-holds': { offset: 720, count: 1, spec: 'touch-holds.spec.ts', what: 'hub' },
   'phone-decks': {
-    offset: 725,
-    count: 8,
+    offset: 982,
+    count: 16,
     spec: 'phone/decks.spec.ts',
-    what: '0 webkit-iphone (hub, the pretend Google), 2 chromium-android (the same); 4 and 6 test 2, 5 and 7 test 3 (hub)',
+    what: '0 webkit-iphone (hub, the pretend Google), 2 chromium-android (the same); 4 and 6 test 2, 5 and 7 test 3 (hub); from 8 on, test 4+k: 8+2k webkit-iphone, 9+2k chromium-android (hub)',
   },
+  'live-notices': { offset: 969, count: 1, spec: 'live-notices.spec.ts', what: 'hub' },
   'phone-words': {
     offset: 733,
     count: 4,
@@ -511,6 +519,7 @@ export const PORT_TABLE = {
     what: '0 webkit-iphone (hub, the pretend Google), 2 chromium-android (the same)',
   },
   'countdown-timers': { offset: 748, count: 1, spec: 'countdown-timers.spec.ts', what: 'hub' },
+  'theme-offer': { offset: 122, count: 1, spec: 'theme-offer.spec.ts', what: 'hub' },
   'guard-rails': { offset: 749, count: 1, spec: 'guard-rails.spec.ts', what: 'hub' },
   pinned: { offset: 750, count: 1, spec: 'pinned.spec.ts', what: 'hub' },
   rooms: { offset: 751, count: 3, spec: 'rooms.spec.ts', what: 'a hub for each test' },

@@ -99,6 +99,10 @@ test('a new link is in sight and ready to copy, a name is not cut beside a long 
     await expect(copy).toBeInViewport({ ratio: 1 });
     await expect(copy).toHaveAccessibleDescription(/not shown again/);
     await expect(share.getByText('Links for people without an account (1)')).toBeVisible();
+    // A deck that a link opens is not called private: not here, and not on Home.
+    await expect(share).toContainText('You can open this deck, and so can anyone with its link.');
+    await expect(share).not.toContainText('Only you');
+    await expect(maria.locator(`[data-deck="${deck.id}"] [data-mark]`)).toHaveAttribute('data-mark', 'link');
     expect(await ask<unknown[]>(maria, 'GET', `presentations/${deck.id}/links`)).toHaveLength(1);
 
     // In Booth's list the title gets shorter, and the name of its owner stays whole.

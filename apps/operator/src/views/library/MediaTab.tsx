@@ -471,7 +471,7 @@ export function MediaTab() {
             </div>
           )}
           {selMay.edit && (
-            <div className="prop-section">
+            <div className="prop-section media-props">
               <div className="prop-section-title">Properties</div>
               {selected.kind !== 'audio' && (
                 <Check
@@ -489,7 +489,7 @@ export function MediaTab() {
               )}
               {!DEMO && canTrimMedia(selected) && (
                 <PropertyRow label="Trim">
-                  <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+                  <div className="row grow" style={{ gap: 6, alignItems: 'center', minWidth: 0 }}>
                     <span className="muted small grow ellipsis">
                       {selected.trim
                         ? `${formatTrimMs(selected.trim.startMs)} – ${formatTrimMs(selected.trim.endMs)}`
@@ -593,7 +593,7 @@ export function MediaTab() {
         storageKey="library-media"
         panels={[
           { id: 'media-bin', content: browserPane },
-          { id: 'media-inspector', size: 286, min: 230, max: 420, content: inspectorPane },
+          { id: 'media-inspector', size: 286, min: 270, max: 420, content: inspectorPane },
         ]}
       />
       {previewing && (

@@ -60,8 +60,11 @@ export type JournalEntry =
       updatedAt: number;
     };
 
-/** One entry as it is kept: `key` is where, `entry.page` the page load that wrote it (absent: an older build). */
-export type StoredDraft = { key: string; entry: JournalEntry & { page?: string } };
+/**
+ * One entry as it is kept: `key` is where, `entry.page` the page load that wrote it (absent: an older build), `entry.by`
+ * the person who was signed in (absent: a PIN, or an older build).
+ */
+export type StoredDraft = { key: string; entry: JournalEntry & { page?: string; by?: string } };
 
 const INDEX_KEY = 'index';
 /**
@@ -97,6 +100,11 @@ const JOURNAL = 'ordo-drafts';
 const LAST_KEY = 'ordo-drafts-last';
 /** Whose drafts these are (design/34 §6): a person in Decks, or nobody in particular (Booth, and PINs). */
 let scope = '';
+/** Who is signed in: Booth keeps everybody's drafts in one place, and a phone may be shared. */
+let author: string | undefined;
+export const setDraftAuthor = (person: string | undefined): void => {
+  author = person;
+};
 const marksKey = () => scoped(MARKS_KEY, scope);
 const lastKey = () => scoped(LAST_KEY, scope);
 
@@ -116,7 +124,7 @@ let page = newPage();
 /** The keys this page has written, so the only ones it removes. */
 let mine = new Set<string>();
 /** What is not written yet, by slot (`<key>#<page>`). `upTo`: remove what was found at the start, nothing newer. */
-type Op = { key: string; page: string; entry: JournalEntry | null; upTo?: number };
+type Op = { key: string; page: string; entry: StoredDraft['entry'] | null; upTo?: number };
 let pending = new Map<string, Op>();
 /** What is on its way into the store. */
 let writing = new Map<string, Op>();
@@ -142,6 +150,7 @@ export function setDraftJournalBackendForTests(next?: DraftStoreBackend, nextMar
   chain = Promise.resolve();
   bypassUnload = false;
   scope = '';
+  author = undefined;
   store = next ?? new JsonStore(JOURNAL);
   marks = nextMarks;
 }
@@ -452,7 +461,7 @@ export function journalPut(key: string, entry: JournalEntry): void {
   if (at !== undefined && entry.updatedAt <= at) mark(slot, entry.updatedAt - 1);
   mine.add(key);
   holdPage();
-  queue(slot, { key, page, entry });
+  queue(slot, { key, page, entry: author ? { ...entry, by: author } : entry });
 }
 
 /** Remove this page's entry (after Save or Discard). One another page wrote stays: nobody answered for it here. */

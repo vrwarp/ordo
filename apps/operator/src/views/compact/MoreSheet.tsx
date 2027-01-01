@@ -1,18 +1,21 @@
 import { DEMO } from '@ordo/client';
 import { APP_VERSION } from '@ordo/protocol';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DemoHost } from '../../components/DemoHost.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { t } from '../../i18n/index.ts';
 import { thisIsPhone } from '../../lib/layout.ts';
 import { KEPT_KEY } from '../../state/copies.ts';
-import { useDeckDrafts } from '../../state/deckDrafts.ts';
+import { askDrafts, useDeckDrafts } from '../../state/deckDrafts.ts';
 import { useLibrary } from '../../state/library.ts';
+import { useLive } from '../../state/live.ts';
 import { usePlaylistOutbox } from '../../state/playlistOutbox.ts';
 import { useSession } from '../../state/session.ts';
 import { guardedLogout } from '../../state/signOut.ts';
+import { useUnsaved } from '../../state/unsaved.ts';
 import { navigate } from '../../useRoute.ts';
 import { AccountHost } from '../account/AccountButton.tsx';
+import { useLeftHere } from './waiting.ts';
 
 const LARGE_TEXT_KEY = 'ordo.compact.largeText';
 const KEEP_AWAKE_KEY = 'ordo.compact.keepAwake';
@@ -52,17 +55,41 @@ export function MoreSheet({ onClose }: { onClose: () => void }) {
   const playlists = useLibrary((s) => s.data.playlists);
   const deckRows = useDeckDrafts((s) => s.rows);
   const planEntries = usePlaylistOutbox((s) => s.entries);
+  const unsaved = useUnsaved((s) => s.items);
+  const left = useLeftHere();
+  const connected = useLive((s) => s.hubConnected);
+  // Whether the hub has said what waits there; undefined: it is being asked.
+  const [asked, setAsked] = useState<boolean>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked again when the hub comes or goes, or somebody signs in
+  useEffect(() => {
+    let gone = false;
+    void askDrafts().then((ok) => !gone && setAsked(ok));
+    return () => {
+      gone = true;
+    };
+  }, [connected, person?.id]);
   const host = typeof location === 'undefined' ? '' : location.host;
 
-  const pendingDecks = Object.keys(deckRows ?? {}).map((id) => ({
+  const onPage = Object.values(unsaved).filter((it) => it.kind === 'presentation');
+  const names = new Map([
+    ...Object.keys(deckRows ?? {}).map((id) => [id, ''] as const),
+    ...Object.entries(left.decks),
+    ...onPage.map((it) => [it.id, it.label] as const),
+  ]);
+  const pendingDecks = [...names].map(([id, name]) => ({
     id,
-    title: presentations.find((p) => p.id === id)?.title ?? 'Untitled deck',
+    title: presentations.find((p) => p.id === id)?.title ?? (name || 'Untitled deck'),
   }));
-  const pendingPlans = Object.entries(planEntries).map(([id, entry]) => ({
-    id,
-    title: playlists.find((p) => p.id === id)?.name ?? entry.draft.name,
-    error: entry.status === 'error' ? entry.error : undefined,
-  }));
+  const pendingPlans = [
+    ...Object.entries(planEntries).map(([id, entry]) => ({
+      id,
+      title: playlists.find((p) => p.id === id)?.name ?? entry.draft.name,
+      error: entry.status === 'error' ? entry.error : undefined,
+    })),
+    ...Object.entries(left.plans)
+      .filter(([id]) => !planEntries[id])
+      .map(([id, title]) => ({ id, title, error: t('more.notSaved') })),
+  ];
   const hasPending = pendingDecks.length > 0 || pendingPlans.length > 0;
 
   return (
@@ -88,7 +115,15 @@ export function MoreSheet({ onClose }: { onClose: () => void }) {
           <section className="compact-more-card" data-more-drafts>
             <h4>{t('more.pendingDrafts')}</h4>
             {!hasPending ? (
-              <p className="muted small">{t('more.noPendingDrafts')}</p>
+              <p className="muted small" data-more-none>
+                {t(
+                  asked
+                    ? 'more.noPendingDrafts'
+                    : asked === undefined
+                      ? 'more.askingDrafts'
+                      : 'more.draftsUnknown',
+                )}
+              </p>
             ) : (
               <>
                 {pendingDecks.map((d) => (

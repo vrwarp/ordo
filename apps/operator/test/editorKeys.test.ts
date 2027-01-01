@@ -11,6 +11,7 @@ import {
   composing,
   historyKey,
   isTypingTarget,
+  editorUndoes,
   keyPlace,
   releaseBackingField,
   slideNavKey,
@@ -43,6 +44,14 @@ const page = (...open: string[]) => ({
 });
 /** The floating Find & replace card: a dialog that is not modal (FindReplaceDialog.tsx). */
 const FIND = '[role="dialog"][data-nonmodal]';
+
+describe('editorUndoes', () => {
+  it('is for a drop-down, which has no undo of its own, and for no field that is typed in', () => {
+    expect(editorUndoes(el('SELECT'))).toBe(true);
+    for (const t of ['INPUT', 'TEXTAREA', 'BUTTON']) expect(editorUndoes(el(t))).toBe(false);
+    expect(editorUndoes(null)).toBe(false);
+  });
+});
 
 describe('keyPlace', () => {
   it('the page itself (after a click on the canvas) gets every shortcut', () => {

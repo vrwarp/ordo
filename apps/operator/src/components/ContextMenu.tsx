@@ -282,6 +282,8 @@ function ContextMenuPanel({
     );
 
   const onKeyDown = (e: KeyEvent<HTMLDivElement>) => {
+    // A side menu is drawn inside this one and has handled its own keys: its lines are not among these.
+    if ((e.target as HTMLElement).closest('[role="menu"]') !== panelRef.current) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();

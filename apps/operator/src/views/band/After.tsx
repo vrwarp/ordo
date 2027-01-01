@@ -2,21 +2,28 @@ import { api } from '@ordo/client';
 import {
   arrangementFor,
   type BandNote,
+  type BandSkip,
   type BandWrong,
   dataOf,
+  decksOf,
+  type Playlist,
+  type PlaylistItem,
   type Presentation,
   type BandTried,
   sameKey,
   songInKey,
+  withSkip,
 } from '@ordo/domain';
 import { BAND_ROUTES, type BandLeft, type BandPlayedRow } from '@ordo/protocol';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { promptDialog } from '../../components/Confirm.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
-import { asChange, openOf } from '../../lib/bandPlan.ts';
+import { asChange, openOf, skipKey, skipsOpen } from '../../lib/bandPlan.ts';
+import { itemTitle } from '../../lib/playlistItems.ts';
 import { putBand, refreshLeft } from '../../services/band.ts';
 import { useBand } from '../../state/band.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
+import { flushPlaylist, updatePlaylistDraft } from '../../state/playlistOutbox.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import './band.css';
 
@@ -51,16 +58,44 @@ export function withFirstOrder(p: Presentation, sections: readonly string[]): Pr
     arrangements: [{ ...first, sectionIds: sections.filter((id) => known.has(id)) }, ...rest],
   };
 }
+/** What a rehearsal skipped of an item, in words: the item, and how many slides of which sections. */
+export function skipText(
+  s: BandSkip,
+  it: PlaylistItem,
+  deck: (id: string) => Presentation | undefined,
+): string {
+  const slides = (which: 'skipped' | 'shown', after: string) => {
+    const ids = (s.slides ?? []).flatMap((x) => x[which]?.map((id) => ({ deck: x.deck, id })) ?? []);
+    if (!ids.length) return '';
+    const sections = ids.flatMap((x) => {
+      const p = deck(decksOf(it).find((d) => d.id === x.deck)?.presentationId ?? '');
+      return p?.kind === 'song'
+        ? (p.sections.find((sec) => sec.slides.some((sl) => sl.id === x.id))?.label ?? [])
+        : [];
+    });
+    const of = sections.length ? ` (${[...new Set(sections)].join(', ')})` : '';
+    return `${ids.length} ${ids.length === 1 ? 'slide' : 'slides'} ${after}${of}`;
+  };
+  return [
+    s.skipped === undefined ? '' : s.skipped ? 'skipped' : 'shown, planned as skipped',
+    slides('skipped', 'skipped'),
+    slides('shown', 'shown, planned as skipped'),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 
 /**
- * What a practice or a service has left to decide (REH-3, AFTER-1): keys, orders and notes that were not the plan's, "wrong
- * here", and notes for everyone. What is probably for good stands first. All of it can be left alone.
+ * What a practice or a service has left to decide (REH-3, AFTER-1): keys, orders and notes that were not the plan's, what a
+ * rehearsal skipped, "wrong here", and notes for everyone. What is probably for good stands first. All of it can be left alone.
  */
 export function AfterDialog({ plan, onClose }: { plan?: string; onClose: () => void }) {
   const all = useBand((s) => s.left);
   const docs = useBand((s) => s.docs);
   const presentations = useLibrary((s) => s.data.presentations);
   const byId = useMemo(() => new Map(presentations.map((p) => [p.id, p])), [presentations]);
+  const playlists = useLibrary((s) => s.data.playlists);
+  const media = useLibrary((s) => s.data.media);
   const [busy, setBusy] = useState(false);
   useEffect(() => void refreshLeft(), []);
   const left = all.filter((l) => !plan || l.plan === plan);
@@ -72,6 +107,15 @@ export function AfterDialog({ plan, onClose }: { plan?: string; onClose: () => v
       .finally(() => setBusy(false));
   };
   const settle = (l: BandLeft, t: BandTried) => tell(l, { settled: [...l.settled, t.item] });
+  const settleSkip = (l: BandLeft, s: BandSkip) => tell(l, { settled: [...l.settled, skipKey(s)] });
+  const planOf = (l: BandLeft) => playlists.find((p) => p.id === l.plan);
+  /** As a change in Playlists, so that what others change is kept. Not saved: the outbox says why, and it stays open. */
+  const keepSkip = async (l: BandLeft, to: Playlist, s: BandSkip, title: string) => {
+    updatePlaylistDraft(to, (p) => withSkip(p, s));
+    if (!(await flushPlaylist(to.id))) return;
+    await settleSkip(l, s);
+    toast(`“${title}” is kept for ${l.name}.`, 'ok');
+  };
 
   const songs = new Set(left.flatMap((l) => [...l.tried, ...l.played].map((t) => t.song)));
   const inThis = (song: string) => songs.has(song);
@@ -84,7 +128,10 @@ export function AfterDialog({ plan, onClose }: { plan?: string; onClose: () => v
     const n = d.gone || d.who !== 'all' ? undefined : (dataOf(d, 'note') as BandNote | undefined);
     return n?.plan && plans.has(n.plan) ? [{ d, n }] : [];
   });
-  const none = !wrong.length && !notes.length && !left.some((l) => openOf(l).length || l.played.length);
+  const none =
+    !wrong.length &&
+    !notes.length &&
+    !left.some((l) => openOf(l).length || skipsOpen(l, planOf(l)).length || l.played.length);
 
   const row = (key: string, title: string, what: string, buttons: ReactNode) => (
     <li key={key} data-left={title}>
@@ -129,7 +176,9 @@ export function AfterDialog({ plan, onClose }: { plan?: string; onClose: () => v
       )}
       {left.map((l) => {
         const open = openOf(l);
-        if (!open.length && !l.played.length) return null;
+        const planned = planOf(l);
+        const skips = skipsOpen(l, planned);
+        if (!open.length && !skips.length && !l.played.length) return null;
         return (
           <section key={l.id} className="after" data-after={l.rehearsal ? 'practice' : 'service'}>
             <div className="row wrap">
@@ -252,6 +301,37 @@ export function AfterDialog({ plan, onClose }: { plan?: string; onClose: () => v
                       </button>
                     )}
                     <button type="button" className="small" disabled={busy} onClick={() => run(settle(l, t))}>
+                      Let go
+                    </button>
+                  </span>,
+                );
+              })}
+              {skips.map((s) => {
+                const it = planned!.items.find((x) => x.id === s.item)!;
+                const deck = (id: string) => byId.get(id);
+                const title = itemTitle(it, {
+                  presentation: deck,
+                  media: (id) => media.find((m) => m.id === id),
+                });
+                return row(
+                  skipKey(s),
+                  title,
+                  skipText(s, it, deck),
+                  <span className="row wrap after-buttons">
+                    <button
+                      type="button"
+                      className="small primary"
+                      disabled={busy}
+                      onClick={() => run(keepSkip(l, planned!, s, title))}
+                    >
+                      Keep for {l.name}
+                    </button>
+                    <button
+                      type="button"
+                      className="small"
+                      disabled={busy}
+                      onClick={() => run(settleSkip(l, s))}
+                    >
                       Let go
                     </button>
                   </span>,

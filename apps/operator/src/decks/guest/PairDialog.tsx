@@ -1,5 +1,7 @@
 import { api, ApiFailure } from '@ordo/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Dialog } from '../../components/Dialog.tsx';
+import { openerFor } from '../../components/dialogEscape.ts';
 import { controller } from '../../services/controller.ts';
 import { presentOnPair } from '../../services/pairShow.ts';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -39,6 +41,14 @@ export function PairDialog({
   const [active, setActive] = useState<ActivePairing[]>([]);
   const [busy, setBusy] = useState(false);
   const launchedRef = useRef(false);
+  // The button it was opened from has the focus again when it closes.
+  const [opener] = useState(() => openerFor());
+  useEffect(
+    () => () => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    },
+    [opener],
+  );
 
   const startLive = useCallback(
     async (pairId: string) => {
@@ -122,34 +132,11 @@ export function PairDialog({
   };
 
   return (
-    <div
-      className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Present on another computer"
-      data-pair-dialog
-      style={{
-        position: 'fixed',
-        inset: 0,
-        display: 'grid',
-        placeItems: 'center',
-        background: 'rgba(15, 23, 42, 0.45)',
-        zIndex: 1000,
-        padding: 20,
-      }}
-    >
-      <div
-        className="card col"
-        style={{ maxWidth: 440, width: '92vw', maxHeight: '90dvh', overflowY: 'auto', gap: 14, padding: 20 }}
-      >
-        <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-          <h3 style={{ margin: 0 }}>Present on another computer</h3>
-          <button type="button" className="ghost small" onClick={onClose}>
-            Close
-          </button>
-        </div>
+    <Dialog title="Present on another computer" onClose={onClose} width={440}>
+      <div className="col" style={{ gap: 14 }} data-pair-dialog>
         <p className="muted small" style={{ margin: 0 }}>
           Open Decks on the room computer, click <b>Open with presentation code</b>, and enter the code below.
+          The button is on the sign-in screen, or at the top of Decks’ home when someone is signed in there.
           You will control “{deckTitle}” from this device while that computer shows the live slides.
         </p>
 
@@ -214,6 +201,6 @@ export function PairDialog({
           </div>
         )}
       </div>
-    </div>
+    </Dialog>
   );
 }

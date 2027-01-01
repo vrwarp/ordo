@@ -91,6 +91,13 @@ export function importReport(
   };
 }
 
+/** The one deck that came in is open: its card has nothing left to offer, and would lie over its slide. */
+export const openedAlone = (
+  report: Pick<ReturnType<typeof importReport>, 'done' | 'ended'>,
+  total: number,
+  openDeck: string | undefined,
+): boolean => total === 1 && report.ended === 1 && !!openDeck && report.done[0]?.deckId === openDeck;
+
 /** What is said when an import whose box was closed is over. */
 export function finishedLine(done: readonly ImportedDeck[], total: number): string {
   if (total > 1) return `Imported ${done.length} of ${total} decks.`;

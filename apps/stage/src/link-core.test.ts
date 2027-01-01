@@ -161,6 +161,33 @@ describe('StageLinkCore', () => {
     core.stop();
   });
 
+  it('the live song gets another order: the slide on screen keeps its section, position and next words', async () => {
+    const { core, hub, last } = setup();
+    await core.start();
+    hub.connect();
+    const s0 = liveAt(0);
+    hub.emit('state', { t: 'live.state', v: 1, seq: s0.seq, state: s0 });
+    const [verse, chorus] = song.sections.map((x) => x.id);
+    let seq = s0.seq;
+    const send = (event: unknown) => {
+      hub.emit('delta', { t: 'live.delta', v: 1, seq: seq + 1, fromSeq: seq, event });
+      seq++;
+    };
+    const arrange = (sections: unknown) => send({ k: 'item.arrange', itemId: 'i0', sections });
+    // A chorus in front of the verse that is up.
+    arrange([chorus, verse, chorus]);
+    expect(last().current).toMatchObject({ text: 'First line\nSecond line', label: 'Verse 1' });
+    expect(last().next).toMatchObject({ text: 'Chorus alpha\nChorus beta', label: 'Chorus' });
+    expect(last().activeCueIndex).toBe(1);
+    // The order changes between a GO and its flip: the slide that comes up is at its new place too.
+    send({ k: 'go', cueIndex: 2, at: Date.now() + 400 });
+    arrange([verse, chorus, verse]);
+    await vi.advanceTimersByTimeAsync(450);
+    expect(last().current).toMatchObject({ text: 'Chorus alpha\nChorus beta', label: 'Chorus' });
+    expect(last().next).toMatchObject({ text: 'First line\nSecond line', label: 'Verse 1' });
+    core.stop();
+  });
+
   it('a malformed delta keeps the last good view and asks the hub for a full state', async () => {
     const { core, hub, last } = setup();
     await core.start();

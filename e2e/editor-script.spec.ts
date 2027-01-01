@@ -12,6 +12,9 @@ import {
 import { portOf } from './ports.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi, login } from './linkhelpers.ts';
+import { closeContextsAfterEach } from './contexts.ts';
+
+closeContextsAfterEach(test);
 
 /**
  * The Lyric Script (design/15 "Lyric Script"; songScript.ts), the desktop default for songs:
@@ -126,6 +129,20 @@ test('Split at cursor and Alt+Enter cut only at the focused caret, never a word 
   expect(broken, 'every word on the slides is a whole word of the song').toEqual([]);
 });
 
+test('Ctrl+Z right after Lines per slide takes the new cut back', async ({ page }) => {
+  const a = await hubApi(PORT);
+  const song = (await (await a.post('import/songselect', { data: { text: SONG } })).json()) as { id: string };
+  await openSong(page, song.id);
+  const lines = page.locator('[data-song-tools="reflow"] select');
+  await lines.focus();
+  await lines.selectOption('1');
+  await expect.poll(async () => texts(await draft(page)).length).toBe(4);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => texts(await draft(page))).toEqual([V1, V2]);
+  await page.keyboard.press('Control+y');
+  await expect.poll(async () => texts(await draft(page)).length).toBe(4);
+});
+
 test('typing and Alt+Enter in a formatted song keep its numbers and bold through Save and a reload', async ({
   page,
 }) => {
@@ -210,4 +227,68 @@ test('Song info, movable Title slide, and Blank step persist through Save and re
   await expect
     .poll(async () => page.locator('[data-arrangement-strip] .song-arr-jump').allTextContents())
     .toEqual(['BLK', 'Title', 'V1', 'V2']);
+});
+
+test('two people in one song: the slide someone else has is locked alone, and says so', async ({
+  page,
+  browser,
+}) => {
+  const a = await hubApi(PORT);
+  const res = await a.post('import/songselect', {
+    data: {
+      text: 'Two at once\n\nVerse 1\nPlaceholder line one\nPlaceholder line two\n\nVerse 2\nPlaceholder line three\nPlaceholder line four\n',
+    },
+  });
+  expect(res.ok(), await res.text()).toBe(true);
+  const song = (await res.json()) as PresentationRec;
+  const [one, two] = slidesOf(song).map((s) => s.id) as [string, string];
+  const field = (p: Page, id: string) => p.locator(`textarea[data-reflow-slide="${id}"]`);
+  const second = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  try {
+    const other = await second.newPage();
+    await openSong(page, song.id);
+    await openSong(other, song.id);
+    await field(other, two).click();
+    await other.keyboard.type('Theirs ');
+    await field(page, one).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' mine');
+
+    // The slide the other person types on: it says who has it, and it alone is locked.
+    await expect(page.locator('[data-slide-holder]')).toHaveText('Someone else is editing', {
+      timeout: 10_000,
+    });
+    await field(page, two).click();
+    const bar = page.locator('[data-lock-held]');
+    await expect(bar).toContainText('Someone else is editing this slide.');
+    await expect(bar.getByRole('button', { name: 'Ask for it' })).toBeVisible();
+    await expect(bar.getByRole('button', { name: 'Take over' })).toBeVisible();
+    await expect(field(page, two)).not.toBeEditable();
+    await expect(field(page, one)).toBeEditable();
+
+    // What changes the whole song leaves their slide as it is.
+    const before = await draft(page);
+    await page.locator('[data-song-tools="reflow"] select').selectOption('1');
+    await expect(page.getByText('Someone else is editing this slide.', { exact: true })).toHaveCount(2);
+    expect(content(await draft(page))).toEqual(content(before));
+
+    // The waiting change is saved from here, and the own slide is typed on again.
+    await page.locator('body').press('Control+s');
+    await expect.poll(async () => (await editorState(page)).dirty).toBe(false);
+    await field(page, one).click();
+    await expect(bar).toHaveCount(0);
+    await page.keyboard.press('End');
+    await page.keyboard.type(' again');
+    await expect.poll(async () => texts(await draft(page))[0]).toContain('again');
+
+    // Both save, and both keep their words.
+    await save(other);
+    await save(page);
+    const stored = (await (await a.get(`presentations/${song.id}`)).json()) as PresentationRec;
+    expect(texts(stored)[0]).toContain('mine');
+    expect(texts(stored)[0]).toContain('again');
+    expect(texts(stored)[1]).toContain('Theirs');
+  } finally {
+    await second.close();
+  }
 });

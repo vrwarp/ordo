@@ -12,7 +12,7 @@ import {
   windowFeatures,
   windowName,
 } from '../lib/screens.ts';
-import { confirmDialog } from '../components/Confirm.tsx';
+import { choiceDialog, confirmDialog } from '../components/Confirm.tsx';
 import { saveSettings, settings, useLibrary } from '../state/library.ts';
 import { noteSavedScreens, useLive } from '../state/live.ts';
 import { toast } from '../state/toasts.ts';
@@ -73,6 +73,10 @@ export const useLaunch = create<LaunchStore>((set) => ({
   dismissManualBanner: () => set({ manualBanner: false }),
 }));
 
+/** The Ordo desktop app (apps/shell): its full-screen windows have no title bar. */
+const inDesktopApp = (): boolean =>
+  typeof navigator !== 'undefined' && /\bElectron\//.test(navigator.userAgent ?? '');
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** What Launch says when pressed before the library (and so the screens) has loaded. */
@@ -107,6 +111,8 @@ export class OutputWindows {
   private urls = new Map<string, string>();
   private watch?: ReturnType<typeof setInterval>;
   private here?: boolean;
+  /** Full screen on the only display was chosen: not asked again until the page is opened again. */
+  private coverOk = false;
   readonly probeTracker: LocalWindowTracker;
 
   private ctl: Controller;
@@ -256,6 +262,30 @@ export class OutputWindows {
     );
   }
 
+  /**
+   * In the desktop app on a computer with one display, full-screen windows lie over Booth: asked first, with small
+   * windows as the way to try things. Answers false when nothing is to be opened.
+   */
+  async mayCover(outputs: readonly Output[], keep = true): Promise<boolean> {
+    if (!inDesktopApp() || this.coverOk || useLaunch.getState().simulated) return true;
+    if (!outputs.some((o) => o.enabled && !(keep && this.isOpen(o.id)))) return true;
+    const screens = await this.screens();
+    if (useLaunch.getState().permission !== 'granted' || screens.length !== 1) return true;
+    const how = await choiceDialog<'cancel' | 'full' | 'small'>({
+      title: 'This computer has one display',
+      text: 'Full-screen windows would cover Booth. Small windows leave it in view.\n\nTo get out of a full-screen window, press Escape, then close it. You can change small windows later in Setup.',
+      cancelValue: 'cancel',
+      choices: [
+        { value: 'cancel', label: 'Cancel' },
+        { value: 'full', label: 'Full screen' },
+        { value: 'small', label: 'Small windows', tone: 'primary', autoFocus: true },
+      ],
+    });
+    if (how === 'small') useLaunch.getState().setSimulated(true);
+    if (how === 'full') this.coverOk = true;
+    return how !== 'cancel';
+  }
+
   private currentScreenInfo(): ScreenInfo {
     const s = window.screen as Screen & { availLeft?: number; availTop?: number };
     return {
@@ -315,6 +345,7 @@ export class OutputWindows {
       }
       if (keep) await this.takeBack();
       if (keep && !(await this.mayTakeOver(outputs))) return;
+      if (keep && !(await this.mayCover(outputs))) return;
       const screens = await this.screens();
       const plan = planLaunch(outputs, screens);
       if (!plan.length) {
@@ -339,7 +370,8 @@ export class OutputWindows {
       useLaunch.setState({ unmatched, screens });
       log('info', `launched ${opened} windows, ${kept} already open (${unmatched.length} need placement)`);
       if (opened || kept) markLaunched(true);
-      if (opened && !isSim) toast('If a screen is not full screen, click it once.', 'info', 5000);
+      if (opened && !useLaunch.getState().simulated)
+        toast('If a screen is not full screen, click it once.', 'info', 5000);
       else if (kept === plan.length)
         toast(kept === 1 ? 'The screen is already open.' : 'Every screen is already open.', 'info');
     } finally {
@@ -356,10 +388,14 @@ export class OutputWindows {
   async relaunch(): Promise<void> {
     if (useLaunch.getState().busy) return;
     if (isSingleScreenBooth(capabilities()) && !useLaunch.getState().simulated) {
-      this.closeAll();
+      // Launch opens the audience only, so only that one closes: a stage opened here stays.
+      const primary = primaryAudienceOutput(settings().outputs);
+      if (primary) this.closeOne(primary.id);
       await this.openAll(false);
       return;
     }
+    // Before anything closes: Cancel leaves the screens as they are.
+    if (!(await this.mayCover(settings().outputs, false))) return;
     // Off the click's own dispatch: opening and closing probe windows (reacquire) inside the input event
     // can leave Chromium's input pipeline waiting (an automated click never completes). Still within the
     // gesture's transient activation, so window.open keeps working.
@@ -387,6 +423,16 @@ export class OutputWindows {
     this.closeAll();
     await sleep(500);
     await this.openAll(false);
+  }
+
+  /**
+   * Relaunch under Stage on a device that opens one screen (a tablet in Booth mode): Launch there is the audience's
+   * alone, so the stage is opened by itself, as Setup's Open does.
+   */
+  async relaunchStage(o: Output): Promise<void> {
+    if (!(await this.mayTakeOver([o]))) return;
+    this.closeOne(o.id);
+    if (this.openOne(o, this.currentScreenInfo(), 0, true)) markLaunched(true);
   }
 
   /** Enabled outputs this page holds no WindowProxy for. */
@@ -602,5 +648,6 @@ export function installOutputWindows(ctl: Controller): OutputWindows {
   });
   ctl.hooks.launch = () => void current?.launch();
   ctl.hooks.relaunch = () => void current?.relaunch();
+  ctl.hooks.relaunchStage = (o) => void current?.relaunchStage(o);
   return current;
 }

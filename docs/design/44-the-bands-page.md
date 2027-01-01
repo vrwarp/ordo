@@ -13,7 +13,8 @@ for both.
 It is called "Band" for now. The name is one constant, `BAND_NAME` in `packages/domain/src/bandName.ts`.
 
 What prepares songs and plans is in Booth: charts, keys, orders, PDFs, "Ready for the band". So is what a service needs: the strip over the
-slides (`BandStrip.tsx`) with the band's place, the crew and the way to rehearse.
+slides (`BandStrip.tsx`) with the band's place, the crew and the way to rehearse. What is told once a service or a rehearsal has ended
+(`services/afterEnd.ts`) belongs to no page: the notice and the window "What was different" come wherever Booth is by then.
 
 ## 2. Who
 

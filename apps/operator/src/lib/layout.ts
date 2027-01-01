@@ -1,4 +1,4 @@
-import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useSyncExternalStore } from 'react';
 import { deviceProfile, type Profile, type ScreenSize, smallScreen } from './capabilities.ts';
 
 /**
@@ -21,11 +21,31 @@ export function layoutFor(capabilityProfile: Profile, compactViewport: boolean):
 /**
  * The layout after a viewport change: regular -> compact waits while the editor is open (an iPad Split View
  * narrowing never unmounts an editor with unsaved edits; it switches at the next navigation, owner question
- * 9); compact -> regular happens at once.
+ * 9) and while someone is in the middle of something (`busy`: `inUse`), since the other layout has other
+ * components and what was typed would go with these; compact -> regular happens at once.
  */
-export function nextLayout(prev: Layout, wanted: Layout, routeName: string): Layout {
-  if (prev === 'regular' && wanted === 'compact' && routeName === 'edit') return 'regular';
+export function nextLayout(prev: Layout, wanted: Layout, routeName: string, busy = false): Layout {
+  if (prev === 'regular' && wanted === 'compact' && (routeName === 'edit' || busy)) return 'regular';
   return wanted;
+}
+
+/** What opens the on-screen keyboard, which takes its height from the page (`interactive-widget` in index.html). */
+const TYPED_IN =
+  'textarea, [contenteditable="true"], input:not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="radio"], [type="range"], [type="reset"], [type="submit"])';
+
+/** A field has the focus, or a window or panel is open ("New song", "Add to playlist"): the page stays as it is. */
+export function inUse(
+  doc: Pick<Document, 'activeElement' | 'querySelector'> | undefined = globalDocument(),
+): boolean {
+  return !!doc && (!!doc.activeElement?.matches?.(TYPED_IN) || !!doc.querySelector('[role="dialog"]'));
+}
+
+/** The keyboard is still on its way out when its field has lost the focus: the page waits this long. */
+const LET_GO_MS = 1000;
+let usedAt = Number.NEGATIVE_INFINITY;
+function usedJustNow(): boolean {
+  if (inUse()) usedAt = Date.now();
+  return Date.now() - usedAt < LET_GO_MS;
 }
 
 /**
@@ -157,8 +177,8 @@ export function startLayout(
 /**
  * The layout of this page, called once at the top of App with the device's capability profile
  * (`deviceProfile('operate')`) and the route's name: it follows the viewport (matchMedia change events),
- * defers regular -> compact while the editor is open (nextLayout), and publishes the result to the store and
- * the document before paint. `looks`: someone who may only look at Booth (`looksOnly`) gets the phone's pages on every
+ * defers regular -> compact while the editor is open or the page is in use (nextLayout), and publishes the
+ * result to the store and the document before paint. `looks`: someone who may only look at Booth (`looksOnly`) gets the phone's pages on every
  * device, since those of the regular layout are for making changes.
  */
 export function useLayout(capabilityProfile: Profile, routeName: string, looks = false): Layout {
@@ -166,8 +186,17 @@ export function useLayout(capabilityProfile: Profile, routeName: string, looks =
   const prev = useCurrentLayout();
   const wanted = looks ? 'compact' : layoutFor(capabilityProfile, compact);
   // The first decision (no main.tsx start, a test) takes the wanted layout as is: deferring is for changes.
-  const layout = state.decided ? nextLayout(prev, wanted, routeName) : wanted;
+  const small = state.decided && prev === 'regular' && wanted === 'compact' && !looks;
+  const layout = state.decided ? nextLayout(prev, wanted, routeName, small && usedJustNow()) : wanted;
   useLayoutEffect(() => applyLayout(layout), [layout]);
+  // Nothing says that a window closed or that a field is gone: look again until the page is free.
+  const [, again] = useReducer((n: number) => n + 1, 0);
+  const waits = small && layout === 'regular' && routeName !== 'edit';
+  useEffect(() => {
+    if (!waits) return;
+    const timer = setInterval(() => !usedJustNow() && again(), 250);
+    return () => clearInterval(timer);
+  }, [waits]);
   return layout;
 }
 
@@ -176,6 +205,7 @@ export function resetLayoutForTests(): void {
   state.layout = 'regular';
   state.decided = false;
   phoneClass = undefined;
+  usedAt = Number.NEGATIVE_INFINITY;
   listeners.clear();
 }
 

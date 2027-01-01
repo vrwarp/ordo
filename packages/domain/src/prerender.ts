@@ -1031,7 +1031,8 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
  * N7 (the same): with charts on, a chart shape with a group other than a pie or doughnut carries `chartLook: 1` while
  * `opts.chartLook` (default `CHART_LOOK_ON`) is on: its bars, axis and legend keys are laid out as PowerPoint does.
  * A chart laid out at PowerPoint's measures (`pptChart`: any but the progress bar) carries `chartPpt: 1` while
- * `opts.chartPpt` (default `CHART_PPT_ON`) is on. An imported text with a raised run or a blank bullet carries
+ * `opts.chartPpt` (default `CHART_PPT_ON`) is on, and `chartFit: 1` with it (key, not version; no switch of its own): a
+ * long name under a column is cut to its band, and the rings of a pie have a colour for each slice. An imported text with a raised run or a blank bullet carries
  * `textPpt: 1` while `opts.textPpt` (default `TEXT_PPT_ON`) is on.
  * Text with a mitred outline carries `textMiter`, the limit it is stroked with (key, not version; no switch).
  */
@@ -1118,8 +1119,10 @@ export function drawnPart(
     if (charts && o.type === 'shape' && o.chart !== undefined) out.chartDraw = 1;
     // N7: a chart laid out as PowerPoint does; off, the layout of before, so the keys differ.
     if (chartLook && o.type === 'shape' && lookedChart(o.chart)) out.chartLook = 1;
-    if (chartPpt && o.type === 'shape' && pptChart(o.chart as Parameters<typeof pptChart>[0]))
+    if (chartPpt && o.type === 'shape' && pptChart(o.chart as Parameters<typeof pptChart>[0])) {
       out.chartPpt = 1;
+      out.chartFit = 1;
+    }
     // 0.18 ET6: a chart drawn with its own shadow; without the switch its shadow is not drawn, so the keys differ.
     if (progressLook && o.type === 'shape' && o.chart !== undefined && o.shadow !== undefined)
       out.chartShadow = 1;

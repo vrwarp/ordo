@@ -1,10 +1,19 @@
 import { demoWithoutHub } from '@ordo/client';
-import { type Look, type Media, type Output, type Presentation, type Slide, shownLook } from '@ordo/domain';
+import {
+  type LiveState,
+  type Look,
+  type Media,
+  type Output,
+  type Presentation,
+  type Slide,
+  shownLook,
+} from '@ordo/domain';
 import type { OutputHealthEntry } from '@ordo/protocol';
+import { propsModel } from '@ordo/renderer/props.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { Icon } from '../../components/Icons.tsx';
-import { useMediaLookup } from '../../hooks.ts';
+import { useHubNow, useMediaLookup } from '../../hooks.ts';
 import { dotTitle, outputDot } from '../../lib/health.ts';
 import { onAirBackground } from '../../lib/lookPreviews.ts';
 import { navigate } from '../../useRoute.ts';
@@ -26,8 +35,12 @@ function PvVideo({ stream }: { stream?: MediaStream }) {
   return <video ref={ref} muted playsInline autoPlay width={320} height={180} />;
 }
 
-/** The slide on the screens drawn here, for a window that is connected and sends no picture (a service without the hub). */
+/**
+ * The slide on the screens drawn here, for a window that is connected and sends no picture (the stage; every screen in a
+ * service without the hub), with the clock, timers, message and logo the service shows now.
+ */
 function PvLiveThumb({
+  state,
   look,
   presentation,
   slide,
@@ -37,6 +50,7 @@ function PvLiveThumb({
   bgOverride,
   looping,
 }: {
+  state: LiveState;
   look?: Look;
   presentation: Presentation;
   slide: Slide;
@@ -48,23 +62,51 @@ function PvLiveThumb({
   /** It plays in a loop (design/37): the Stage and the lower thirds do not show its words. */
   looping?: boolean;
 }) {
+  const { logoMediaId, timeZone, clock24h } = useLibrary((s) => s.data.settings.general);
+  const now = useHubNow();
+  const propsNow =
+    look && propsModel(state, look, { now, timeZone, clock24h, ...(logoMediaId ? { logoMediaId } : {}) });
+  const propsKey = propsNow?.key;
   const [url, setUrl] = useState<string | undefined>();
+  const asked = useRef(0);
+  const drawn = useRef<{ n: number; url?: string }>({ n: 0 });
+  useEffect(
+    () => () => {
+      const { url: last } = drawn.current;
+      drawn.current = { n: Number.POSITIVE_INFINITY };
+      if (last) URL.revokeObjectURL(last);
+    },
+    [],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `propsKey` changes whenever what `propsNow` draws does
   useEffect(() => {
-    let alive = true;
-    if (look) {
-      const onAir = { mediaId: bgMediaId, override: bgOverride };
-      const job = {
-        ...lookPreviewJob({ look, presentation, slide, next, media, width: 480, onAir }),
-        ...(looping ? { presentationKind: 'loop' as const } : {}),
-      };
-      void thumbs.get(job).then((u) => {
-        if (alive && u) setUrl(u);
-      });
-    }
-    return () => {
-      alive = false;
+    if (!look) return;
+    const onAir = { mediaId: bgMediaId, override: bgOverride };
+    const job = {
+      ...lookPreviewJob({
+        look,
+        presentation,
+        slide,
+        next,
+        media,
+        width: 480,
+        onAir,
+        propsNow,
+        ...(logoMediaId ? { logoMediaId } : {}),
+      }),
+      ...(looping ? { presentationKind: 'loop' as const } : {}),
     };
-  }, [look, presentation, slide, next, media, bgMediaId, bgOverride, looping]);
+    // Not kept with the thumbnails: a running timer makes another picture every second. An older one never
+    // replaces a newer one, and one that took longer than a second still shows.
+    const n = ++asked.current;
+    void thumbs.draw(job).then((blob) => {
+      if (!blob || n < drawn.current.n) return;
+      const { url: last } = drawn.current;
+      drawn.current = { n, url: URL.createObjectURL(blob) };
+      setUrl(drawn.current.url);
+      if (last) URL.revokeObjectURL(last);
+    });
+  }, [look, presentation, slide, next, media, bgMediaId, bgOverride, looping, propsKey]);
 
   if (!url) return null;
   return (
@@ -170,6 +212,7 @@ export function ProgramView() {
           {!p?.stream &&
             (h?.connected && shown ? (
               <PvLiveThumb
+                state={state}
                 look={look}
                 {...((look?.kind === 'stage' && wordless) || shown)}
                 next={look?.kind === 'stage' && wordless ? undefined : next?.slide}

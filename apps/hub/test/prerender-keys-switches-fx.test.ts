@@ -318,7 +318,9 @@ describe('N7: CHART_LOOK_ON (default on) in the sig and the keys task', () => {
   });
 
   it('CHART_PPT_ON (default on) marks every chart, and off is a key of its own', async () => {
-    expect(sigMarks(pieChart(), { adjWide: false })).toEqual({ drawn: ['chartDraw', 'chartPpt'] });
+    expect(sigMarks(pieChart(), { adjWide: false })).toEqual({
+      drawn: ['chartDraw', 'chartFit', 'chartPpt'],
+    });
     const run = (o: { chartPpt?: false }) => {
       const s = pieChart();
       return prerenderKeysTask({ slides: [{ slideId: s.id, standIn: s, media: {} }], fonts: [], ...o })

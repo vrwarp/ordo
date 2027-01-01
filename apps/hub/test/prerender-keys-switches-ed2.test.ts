@@ -53,7 +53,7 @@ describe('PROGRESS_LOOK_ON in the key rows', () => {
     expect(sigMarks(chartOf(true), { ...sw, progressLook: false })).toEqual({ drawn: ['chartDraw'] });
     expect(sigMarks(chartOf(false), sw)).toEqual({ drawn: ['chartDraw'] });
     expect(sigMarks(chartOf(true), {})).toEqual({
-      drawn: ['chartDraw', 'chartLook', 'chartPpt', 'chartShadow'],
+      drawn: ['chartDraw', 'chartFit', 'chartLook', 'chartPpt', 'chartShadow'],
     });
   });
   it('the keys task keys without the shadow when told the switch is off', () => {

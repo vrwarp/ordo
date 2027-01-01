@@ -109,6 +109,8 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
     requestScrollToPlaylistItem(items.length === 0 ? 0 : at);
   };
 
+  // Pressed here or in Playlists, and not up yet: another playlist can still be picked and go live in its place.
+  const going = useLive((s) => !!op.playlist && s.goingLive === op.playlist.id);
   const handleGoLive = async (by?: Room['usual'], rehearse = false) => {
     if (!op.playlist) return;
     await flushPlaylist(op.playlist.id);
@@ -117,7 +119,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
   // In a church with rooms, who runs the service this time (design/39 §4); the click takes what is usual here.
   const room = useThisRoom();
   const goLiveMenu = (e: React.MouseEvent) => {
-    if (room && items.length)
+    if (room && items.length && !going)
       openContextMenu(
         e,
         [
@@ -248,6 +250,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
         {...(op.playlist ? { playlist: op.playlist } : {})}
         {...(names ? { names } : {})}
         ran={op.live ? ranWords(live, it.id, lib.settings.general) : ''}
+        running={op.live}
         isLive={op.live && i === liveItem}
         unsaved={it.kind === 'presentation' && Boolean(unsavedItems[`pres:${it.presentationId}`])}
         leading={<DragHandle label="Drag to reorder" disabled={op.live} {...sort.handle(i)} />}
@@ -348,26 +351,33 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
             <button
               type="button"
               className="primary tactical-btn btn-golive"
-              disabled={items.length === 0}
+              disabled={going || items.length === 0}
+              aria-busy={going || undefined}
               title={
-                items.length === 0
-                  ? 'Add an item first'
-                  : room
-                    ? `Go live in ${room.name}. Right-click to choose who runs the service.`
-                    : undefined
+                going
+                  ? undefined
+                  : items.length === 0
+                    ? 'Add an item first'
+                    : room
+                      ? `Go live in ${room.name}. Right-click to choose who runs the service.`
+                      : undefined
               }
               onContextMenu={goLiveMenu}
               onClick={() => void handleGoLive()}
             >
               <Icon name="live" size={13} />
-              {room ? `Go live in ${room.name}` : 'Go live with this playlist'}
+              {going
+                ? 'Getting ready to go live…'
+                : room
+                  ? `Go live in ${room.name}`
+                  : 'Go live with this playlist'}
             </button>
           )}
           {!op.live && band && (
             <button
               type="button"
               className="tactical-btn"
-              disabled={items.length === 0}
+              disabled={going || items.length === 0}
               title="The charts and the stage follow. The audience’s screens stay as they are, and it does not count as played."
               onClick={() => void handleGoLive(undefined, true)}
               data-rehearse
@@ -432,6 +442,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
             }
             addLabel={op.live ? (replacing ? 'Replace with this' : 'Add to this service') : undefined}
             only={op.live && replacing ? 'presentation' : undefined}
+            inService={op.live}
           />
         </div>
       )}

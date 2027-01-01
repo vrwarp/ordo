@@ -11,6 +11,7 @@ import type {
   ToRenderPicture,
 } from './picture-contract.ts';
 import type { BuildPart } from './parts.ts';
+import type { BannerWords } from './plan.ts';
 import type { PropsModel } from './props.ts';
 import { standInFields } from './text/metricFamilies.ts';
 
@@ -302,7 +303,15 @@ export type AssetJob =
       /** Re-draw of a key the renderer holds: it replaces the held copy in place (no flip). */
       refresh?: boolean;
     }
-  | { kind: 'lowerThird'; layer: number; key: string; text: string; look: Look }
+  | {
+      kind: 'lowerThird';
+      layer: number;
+      key: string;
+      text: string;
+      look: Look;
+      /** The words it is drawn above (`LowerThirdDesc.words`). Absent: in its usual place. */
+      words?: BannerWords;
+    }
   | {
       kind: 'props';
       layer: number;

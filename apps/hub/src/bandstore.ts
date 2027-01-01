@@ -226,7 +226,7 @@ export class BandStore {
     return rows
       .filter((r) => !r.rehearsal || r.at > now - TRIED_KEPT_MS)
       .map((r) => {
-        const { played, tried } = JSON.parse(r.json) as BandRecord;
+        const { played, tried, skips } = JSON.parse(r.json) as BandRecord;
         return {
           id: r.service_id,
           plan: r.playlist_id,
@@ -235,6 +235,7 @@ export class BandStore {
           rehearsal: !!r.rehearsal,
           played,
           tried,
+          ...(skips ? { skips } : {}),
           settled: JSON.parse(r.settled) as string[],
         };
       });

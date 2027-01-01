@@ -143,6 +143,8 @@ export const PAGES = {
   find: chunk('./views/live/FindDialog.tsx', () =>
     import('./views/live/FindDialog.tsx').then((m) => m.FindDialog),
   ),
+  /** "What was different", over any page once a service or a rehearsal has ended (services/afterEnd.ts). */
+  after: chunk('./views/band/After.tsx', () => import('./views/band/After.tsx').then((m) => m.AfterDialog)),
   /** The library's music playlists (design/41). */
   music: chunk('./views/library/MusicTab.tsx', () =>
     import('./views/library/MusicTab.tsx').then((m) => m.MusicTab),
@@ -182,6 +184,7 @@ export const REGULAR_PAGES: Record<Profile, readonly PageName[]> = {
     'import',
     'trash',
     'find',
+    'after',
     'media',
     'music',
     'newSong',

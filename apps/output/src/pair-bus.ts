@@ -2,6 +2,12 @@ import type { BusEndpoint } from '@ordo/client';
 import { API_PREFIX, type FallbackMessage } from '@ordo/protocol';
 
 /**
+ * The speaker's core speaks every 2 s. After this long without a word the poll may wait on a connection that is gone,
+ * which a browser can do for minutes after the network is back: it is asked again. So is a reply that gets no answer.
+ */
+const QUIET_MS = 8000;
+
+/**
  * Fallback-bus endpoint for a paired room computer (`?pair=<id>`).
  * Long-polls `/api/v1/pair/<id>/events` for messages from the speaker's Decks core and POSTs
  * replies (`fallback.ready`, `health`, or clicker keys) to `/api/v1/pair/<id>/reply`.
@@ -28,6 +34,7 @@ export class PairEndpoint implements BusEndpoint {
     while (!this.closed) {
       const ac = new AbortController();
       this.abort = ac;
+      const late = setTimeout(() => ac.abort(), QUIET_MS);
       try {
         const res = await fetch(
           `${API_PREFIX}/pair/${encodeURIComponent(this.pairId)}/events?after=${this.seq}`,
@@ -49,8 +56,12 @@ export class PairEndpoint implements BusEndpoint {
         }
       } catch {
         if (this.closed) return;
+        // A speaker who says nothing is no failure: what they say next is not to wait.
+        if (ac.signal.aborted) continue;
         await new Promise((r) => setTimeout(r, backoff));
         backoff = Math.min(3000, backoff * 2);
+      } finally {
+        clearTimeout(late);
       }
     }
   }
@@ -71,6 +82,7 @@ export class PairEndpoint implements BusEndpoint {
           credentials: 'same-origin',
           headers: { 'content-type': 'application/json', 'x-ordo': '1' },
           body,
+          signal: AbortSignal.timeout(QUIET_MS),
         });
         if (res.status === 404 && !this.closed) {
           this.close();

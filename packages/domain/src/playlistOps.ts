@@ -110,8 +110,12 @@ export function copiedPlaylist(
 
 /** An item for another service, as `copiedPlaylist` has it. */
 export function copiedItem<T extends PlaylistItem>(it: T): T {
-  const { skipped: _s, ...rest } = withNewIds(it) as T & { skipped?: boolean };
-  return mapDecks(rest as T, (d) => {
+  const copy = withNewIds(it) as PlaylistItem;
+  delete copy.skipped;
+  // What Go live worked out for that service (`withCarried`). The actions of a trigger somebody set, and they stay.
+  if (copy.kind === 'header') delete copy.actions;
+  if (copy.kind === 'loop') delete copy.music;
+  return mapDecks(copy as T, (d) => {
     const { hiddenSlides: _h, ...deck } = d;
     return deck as typeof d;
   })!;

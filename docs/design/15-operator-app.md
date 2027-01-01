@@ -234,7 +234,7 @@ reducer events. Keyboard, Stream Deck and MIDI dispatch the same actions.
 | `TopBar`       | Warnings on the left, the clock with ON AIR / Not live, End service (off with no service), Launch; the Audience and Stage lamps are the nav's (`OutputLamps`), on every page                                                                   |
 | `PlaylistPane` | Virtualized list; drag to reorder when not live                                                                                                                                                                                                |
 | `SlideGrid`    | Sections as headed groups following the arrangement; thumbnails from the thumbnail worker; live and armed markers; click to select, double-click to GO; hidden PowerPoint slides dimmed with a `hidden` tag and still clickable (design/27 §9) |
-| `ProgramView`  | One `<video>` per output fed by WebRTC, one large and the others small; without a picture from a connected window, the slide it should show, drawn here                                                                                        |
+| `ProgramView`  | One `<video>` per output fed by WebRTC, one large and the others small; without a picture from a connected window, the slide it should show, drawn here with the clock, timers, message and logo on air                                        |
 | `StageTools`   | Tabs: message with recent and saved ones, timers (the stage timer first; its time is on the tab), banner and logo, notes of the live and the next slide                                                                                        |
 | `LayerBar`     | Clear layer menu with the number of layers on, media transport and Stop audio, lighting presets, volume, Blank slide, Clear all. No button moves when the state changes: words that change keep the width of the longest (`.steady-label`)     |
 
@@ -303,7 +303,9 @@ tapped button; `openerFor`, `trackPresses`). The regular layout's dialog and mar
 2. The app requests `window.getScreenDetails()` (Window Management API permission,
    remembered per origin). For each enabled output it finds the screen matching the saved
    `ScreenRef` by label, then by position; unmatched outputs open on the primary screen
-   and show a placement dialog.
+   and show a placement dialog. In the desktop app (`apps/shell`) on a computer with one display, full-screen windows
+   would cover Booth, so Launch, Relaunch and Setup's Open first ask (`mayCover`: small windows, full screen, or Cancel).
+   Small windows are then the setting of Setup; full screen is asked once for each opening of the page.
 3. `window.open(outputUrl + '?token=…', 'ordo-out-' + k, 'popup,left=…,top=…,width=…,height=…')`
    with the screen's bounds. The handle stays on the main thread (open, close, focus only).
    The host calls `offerPort(win, origin, outputId)` and transfers its end into the core, which
@@ -313,7 +315,8 @@ tapped button; `openerFor`, `trackPresses`). The regular layout's dialog and mar
    `window.postMessage` is handed to the core alongside, for a window that never takes a port.
 4. The output, on load, calls `requestFullscreen({ screen })` for its screen. Chrome
    allows this on a window opened by a gesture.
-5. Relaunch closes every handle, waits 500 ms, and repeats.
+5. Relaunch closes every handle, waits 500 ms, and repeats. A tablet in Booth mode opens one screen with Launch and
+   Relaunch, the first audience screen; Relaunch under Stage in the top bar opens the stage there (`relaunchStage`).
 6. Stage opens the same way with the stage origin.
 
 Window names are stable so a reload of the operator can re-acquire windows by opening
@@ -352,6 +355,10 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   per-document Settings drafts (sharing `surfaces` across Stage messages, Stream Deck and MIDI), and
   `playlistOutbox.ts` runs debounced playlist flushes outside component life cycles so an unmount or failed `PUT`
   retains the draft. Undoing back to `base` clears `dirty` structurally (`lib/jsonEqual.ts`).
+  A deck without unsaved changes is asked of the hub again when its editor opens. The one this page had open last
+  (left for another page, such as Decks' Practice) goes on as it was left, with its undo steps, selection and open text box,
+  when the hub still has the version it was made from (`loadPresentation`'s `held`); one that somebody else saved
+  meanwhile is shown as saved.
 - **Ambient shell indicators and non-editor views.** Every non-editor view (`Library`, `Playlists`, `PreviewsView`,
   `Live`) strictly reads the saved hub version and marks items that have a background editor draft with an `unsaved`
   tag (or a banner in `PreviewsView` linking to the editor). Whenever visible unsaved drafts exist, `Nav.tsx`
@@ -403,6 +410,8 @@ of an ended session or a lock too, where the Shell stays mounted.
   nobody may be there to answer (a hub update, signing out: `markBypassBeforeUnload`); and, for the service alone, a reload at
   a button of the page that says so (`reloadKnowingly`: "Reload page" of a red state, "Go to …" after "… is still live").
   Unsaved work is asked about at those buttons as before.
+- **"Sign out" asks too** ("Sign out during the service?", `state/signOut.ts`), on the same pages: the screens keep their slide,
+  but nobody can change it until someone signs in again. A phone and an edit-profile device are not asked.
 - **A browser asks only on a page somebody has used** (a click or a key since it loaded), and in its own words: the page cannot
   say why.
 - **The Electron shell** has no question of its own and would keep the window open without a word, so it asks ("Leave this
@@ -487,6 +496,8 @@ cells in place of the shape fields).
   'Slide Canvas' switches): the sections as cards, each slide's words in a field, the arrangement's steps,
   chords and notes, and the screen previews beside them; 'Song info' has the fields of the Presentation panel's
   song section (`SongInfoFields.tsx`), and a slide's right-click menu is the slide list's (`slideMenu.ts`).
+  A slide someone else is editing (design/31 W4) is named so and is locked alone; opened, it has the bar with
+  'Ask for it' and 'Take over'. A change, an undo or a redo that would touch it is refused.
   A field shows the slide's lyric object's own stored
   text (`scriptText`: its `lyricObjectId`, else its first text box), never `firstText`, which writes
   automatic numbers and bullets into the text for bands and labels; it writes through the same `editText` as
@@ -524,6 +535,15 @@ cells in place of the shape fields).
   the outline and the shadow and marks `style.outline` and `style.shadow` (Clean also takes a glow, a box and a
   gradient off, as the look "Clean" does, and marks those), and a tile of the Object panel's Text
   look marks every field a look sets (`LOOK_FIELDS`), so the next theme keeps exactly what was chosen.
+- A theme saved with another text style or lyric box, or restored from its history, is offered to the songs that
+  use it (`state/themeOffers.ts`, `views/library/ThemeOffer.tsx`, over the theme's picture; a new name or "New
+  text boxes" offers nothing). It counts the songs (`kind: 'song'`, not decks) that Apply would change. "Update"
+  (`themeSongs.ts` `updateSongs`) takes them one after the other: `withTheme` runs Apply through the same steps as
+  `change()`, and the save carries the song's `rev`, so a newer version is never overwritten. A song that is view
+  only, has an unsaved draft on this page, or has a slide held by someone is left as it is and named, with Try
+  again; when the hub does not answer, the rest is left too. Each song's history has the version before. A
+  running service keeps the versions it began with (ADR 0034). The offer lasts until it is answered or the page is
+  closed.
 - The canvas-first top bar's Background (beside + Text, + Picture, + Video and Shapes) is the Slide panel's
   'Replace…' for this slide (`replaceBackgroundWith(slide, media, 'slide')`, one undo step, the picker asks
   for media with a known size): on a slide imported from PowerPoint its bottom background shapes go and its
@@ -625,7 +645,13 @@ cells in place of the shape fields).
   floating bar type and format through; when inline editing ends (Escape, a click away) and that field
   still has the focus, it is blurred (`releaseBackingField`), so the next ArrowRight nudges the box, Delete
   deletes it and Escape drops the selection, instead of moving an invisible caret or deleting letters
-  nobody sees. The backing field sits on the stage at the caret (`caretOnSlide` × the stage scale, turned
+  nobody sees. While a text box is typed in, Tab and Shift+Tab go to the slide's next and previous text box that
+  can be typed in (`tabTyping`: in the order of the stack, from the last to the first again; locked boxes are passed
+  over; the caret after the box's words, so that nothing written is replaced), also with the Object panel open; the
+  slide's only text box stays the one typed in. So the keys never go to a control beside the slide (Decks' speaker
+  notes) while the caret blinks in the words. A table's cell keeps its own Tab ("Table editing"), and in Decks a list
+  (indent) and an offered verse (take it) have the key first. Escape ends the typing, and Tab then goes from control
+  to control, as it does with a box only selected. The backing field sits on the stage at the caret (`caretOnSlide` × the stage scale, turned
   with its box), so an input method's candidate window opens by the text being typed. Keys an input method
   is composing with (Chinese, Japanese, Korean: `isComposing`, or key code 229) are its own in every editor
   key handler (`composing`, editorKeys.ts: the inline editor, the backing field, the Object panel's text
@@ -1150,7 +1176,8 @@ _A table (`ShapeObject.table`, design/27 M9) is edited cell by cell (`SlideCanva
   type.' ('Click a cell to edit its text (double-click on the slide).' with a mouse). Both also have 'Borders' (`TableBordersPopover.tsx`: the selected
   cells', one cell's own, or the whole table's with none selected); the section adds the alignment, 'Cell padding'
   (every side by the same step, so sides that differ keep their differences), 'Header row' and 'Banded rows' (on
-  while the rows have the fills the tick paints; off takes only those off) and even columns and rows. Columns and
+  while the rows have the fills the tick paints; off takes only those off; the bands are dark under light words and light under
+  dark ones, and the header's words are light on its blue) and even columns and rows. Columns and
   rows are resized and moved on the canvas (`TableCanvasOverlay.tsx`). Not built: table styles.
 - **0.16.0 table tools** (`TABLE_MENUS_ON`, `TABLE_HANDLES_ON`, `TABLE_PANEL_ON`): one command model
   (`tableCommands.ts`) serves the bar, the right-click menu, the handles and the section: Insert (row above/below,
@@ -1354,7 +1381,9 @@ ungroup), Find… and 'Version N' (`components/Menu.tsx`: 44 px items, closed by
 outside or Escape, nothing on hover; its list is portalled to the body so no scrolling panel clips it, and with
 it open Tab or the Down arrow on the trigger goes to its first item, the arrows, Home and End move between the
 items, and Tab past the last closes it and goes on from the trigger; the focus moving to another control closes
-it, and a click on its padding or a disabled item leaves the focus on the list). While an object is selected its keyboard-only actions (nudge with a
+it, and a click on its padding or a disabled item leaves the focus on the list). Where the row is wider than the
+screen (an upright tablet, half a screen) Booth's goes sideways under a finger, and the edge with more behind it
+fades out; a button that the keys focus comes into view (`views/editor/page/sideScroll.ts`; owner, 2026-12-31). While an object is selected its keyboard-only actions (nudge with a
 1/10/50 px step, edit text, deselect) float in a bar just above or below it, clear of its anchors and
 rotate handle, or at the pane edge away from a box that fills the slide (`objectToolsSpot` in
 `touchGeometry.ts`); the bar overlays the pane, so the stage never moves when a selection starts. A mouse
@@ -1617,7 +1646,9 @@ capability profile (`deviceProfile('operate')`, never the session's profile: the
 device the edit profile) is not `full` and `matchMedia('(max-width: 699px), (max-height: 499px)')`
 matches, `regular` otherwise; the booth computer never gets it, whatever its window or PIN. `useLayout` runs
 once at the top of `App` and follows the viewport, except that a change from regular to compact waits
-while the editor is open (an iPad Split View narrowing switches at the next navigation); compact to
+while the editor is open (an iPad Split View narrowing switches at the next navigation), and while a field
+has the focus or a dialog or panel is open (an Android tablet's keyboard in landscape takes the page under
+500 px; the other layout would drop what was typed), until a second after that ends; compact to
 regular is immediate. `main.tsx` decides it before the first render (`startLayout`), so the sign-in
 screen is compact from its first paint. The compact layout sets `html[data-layout="compact"]` (removed
 on the regular layout) and is on `window.__ordo.layout`. The **phone class** (`isPhone`) is an edit-

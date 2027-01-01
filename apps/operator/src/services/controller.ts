@@ -2,7 +2,7 @@ import type { Presentation } from '@ordo/domain';
 import { apiRoom, type ClientMessageBody, Emitter, type RtcSignalIn } from '@ordo/client';
 import type { WeekendAnswer } from '../core/protocol.ts';
 import type { SavedHere } from '../core/waiting.ts';
-import type { ItemBand, LiveEvent, LiveState, ResolvedPlaylist, Take, TimerSpec } from '@ordo/domain';
+import type { ItemBand, LiveEvent, LiveState, Output, ResolvedPlaylist, Take, TimerSpec } from '@ordo/domain';
 import { settleTextEdits } from '@ordo/live-state';
 import { APP_VERSION, BYE_ACCESS, type OutputHealthEntry } from '@ordo/protocol';
 import type { Action } from '@ordo/surfaces';
@@ -27,6 +27,7 @@ import {
 import { saveSettingsFields } from '../state/settingsDrafts.ts';
 import { errorText, toast } from '../state/toasts.ts';
 import { rememberMessage, useUi } from '../state/ui.ts';
+import { navigate } from '../useRoute.ts';
 import { deviceProfile } from '../lib/capabilities.ts';
 import { RecoveringGate } from '../lib/recovering.ts';
 import { holdBakesForGoLive } from './bakeHold.ts';
@@ -57,9 +58,14 @@ const SUPERVISION_MS = 500;
 const ASK_WITHIN_MS = 3000;
 const ASK_AGAIN_MS = 10_000;
 
+/** What "Show logo" says, by any button or key, before a logo is chosen. */
+export const NO_LOGO_TEXT = 'No logo is chosen yet, so nothing changed on the screens.';
+
 type Hooks = {
   launch?: () => void;
   relaunch?: () => void;
+  /** Relaunch under Stage on a device that opens one screen (services/outputs.ts). */
+  relaunchStage?: (o: Output) => void;
   onHealth?: (h: Record<string, OutputHealthEntry>) => void;
   onRtc?: (m: RtcSignalIn) => void;
   onPair?: (m: RtcSignalIn) => void;
@@ -158,8 +164,9 @@ export class Controller {
           });
         else if (e.k === 'endedUsed')
           useLive.setState({ endedUsed: e.open ? { playlist: e.playlist } : undefined });
-        else if (e.k === 'goLiveError') useLive.setState({ goLiveError: e.reason });
-        else if (e.k === 'goLivePrepare') useLive.setState({ goLivePrepare: e.p });
+        else if (e.k === 'goLiveError') useLive.setState({ goLiveError: e.reason, goingLive: undefined });
+        else if (e.k === 'goLivePrepare')
+          useLive.setState({ goLivePrepare: e.p, ...(e.p ? {} : { goingLive: undefined }) });
         else if (e.k === 'offlineCheck')
           useLive.setState((s) => ({
             offlineChecks: { ...s.offlineChecks, [e.result.playlistId]: e.result },
@@ -188,6 +195,8 @@ export class Controller {
       c.on('ready', ({ generation, restart }) => {
         this.hooks.onCore?.();
         if (restart) {
+          // What it was getting ready went with it.
+          useLive.setState({ goingLive: undefined, goLivePrepare: undefined });
           log('warn', `operator core recovered (generation ${generation}); state restored, ports re-offered`);
           toast('ordo restarted a part of itself. Nothing was lost.', 'warn', 6000);
         }
@@ -356,6 +365,16 @@ export class Controller {
       case 'relaunchOutputs':
         this.hooks.relaunch?.();
         return;
+      case 'logo':
+        // The screens would stay as they are while Booth says that the logo is up.
+        if (this.noLogoToShow()) {
+          toast(NO_LOGO_TEXT, 'warn', 8000, {
+            label: 'Choose a logo',
+            run: () => navigate('#/settings/general'),
+          });
+          return;
+        }
+        break;
       case 'audioMute':
         void this.toggleMute();
         return;
@@ -371,6 +390,17 @@ export class Controller {
     }
     this.core.action(a, source);
   };
+
+  /** The logo is asked for and none is chosen, by the rule of the screens (apps/output props-layer.ts). */
+  private noLogoToShow(): boolean {
+    const { loaded, data } = useLibrary.getState();
+    return (
+      loaded &&
+      this.state.mode === 'live' &&
+      !this.state.props.logo &&
+      !(data.settings.general.logoMediaId ?? this.state.resolved?.logoMediaId)
+    );
+  }
 
   private call(name: CallName, ...args: unknown[]): void {
     if (this.role !== 'operate') return;
@@ -430,7 +460,8 @@ export class Controller {
   }
   /** `replaces`: the running playlist this one takes the place of; without it the hub refuses while another is live. */
   goLive(playlistId: string, replaces?: string): void {
-    useLive.setState({ goLiveError: undefined });
+    useLive.setState({ goLiveError: undefined, goingLive: playlistId });
+    useUi.setState({ selectedPlaylistId: playlistId });
     this.call('goLive', playlistId, replaces);
     this.holdBakes();
   }
@@ -445,7 +476,8 @@ export class Controller {
   }
   /** Go live from this PC with the hub unreachable (after the operator confirmed; design/17), or `alone` by choice (design/39 §4). */
   goLiveLocal(playlistId: string, alone = false): void {
-    useLive.setState({ goLiveError: undefined });
+    useLive.setState({ goLiveError: undefined, goingLive: undefined });
+    useUi.setState({ selectedPlaylistId: playlistId });
     this.call('goLiveLocal', playlistId, alone);
     this.holdBakes();
   }

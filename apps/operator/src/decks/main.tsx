@@ -12,15 +12,10 @@ import '../ipad.css';
 import '../pro-ui.css';
 import './decks.css';
 import './look.css';
-import { lazy, Suspense } from 'react';
 import { DecksApp } from './App.tsx';
+import { DropoffPage, PairPresentPage } from './pages.tsx';
 import { dropoffLink, isPairHash, sharedLink } from './route.ts';
 import { SharedDeck } from './SharedDeck.tsx';
-
-const DropoffPage = lazy(() => import('./guest/DropoffPage.tsx').then((m) => ({ default: m.DropoffPage })));
-const PairPresentPage = lazy(() =>
-  import('./guest/PairPresentPage.tsx').then((m) => ({ default: m.PairPresentPage })),
-);
 
 /** Decks' entry (design/31 W1): the second front door of this source tree, beside src/main.tsx (Booth). */
 installGlobalErrorLog();
@@ -39,30 +34,8 @@ const mount = async () => {
   if (!standalone) await finishForgetting();
   const root = createRoot(document.getElementById('root')!);
   if (link) root.render(<SharedDeck {...link} />);
-  else if (dropoff)
-    root.render(
-      <Suspense
-        fallback={
-          <div className="center">
-            <span className="muted">Opening drop-off…</span>
-          </div>
-        }
-      >
-        <DropoffPage {...dropoff} />
-      </Suspense>,
-    );
-  else if (pair)
-    root.render(
-      <Suspense
-        fallback={
-          <div className="center">
-            <span className="muted">Opening…</span>
-          </div>
-        }
-      >
-        <PairPresentPage />
-      </Suspense>,
-    );
+  else if (dropoff) root.render(<DropoffPage {...dropoff} />);
+  else if (pair) root.render(<PairPresentPage />);
   else root.render(<DecksApp />);
 };
 // The address decides once which of the standalone pages this is.

@@ -21,9 +21,11 @@ import {
   updateThemeDraft,
   useThemeDrafts,
 } from '../../state/themeDrafts.ts';
+import { offerTheme } from '../../state/themeOffers.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { nearBox, PLACEMENTS } from '../../lib/placements.ts';
 import { ThemeCanvas } from './ThemeCanvas.tsx';
+import { ThemeOfferBanner } from './ThemeOffer.tsx';
 import { ThemeRevisionsDialog } from './ThemeRevisionsDialog.tsx';
 
 const SAMPLES = [
@@ -175,6 +177,7 @@ export function ThemesTab() {
           unsaved={Boolean(entries[historyTheme.id]?.dirty)}
           onClose={() => setHistoryTheme(null)}
           onRestored={(restored) => {
+            offerTheme(historyTheme, restored);
             replaceThemeBase(restored);
           }}
         />
@@ -261,15 +264,17 @@ export function ThemesTab() {
           },
           {
             id: 'themes-canvas',
+            // An upright tablet: the list and the text settings get narrower, and the picture keeps some room.
+            min: 260,
             content: draft ? (
               <div className="pl-pane">
                 <div className="pl-pane-head" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                  <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                  <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
                     <input
                       type="text"
                       value={draft.name}
                       onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                      style={{ fontSize: 14, fontWeight: 600, width: 200 }}
+                      style={{ fontSize: 14, fontWeight: 600, width: 200, maxWidth: '100%' }}
                       placeholder="Theme name"
                       aria-label="Theme name"
                     />
@@ -289,7 +294,7 @@ export function ThemesTab() {
                     )}
                   </div>
 
-                  <div className="row" style={{ gap: 6 }}>
+                  <div className="row wrap" style={{ gap: 6 }}>
                     <button type="button" className="small ghost" onClick={() => void duplicateTheme(draft)}>
                       <Icon name="copy" size={13} />
                       Duplicate
@@ -336,8 +341,10 @@ export function ThemesTab() {
                   </div>
                 </div>
 
+                <ThemeOfferBanner key={draft.id} themeId={draft.id} />
+
                 <div className="studio-well col" style={{ padding: 18, gap: 16 }}>
-                  <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div className="row wrap" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
                     <span className="prop-section-title" style={{ margin: 0 }}>
                       Lyrics on a 1920×1080 slide
                     </span>
@@ -362,7 +369,7 @@ export function ThemesTab() {
                     <div
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(104px, 1fr))',
                         gap: 8,
                       }}
                     >
@@ -406,7 +413,7 @@ export function ThemesTab() {
                 {
                   id: 'themes-inspector',
                   size: 380,
-                  min: 300,
+                  min: 280,
                   max: 520,
                   content: (
                     <div className="studio-sidebar">

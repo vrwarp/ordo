@@ -1,5 +1,6 @@
 import { lookPropsJob } from '../../lib/lookPropsJob.ts';
 import { type Look, type Media, type Presentation, type Slide, withoutBackdrops } from '@ordo/domain';
+import type { PropsModel } from '@ordo/renderer/props.ts';
 import { memo, useEffect, useState } from 'react';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { useMediaLookup } from '../../hooks.ts';
@@ -47,33 +48,32 @@ export function lookPreviewJob(props: {
   logoMediaId?: string;
   /** For a slide on air: what the service runs behind it, drawn as the screens draw it (`planFrame`). */
   onAir?: OnAirBackground;
+  /** For a slide on air: the props the service shows now (`propsModel`), in place of the made-up ones. */
+  propsNow?: PropsModel;
 }): ThumbJob {
-  const { look, presentation: p, next, media, width, transparentClear, logoMediaId, onAir } = props;
+  const { look, presentation: p, next, media, width, transparentClear, logoMediaId, onAir, propsNow } = props;
   const slide =
     onAir?.override && look.layers.background.visible ? withoutBackdrops(props.slide) : props.slide;
   // 0.16.0 SO-5: the look's props at a fixed sample instant, the logo's picture with them (only with LOOK_PROPS_ON).
-  const propsJob = lookPropsJob(
-    look,
-    PROPS_SAMPLE_NOW,
-    Intl.DateTimeFormat().resolvedOptions().timeZone,
-    logoMediaId ? logoOf(logoMediaId, media) : undefined,
-  );
+  const logo = logoMediaId ? logoOf(logoMediaId, media) : undefined;
+  const propsJob = propsNow
+    ? { propsNow, ...(propsNow.logo && logo?.hash ? { images: { [logo.id]: logo.hash } } : {}) }
+    : lookPropsJob(look, PROPS_SAMPLE_NOW, Intl.DateTimeFormat().resolvedOptions().timeZone, logo);
   const bgId = lookBackgroundId(look, p, slide, onAir);
   const nextShown = look.layers.slide.mode === 'lyricOnly' && look.layers.slide.nextSlide ? next : undefined;
+  const { images, ...drawn } = propsJob;
   return {
     slide,
     look,
     isSong: p.kind === 'song',
     presentationKind: p.kind,
     bg: bgId ? stillHash(media(bgId)) : undefined,
-    images: propsJob.images
-      ? { ...slideImages(slide, media), ...propsJob.images }
-      : slideImages(slide, media),
+    images: images ? { ...slideImages(slide, media), ...images } : slideImages(slide, media),
     width,
     height: Math.round((width * 9) / 16),
     clear: transparentClear ? { r: 0, g: 0, b: 0, a: 0 } : look.clearColor,
     nextSlide: nextShown,
-    ...(propsJob.props ? { props: propsJob.props } : {}),
+    ...drawn,
   };
 }
 

@@ -1360,8 +1360,9 @@ export class LinkCore {
         units && !images && !stale ? 'late' : role,
       );
     } else if (name === 'lowerThird' && plan.lowerThird.desc) {
+      const { text, words } = plan.lowerThird.desc;
       this.arming.job(
-        { kind: 'lowerThird', layer, key, text: plan.lowerThird.desc.text, look: this.look },
+        { kind: 'lowerThird', layer, key, text, look: this.look, ...(words ? { words } : {}) },
         role,
       );
     } else if (name === 'media' && plan.media.desc) {

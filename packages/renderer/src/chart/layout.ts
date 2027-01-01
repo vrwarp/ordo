@@ -97,7 +97,9 @@ const isPie = (g: Group) => g.kind === 'pie' || g.kind === 'doughnut';
 function pointFill(d: ChartData, g: Group, s: Series, si: number, i: number): number | undefined {
   const own = s.points?.find((p) => p[0] === i)?.[1].fill;
   if (own !== undefined) return own;
-  if ((g.vary || isPie(g)) && g.series.length === 1 && d.fills.length) return i % d.fills.length;
+  // A pie's slices always: what varies is the point, in a second ring too, where a chart of two series varies by series.
+  const byPoint = g.series.length === 1 ? g.vary || isPie(g) : g.vary && isPie(g);
+  if (byPoint && d.fills.length) return i % d.fills.length;
   return s.fill ?? (d.fills.length ? si % d.fills.length : undefined);
 }
 

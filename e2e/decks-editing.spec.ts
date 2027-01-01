@@ -27,7 +27,7 @@ type Obj = {
   adjust?: { brightness: number; contrast: number };
   origin?: { ph?: string; role?: string };
 };
-type Sl = { id: string; layout?: string; hidden?: boolean; objects: Obj[] };
+type Sl = { id: string; layout?: string; hidden?: boolean; notes?: string; objects: Obj[] };
 type Draft = {
   id: string;
   sections: { slides: Sl[] }[];
@@ -210,6 +210,65 @@ test('words: a list as it is typed, a misspelling put right, a link, and a look 
     await page.keyboard.press('Control+/');
     await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
     await shot(page, 'shortcuts');
+  } finally {
+    hub.kill();
+  }
+});
+
+test('Tab while typing goes to the next text box, and no word lands in the speaker notes', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    const field = page.locator('#ordo-text-editor');
+    const part = async (ph: string) => (await openSlide(page)).objects.find((o) => o.origin?.ph === ph)!;
+    const words = async () => [(await part('title')).text, (await part('subTitle')).text];
+    const typeInTitle = async () => {
+      const b = (await part('title')).box;
+      const p = await at(page, b.x + b.w / 2, b.y + b.h / 2);
+      await page.mouse.dblclick(p.x, p.y);
+      await expect(page.getByTestId('ordo-inline-canvas-editor')).toBeVisible();
+      await expect(field).toBeFocused();
+      await page.keyboard.press('End');
+    };
+
+    // The steps of the bug: the letter after Tab was lost, Enter pressed the notes' Highlight, the rest went there.
+    await typeInTitle();
+    await page.keyboard.type('Placeholder title');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('Placeholder line');
+    await expect(field).toBeFocused();
+    await expect.poll(words).toEqual(['Placeholder title', 'Placeholder line']);
+
+    // Back with Shift+Tab, and on from the last box to the first: after the words, which stay.
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.type(' one');
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.type(' two');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('!');
+    await expect.poll(words).toEqual(['Placeholder title one!', 'Placeholder line two']);
+
+    // The same with the side panel open, whose own field then has the keys.
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'More object options' }).click();
+    await expect(page.locator('#ordo-text-editor:not([data-backing-text])')).toBeVisible();
+    await typeInTitle();
+    await page.keyboard.press('Tab');
+    await page.keyboard.type(' three');
+    await expect(field).toBeFocused();
+    await expect.poll(words).toEqual(['Placeholder title one!', 'Placeholder line two three']);
+    expect((await openSlide(page)).notes ?? '').toBe('');
+
+    // Nothing typed in: Tab goes from control to control again.
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('ordo-inline-canvas-editor')).toHaveCount(0);
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('ordo-inline-canvas-editor')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+    await expect.poll(words).toEqual(['Placeholder title one!', 'Placeholder line two three']);
   } finally {
     hub.kill();
   }
@@ -442,6 +501,55 @@ test('a blank deck: its + and Layout, the selection on blue, and Remove', async 
     expect(fill.y).toBeGreaterThan(out.y + out.height / 2);
     expect(fill.y + fill.height).toBeLessThan(out.y + out.height);
     if (SHOTS) await page.locator('.gs-tools').screenshot({ path: `${SHOTS}/toolbar.png` });
+
+    // A tablet on its side: every tool of a text box stays on the toolbar.
+    const format = page.locator('.gs-tools').getByRole('button', { name: 'Format options' });
+    /** How far the button reaches past the toolbar's sides; 0: not at all. */
+    const past = () =>
+      format.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        const t = el.closest('.gs-tools')!.getBoundingClientRect();
+        return Math.max(0, b.right - t.right, t.left - b.left, b.bottom - t.bottom, t.top - b.top);
+      });
+    for (const width of [1133, 1180]) {
+      await page.setViewportSize({ width, height: 670 });
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      await expect.poll(past, `${width} wide`).toBe(0);
+      await shot(page, `toolbar-${width}`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Delete in the panel can be seen, and under the pointer too.
+    await format.click();
+    const del = page.getByRole('button', { name: 'Delete object' });
+    /** The contrast of its sign with the first surface behind it. */
+    const seen = () =>
+      del.evaluate((el) => {
+        const parts = (c: string) => c.match(/[\d.]+/g)!.map(Number);
+        const light = (c: number[]) => {
+          const [r, g, b] = c.slice(0, 3).map((v) => {
+            const x = v / 255;
+            return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+        };
+        let at: Element | null = el;
+        let behind = [255, 255, 255];
+        for (; at; at = at.parentElement) {
+          const c = parts(getComputedStyle(at).backgroundColor);
+          if ((c[3] ?? 1) < 1) continue;
+          behind = c;
+          break;
+        }
+        const [a, b] = [light(parts(getComputedStyle(el).color)), light(behind)];
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+    await expect.poll(seen).toBeGreaterThan(4.5);
+    await del.hover();
+    await expect.poll(seen).toBeGreaterThan(4.5);
+    await shot(page, 'format-options');
+    await format.click();
+    await expect(del).toHaveCount(0);
 
     await menu(page, 'File', 'Remove…');
     await shot(page, 'remove');
@@ -920,11 +1028,26 @@ test('links: a click follows them in the show, on a shared deck and in the Power
     expect((await a.put(`presentations/${made!.id}`, { data: made })).ok()).toBe(true);
     await expect.poll(async () => (await slides(page))[0]!.objects.some((o) => o.link)).toBe(true);
 
-    // PowerPoint: a clear area over the picture for each.
+    // PowerPoint: a clear area over the picture for each. By the keyboard: its arrows stay in the side menu.
     await page.getByRole('button', { name: 'File', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Download' }).click();
+    const download = page.getByRole('menuitem', { name: 'Download', exact: true });
+    await download.focus();
+    await page.keyboard.press('ArrowRight');
+    const side = page.getByRole('menu', { name: 'Download' }).getByRole('menuitem');
+    await expect(side.first()).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(side.last()).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(side.first()).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(download).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    const pptx = page.getByRole('menuitem', { name: 'Download as PowerPoint' });
+    for (let i = 0; i < 6 && !(await pptx.evaluate((b) => b === document.activeElement)); i++)
+      await page.keyboard.press('ArrowDown');
+    await expect(pptx).toBeFocused();
     const got = page.waitForEvent('download');
-    await page.getByRole('menuitem', { name: 'Download as PowerPoint' }).click();
+    await page.keyboard.press('Enter');
     const file = readFileSync((await (await got).path())!);
     expect(file.includes('/?away" TargetMode="External"')).toBe(true);
     expect(file.includes('Target="slide4.xml"')).toBe(true);

@@ -1,6 +1,6 @@
 import { DEMO, setLocalTransport } from '@ordo/client';
 import type { AuthMeRes } from '@ordo/protocol';
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type AppMode, AppModeContext } from '../components/appMode.ts';
 import { ConfirmHost, confirmDialog } from '../components/Confirm.tsx';
 import { ContextMenuHost } from '../components/ContextMenu.tsx';
@@ -17,6 +17,7 @@ import { watchVenueLive } from '../lib/venueLive.ts';
 import { controller, startController, stopController } from '../services/controller.ts';
 import { clearDocumentFonts, syncFonts } from '../services/fonts.ts';
 import { resumeTv, warmTv } from '../services/castShow.ts';
+import { resumePair } from '../services/pairShow.ts';
 import { endShow, resumeShow, useShow, useStillBackgrounds, venueMoves } from '../services/show.ts';
 import { thumbs } from '../services/thumbs.ts';
 import { installUpdateGuard, useUpdate } from '../services/update.ts';
@@ -42,34 +43,25 @@ import { HereShow } from './HereShow.tsx';
 import { HubAway } from './HubAway.tsx';
 import { useImporting } from './importing.ts';
 import { keepItems, useShowPageKept } from './keep.ts';
+import {
+  ClaimDialog,
+  CopyrightPage,
+  Dialogs,
+  DropoffInbox,
+  EditorView,
+  ImportHost,
+  ImportPage,
+  PairDialog,
+  PeopleHome,
+  PhoneEditor,
+  PracticePage,
+  PresenterView,
+  PrintPage,
+} from './pages.tsx';
 import { openPractice, restorePractice } from './practice.ts';
 import { phonePresentItems, presentItems, startPresenting, stillItem } from './present.ts';
 import { type DecksRoute, practiceHash, presentHash, useDecksRoute } from './route.ts';
 import { saveAllNow, useUnsavedDecks } from './unsavedDecks.ts';
-
-const EditorView = lazy(() =>
-  import('../views/editor/EditorView.tsx').then((m) => ({
-    default: m.EditorView,
-  })),
-);
-const PhoneEditor = lazy(() => import('./phone/PhoneEditor.tsx'));
-const ImportPage = lazy(() => import('./ImportPage.tsx').then((m) => ({ default: m.ImportPage })));
-const CopyrightPage = lazy(() => import('./CopyrightPage.tsx').then((m) => ({ default: m.CopyrightPage })));
-const ImportHost = lazy(() => import('./ImportHost.tsx').then((m) => ({ default: m.ImportHost })));
-const Dialogs = lazy(() => import('./Dialogs.tsx').then((m) => ({ default: m.Dialogs })));
-const PeopleHome = lazy(() =>
-  import('../views/people/PeopleHome.tsx').then((m) => ({
-    default: m.PeopleHome,
-  })),
-);
-const PrintPage = lazy(() => import('./PrintPage.tsx').then((m) => ({ default: m.PrintPage })));
-const PresenterView = lazy(() => import('./PresenterView.tsx').then((m) => ({ default: m.PresenterView })));
-const PracticePage = lazy(() => import('./PracticePage.tsx').then((m) => ({ default: m.PracticePage })));
-const ClaimDialog = lazy(() => import('./guest/ClaimDialog.tsx').then((m) => ({ default: m.ClaimDialog })));
-const DropoffInbox = lazy(() =>
-  import('./guest/DropoffInbox.tsx').then((m) => ({ default: m.DropoffInbox })),
-);
-const PairDialog = lazy(() => import('./guest/PairDialog.tsx').then((m) => ({ default: m.PairDialog })));
 
 function Centre(props: { children: ReactNode }) {
   return <div className="center">{props.children}</div>;
@@ -264,6 +256,12 @@ function Shell({
   const [q, setQ] = useState('');
   const [dropoffOpen, setDropoffOpen] = useState(false);
   const [pairTarget, setPairTarget] = useState<{ id: string; slideId?: string }>();
+  // It is about the deck on the page it was opened from, also while it is still being loaded.
+  useEffect(() => {
+    const close = () => setPairTarget(undefined);
+    window.addEventListener('hashchange', close);
+    return () => window.removeEventListener('hashchange', close);
+  }, []);
   const cap = useSession((s) => (guest ? 'full' : capOf(s.me)));
   const bible = useBibleOn((s) => s.on);
   const phone = thisIsPhone() || cap !== 'full';
@@ -276,6 +274,7 @@ function Shell({
     const off = guest ? undefined : installUpdateGuard(ctl.hub);
     resumeShow(ctl);
     resumeTv(ctl);
+    resumePair(ctl);
     restorePractice();
     return off;
   }, [guest]);
@@ -357,14 +356,20 @@ function Shell({
     };
   }, [bible, still, moves, kept, guest, cast]);
 
+  // The phone's editor fills the screen, over what the page says: it takes the line about the hub in.
+  const waiting = !attempted && !timedOut;
+  const phoneEditor = !waiting && route.name === 'edit' && phone;
+  const hubAway = !signedOut && !guest && route.name !== 'present' && route.name !== 'print' && (
+    <HubAway home={route.name === 'home'} phone={phone} />
+  );
   let body: ReactNode;
-  if (!attempted && !timedOut)
+  if (waiting)
     body = (
       <Centre>
         <span className="muted">Loading decks…</span>
       </Centre>
     );
-  else if (route.name === 'edit' && phone) body = <PhoneEditor key={route.id} id={route.id} />;
+  else if (phoneEditor) body = <PhoneEditor key={route.id} id={route.id} notice={hubAway} />;
   else if (route.name === 'people' && phone)
     body = (
       <Centre>
@@ -412,9 +417,7 @@ function Shell({
             ● Presenting now. Return to presenter view
           </a>
         )}
-        {!signedOut && !guest && route.name !== 'present' && route.name !== 'print' && (
-          <HubAway home={route.name === 'home'} />
-        )}
+        {!phoneEditor && hubAway}
         <div className="page">
           <ErrorBoundary
             key={route.name}

@@ -272,7 +272,7 @@ export class ImportService {
     const clean = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
     if (!clean.trim()) throw badRequest('No lyrics text');
     if (clean.length > 1_000_000) throw badRequest('Lyrics text is too long');
-    const parsed = parseLyrics(clean);
+    const parsed = parseLyrics(clean, undefined, opts.title);
     if (!parsed.sections.length) throw badRequest('No lyric sections found');
     const p = songFromParsed(parsed, {
       title: opts.title?.trim() || undefined,

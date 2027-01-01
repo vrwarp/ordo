@@ -1,5 +1,6 @@
+import { copyFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { SONG, json, type OutputRec } from './helpers.ts';
+import { SONG, fixtures, json, type OutputRec, uploadMedia } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
 
@@ -50,6 +51,28 @@ test('a stage timer runs past zero on the stage alone', async ({ page, context }
     await page.evaluate(() => {
       location.hash = '#/live';
     });
+    // The Stage tile under Program has what the stage has: no message box until there is a message (on red there).
+    const tile = page.locator('.pv', { hasText: st.name }).locator('.pv-screen img');
+    const redBox = () =>
+      tile.evaluate(async (img: HTMLImageElement) => {
+        const c = new OffscreenCanvas(480, 270).getContext('2d')!;
+        c.drawImage(await createImageBitmap(img), 0, 0, 480, 270);
+        const d = c.getImageData(200, 240, 80, 28).data;
+        let red = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i]! > 120 && d[i + 1]! < 80 && d[i + 2]! < 80) red++;
+        return red;
+      });
+    await expect(tile).toBeVisible({ timeout: 20_000 });
+    expect(await redBox()).toBe(0);
+    await info.attach('booth-tile', { body: await tile.screenshot(), contentType: 'image/png' });
+    const say = (event: object) =>
+      page.request.post(`${api}/live/events`, { data: { id: `st-${JSON.stringify(event)}`, event } });
+    await say({ k: 'message.send', id: 'm1', text: 'Placeholder message', at: Date.now() });
+    await expect.poll(redBox).toBeGreaterThan(100);
+    await info.attach('booth-tile-message', { body: await tile.screenshot(), contentType: 'image/png' });
+    await say({ k: 'message.clear' });
+    await expect.poll(redBox).toBe(0);
+
     const tab = page.getByRole('tab', { name: /^Timers/ });
     await tab.click();
     const card = page.locator('[data-stage-timer]');
@@ -100,6 +123,59 @@ test('a stage timer runs past zero on the stage alone', async ({ page, context }
     expect(state.timers).toEqual({});
     expect(state.props.countdownTimerId).toBeUndefined();
   } finally {
+    await hub.kill();
+  }
+});
+
+test('a video with a long name: the stage cuts the name and keeps the time left', async ({
+  context,
+  playwright,
+}) => {
+  test.setTimeout(90_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  const a = await playwright.request.newContext({
+    baseURL: `${api}/`,
+    extraHTTPHeaders: { 'x-ordo': '1' },
+  });
+  try {
+    expect((await a.post('auth/pin', { data: { pin: '246810' } })).ok()).toBe(true);
+    const { mp4 } = fixtures();
+    const long = mp4.replace('clip.mp4', 'Welcome video (final) v2.mp4');
+    copyFileSync(mp4, long);
+    const clip = await uploadMedia(a, long, 'video/mp4');
+    const pl = await json<{ id: string }>(
+      a.post('playlists', {
+        data: { name: 'Videos', items: [{ id: 'v', kind: 'media', mediaId: clip.id, onEnd: 'hold' }] },
+      }),
+    );
+    for (const event of [
+      { k: 'goLive', playlistId: pl.id },
+      { k: 'go', cueIndex: 0, at: Date.now() },
+    ])
+      await json(a.post('live/events', { data: { id: `sv-${event.k}`, event } }));
+    const st = (await json<OutputRec[]>(a.get('settings/outputs'))).find((o) => o.kind === 'stage')!;
+    const stage = await context.newPage();
+    await stage.setViewportSize({ width: 1280, height: 720 });
+    await stage.goto(
+      `http://stage.localhost:${PORT}/?output=${encodeURIComponent(st.id)}&token=${encodeURIComponent(st.token ?? '')}&test=1`,
+    );
+    const line = stage.locator('.media-remaining');
+    await expect(line).toContainText(/Welcome video \(final\) v2.*00:0\d/, { timeout: 15_000 });
+    // How far the digits reach past the right end of the box that cuts the line (0: all of them show).
+    const past = await line.evaluate((box) => {
+      const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      let time: Node | undefined;
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) if (/\d\d:\d\d/.test(n.textContent!)) time = n;
+      const r = document.createRange();
+      r.selectNodeContents(time!);
+      return Math.max(0, r.getBoundingClientRect().right - box.getBoundingClientRect().right);
+    });
+    expect(past).toBeLessThan(1);
+    const name = await line.locator('.timer-label').boundingBox();
+    expect(name!.width).toBeGreaterThan(20);
+  } finally {
+    await a.dispose();
     await hub.kill();
   }
 });

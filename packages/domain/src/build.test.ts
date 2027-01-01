@@ -90,6 +90,41 @@ describe('a slide at a step', () => {
   });
 });
 
+describe('a blank line among lines that come in one at a time', () => {
+  const words = 'One\nTwo\n\nThree';
+  const own = [0, 1, 2, 3].map((i) => fx('b', {}, i));
+
+  it('takes no click, and the lines around it keep theirs', () => {
+    const s = slide([text('b', words)], own);
+    expect(buildTimeline(s).clicks).toBe(3);
+    expect([0, 1, 2, 3].map((n) => shown(slideAtStep(s, n))[0])).toEqual([
+      '',
+      'One',
+      'One|Two|',
+      'One|Two||Three',
+    ]);
+    // Spaces are not seen either.
+    expect(buildTimeline(slide([text('b', 'One\n \nThree')], own.slice(0, 3))).clicks).toBe(2);
+  });
+  it('hands its click to what plays with it, and no second one where the next has its own', () => {
+    const objects = [text('a', 'A'), text('b', 'One\n')];
+    const along = buildTimeline(slide(objects, [fx('b', {}, 0), fx('b', {}, 1), fx('a', { start: 'with' })]));
+    expect([along.clicks, along.effects.map((e) => e.step)]).toEqual([2, [1, 1, 2]]);
+    const after = buildTimeline(slide(objects, [fx('b', {}, 1), fx('a')]));
+    expect(after.clicks).toBe(1);
+  });
+  it('comes in by itself once something is typed on it', () => {
+    const was = slide([text('b', 'One')], [fx('b', {}, 0)]);
+    const typed = ['One\n', 'One\n\n', 'One\n\nT', 'One\n\nTwo'];
+    let s = was;
+    const clicks = typed.map((t) => {
+      s = buildFollows(s, { ...s, objects: [text('b', t)] });
+      return buildTimeline(s).clicks;
+    });
+    expect(clicks).toEqual([1, 1, 2, 2]);
+  });
+});
+
 describe('a build follows what is edited', () => {
   it('drops the effects of what is gone and hands its click on', () => {
     const s = slide([text('b', 'B')], [fx('a'), fx('b', { start: 'with' }), fx('b')]);
