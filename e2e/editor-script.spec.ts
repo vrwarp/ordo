@@ -12,6 +12,9 @@ import {
 import { portOf } from './ports.ts';
 import type { HubProcess } from './hubproc.ts';
 import { hubApi, login } from './linkhelpers.ts';
+import { closeContextsAfterEach } from './contexts.ts';
+
+closeContextsAfterEach(test);
 
 /**
  * The Lyric Script (design/15 "Lyric Script"; songScript.ts), the desktop default for songs:

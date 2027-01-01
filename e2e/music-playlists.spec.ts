@@ -5,6 +5,9 @@ import type { LiveState, MusicPlaylist } from '../packages/domain/src/index.ts';
 import { json, type OutputRec } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
+import { closeContextsAfterEach } from './contexts.ts';
+
+closeContextsAfterEach(test);
 
 /**
  * Music playlists (design/41), journey by journey as a volunteer has them: made in the Library, changed, put into the
