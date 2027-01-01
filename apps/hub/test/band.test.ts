@@ -11,7 +11,7 @@ import {
   pinIn,
   placeOf,
 } from './accounts-helpers.ts';
-import { client, type TestHub } from './helpers.ts';
+import { client, login, OPERATE_PIN, type TestHub } from './helpers.ts';
 import type { TwoProcesses } from './phones-helpers.ts';
 
 const song = (title: string) => {
@@ -280,15 +280,24 @@ for (const [mode, start] of [
       const { db } = placeOf(h);
       const left = async (c: Pick<PersonClient, 'json'>) => {
         const { me } = await sync(c, { device: 'an-ipad-with-a-pin' });
-        return { pin: me.pin, minutes: Math.round((me.until! - Date.now()) / 60_000) };
+        return { pin: me.pin, slides: me.slides, minutes: Math.round((me.until! - Date.now()) / 60_000) };
       };
-      expect(await left(pin)).toEqual({ pin: true, minutes: 60 });
+      expect(await left(pin)).toEqual({ pin: true, slides: true, minutes: 60 });
       // Used again 40 minutes later: what it says is the new end, and the one that is kept.
       const ago = 40 * 60_000;
       db.prepare('UPDATE sessions SET last_seen = last_seen - ?, expires_at = expires_at - ?').run(ago, ago);
-      expect(await left(pin)).toEqual({ pin: true, minutes: 60 });
-      expect(await left(pin)).toEqual({ pin: true, minutes: 60 });
-      expect(await left(leah)).toEqual({ pin: undefined, minutes: 90 * 24 * 60 });
+      expect(await left(pin)).toEqual({ pin: true, slides: true, minutes: 60 });
+      expect(await left(pin)).toEqual({ pin: true, slides: true, minutes: 60 });
+      // A phone's: its browser forgets it an hour after the sign-in, however much it is used.
+      const { url } = placeOf(h);
+      const phone = client(url, (await login(url, OPERATE_PIN, { cap: 'light' })).cookie, {
+        'x-ordo-app': 'booth',
+      });
+      db.prepare(
+        'UPDATE capped_sessions SET created_at = created_at - ?, last_seen = last_seen - ?, expires_at = expires_at - ?',
+      ).run(ago, ago, ago);
+      expect(await left(phone)).toEqual({ pin: true, slides: undefined, minutes: 20 });
+      expect(await left(leah)).toEqual({ pin: undefined, slides: undefined, minutes: 90 * 24 * 60 });
       db.prepare('UPDATE sessions SET expires_at = 1').run();
       expect((await pin.fetch('/band/sync', { method: 'POST', json: { songs: {} } })).status).toBe(401);
     });

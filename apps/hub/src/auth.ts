@@ -32,7 +32,7 @@ export type Principal =
       cap: SessionCap;
       /** Whose session it is; absent: a PIN's. */
       person?: Person;
-      /** Its end (ms). A PIN's moves on with use, a person's stays. */
+      /** Its end (ms). A PIN's moves on with use, but not a capped one's; a person's stays. */
       until?: number;
       /** A person's session: "Keep me signed in". */
       keep?: boolean;
@@ -117,6 +117,7 @@ type CappedRow = {
   role: SessionRole;
   cap: string;
   pin: string;
+  created_at: number;
   last_seen: number;
   expires_at: number;
 };
@@ -629,6 +630,8 @@ export class Auth {
           .run(now, until, id),
       );
     }
+    // The browser forgets it an hour after the sign-in, whatever is kept here.
+    until = Math.min(until, row.created_at + CAPPED_COOKIE_S * 1000);
     return { id, role: 'edit', cap: readCap(row.cap), until, ...this.boothOf(id) };
   }
 

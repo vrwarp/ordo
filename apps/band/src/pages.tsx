@@ -254,7 +254,7 @@ export function Ready(p: { plan: BandPlan | undefined; onBack: () => void; onSig
               ? `It ended ${when(until)}. Sign in when you have a connection`
               : `Until ${today(until) > today(Date.now() + DAY) ? dayText(today(until)) : when(until)}${
                   b.me?.pin
-                    ? ', and longer while ordo is open. Then it asks for the PIN again'
+                    ? `${b.me.slides ? ', and longer while ordo is open' : ''}. Then it asks for the PIN again`
                     : soon
                       ? '. Sign in anew before Sunday'
                       : ''

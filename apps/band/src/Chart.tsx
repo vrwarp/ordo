@@ -337,7 +337,8 @@ function OneSong(p: {
   // ---- where it is ----
   const [at, setAt] = useState(() => {
     const l = lastPlace();
-    return l && l.item === p.s.item && l.at < p.s.steps.length ? l.at : 0;
+    // A song of no set has only itself to be known by.
+    return l && (l.item ?? l.song) === p.s.item && l.at < p.s.steps.length ? l.at : 0;
   });
   const [last, setLast] = useState<number>();
   const pos = withWho?.pos;

@@ -178,6 +178,7 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
         ...(c.books ? { books: true } : {}),
         ...(c.until === undefined ? {} : { until: c.until }),
         ...(c.pin ? { pin: true } : {}),
+        ...(c.slides ? { slides: true } : {}),
         ...(c.guest ? { guest: true } : {}),
         ...(c.code?.kind === 'shared' ? { shared: true } : {}),
       },

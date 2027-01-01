@@ -261,6 +261,21 @@ test('A PIN sign-in ends while ordo stays open: it says so, and one button leads
       await p.getByRole('button', { name: '☰ Set' }).click();
       await expect(p.locator('.set')).toHaveAttribute('data-set', 'Next week');
     });
+    await step('W13.e', 'and to her place in a song of no set', async () => {
+      await button(p, 'Find any song').click();
+      await p.getByRole('searchbox').fill('wretch like me');
+      await p
+        .locator('.checks li', { hasText: 'Amazing Grace' })
+        .getByRole('button', { name: 'Open', exact: true })
+        .click();
+      await p.locator('nav[aria-label=Order] button').nth(1).click();
+      await expect(chart(p)).toHaveAttribute('data-at', '1');
+      over();
+      await say(p, 'signin').getByRole('button', { name: 'Sign in' }).click({ timeout: 20_000 });
+      await pin();
+      await expect(chart(p)).toHaveAttribute('data-song', 'Amazing Grace', { timeout: 30_000 });
+      await expect(chart(p)).toHaveAttribute('data-at', '1');
+    });
   } finally {
     hub.kill();
   }

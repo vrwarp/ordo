@@ -20,8 +20,10 @@ export type BandCaller = {
   guest: boolean;
   code?: Code;
   until?: number;
-  /** Signed in with the church's PIN: `until` moves on with use. */
+  /** Signed in with the church's PIN. */
   pin?: boolean;
+  /** `until` moves on with use. */
+  slides?: boolean;
 };
 
 export function bandCaller(req: FastifyRequest, band: () => BandStore): BandCaller {
@@ -45,6 +47,7 @@ export function bandCaller(req: FastifyRequest, band: () => BandStore): BandCall
       books,
       guest: false,
       pin: true,
+      slides: p.cap === 'full',
       ...(p.until === undefined ? {} : { until: p.until }),
     };
   }
