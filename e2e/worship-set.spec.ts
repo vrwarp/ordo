@@ -872,7 +872,7 @@ test('Page by page through a long song: alone, with the booth, and for whoever l
   const id = (label: string) => long.sections.find((s) => s.label === label)!.id;
   const [v1, c, v2] = ['Verse 1', 'Chorus', 'Verse 2'].map(id);
   await w.ask(w.admin, 'POST', 'playlists', {
-    name: 'Long',
+    name: 'Long road ahead',
     serviceDate: dayOf(),
     serviceTime: '10:00',
     items: [
@@ -883,7 +883,7 @@ test('Page by page through a long song: alone, with the booth, and for whoever l
   const tess = await w.ipad(browser, 'Tara', 'Guitar', { width: 820, height: 600 });
   const theo = await w.ipad(browser, 'Theo', 'Keys');
   for (const p of [tess, theo]) {
-    await openSet(p, 'Long');
+    await openSet(p, 'Long road ahead');
     await openSong(p, 'Long Road');
   }
   await mine(tess, 'Columns', 'One');
@@ -993,7 +993,7 @@ test('Page by page through a long song: alone, with the booth, and for whoever l
 
   await test.step('with the booth: one press shows the next page', async () => {
     const vic = w.admin;
-    await live(vic, 'Long');
+    await live(vic, 'Long road ahead');
     await button(vic, 'Go live with this playlist').click();
     await first(vic, 'Long Road');
     await expect(pill(tess)).toContainText('With the band');
