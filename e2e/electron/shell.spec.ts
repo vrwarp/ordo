@@ -137,9 +137,12 @@ async function launched(): Promise<{
   await login(op);
   await expect(op.locator('.program .pv').first()).toBeVisible({ timeout: 30_000 });
   await op.getByRole('button', { name: 'Launch screens', exact: true }).click();
+  // On the only display they would cover Booth: it asks first.
+  if (displays.length === 1) await oneDisplay(op).getByRole('button', { name: 'Full screen' }).click();
   await expect.poll(() => outputPages(app).length, { timeout: 30_000 }).toBe(2);
   return { app, op, ids, displays };
 }
+const oneDisplay = (op: Page) => op.getByRole('dialog', { name: 'This computer has one display' });
 
 test('the connect form saves a hub, the shell restarts and loads the operator from it', async () => {
   const first = await startShell();
@@ -219,6 +222,41 @@ test('Launch opens each screen fullscreen without a click, with its opener, in i
   }
   // Process isolation between the roles (their own origins, ADR 0003 and 0014).
   expect(new Set([operator.pid, ...outs.map((w) => w.pid)]).size).toBe(3);
+});
+
+test('with one display Launch asks first: Cancel opens nothing, and small windows stay windows', async () => {
+  const app = await connected();
+  const op = await app.firstWindow();
+  const displays = await displaysOf(app);
+  test.skip(displays.length !== 1, 'needs a computer with one display');
+  await placeOutputs(displays);
+  await login(op);
+  await expect(op.locator('.program .pv').first()).toBeVisible({ timeout: 30_000 });
+  const launch = op.getByRole('button', { name: 'Launch screens', exact: true });
+  await launch.click();
+  await oneDisplay(op).getByRole('button', { name: 'Cancel' }).click();
+  await expect(oneDisplay(op)).toHaveCount(0);
+  expect(outputPages(app)).toHaveLength(0);
+
+  await launch.click();
+  await oneDisplay(op).getByRole('button', { name: 'Small windows' }).click();
+  await expect.poll(() => outputPages(app).length, { timeout: 30_000 }).toBe(2);
+  for (const page of outputPages(app)) await page.waitForLoadState('load');
+  const outs = (await windowsOf(app)).filter((w) => isOutput(w.url));
+  expect(outs.map((w) => w.fullscreen)).toEqual([false, false]);
+  for (const w of outs) expect(w.bounds.width).toBeLessThan(displays[0]!.width);
+});
+
+test('with one display a full-screen window becomes a small one when its full screen is left', async () => {
+  const { app, displays } = await launched();
+  test.skip(displays.length !== 1, 'needs a computer with one display');
+  const page = outputPages(app)[0]!;
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  // What Escape does.
+  await page.evaluate(() => document.exitFullscreen());
+  await expect
+    .poll(async () => (await windowsOf(app)).filter((w) => isOutput(w.url) && !w.fullscreen).length)
+    .toBe(1);
 });
 
 /** The output's render size (the canvas's backing store) and what the page reads of its screen. */

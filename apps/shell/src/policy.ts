@@ -129,6 +129,27 @@ export function parseFeatures(features: string): WindowFeatures {
   return out;
 }
 
+type Rect = { x: number; y: number; width: number; height: number };
+
+/**
+ * The window of a full-screen output on display `d`. With one display it lies over Booth, so it keeps a frame: Escape
+ * leaves full screen (main.ts), and then there is a small window with a title bar to move or close.
+ */
+export function screenWindow(d: Rect, onlyDisplay: boolean): Rect & { frame: boolean; fullscreen: true } {
+  if (!onlyDisplay) return { ...pick(d), frame: false, fullscreen: true };
+  const width = Math.min(960, Math.round(d.width * 0.6));
+  const height = Math.round((width * 9) / 16);
+  return {
+    x: d.x + Math.round((d.width - width) / 2),
+    y: d.y + Math.round((d.height - height) / 2),
+    width,
+    height,
+    frame: true,
+    fullscreen: true,
+  };
+}
+const pick = ({ x, y, width, height }: Rect): Rect => ({ x, y, width, height });
+
 /** Permissions the hub's apps use (the hub's own Permissions-Policy, design/21, still narrows them per role). */
 export const HUB_PERMISSIONS: ReadonlySet<string> = new Set([
   'window-management',
