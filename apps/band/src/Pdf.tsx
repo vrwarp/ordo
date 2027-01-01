@@ -62,6 +62,7 @@ export function PdfPages(p: {
   };
   const scroll = (y: number) => {
     auto.current = Date.now();
+    if (box.current) box.current.parentElement!.scrollTop = 0;
     box.current?.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
     setNear(pageAt(Math.max(0, y)));
   };

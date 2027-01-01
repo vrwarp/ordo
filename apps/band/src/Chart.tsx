@@ -1253,6 +1253,7 @@ function Flow(p: {
     const b = box.current;
     if (!b) return;
     auto.current = Date.now();
+    b.parentElement!.scrollTop = 0;
     b.scrollTo({ [pages ? 'left' : 'top']: Math.max(0, to), behavior: smooth ? 'smooth' : 'instant' });
   };
   const place = (e: HTMLElement) => {
@@ -1289,7 +1290,13 @@ function Flow(p: {
     const at = place(e);
     const next = el(Number(e.dataset.step) + 1);
     // It is in sight already, and so is what comes next: nothing moves.
-    if (how === 'band' && at >= here - 2 && (next ? end(next) : end(e)) <= here + size + 2) return;
+    if (how === 'band' && at >= here - 2 && (next ? end(next) : end(e)) <= here + size + 2) {
+      // Unless the page was pulled up from under a message, and it is above the edge.
+      const m = b.parentElement!;
+      const r = e.getClientRects()[0] ?? e.getBoundingClientRect();
+      if (r.top < m.getBoundingClientRect().top) m.scrollTop = 0;
+      return;
+    }
     move(pages ? Math.floor((at + 4) / step()) * step() : at - size * 0.04, how === 'band' && !pages);
   };
   useLayoutEffect(() => {
