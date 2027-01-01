@@ -34,6 +34,8 @@ export type ShowState = {
   windowClosed: boolean;
   /** Dismissible guidance banner shown after opening the audience tab on a manual-window browser. */
   manualBanner?: boolean;
+  /** The room computer is still the show's, and has not been heard for a while: it may show an older slide. */
+  pairAway?: boolean;
   /** The TV has said nothing for a while: it may have frozen. */
   tvSilent?: boolean;
   /** The TV moves less than the deck asks for on this slide, because of the video. */
@@ -321,7 +323,7 @@ function attachBroadcastOnly(ctl: Controller, id: string): void {
 /** Remembers the show for a reload, with whose it is: it goes on for them only, and ends when they sign out. */
 function mark(
   ctl: Controller,
-  v: { id: string; deckId: string; where: ShownWhere; startedAt?: number } | undefined,
+  v: { id: string; deckId: string; where: ShownWhere; startedAt?: number; pairId?: string } | undefined,
 ): void {
   // Not who is signed in now: the window is opened again also after the sign-in ended.
   const scope = pageScope();
@@ -447,28 +449,51 @@ export function setTvLoops(n: number): void {
   if ((useShow.getState().tvLoops ?? 0) !== n) useShow.setState({ tvLoops: n });
 }
 
-/** Present a deck on a paired room computer: driven by this page's core over the hub relay. */
+/**
+ * Present a deck on a paired room computer: driven by this page's core over the hub relay. Without a deck it is the show
+ * that runs, taken back after a reload.
+ */
 export function presentOnPairHost(
   ctl: Controller,
   on: ShowTv,
-  deckId: string,
+  pairId: string,
+  deckId?: string,
   slideId?: string,
   repeat = false,
   draft?: Presentation,
 ): boolean {
+  if (deckId === undefined) {
+    tv = on;
+    setPairConnected(on.connected());
+    return true;
+  }
   if (ctl.role !== 'edit') return false;
   if (useShow.getState().deckId) endShow(ctl);
   tv = on;
   const id = `show-${newId()}`;
   const startedAt = Date.now();
-  mark(ctl, { id, deckId, where: 'pair', startedAt });
+  mark(ctl, { id, deckId, where: 'pair', startedAt, pairId });
   useShow.setState({ deckId, where: 'pair', windowClosed: !on.connected(), startedAt });
   ctl.startShow(deckId, slideId, repeat, draft);
   return true;
 }
 
+/** The room computer of the show this page had before it was loaded again. */
+export function markedPair(): string | undefined {
+  if (useShow.getState().where !== 'pair') return undefined;
+  try {
+    const m = JSON.parse(sessionStorage.getItem(SHOW_MARK) ?? 'null') as { pairId?: unknown } | null;
+    return typeof m?.pairId === 'string' ? m.pairId : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function setPairConnected(on: boolean): void {
   if (useShow.getState().where === 'pair') useShow.setState({ windowClosed: !on });
+}
+export function setPairAway(on: boolean): void {
+  if (!!useShow.getState().pairAway !== on) useShow.setState({ pairAway: on });
 }
 
 /** Open the audience's window again after it was closed (in a click). */
@@ -551,6 +576,7 @@ export function endShow(ctl: Controller): void {
     windowClosed: false,
     manualBanner: false,
     startedAt: undefined,
+    pairAway: false,
     tvSilent: false,
     tvPlainer: false,
     tvLoops: 0,
