@@ -58,8 +58,8 @@ describe('the Chart insert entry (track K)', () => {
     expect(
       insertEntries(ON)
         .map((k) => k.id)
-        .slice(-2),
-    ).toEqual(['chart', 'countdown']);
+        .slice(-3),
+    ).toEqual(['chart', 'countdown', 'qr']);
     expect(paletteEntries(ON).find((k) => k.id === 'chart')?.paletteTitle).toBe('Insert: Chart…');
     expect(insertEntries(OFF).map((k) => k.id)).not.toContain('chart');
     expect(insertEntries(OFF).map((k) => k.id)).toEqual(

@@ -451,6 +451,7 @@ type ShapeObject += {
   table?: TableData; // origin.role 'table'
   chart?: ChartData; // origin.role 'chart' (packages/domain/src/chart.ts)
   decor?: DecorData; // origin.role 'decor', locked: a z-run of plain shapes as one object
+  qr?: string; // a QR code: the text it opens, drawn by its `decor` (ADR 0043)
   look3d?: Look3d; // bevel, extrusion, contour, material, light, camera (names: three-names.ts)
 };
 type ImageObject += { look3d?: Look3d; vectorFonts?: string[] /* ≤ 8: the families of a vector picture */ };

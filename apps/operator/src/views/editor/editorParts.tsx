@@ -35,6 +35,10 @@ export const WordArtGallery = part('WordArtGallery');
 const BendBarAction = part('BendBarAction');
 // ed1 EO-8
 const TextEffectsBarAction = part('TextEffectsBarAction');
+// A QR code
+export const QrGallery = part('QrGallery');
+export const QrSection = part('QrSection');
+export const QrDialog = part('QrDialog');
 // S
 export const ShapeInsertGallery = part('ShapeInsertGallery');
 export const ProgressGallery = part('ProgressGallery');
@@ -54,6 +58,9 @@ const PARTS = [
   WordArtGallery,
   BendBarAction,
   TextEffectsBarAction,
+  QrGallery,
+  QrSection,
+  QrDialog,
   ShapeInsertGallery,
   ProgressGallery,
   ShapeBarChangeShape,

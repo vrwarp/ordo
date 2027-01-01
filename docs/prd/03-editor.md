@@ -42,6 +42,8 @@ handle, and a turn stored in an imported table is kept and drawn):
 | Shape    | Rectangle, ellipse, line, PowerPoint shapes (geometry shown read-only); fill (solid color or gradient), stroke (width, color, dash, arrowheads on open lines), shadow, opacity, corner radius                                                                                                                                                                                                                                                                                                                                  |
 | Table    | Position, size; each cell's text and its formatting (font, size, bold, italic, underline, color, alignment), cell fill (solid color or none), rows and columns added and deleted; merged cells, borders and column widths shown as imported. 0.16.0: one Insert and one Delete menu, Merge / Unmerge / Distribute only when they apply, lettered and numbered row and column handles with a menu (mouse and touch), Tab in the last selected cell adds a row, row and column counts and "Split cell…" with counts in the panel |
 
+- A shape can hold words: double-click it and type. The two move, resize and go as one, and the words wrap in the shape at their size.
+- A QR code is drawn from a link (Insert, QR code), always black on white and square; its link can be changed later.
 - Multiple text boxes per slide. The first text box of a song slide is the lyric box and
   is what the lower-third and stage looks read.
 - Themes: a named set of default object styles plus a default lyric box geometry. Songs
@@ -75,7 +77,8 @@ handle, and a turn stored in an imported table is kept and drawn):
   arrow keys pick the next cell (Tab past the last one leaves the slide). Find and replace also finds text in
   tables. A table is never the lyric box.
 - While typing in a text box, Tab and Shift+Tab go to the next and the previous text box of the slide (in Decks, in a
-  list, they indent and outdent the item).
+  list, they indent and outdent the item). In Decks, with nothing typed in, they select the slide's next and previous
+  object, Enter types in a text box, and after the last object Tab goes on to the buttons.
 - Undo and redo within an editing session; save creates a presentation revision
   ([prd/05](05-library-media-import.md), version history).
 - Keyboard: arrow nudges, Shift for 10 px, Ctrl+D duplicate, Delete, Ctrl+Z, Ctrl+Y,

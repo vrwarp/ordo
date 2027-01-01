@@ -121,7 +121,7 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
   test.setTimeout(300_000);
   const p = await deck('IW', [{ id: 's1', objects: [title('title', 'Welcome')] }]);
   // Wide enough for every entry on the island (none folded into More…).
-  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.setViewportSize({ width: 2100, height: 1000 });
   await openEditor(page, PORT, p.id, { edopts: ED1_CLOSE_OFF });
   const isl = island(page);
 
@@ -139,6 +139,7 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
     'WordArt',
     'Chart',
     'Countdown',
+    'QR code',
   ]);
   await page.keyboard.press('Control+k');
   const pal = page.getByRole('dialog', { name: 'Command palette' });

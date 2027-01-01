@@ -96,7 +96,7 @@ export default function PhoneBoxes({
 
   const addText = () => {
     const theme = deckTheme(themeNow(p), p, slide);
-    const o = placeAtCentre(newText(theme, 'Your words'), { cx: 960, cy: 540 }, slide.objects);
+    const o = placeAtCentre(newText(theme, 'Your words', true), { cx: 960, cy: 540 }, slide.objects);
     if (insertOnSlide(slide.id, [o])) onOpen({ key: o.id, id: o.id, kind: 'text' });
   };
   const addPhoto = () => {

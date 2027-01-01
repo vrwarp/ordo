@@ -1,6 +1,28 @@
 import type { Presentation, Slide } from '@ordo/domain';
 import { type EasyOptions, liveSetHolds, planRecord } from '@ordo/domain/prerender.ts';
+import { planPictures } from '@ordo/domain/manyPictures.ts';
 import { WHOLE_BACKGROUND_ANCHORS } from '@ordo/importers/pptx-core.ts';
+
+/** What planning a deck's records reads of the hub: whether it makes pictures, also of slides with a live set, and the library's media. */
+export type PlanHub = {
+  pictures: boolean;
+  moving: boolean;
+  isMotion: (mediaId: string) => boolean | undefined;
+};
+
+/** The records of slides past the live count of pictures (`planPictures`, design/29 §1.14); none on a hub that makes no pictures. */
+export function withPictureRecords(p: Presentation, o: PlanHub): Presentation {
+  if (!o.pictures) return p;
+  return planPictures(p, {
+    ...(p.kind ? { kind: p.kind } : {}),
+    ...(WHOLE_BACKGROUND_ANCHORS === 'motion' ? { isMotion: o.isMotion } : {}),
+    anchored: o.moving,
+  });
+}
+
+/** What a save stores of a deck: those records, then `replanOnSave`'s. */
+export const planOnSave = (p: Presentation, o: PlanHub): Presentation =>
+  replanOnSave(withPictureRecords(p, o), o);
 
 /**
  * B2 (plan.md 4.2.4, ADR 0018): the hub's re-plan at a save. The editor does not plan records (no operator caller of
@@ -16,7 +38,7 @@ import { WHOLE_BACKGROUND_ANCHORS } from '@ordo/importers/pptx-core.ts';
  * (the last step of a reveal, every line shown, so nothing on it steps) takes the live set of its first sibling that
  * has one, when that set holds for it (`liveSetHolds`): its still part, and so its key, is then the other steps', and
  * the reveal has one picture, not two. Its text is drawn live with every line, as on the steps before it.
- * Nothing else is planned: a slide never planned keeps today's rule (only an import gives a record). Pure; never
+ * Nothing else is planned here: a slide never planned gets a record from an import or from `planPictures`. Pure; never
  * throws; the same presentation object when nothing changes; only `Slide.prerender` is written. Off (`moving`
  * false, ORDO_PRERENDER_MOVING off or ORDO_PRERENDER off): the presentation as it came, today's save exactly.
  */

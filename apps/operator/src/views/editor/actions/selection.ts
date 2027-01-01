@@ -9,12 +9,12 @@ import {
   moveObjects,
   reorderObjects,
   transformGroup,
-  ungroup,
 } from '../ops/index.ts';
-import { groupObjects, selectAllIds } from '../ops/group.ts';
-import { tools018Of } from '../editorTools018.ts';
+import { groupObjects, isLocked, selectAllIds } from '../ops/group.ts';
+import { type EditorTools018, tools018Of } from '../editorTools018.ts';
 import {
   deletableIds,
+  fixedBackground,
   type LockAction,
   lockedBackgroundIds,
   lockToggleOf,
@@ -118,6 +118,38 @@ export function selectAllOnSlide(tools: LockTools = tools018Of()): void {
 }
 
 /**
+ * Tab (Shift+Tab, `back`) with the keys on the slide and nothing typed in (Decks): selects the next (previous) thing on
+ * the slide, a group as one, in the order of the stack as `tabTyping` goes; with nothing selected the first (last). Every
+ * thing a click can select is one, locked ones too; the fixed background is not. A group's first text box that can be
+ * typed in is its primary, so that Enter types in it. False past the last (before the first): Tab then goes on to the
+ * controls as anywhere else, so the slide never keeps the keys.
+ */
+export function tabSelection(
+  back: boolean,
+  tools: Pick<EditorTools018, 'objectLock' | 'bgFixed'> = tools018Of(),
+): boolean {
+  const slide = currentSlide();
+  if (!slide) return false;
+  const byKey = new Map<string | number, SlideObject[]>();
+  for (const o of slideContent(slide).objects) {
+    if (fixedBackground(o, tools)) continue;
+    const key = o.origin?.group ?? o.id;
+    byKey.set(key, [...(byKey.get(key) ?? []), o]);
+  }
+  const units = [...byKey.values()];
+  const { objectId } = useEditor.getState();
+  const here = units.findIndex((u) => u.some((o) => o.id === objectId));
+  const next = units[here < 0 ? (back ? units.length - 1 : 0) : here + (back ? -1 : 1)];
+  if (!next) return false;
+  const words = next.find((o) => o.type === 'text' && !isLocked(o) && userLockOf(o, tools) !== 'all');
+  selectObjects(
+    next.map((o) => o.id),
+    (words ?? next.at(-1)!).id,
+  );
+  return true;
+}
+
+/**
  * 'Group' (0.18 ES2, `GROUP_CMD_ON`): the selection becomes one group (`groupObjects`), one undo step, and stays
  * selected with its primary. Nothing happens for fewer than two units or a selection that is one group already.
  */
@@ -132,33 +164,6 @@ export function groupSelection(tools: LockTools = tools018Of()): void {
   const want = new Set(before.objectIds);
   const ids = slide.objects.filter((o) => want.has(o.id)).map((o) => o.id);
   selectObjects(ids, primary && want.has(primary) ? primary : ids.at(-1));
-}
-
-/**
- * What the group command offers for a selection (0.18 ES2): 'group' for two units or more that are not exactly
- * one group, 'ungroup' for exactly one whole group, 'takeOut' for one member of a group selected alone. A group
- * of one (an imported table: pptx-scene numbers every top-level table's group, the table object its only
- * member) is no group, as `groupMembers` and the group note treat it: nothing to ungroup or take out.
- */
-export function groupCommandFor(
-  objects: readonly Pick<SlideObject, 'id' | 'lock' | 'origin'>[],
-  selected: readonly string[],
-  tools: LockTools = tools018Of(),
-): 'group' | 'ungroup' | 'takeOut' | undefined {
-  const sel = objects.filter((o) => selected.includes(o.id));
-  if (!sel.length) return undefined;
-  const unitsOf = (os: readonly Pick<SlideObject, 'id' | 'origin'>[]) =>
-    new Set(os.map((o) => (o.origin?.group === undefined ? `o:${o.id}` : `g:${o.origin.group}`))).size;
-  // Follow-up 0.17.0 item 2: Group leaves user-locked objects out (`groupObjects`); fewer than two units left, none.
-  const free = tools.objectLock ? sel.filter((o) => !userLockOf(o, tools)) : sel;
-  if (unitsOf(free) >= 2) return 'group';
-  if (unitsOf(sel) >= 2) return undefined;
-  const g = sel[0]!.origin?.group;
-  if (g === undefined) return undefined;
-  const whole = objects.filter((o) => o.origin?.group === g).length;
-  if (whole < 2) return undefined;
-  if (sel.length === whole) return 'ungroup';
-  return sel.length === 1 ? 'takeOut' : 'ungroup';
 }
 
 /**
@@ -225,11 +230,6 @@ export function unlockBackground(slideId?: string, tools: LockTools = tools018Of
 /** Whether the open slide has a locked imported background ("Unlock background" applies). */
 export function hasLockedBackground(slide: Slide | undefined, tools: LockTools = tools018Of()): boolean {
   return !!slide && lockedBackgroundIds(slide.objects, tools).length > 0;
-}
-
-/** 'Ungroup' the selection. */
-export function ungroupSelection(): void {
-  onSelection((p, slideId, ids) => ungroup(p, slideId, ids));
 }
 
 /**
@@ -307,7 +307,7 @@ export function moveSelectionUnits(
 
 /**
  * ed1 EO-5: every selected object's opacity (0..1), one undo step per key (a drag: its gesture key). A locked object
- * keeps its own (move, resize, delete and z-order only, as its own panel; review editor-7).
+ * keeps its own (move, resize, delete and z-order only, as its own panel; review editor-7), and a QR code stays black on white.
  */
 export function setSelectionOpacity(
   ids: readonly string[],
@@ -319,7 +319,8 @@ export function setSelectionOpacity(
   if (!slideId) return;
   const v = Math.max(0, Math.min(1, opacity));
   // Follow-up 0.17.0 item 2: a Lock keeps its own too (Lock position only is content, so it changes).
-  const free = (o: SlideObject) => o.locked !== true && userLockOf(o, tools) !== 'all';
+  const free = (o: SlideObject) =>
+    o.locked !== true && userLockOf(o, tools) !== 'all' && !(o.type === 'shape' && o.qr);
   lockedWrite(() =>
     change(
       (p) =>

@@ -415,7 +415,7 @@ function Picture({ slide, deck, n }: { slide: Slide; deck: Shared; n: number }) 
       {url ? (
         <>
           <img src={url} alt={[`Slide ${n}`, slideWords(slide)].filter(Boolean).join('. ')} />
-          {linkAreas(slide).map((a) => {
+          {linkAreas(slide, true).map((a) => {
             const to = a.link.startsWith(SLIDE_LINK) ? a.link.slice(SLIDE_LINK.length) : undefined;
             const at = to === undefined ? -1 : deck.slides.findIndex((s) => s.id === to);
             if (to !== undefined && at < 0) return null;

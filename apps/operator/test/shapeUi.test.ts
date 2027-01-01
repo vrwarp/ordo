@@ -220,6 +220,7 @@ describe('registry galleries (InsertGalleries.tsx)', () => {
       'table',
       'progress',
       'countdown',
+      'qr',
     ]);
     expect(insertEntries(S_OFF).map((k) => k.id)).toEqual([
       'text',
@@ -228,6 +229,7 @@ describe('registry galleries (InsertGalleries.tsx)', () => {
       'shape',
       'table',
       'countdown',
+      'qr',
     ]);
     expect(galleryFor('line', props(S_OFF))).toBeUndefined();
     expect(galleryFor('progress', props(S_OFF))).toBeUndefined();

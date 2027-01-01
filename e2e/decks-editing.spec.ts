@@ -6,6 +6,7 @@ import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { decodePng } from './png.ts';
 import { portOf } from './ports.ts';
+import { readQr } from './qrread.ts';
 import { verseDeck } from './versedeck.ts';
 
 closeContextsAfterEach(test);
@@ -262,13 +263,100 @@ test('Tab while typing goes to the next text box, and no word lands in the speak
     await expect.poll(words).toEqual(['Placeholder title one!', 'Placeholder line two three']);
     expect((await openSlide(page)).notes ?? '').toBe('');
 
-    // Nothing typed in: Tab goes from control to control again.
+    // Nothing typed in, the last box selected: Tab goes on to the controls.
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('ordo-inline-canvas-editor')).toHaveCount(0);
     await page.keyboard.press('Tab');
     await expect(page.getByTestId('ordo-inline-canvas-editor')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true);
     await expect.poll(words).toEqual(['Placeholder title one!', 'Placeholder line two three']);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('Tab on the slide goes through its boxes, Enter types in one, and after the last the keys go on', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    const typing = page.getByTestId('ordo-inline-canvas-editor');
+    const onPage = () => page.evaluate(() => document.activeElement === document.body);
+    const words = async () =>
+      (await openSlide(page)).objects.filter((o) => o.origin?.ph).map((o) => o.text ?? '');
+
+    // A new slide, and no mouse from here on.
+    await page.keyboard.press('Control+m');
+    await expect(cards(page)).toHaveCount(2);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(typing).toBeVisible();
+    await page.keyboard.type('Placeholder one');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Tab');
+    expect(await onPage()).toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(typing).toBeVisible();
+    await page.keyboard.type('Placeholder two');
+    await expect.poll(words).toEqual(['Placeholder one', 'Placeholder two']);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#ordo-text-editor')).toBeFocused();
+    await page.keyboard.press('End');
+    await page.keyboard.type('!');
+    await expect.poll(words).toEqual(['Placeholder one!', 'Placeholder two']);
+    expect((await openSlide(page)).notes ?? '').toBe('');
+
+    // Out at either end: the slide never keeps the keys.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Tab');
+    expect(await onPage()).toBe(true);
+    await page.keyboard.press('Tab');
+    expect(await onPage()).toBe(false);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a pasted list has one bullet a line, and a new text box holds what is typed in it', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    const box = async () => (await openSlide(page)).objects.findLast((o) => o.type === 'text')!;
+    const paste = (plain: string, html = '') =>
+      page.evaluate(
+        ([t, h]) => {
+          const data = new DataTransfer();
+          data.setData('text/plain', t!);
+          if (h) data.setData('text/html', h);
+          document.activeElement!.dispatchEvent(
+            new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+          );
+        },
+        [plain, html],
+      );
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    await page.getByRole('button', { name: '+ Text', exact: true }).click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('- Placeholder');
+    await expect.poll(async () => (await box()).paras?.[0]?.bullet?.char).toBe('•');
+    expect((await box()).style).toMatchObject({ autofit: 'shrink' });
+    for (const html of ['', '<p>• One</p><p>• Two</p>']) {
+      await page.keyboard.press('Control+A');
+      await page.keyboard.type('x');
+      await expect.poll(async () => (await box()).text).toBe('x');
+      await page.keyboard.press('Control+A');
+      await paste('• One\n• Two', html);
+      await expect.poll(async () => (await box()).text).toBe('One\nTwo');
+      expect((await box()).paras?.map((p) => p?.bullet?.char)).toEqual(['•', '•']);
+    }
   } finally {
     hub.kill();
   }
@@ -1010,6 +1098,54 @@ test('pictures: dropped on the slide, brighter, described, spaced evenly, with a
   }
 });
 
+test('the picture picker sets the pictures of imported presentations aside, and a search says when they match', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    const a = await hubApi(PORT);
+    const buffer = await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 120 } });
+    const add = async (name: string, tags: string) => {
+      const file = { name: `${name}.png`, mimeType: 'image/png', buffer };
+      const r = await a.post('media', { multipart: { name, tags, file } });
+      expect(r.ok()).toBe(true);
+    };
+    await add('Placeholder photo', '');
+    await add('Import – image1', 'pptx');
+    await add('Import – image2', 'pptx');
+    await a.dispose();
+
+    const pick = page.getByRole('dialog', { name: 'Insert image' });
+    const open = () => page.getByRole('button', { name: '+ Image', exact: true }).click();
+    const tile = (name: string) => pick.getByRole('button', { name: new RegExp(`^${name}`) });
+    await open();
+    await expect(tile('Placeholder photo')).toBeVisible();
+    await expect(tile('Import')).toHaveCount(0);
+    await shot(page, 'picker');
+    // A search does not pass over them without a word.
+    await pick.getByPlaceholder('Search').fill('image1');
+    await expect(pick.getByText('1 slide image from an imported presentation also matches.')).toBeVisible();
+    await expect(pick.getByText('Nothing found')).toHaveCount(0);
+    await shot(page, 'picker-search');
+    await pick.getByRole('button', { name: 'Show', exact: true }).click();
+    await expect(pick.getByRole('checkbox', { name: 'Slide images' })).toBeChecked();
+    await tile('Import – image1').click();
+    await expect.poll(async () => (await openSlide(page)).objects.some((o) => o.type === 'image')).toBe(true);
+
+    // The one this deck shows now is there without the switch; the other is not.
+    await page.keyboard.press('Escape');
+    await open();
+    await expect(tile('Import – image1')).toBeVisible();
+    await expect(tile('Import – image2')).toHaveCount(0);
+    await pick.getByRole('checkbox', { name: 'Slide images' }).check();
+    await expect(tile('Import – image2')).toBeVisible();
+  } finally {
+    hub.kill();
+  }
+});
+
 test('links: a click follows them in the show, on a shared deck and in the PowerPoint file', async ({
   browser,
 }) => {
@@ -1215,3 +1351,117 @@ for (const touch of [false, true])
       hub.kill();
     }
   });
+
+test('words in a shape, and a QR code: on the slide, in the show and on a shared deck', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank/);
+    const words = async () => {
+      const s = await openSlide(page);
+      const shapes = s.objects.filter((o) => o.type === 'shape' && o.origin?.role !== 'bg');
+      return { shapes, texts: s.objects.filter((o) => o.type === 'text' && !o.origin?.ph) };
+    };
+    const group = (o: Obj | undefined) => (o?.origin as { group?: number } | undefined)?.group;
+    // The layout's own boxes out of the way.
+    await press(page, 1800, 1000);
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Delete');
+    const add = async (name: string) => {
+      await menu(page, 'Insert', 'Shape…');
+      await page.getByRole('gridcell', { name, exact: true }).click();
+      await expect(page.locator('.ins-pop')).toHaveCount(0);
+    };
+    await add('Triangle');
+    await expect.poll(async () => (await words()).shapes.length).toBe(1);
+
+    // Nothing typed: nothing left.
+    await press(page, 960, 640, 2);
+    await expect(page.getByTestId('ordo-inline-canvas-editor')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('ordo-inline-canvas-editor')).toHaveCount(0);
+    expect(await words()).toMatchObject({ shapes: [{}], texts: [] });
+
+    // Typed by a double-click: in the lower middle of the triangle, grouped with it.
+    await page.waitForTimeout(500);
+    await press(page, 960, 640, 2);
+    await page.keyboard.type('Kids this way');
+    await expect.poll(async () => (await words()).texts[0]?.text).toBe('Kids this way');
+    await page.keyboard.press('Escape');
+    const one = await words();
+    const [tri, t] = [one.shapes[0]!, one.texts[0]!];
+    expect(group(t)).toBe(group(tri));
+    expect(t.style).toMatchObject({ align: 'center', valign: 'middle', autofit: 'shrink' });
+    const k = { x: t.box.x - tri.box.x, y: t.box.y - tri.box.y, w: t.box.w, h: t.box.h };
+    expect(k.w).toBeCloseTo(tri.box.w / 2, 0);
+    expect(k.y).toBeCloseTo(tri.box.h / 2, 0);
+
+    // Wider by its side handle: the words have more room, at their size. Then dragged: both go.
+    const pull = async (x: number, y: number, dx: number, dy: number) => {
+      const [p, q] = [await at(page, x, y), await at(page, x + dx, y + dy)];
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(q.x, q.y, { steps: 8 });
+      await page.mouse.up();
+    };
+    await pull(tri.box.x + tri.box.w, tri.box.y + tri.box.h / 2, 240, 0);
+    await expect.poll(async () => (await words()).shapes[0]!.box.w).toBeGreaterThan(tri.box.w + 200);
+    const wide = await words();
+    expect(wide.texts[0]!.box.w).toBeCloseTo(wide.shapes[0]!.box.w / 2, 0);
+    expect(wide.texts[0]!.style).toEqual(t.style);
+    await pull(960, 640, -300, 0);
+    await expect.poll(async () => (await words()).shapes[0]!.box.x).toBeLessThan(wide.shapes[0]!.box.x - 200);
+    const moved = await words();
+    expect(moved.texts[0]!.box.x - moved.shapes[0]!.box.x).toBeCloseTo(
+      wide.texts[0]!.box.x - wide.shapes[0]!.box.x,
+      0,
+    );
+
+    // The bar has the shape's fill beside the words' look. Enter types too; all the words gone: the shape alone.
+    const bar = page.getByRole('toolbar', { name: 'Object tools' }).or(page.locator('.ed-floating-inner'));
+    await expect(bar.first().getByRole('button', { name: /fill/i }).first()).toBeVisible();
+    await expect(bar.first().getByRole('button', { name: 'Bold' })).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('ordo-inline-canvas-editor')).toBeVisible();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await words()).texts).toEqual([]);
+    expect((await words()).shapes[0]!.origin).toBeUndefined();
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => (await words()).texts[0]?.text).toBe('Kids this way');
+
+    // A code beside it.
+    await menu(page, 'Insert', 'QR code…');
+    await page.getByLabel('Link', { exact: true }).fill(`http://decks.localhost:${PORT}/?kids`);
+    await page.getByRole('button', { name: 'Insert QR code' }).click();
+    await expect.poll(async () => (await words()).shapes.length).toBe(2);
+    await pull(960, 540, 560, 0);
+    await expect.poll(async () => (await words()).shapes[1]!.box.x).toBeGreaterThan(1200);
+    await shot(page, 'shape-words-qr');
+
+    // On a shared deck a phone cannot scan itself: there the code is a link.
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Share', exact: true }).click();
+    await page.getByRole('button', { name: 'Make a link' }).click();
+    const url = await page.getByLabel('The link').inputValue();
+    await page.keyboard.press('Escape');
+    const lee = await (await browser.newContext()).newPage();
+    await lee.goto(url);
+    await expect(lee.getByRole('link', { name: /kids/ })).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect.poll(async () => readQr(await lee.screenshot())).toContain('/?kids');
+
+    // In the show it is read, and a click on it is Next.
+    await page.getByRole('button', { name: 'Where to present' }).click();
+    const opened = page.context().waitForEvent('page');
+    await page.getByRole('menuitem', { name: 'Present in a window for a video call' }).click();
+    const show = await opened;
+    await expect
+      .poll(async () => readQr(await show.screenshot()), { timeout: 20_000 })
+      .toBe(`http://decks.localhost:${PORT}/?kids`);
+  } finally {
+    hub.kill();
+  }
+});

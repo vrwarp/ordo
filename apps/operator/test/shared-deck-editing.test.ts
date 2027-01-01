@@ -439,6 +439,8 @@ describe('whose media', () => {
     const access = { a: held(false), b: held(true) };
     const items = [media('a'), media('b')];
     const inDeck = namesIn(deck({}, { objects: [image('o', 'a')] }));
+    // An empty box, a line break or a quote before it does not hide it.
+    expect(namesIn([{ text: '' }, { text: 'a\n"b"' }, image('o', 'a')]).has('a')).toBe(true);
     expect(mediaTabs(items, access, 'decks', true, inDeck)).toEqual(['shared', 'mine', 'deck']);
     expect(mediaTabs(items, access, 'booth', false, inDeck)).toEqual(['shared', 'deck']);
     expect(mediaTabs(items, access, 'decks', true, new Set())).toEqual(['shared', 'mine']);

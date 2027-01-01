@@ -24,7 +24,16 @@ import {
 } from './actions.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { CropControl, PictureCornerField } from './CropControl.tsx';
-import { change, redo, setTextRange, stopInlineEditing, undo, useEditor } from './editorStore.ts';
+import {
+  change,
+  redo,
+  selectObjects,
+  setTextRange,
+  slideInEdit,
+  stopInlineEditing,
+  undo,
+  useEditor,
+} from './editorStore.ts';
 import { useEditorOptions, useEditorTools } from './editorTools.ts';
 import { SliderField } from './SliderField.tsx';
 import { composing, historyKey } from './editorKeys.ts';
@@ -49,7 +58,6 @@ import {
 } from './objectSections.ts';
 import { GroupedPanel } from './PanelFrame.tsx';
 import {
-  getSlide,
   markOverride,
   resetPathsToTheme,
   THEME_GROUP_PATHS,
@@ -58,6 +66,7 @@ import {
   updateSlide,
 } from './ops.ts';
 import { groupBox, isLocked } from './ops/group.ts';
+import { pairOf, pairSelected } from './ops/shapeText.ts';
 import { FITS } from './ops/pictures.ts';
 import { coversSlide } from './ops/slides.ts';
 import { userLockOf } from './ops/userLock.ts';
@@ -86,7 +95,40 @@ import {
  * Property panel for the selected object: every TextStyle, ImageObject and ShapeObject field (prd/03), as
  * sections (objectSections.ts): the built-in ones below, then those M9's editor tracks add, by order.
  */
-export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readOnly: boolean }) {
+export function ObjectPanel({ o, readOnly }: { o: SlideObject; readOnly: boolean }) {
+  const objects = useEditor((s) => slideInEdit(s.draft, s.slideId, s.shapeWords)?.objects) ?? [];
+  const ids = useEditor((s) => s.objectIds);
+  const [words, setWords] = useState(false);
+  const pair = pairOf(objects, o.id);
+  if (!pair || !ids.every((id) => id === pair.shape.id || id === pair.text.id))
+    return <OnePanel o={o} readOnly={readOnly} />;
+  // A shape with its words: which of the two the panel is about.
+  const both = ids.length > 1;
+  const text = both ? words : o === pair.text;
+  return (
+    <>
+      <div className="ed-seg-bar pair-switch" role="group" aria-label="Settings of">
+        {([false, true] as const).map((w) => (
+          <button
+            key={String(w)}
+            type="button"
+            className={`small${text === w ? ' on' : ''}`}
+            aria-pressed={text === w}
+            onClick={() => {
+              setWords(w);
+              if (!both && text !== w) selectObjects([pair.shape.id, pair.text.id], pair.shape.id);
+            }}
+          >
+            {w ? 'Text' : 'Shape'}
+          </button>
+        ))}
+      </div>
+      <OnePanel key={String(text)} o={text ? pair.text : pair.shape} readOnly={readOnly} />
+    </>
+  );
+}
+
+function OnePanel({ o, readOnly: liveLocked }: { o: SlideObject; readOnly: boolean }) {
   // A locked object (PowerPoint art, SmartArt, table grids): its box only; every other field is read-only
   // (design/27 §11 "Locked objects"). `readOnly` below covers both.
   const locked = isLocked(o);
@@ -97,7 +139,8 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
   const readOnly = liveLocked || locked || userLock === 'all';
   const slideId = useEditor((s) => s.slideId)!;
   const draft = useEditor((s) => s.draft)!;
-  const slide = getSlide(draft, slideId);
+  const shapeWords = useEditor((s) => s.shapeWords);
+  const slide = slideInEdit(draft, slideId, shapeWords);
   const isSong = draft?.kind === 'song';
   // A table, a chart or a picture is never the lyric box, whatever `lyricObjectId` names.
   const isLyric =
@@ -142,7 +185,7 @@ export function ObjectPanel({ o, readOnly: liveLocked }: { o: SlideObject; readO
     set,
   };
   // ed1 EO-5 (MULTI_PANEL_ON): 2+ selected objects get the multi-selection panel.
-  if (tools.options?.multiPanel && selected.length > 1)
+  if (tools.options?.multiPanel && selected.length > 1 && !pairSelected(slide?.objects ?? [], selectedIds))
     return <MultiPanel objects={selected} liveLocked={liveLocked} />;
   // ed1 EO-6 (KIND_RULES_ON): a locked object is its heading, its note, a one-line summary and its box.
   if (tools.options?.kindRules && locked)

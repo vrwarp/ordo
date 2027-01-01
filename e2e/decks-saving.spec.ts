@@ -181,3 +181,138 @@ test('a reload of the editor with unsaved work while the hub is away: it is offe
     hub.kill();
   }
 });
+
+/**
+ * From here on the saves of this page load get nowhere, as on a line that broke; the rest of the hub answers. In the page, as
+ * `page.route` lets the one through that a page sends while it is left. Answers how many were tried.
+ */
+const breakSaves = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { tries: number; mend(): void };
+    const { fetch } = window;
+    w.tries = 0;
+    w.mend = () => {
+      window.fetch = fetch;
+    };
+    window.fetch = (at, init) => {
+      if (init?.method !== 'PUT') return fetch(at, init);
+      w.tries++;
+      return Promise.reject(new TypeError('Failed to fetch'));
+    };
+  });
+const tries = (page: Page) => page.evaluate(() => (window as unknown as { tries: number }).tries);
+const revisions = async (port: number, id: string) => {
+  const a = await hubApi(port);
+  const list = (await (await a.get(`presentations/${id}/revisions`)).json()) as { rev: number }[];
+  await a.dispose();
+  return list.map((r) => r.rev);
+};
+const revOf = async (port: number, id: string) => {
+  const a = await hubApi(port);
+  const p = (await (await a.get(`presentations/${id}`)).json()) as { rev: number };
+  await a.dispose();
+  return p.rev;
+};
+
+test('a page left before its save got through: the next one saves it unasked and says so, unless somebody changed the deck', async ({
+  browser,
+}) => {
+  const PORT = portOf('decks-saving', 1);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const { page, id, said } = await deck(browser, PORT);
+    await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+    const ask = page.getByRole('dialog');
+    page.on('dialog', (d) => void d.accept());
+    const leave = async (words: string) => {
+      await breakSaves(page);
+      await title(page).fill(words);
+      await expect.poll(() => tries(page)).toBeGreaterThan(0);
+      // By the address, as a page that is loaded anew.
+      await page.goto('about:blank');
+    };
+    const home = `http://decks.localhost:${PORT}/`;
+
+    await leave('Typed on a broken line');
+    const before = await revOf(PORT, id);
+    await page.goto(home);
+    await expect.poll(() => saved(PORT, id), { timeout: 30_000 }).toBe('Typed on a broken line');
+    await expect.poll(() => said).toContain('Saved changes you made earlier to “Typed on a broken line”.');
+    await expect(ask).toHaveCount(0);
+    await expect(page.locator('[data-not-saved]')).toHaveCount(0);
+    // The version before it is in the history still.
+    expect(await revisions(PORT, id)).toEqual(expect.arrayContaining([before, before + 1]));
+    await page.reload();
+    await expect(card(page, 'Typed on a broken line')).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(ask).toHaveCount(0);
+
+    // Somebody else saves it before the page is back: asked, and nothing is written until it is answered.
+    await card(page, 'Typed on a broken line').getByRole('link').first().click();
+    await expect(title(page)).toHaveValue('Typed on a broken line');
+    await leave('Typed again');
+    const a = await hubApi(PORT);
+    const now = (await (await a.get(`presentations/${id}`)).json()) as {
+      sections: { slides: { notes?: string }[] }[];
+    };
+    const notes = async () => {
+      const p = (await (await a.get(`presentations/${id}`)).json()) as typeof now;
+      return p.sections[0]!.slides[0]!.notes;
+    };
+    now.sections[0]!.slides[0]!.notes = 'From Tom';
+    expect((await a.put(`presentations/${id}`, { data: now })).ok()).toBe(true);
+    await page.goto(home);
+    await expect(ask).toContainText('Typed again', { timeout: 30_000 });
+    await page.waitForTimeout(3000);
+    expect(await saved(PORT, id)).toBe('Typed on a broken line');
+    await shot(page, 'changed-by-another');
+    await ask.getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect.poll(() => saved(PORT, id), { timeout: 30_000 }).toBe('Typed again');
+    expect(await notes()).toBe('From Tom');
+    await a.dispose();
+  } finally {
+    hub.kill();
+  }
+});
+
+test('words unsaved in one tab are not taken by another; without Web Locks, where it cannot tell, it asks', async ({
+  browser,
+}) => {
+  const PORT = portOf('decks-saving', 1);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const { page, id } = await deck(browser, PORT);
+    await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+    const was = await saved(PORT, id);
+    await breakSaves(page);
+    await title(page).fill('Still being typed');
+    await expect.poll(() => tries(page)).toBeGreaterThan(0);
+
+    const other = await page.context().newPage();
+    await other.goto(`http://decks.localhost:${PORT}/`);
+    await expect(other.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
+    await other.waitForTimeout(4000);
+    await expect(other.getByRole('dialog')).toHaveCount(0);
+    expect(await saved(PORT, id)).toBe(was);
+    await other.close();
+
+    // As on a hub without https.
+    const plain = await page.context().newPage();
+    await plain.addInitScript(() =>
+      Object.defineProperty(Navigator.prototype, 'locks', { get: () => undefined, configurable: true }),
+    );
+    await plain.goto(`http://decks.localhost:${PORT}/`);
+    await expect(plain.getByRole('dialog')).toContainText('Still being typed', { timeout: 30_000 });
+    await plain.waitForTimeout(3000);
+    expect(await saved(PORT, id)).toBe(was);
+    await plain.close();
+
+    // The tab it is typed in saves it.
+    await page.evaluate(() => (window as unknown as { mend(): void }).mend());
+    await expect.poll(() => saved(PORT, id), { timeout: 30_000 }).toBe('Still being typed');
+  } finally {
+    hub.kill();
+  }
+});

@@ -270,6 +270,8 @@ export function painted(o: SlideObject, { from }: Paint, tools: LockTools = tool
     };
   }
   if (o.type === 'text' || from.type === 'text') return o;
+  // A QR code keeps its look, so that it scans.
+  if (o.type === 'shape' && o.qr) return o;
   const src = from as Record<string, unknown>;
   const out = { ...o } as Record<string, unknown>;
   for (const k of LOOK) {

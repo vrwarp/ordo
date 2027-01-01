@@ -65,7 +65,7 @@ type DeckFile = {
 
 /** Whether a slide's own objects are all of it: no file of its own on the hub (geometry, slide file, page picture). */
 const standsAlone = (s: Slide): boolean =>
-  !s.prerender && !drawnGeomRefs(s).length && !slideContent(s).pictureMediaId;
+  !s.prerender?.file && !drawnGeomRefs(s).length && !slideContent(s).pictureMediaId;
 
 const ext = (mime: string) =>
   (
@@ -197,7 +197,13 @@ export async function saveDeckFile(
   let done = 0;
   for (const s of all) {
     if (standsAlone(s)) {
-      const { pptx: _p, imported: _i, digest: _d, ...keep } = s as Slide & { digest?: unknown };
+      const {
+        pptx: _p,
+        imported: _i,
+        prerender: _r,
+        digest: _d,
+        ...keep
+      } = s as Slide & { digest?: unknown };
       if (guestSanitize) {
         const sanitized: Slide = {
           ...keep,

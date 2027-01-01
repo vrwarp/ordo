@@ -309,9 +309,65 @@ export function sliceRichText(
 }
 
 /**
- * Splice `slice` into `o` in place of `[start, end)`, preserving rich runs and paragraph styles.
+ * A bullet written as a letter at the start of a line, with the space after it: what a list copied as plain text brings.
+ * "•" needs no space; the others, which Google Docs, Word and Pages write by level, do, as they can be content. Left
+ * alone: hyphens, stars, numbers, arrows, check marks and the empty box of a checklist.
+ */
+const BULLET_MARK = /^\s*(?:•(?!•)\s*|[◦‣⁃∙·▪●○■\uF0B7\uF0A7]\s+)/;
+
+/**
+ * `slice` without the written bullets of the lines that come to stand in a paragraph of `pasted` which has a bullet or a
+ * number of its own; `first`: the paragraph of its first line, `whole`: that line starts there. Undefined: nothing to take.
+ */
+function withoutBulletMarks(
+  slice: RichTextSlice,
+  pasted: TextObject,
+  first: number,
+  whole: boolean,
+): RichTextSlice | undefined {
+  const cuts: { at: number; n: number }[] = [];
+  let at = 0;
+  for (const [i, line] of slice.text.split('\n').entries()) {
+    const n = BULLET_MARK.exec(line)?.[0].length;
+    if (n && (i > 0 || whole) && pasted.paras?.[first + i]?.bullet) cuts.push({ at, n });
+    at += line.length + 1;
+  }
+  if (!cuts.length) return undefined;
+  const moved = (x: number) => cuts.reduce((to, c) => to - Math.max(0, Math.min(c.n, x - c.at)), x);
+  let text = '';
+  let from = 0;
+  for (const c of cuts) {
+    text += slice.text.slice(from, c.at);
+    from = c.at + c.n;
+  }
+  text += slice.text.slice(from);
+  return {
+    ...slice,
+    text,
+    ...(slice.runs
+      ? { runs: slice.runs.map((r) => ({ ...r, start: moved(r.start), end: moved(r.end) })) }
+      : {}),
+  };
+}
+
+/**
+ * Splice `slice` into `o` in place of `[start, end)`, preserving rich runs and paragraph styles. A bullet written in a
+ * pasted line goes where the line's paragraph has its own ("• One" pasted into a list is not "• • One").
  */
 export function pasteRichText(
+  o: TextObject,
+  start: number,
+  end: number,
+  slice: RichTextSlice,
+): { object: TextObject; caret: number; overrides: string[] } {
+  const pasted = spliceRichText(o, start, end, slice);
+  const [a] = span(o.text, start, end);
+  const whole = a === 0 || o.text[a - 1] === '\n';
+  const clean = slice.text && withoutBulletMarks(slice, pasted.object, newlines(o.text, 0, a), whole);
+  return clean ? spliceRichText(o, start, end, clean) : pasted;
+}
+
+function spliceRichText(
   o: TextObject,
   start: number,
   end: number,

@@ -6,6 +6,7 @@
 export { BendBarAction } from './BendBar.tsx';
 export { ChartDataGrid, ChartGallery, ChartSection } from './ChartTools.tsx';
 export { EffectsBarAction, EffectsSection } from './Effects.tsx';
+export { QrDialog, QrGallery, QrSection } from './QrTools.tsx';
 export {
   CropToShapeButton,
   FlipButtons,

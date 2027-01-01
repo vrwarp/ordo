@@ -301,6 +301,58 @@ describe('Layer 2: Cross-application HTML <-> Ordo rich text conversion', () => 
       color: { r: 250, g: 204, b: 21, a: 1 },
     });
   });
+
+  describe('a bullet written in the pasted words', () => {
+    const point = { bullet: { char: '•' } };
+    const list = (words: string, bullet: object = point): TextObject => ({
+      ...makeRichTextObject(),
+      text: words,
+      runs: undefined,
+      paras: words.split('\n').map(() => bullet),
+    });
+    const all = (o: TextObject, text: string) => pasteRichText(o, 0, o.text.length, { text });
+
+    it('goes where the paragraph has a bullet or a number of its own', () => {
+      const r = all(list('Placeholder'), '• One\n\t◦ Two\n·\u00a0\u00a0Three\n•Four');
+      expect(r.object.text).toBe('One\nTwo\nThree\nFour');
+      expect(r.object.paras).toEqual([point, point, point, point]);
+      expect(r.caret).toBe('One\nTwo\nThree\nFour'.length);
+      expect(all(list('x', { bullet: { auto: 'arabicPeriod' } }), '• One').object.text).toBe('One');
+    });
+
+    it('stays in a paragraph without one', () => {
+      const plain = { ...list('Placeholder'), paras: undefined };
+      expect(all(plain, '• One\n• Two').object.text).toBe('• One\n• Two');
+      // Only the first of these two paragraphs is a point.
+      const r = pasteRichText({ ...list('a\nb'), paras: [point, null] }, 2, 3, { text: '• One' });
+      expect(r.object.text).toBe('a\n• One');
+    });
+
+    it('stays in the middle of a line, where only the lines after it are whole', () => {
+      const r = pasteRichText(list('Bring '), 6, 6, { text: '• bread\n• wine' });
+      expect(r.object.text).toBe('Bring • bread\nwine');
+    });
+
+    it('is not a hyphen, a number, an arrow, an empty box or a letter', () => {
+      const words = '- One\n-5 degrees\n* Two\n1. Three\n→ Four\n□ Five\no Six\n✓ Seven\n•••\n●Eight';
+      expect(all(list('x'), words).object.text).toBe(words);
+    });
+
+    it('goes from formatted words too, whose formatting stays on the same letters', () => {
+      const slice = htmlToRichText('<p>• <b>One</b></p><p>• Two <i>three</i></p>')!;
+      const o = list('Placeholder');
+      const { object } = pasteRichText(o, 0, o.text.length, slice);
+      expect(object.text).toBe('One\nTwo three');
+      expect(object.runs?.map((r) => object.text.slice(r.start, r.end))).toEqual(['One', 'three']);
+      // A list whose points have a written bullet as well.
+      const both = htmlToRichText('<ul><li>• One</li><li>Two</li></ul>')!;
+      const empty = { ...list(''), paras: undefined };
+      expect(pasteRichText(empty, 0, 0, both).object).toMatchObject({
+        text: 'One\nTwo',
+        paras: [point, point],
+      });
+    });
+  });
 });
 
 describe('Layer 3: Slide canvas object copy, cut & paste', () => {

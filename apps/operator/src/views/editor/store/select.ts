@@ -1,4 +1,4 @@
-import { currentSlide, EMPTY_TEXT_RANGE, firstSlideId, NO_PREVIEW, useEditor } from './state.ts';
+import { currentSlide, EMPTY_TEXT_RANGE, firstSlideId, NO_PREVIEW, slideInEdit, useEditor } from './state.ts';
 import { syncActiveToSessions } from './sessions.ts';
 import type { TableRange } from '../ops/table.ts';
 import { type EditorTools018, tools018Of } from '../editorTools018.ts';
@@ -53,7 +53,7 @@ export function selectCellRange(objectId: string, anchorCell: number, range: Tab
 export function fixSelection(tools: SelectTools = tools018Of()): void {
   const s = useEditor.getState();
   if (!s.draft) return;
-  const slide = getSlide(s.draft, s.slideId);
+  const slide = slideInEdit(s.draft, s.slideId, s.shapeWords);
   if (!slide) {
     useEditor.setState({
       slideId: firstSlideId(s.draft),
@@ -95,6 +95,9 @@ export function fixSelection(tools: SelectTools = tools018Of()): void {
     }
   }
   if (st.inlineEditingCell !== undefined && !hasCell(st.inlineEditingId, st.inlineEditingCell))
+    useEditor.setState({ inlineEditingId: undefined, inlineEditingCell: undefined });
+  // Nor is a box that is gone typed in: the keys are the slide's again.
+  if (st.inlineEditingId && !slide.objects.some((o) => o.id === st.inlineEditingId))
     useEditor.setState({ inlineEditingId: undefined, inlineEditingCell: undefined });
 }
 
