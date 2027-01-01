@@ -28,7 +28,7 @@ export const shortcutList = (): { name: string; keys: readonly (readonly [string
         [k('K'), 'Link'],
         [k('8', { shift: true }), 'Bulleted list'],
         [k('7', { shift: true }), 'Numbered list'],
-        ['Tab, Shift+Tab', 'Next or previous text box; in a list, indent or outdent the item'],
+        ['Tab, Shift+Tab', 'While typing: next or previous text box; in a list, indent or outdent the item'],
         [k('C', { alt: true }), 'Copy formatting'],
         [k('V', { alt: true }), 'Paste formatting'],
         ['F7', 'Next spelling mistake'],
@@ -47,6 +47,7 @@ export const shortcutList = (): { name: string; keys: readonly (readonly [string
     {
       name: 'Things on a slide',
       keys: [
+        ['Tab, Shift+Tab', 'Select the next or previous object; after the last, go to the buttons'],
         ['Arrows', 'Move a little'],
         ['Shift+arrows', 'Move ten times as far'],
         ['Shift+click', 'Add or remove object from selection'],

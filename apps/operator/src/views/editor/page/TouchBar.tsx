@@ -165,7 +165,7 @@ export function TouchBar({
           disabled={!!insertWhy}
           title={insertWhy}
           items={[
-            { label: 'Text', onSelect: () => add(newText(theme)) },
+            { label: 'Text', onSelect: () => add(newText(theme, undefined, app.decks)) },
             { label: 'Image…', name: 'Image', onSelect: () => setImagePick(true) },
             { label: 'Video…', name: 'Video', onSelect: () => setVideoPick(true) },
             { label: 'Rectangle', onSelect: () => add(newShape('rect')) },
