@@ -101,6 +101,31 @@ describe('parseLyrics', () => {
     expect(s.sections[0]!.stanzas[0]).toHaveLength(4);
   });
 
+  it('keeps the first line of the words when a person gave the title', () => {
+    const sung = (text: string, title?: string) =>
+      parseLyrics(text, undefined, title).sections.flatMap((s) => s.stanzas.flat());
+    const words = 'Placeholder line one\nPlaceholder line two\nPlaceholder line three';
+    expect(sung(words, 'My Song')).toEqual(words.split('\n'));
+    expect(sung(`\n${words}`, 'My Song')).toEqual(words.split('\n'));
+    expect(sung(words, 'Placeholder line one')).toEqual(words.split('\n'));
+    expect(sung('Placeholder line one\n\nPlaceholder line two', 'My Song')).toHaveLength(2);
+    const chart = parseLyrics('G      C\nPlaceholder line one', undefined, 'My Song');
+    expect(chart.sections[0]!.chart![0]!.chords.map((c) => c.c)).toEqual(['G', 'C']);
+    // No title given: the first line is the title, as before.
+    expect(sung(words)).toEqual(words.split('\n').slice(1));
+    expect(sung(words, '  ')).toEqual(words.split('\n').slice(1));
+  });
+
+  it('leaves a title line off the slides when the title was given too', () => {
+    for (const title of ['Great Song Title', 'Great Song (our way)']) {
+      const s = parseLyrics(SONGSELECT, undefined, title);
+      expect(s.order).toEqual(['Verse 1', 'Chorus', 'Verse 2', 'Chorus']);
+      expect(s.sections[0]!.stanzas[0]![0]).toBe('Line one of verse');
+    }
+    const s = parseLyrics('Great song title\n\nPlaceholder line one', undefined, 'Great Song Title');
+    expect(s.sections.map((x) => x.stanzas)).toEqual([[['Placeholder line one']]]);
+  });
+
   it('parses ChordPro and strips chords', () => {
     const s = parseLyrics(`{title: Song}
 {artist: Someone}

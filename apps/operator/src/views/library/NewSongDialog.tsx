@@ -43,7 +43,7 @@ export function NewSongDialog({ onClose, folderId }: { onClose: () => void; fold
   const [chosenKey, setKey] = useState<string>();
   const [lps, setLps] = useState(general.defaultLinesPerSlide || 2);
   const [busy, setBusy] = useState(false);
-  const parsed = useMemo(() => parseLyrics(text, chosenKey), [text, chosenKey]);
+  const parsed = useMemo(() => parseLyrics(text, chosenKey, title), [text, chosenKey, title]);
   const theme = defaultTheme(themes, general);
   const effTitle = title.trim() || parsed.title || 'Untitled song';
   const effMeta = {
