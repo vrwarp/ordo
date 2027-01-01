@@ -371,7 +371,8 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   `outputs`/`looks`/`audio` settings) are dirty, leaving unrelated drafts parked. `Shell` installs a global `beforeunload` listener across all
   stores (and for a live service: "Leaving during a service" below), bypassed after flushing `JsonStore('ordo-drafts')` during automated `bye: version` hub updates and explicit
   `Discard & Sign out`. On startup (once the library has loaded and while no service runs live on this PC),
-  `checkStartupDraftRecovery` drops journal entries that already match the hub and prompts `Restore unsaved drafts?`
+  `checkStartupDraftRecovery` drops journal entries that already match the hub (a deck is asked of the hub itself, for 3 s at most:
+  the library may be this computer's older copy, from before a save that landed as the page was left) and prompts `Restore unsaved drafts?`
   (`[Restore]` / `[Discard all]`). On a device that runs services the prompt waits until the page knows the live
   state (`mayPromptRecovery`: the hub's first `live.state` since the load, `stateKnown`; with the hub unreachable,
   the startup wait and what the core restored), and looks again just before the dialog opens: decided on the empty
