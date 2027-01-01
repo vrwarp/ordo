@@ -1,5 +1,6 @@
 import { type ImageObject, type Media, playingObject, type Slide, type SlideObject } from '@ordo/domain';
 import { useId, useState } from 'react';
+import { useAppMode } from '../../components/appMode.ts';
 import { Check, NumberField, Select } from '../../components/fields.tsx';
 import { clipNotice } from '../../lib/slideMedia.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
@@ -166,6 +167,7 @@ export function SlideSoundPanel(props: {
   readOnly: boolean;
 }) {
   const { slide, media, readOnly } = props;
+  const { decks } = useAppMode();
   const [picking, setPicking] = useState(false);
   const head = useId();
   const edit = (fn: (s: Slide) => Slide, key?: string) => {
@@ -203,6 +205,11 @@ export function SlideSoundPanel(props: {
             disabled={readOnly}
             onChange={(start) => set({ start })}
           />
+          {decks && sound.start === 'click' && (
+            <span className="muted small">
+              The first click or Next on this slide plays it, and the one after that goes on.
+            </span>
+          )}
           <Check
             label="Loop"
             value={loops(sound, m)}

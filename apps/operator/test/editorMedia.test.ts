@@ -11,6 +11,7 @@ import { clampSlide } from '@ordo/renderer';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { AppModeContext } from '../src/components/appMode.ts';
 import { fileKind, filesForKinds, kindsText, mediaAccept } from '../src/lib/mediaKinds.ts';
 import { clipNotice, slideMediaTags } from '../src/lib/slideMedia.ts';
 import { useLibrary } from '../src/state/library.ts';
@@ -423,6 +424,14 @@ describe('SlideSoundPanel', () => {
     // Loop follows the media's own setting until it is set here.
     expect(out).toMatch(/type="checkbox" checked=""/);
     expect(out).toMatch(/value="3"/);
+  });
+
+  it('says in Decks how a sound on click is played, where a click is Next', () => {
+    const s = slide('s1', [], { audio: { mediaId: 'song', start: 'click' } });
+    const panel = createElement(SlideSoundPanel, { slide: s, media: lookup, readOnly: false });
+    const says = 'The first click or Next on this slide plays it';
+    expect(html(panel)).not.toContain(says);
+    expect(html(createElement(AppModeContext.Provider, { value: { decks: true } }, panel))).toContain(says);
   });
 
   it('warns about a missing sound', () => {

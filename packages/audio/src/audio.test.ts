@@ -444,6 +444,22 @@ describe('AudioEngine graph', () => {
     h.engine.dispose();
   });
 
+  it('runs at once when the window is clicked, however lately it was refused', async () => {
+    const h = harness(settings, [{ deviceId: 'usb', label: 'USB Interface' }]);
+    await h.engine.start();
+    const ctx = h.contexts[0]!;
+    ctx.state = 'suspended';
+    ctx.onstatechange?.();
+    ctx.state = 'suspended';
+    const before = ctx.resumes;
+    h.engine.wake();
+    expect(ctx.resumes - before).toBe(1);
+    expect(ctx.state).toBe('running');
+    h.engine.wake();
+    expect(ctx.resumes - before).toBe(1);
+    h.engine.dispose();
+  });
+
   it('mutes while the house device is lost instead of playing on the default device (item 33)', async () => {
     const h = harness(settings, [{ deviceId: 'default', label: 'Default' }]);
     await h.engine.start();

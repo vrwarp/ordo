@@ -6,6 +6,7 @@ import {
   presentOnPairHost,
   setPairAway,
   setPairConnected,
+  setSoundBlocked,
   type ShowAction,
   type ShowTv,
   typeNumber,
@@ -16,6 +17,7 @@ const PAIR_ACTIONS = new Set<string>([
   'prev',
   'firstSlide',
   'lastSlide',
+  'mediaPlayPause',
   'toggleBlankText',
   'toggleBlack',
 ]);
@@ -105,6 +107,10 @@ function handlePairKey(ctl: Controller, msg: { action?: unknown; key?: unknown }
     return;
   }
   if (action === 'next' && key === 'Enter' && typeNumber(ctl, 'Enter')) return;
+  if (action === 'soundBlocked' || action === 'soundHeard') {
+    setSoundBlocked(action === 'soundBlocked');
+    return;
+  }
   if (action && PAIR_ACTIONS.has(action)) {
     ctl.dispatch({ id: action as ShowAction }, 'keyboard');
   }

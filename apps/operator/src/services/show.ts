@@ -36,6 +36,8 @@ export type ShowState = {
   manualBanner?: boolean;
   /** The room computer is still the show's, and has not been heard for a while: it may show an older slide. */
   pairAway?: boolean;
+  /** The browser of the slides' window plays no sound until somebody clicks there. */
+  soundBlocked?: boolean;
   /** The TV has said nothing for a while: it may have frozen. */
   tvSilent?: boolean;
   /** The TV moves less than the deck asks for on this slide, because of the video. */
@@ -302,6 +304,7 @@ function startWatch(): void {
 }
 
 function attach(ctl: Controller, id: string, win: Window): void {
+  setSoundBlocked(false);
   audience = { id, win };
   ctl.core.attachWindow(id, win, location.origin);
   openControlChannel(id);
@@ -435,6 +438,9 @@ export function presentOn(
   return true;
 }
 
+export function setSoundBlocked(on: boolean): void {
+  if (!!useShow.getState().soundBlocked !== on) useShow.setState({ soundBlocked: on });
+}
 export function setTvConnected(on: boolean): void {
   if (useShow.getState().where === 'tv') useShow.setState({ windowClosed: !on });
 }
@@ -577,6 +583,7 @@ export function endShow(ctl: Controller): void {
     manualBanner: false,
     startedAt: undefined,
     pairAway: false,
+    soundBlocked: false,
     tvSilent: false,
     tvPlainer: false,
     tvLoops: 0,
@@ -661,7 +668,14 @@ export function resumeShow(ctl: Controller): void {
 
 // ---- keys (design/31 W5) ----
 
-export type ShowAction = 'next' | 'prev' | 'firstSlide' | 'lastSlide' | 'toggleBlankText' | 'toggleBlack';
+export type ShowAction =
+  | 'next'
+  | 'prev'
+  | 'firstSlide'
+  | 'lastSlide'
+  | 'mediaPlayPause'
+  | 'toggleBlankText'
+  | 'toggleBlack';
 
 /** Decks' own keys during a show, by `KeyboardEvent.key`: what a clicker sends, and PowerPoint's. */
 export const SHOW_KEYS: Readonly<Record<string, ShowAction>> = {
@@ -678,6 +692,7 @@ export const SHOW_KEYS: Readonly<Record<string, ShowAction>> = {
   p: 'prev',
   Home: 'firstSlide',
   End: 'lastSlide',
+  F8: 'mediaPlayPause',
   w: 'toggleBlankText',
   b: 'toggleBlack',
   // A clicker's blank button.
@@ -744,6 +759,8 @@ export function listenToWindow(ctl: Controller, onEnd: () => void): () => void {
     if (d?.t !== 'ordo.show') return;
     if (typeof d.key === 'string' && typeNumber(ctl, d.key)) return;
     if (d.action === 'end') onEnd();
+    else if (d.action === 'soundBlocked' || d.action === 'soundHeard')
+      setSoundBlocked(d.action === 'soundBlocked');
     // A window that opened after the slide was shown asks for its links.
     else if (d.action === 'links') showLinks(links);
     else if (d.action === 'slide' && typeof d.link === 'string') {

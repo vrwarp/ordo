@@ -37,6 +37,13 @@ export class MediaSlot {
   busyUntil = 0;
   transportSig = '';
   error?: string;
+  /**
+   * The browser refused to play it with sound, as nobody has clicked the window. Until somebody does, a video goes on muted
+   * and an audio element, which has nothing to show, not at all.
+   */
+  soundBlocked = false;
+  /** The transport while it is 'playing'. */
+  private playing?: Transport;
   private timers: ReturnType<typeof setTimeout>[] = [];
   private rvfc?: number;
   /**
@@ -94,6 +101,8 @@ export class MediaSlot {
     this.hash = hash;
     this.ready = false;
     this.error = undefined;
+    this.soundBlocked = false;
+    this.playing = undefined;
     this.transportSig = '';
     const gen = ++this.gen;
     const el = this.el;
@@ -147,6 +156,8 @@ export class MediaSlot {
     this.hash = '';
     this.hiddenKey = '';
     this.ready = false;
+    this.soundBlocked = false;
+    this.playing = undefined;
     this.loading = undefined;
     this.transportSig = '';
     this.el.pause();
@@ -165,6 +176,7 @@ export class MediaSlot {
     const sig = `${t.state}|${t.startedAt}|${t.positionMs}|${t.loop}`;
     if (sig === this.transportSig || !this.ready) return;
     this.transportSig = sig;
+    this.playing = t.state === 'playing' ? t : undefined;
     this.clearTimers();
     if (t.state === 'playing') this.hiddenKey = '';
     this.el.loop = t.loop;
@@ -192,6 +204,7 @@ export class MediaSlot {
   /** Pause at hub time `at` (the outgoing side of a cut or a fade). */
   pauseAt(at: number): void {
     this.transportSig = '';
+    this.playing = undefined;
     this.clearTimers();
     const delay = at - this.host.hubNow();
     if (delay > 2) this.timers.push(setTimeout(() => this.el.pause(), delay));
@@ -206,10 +219,27 @@ export class MediaSlot {
         // Autoplay with sound refused (no user activation): keep the picture going muted.
         this.host.log?.(`autoplay with sound refused (${err.message}); playing muted until a click`);
         this.el.muted = true;
+        this.soundBlocked = true;
         this.error = 'The browser blocked sound. Click this screen once.';
         this.el.play().catch(() => undefined);
       }
     });
+  }
+
+  /** A sound that should be heard now is not. */
+  get silenced(): boolean {
+    return this.soundBlocked && !!this.playing;
+  }
+
+  /** Somebody clicked the window: what the browser held back is heard, from where it would be by now. */
+  unblockSound(): void {
+    if (!this.soundBlocked) return;
+    this.soundBlocked = false;
+    this.error = undefined;
+    this.el.muted = false;
+    if (!this.playing) return;
+    this.transportSig = '';
+    this.apply(this.playing);
   }
 
   /**

@@ -27,5 +27,6 @@ describe('a key in the window of a show', () => {
     expect(key('7')).toBe('digit');
     expect(key('7', true)).toBeUndefined();
   });
+  it('F8 plays what waits for a click', () => expect(key('F8')).toBe('mediaPlayPause'));
   it('that means nothing is left alone', () => expect(key('q')).toBeUndefined());
 });
