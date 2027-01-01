@@ -152,9 +152,6 @@ importers:
       '@ordo/local-hub':
         specifier: workspace:*
         version: link:../../packages/local-hub
-      '@ordo/pptx-render':
-        specifier: workspace:*
-        version: link:../../packages/pptx-render
       '@ordo/pptx-scene':
         specifier: workspace:*
         version: link:../../packages/pptx-scene
@@ -179,9 +176,6 @@ importers:
       pino:
         specifier: ^10.4.0
         version: 10.4.0
-      pptx-preview:
-        specifier: 1.0.7
-        version: 1.0.7
       ulid:
         specifier: ^3.0.2
         version: 3.0.2
@@ -499,18 +493,6 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
-  packages/pptx-render:
-    dependencies:
-      '@ordo/pptx-scene':
-        specifier: workspace:*
-        version: link:../pptx-scene
-      jszip:
-        specifier: ^3.10.2
-        version: 3.10.2
-      pptx-preview:
-        specifier: 1.0.7
-        version: 1.0.7
-
   packages/pptx-scene:
     dependencies:
       '@ordo/domain':
@@ -603,9 +585,6 @@ importers:
       '@ordo/importers':
         specifier: workspace:*
         version: link:../../packages/importers
-      '@ordo/pptx-render':
-        specifier: workspace:*
-        version: link:../../packages/pptx-render
       '@ordo/pptx-scene':
         specifier: workspace:*
         version: link:../../packages/pptx-scene
@@ -2039,9 +2018,6 @@ packages:
   duplexer2@0.1.4:
     resolution: {integrity: sha512-asLFVfWWtJ90ZyOUHMqk7/S2w2guQKxUI2itj3d92ADHhxUSbCMGi1f1cBcJ7xM1To+pE/Khbwo1yuNbMEPKeA==}
 
-  echarts@5.6.0:
-    resolution: {integrity: sha512-oTbVTsXfKuEhxftHqL5xprgLoc0k7uScAwtryCgWF6hPYFLRwOUHiFmHGCBKP5NPFNkDVopOieyUqYGH8Fa3kA==}
-
   ejs@3.1.10:
     resolution: {integrity: sha512-UeJmFfOrAQS8OJWPZ4qtgHyWExa088/MtK5UEyoJGFH67cDEXkZSviOiKRCZ4Xij0zxI3JECgYs3oKx+AizQBA==}
     engines: {node: '>=0.10.0'}
@@ -2745,9 +2721,6 @@ packages:
     engines: {node: '>=14.0.0'}
     hasBin: true
 
-  pptx-preview@1.0.7:
-    resolution: {integrity: sha512-YByocJuyxAR4YB4Q3+VAxdLfEvA5LojG1gAJsx2Mw0QU5FJPps/2fkJOupJ6oBbA+KdWRpuAk6G6T34rKCHVxw==}
-
   pptxgenjs@4.0.1:
     resolution: {integrity: sha512-TeJISr8wouAuXw4C1F/mC33xbZs/FuEG6nH9FG1Zj+nuPcGMP5YRHl6X+j3HSUnS1f3at6k75ZZXPMZlA5Lj9A==}
 
@@ -3118,9 +3091,6 @@ packages:
   truncate-utf8-bytes@1.0.2:
     resolution: {integrity: sha512-95Pu1QXQvruGEhv62XCMO3Mm90GscOCClvrIUwCM0PYOXK3kaF3l3sIHxx71ThJfcbM2O5Au6SO3AWCSEfW4mQ==}
 
-  tslib@2.3.0:
-    resolution: {integrity: sha512-N82ooyxVNm6h1riLCoyS9e3fuJ3AMG2zIZs2Gd1ATcSFjSA23Q0fzjjZeh0jbJvWVDZ0cJT8yaNNaaXHzueNjg==}
-
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
 
@@ -3189,11 +3159,6 @@ packages:
 
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
-
-  uuid@10.0.0:
-    resolution: {integrity: sha512-8XkAphELsDnEGrDxUOHB3RGvXz6TeuYSGEZBOjtTtPm2lwhGBjLgOzLHB63IUWfBpNucQjND6d3AOudO+H3RWQ==}
-    deprecated: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
-    hasBin: true
 
   vite-node@3.2.4:
     resolution: {integrity: sha512-EbKSKh+bh1E1IFxeO0pg1n4dvoOTt0UDiXMd/qn++r98+jPO1xtJilvXldeuQ8giIB5IkpjCgMleHMNEsGH6pg==}
@@ -3346,9 +3311,6 @@ packages:
 
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
-
-  zrender@5.6.1:
-    resolution: {integrity: sha512-OFXkDJKcrlx5su2XbzJvj/34Q3m6PvyCZkVPHGYpcCJ52ek4U/ymZyfuV1nKE23AyBJ51E/6Yr0mhZ7xGTO4ag==}
 
   zustand@5.0.16:
     resolution: {integrity: sha512-Uv7e327ihlCfayfja3hDc0M64Upev1LWBKpRobdK4NyovDDPeeX4imWXc/wzC1yc6fkYPoAY/ncKVPAs2jrtQw==}
@@ -4640,11 +4602,6 @@ snapshots:
     dependencies:
       readable-stream: 2.3.8
 
-  echarts@5.6.0:
-    dependencies:
-      tslib: 2.3.0
-      zrender: 5.6.1
-
   ejs@3.1.10:
     dependencies:
       jake: 10.9.4
@@ -5431,14 +5388,6 @@ snapshots:
       commander: 9.5.0
     optional: true
 
-  pptx-preview@1.0.7:
-    dependencies:
-      echarts: 5.6.0
-      jszip: 3.10.2
-      lodash: 4.18.1
-      tslib: 2.9.1
-      uuid: 10.0.0
-
   pptxgenjs@4.0.1:
     dependencies:
       '@types/node': 22.20.5
@@ -5834,8 +5783,6 @@ snapshots:
     dependencies:
       utf8-byte-length: 1.0.5
 
-  tslib@2.3.0: {}
-
   tslib@2.9.1: {}
 
   tsx@4.23.15:
@@ -5892,8 +5839,6 @@ snapshots:
   utf8-byte-length@1.0.5: {}
 
   util-deprecate@1.0.2: {}
-
-  uuid@10.0.0: {}
 
   vite-node@3.2.4(@types/node@22.20.5)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15):
     dependencies:
@@ -6050,10 +5995,6 @@ snapshots:
   yocto-queue@0.1.0: {}
 
   zod@4.6.7: {}
-
-  zrender@5.6.1:
-    dependencies:
-      tslib: 2.3.0
 
   zustand@5.0.16(@types/react@19.3.0)(react@19.3.1):
     optionalDependencies:

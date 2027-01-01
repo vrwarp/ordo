@@ -86,7 +86,7 @@ jobs:
           exit 1
       - name: The PowerPoint renderers start inside the image
         run: |
-          # LibreOffice (default) and headless Chromium for pptx-preview, as the hub runs them (no sandbox).
+          # LibreOffice (default) and headless Chromium for the pictures of many-point shapes, as the hub runs them (no sandbox).
           docker exec ordo-smoke soffice --version
           docker exec ordo-smoke sh -c 'chromium --headless --no-sandbox --disable-gpu --dump-dom about:blank >/dev/null'
           echo "renderers start"

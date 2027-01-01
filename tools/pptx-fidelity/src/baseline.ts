@@ -6,12 +6,11 @@
  */
 import { mean } from './report.ts';
 
-type SlideScores = { n: number; nativeSsim?: number; policySsim?: number; ssim?: number };
+type SlideScores = { n: number; nativeSsim?: number; policySsim?: number };
 
 /** A deck as a baseline file or the current run has it. */
 export type BaselineDeck = {
   name: string;
-  ssim?: number;
   nativeSsim?: number;
   /** `--lo-compat` runs: the native mean as ordo draws the slides. */
   nativePolicySsim?: number;
@@ -37,11 +36,6 @@ export function ordoScore(d: BaselineDeck, slides?: ReadonlySet<number>): number
   return over(d, slides, (p) => p.policySsim ?? p.nativeSsim);
 }
 
-/** The deck's pptx-preview score, over `slides` when given. */
-export function ppvScore(d: BaselineDeck, slides?: ReadonlySet<number>): number | undefined {
-  return slides ? over(d, slides, (p) => p.ssim) : d.ssim;
-}
-
 /**
  * One line per deck found in the baseline, and the decks whose native score dropped by more than
  * `maxDrop` among those `gated` says count.
@@ -61,17 +55,12 @@ export function compareBaseline(
     const b = base.find((d) => d.name === s.name);
     if (!b) continue;
     const slides = slidesOf(s.name);
-    const parts: string[] = [];
-    const bp = ppvScore(b, slides);
-    const cp = ppvScore(s, slides);
-    if (bp !== undefined && cp !== undefined) parts.push(`pptx-preview ${fmt(bp, cp)}`);
     const bn = ordoScore(b, slides);
     const cn = ordoScore(s, slides);
     if (bn !== undefined && cn !== undefined) {
-      parts.push(`native ${fmt(bn, cn)}`);
+      lines.push(`${s.name.padEnd(40)} native ${fmt(bn, cn)}`);
       if (bn - cn > maxDrop && gated(s.name)) failed.push(s.name);
     }
-    if (parts.length) lines.push(`${s.name.padEnd(40)} ${parts.join('  ')}`);
   }
   return { lines, failed };
 }

@@ -121,7 +121,7 @@ export async function importDocumentUpload(file: File, form: FormData): Promise<
   // Store uploaded PPTX file by hash
   await putFile(parsed.deckHash, file);
 
-  if (!env.away && (renderer === 'libreoffice' || renderer === 'pptx-preview')) {
+  if (!env.away && renderer === 'libreoffice') {
     let page = 0;
     const { id: imageMediaId } = await placeholder();
     const p: Presentation = {

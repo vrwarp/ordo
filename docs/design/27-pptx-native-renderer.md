@@ -2283,7 +2283,7 @@ prerender-store and their continuations; the wave's integrations measure them: `
      - _As built (M2):_ the page installs the renderer's `FontResolver` as its font environment, as the asset and thumbnail workers do, and the slides keep the deck's family names. Every requested family (run, bullet and `fallbackFonts` families included) gets its `fc-match` faces; ordo's default face is registered, and so are the `SCRIPT_FALLBACK_FONTS` families of the text's scripts that are installed, each with its script's `unicodeRange`. A missing one falls back per glyph as LibreOffice's does; `--script-stand-ins` registers fontconfig's face for the script's language under its name instead (closer to an output, further from LibreOffice: Arabic set in Times New Roman lost 0.02 on a worship deck). A face fontconfig gives for another family (Inter for Aptos) is registered as `substitute` unless one of its names is the family or a metric clone of it, so the resolver does not take it for the family's own face and fits such boxes again as an output without the family does (§6 step 10).
    - Scoring uses the existing `ssim()` (grayscale, 960x540). Cached LibreOffice pictures are reused through `--out` (the local validation suite and the sermon decks are kept outside the repository).
    - `summary.json` gains, per slide: `nativeSsim`, tier, class, reasons, `convertMs`, `rasterMs` at 1920/3840. The report gains a native column and per-tier and per-feature (manifest `features`, worship-high first) means.
-   - `--no-ppv` skips pptx-preview. `--baseline` gates regressions: no worship deck drops by more than 0.02.
+   - `--baseline` gates regressions: no worship deck drops by more than 0.02.
    - `--lo-compat` (harness only) draws like LibreOffice where the policies differ: no run shadows, hollow outlined text, re-fit instead of the stored scale. Policy rules are reported separately, so progress is not hidden.
      - _As built (M2):_ the converter writes the text with LibreOffice 24.2's policies (`EmitOptions.loCompat`, never set by the hub): no run shadows (an unfilled shape's shadow on its text stays), no outline on filled text (the reference pictures come from `pptxForRendering`'s copy, which strips them, so hollow letters never appear in them), shrink-to-fit re-fitted from full size, and only for a shape's own `normAutofit` (LibreOffice ignores one inherited from a layout or master placeholder; measured with a probe deck). The harness emits each deck both ways and records per slide the rules that change its drawing (`runShadow`, `textOutline`, `refit`, `inheritedFit`; since M6 `cellRows`, since r2a `escZero`: a run whose `baseline="0"` LibreOffice reads as unset under a non-zero inherited baseline, shifted by that one, §4 "Baseline 0"); with `--lo-compat` such a slide is drawn both ways, and `summary.json` and the report give the means both ways, per rule and overall. `--baseline` compares ordo's own drawings.
    - _Also built in M2:_ per-slide text features read from the slide's XML with the suite inventory's rules (superSub, lnSpcPct, normAutofitScaled, rtl, rtlScriptText, bulletsAuto) and the census's mixedRuns, with means per feature, per tier and per deck next to the M2 targets; `--slides [DECK:]LIST` scores only some slides.
@@ -2386,7 +2386,7 @@ Items marked **∥** can be done in parallel by separate agents. M4 and M5 can a
   - inheritance: placeholder xfrm/bodyPr inheritance; first-run style through the chain (`defaultTextStyle` for non-placeholders): size, color, bold, italic, latin font through the theme;
   - slide content: algn → align; anchor → valign; insets → padding; outline w/2; outer shadow; lnSpcPct → lineHeight; master/layout shapes with showMasterSp; solid and stretched-picture backgrounds; rect/roundRect/ellipse/line; `p:pic` stretch; groups by offset and scale; the tier classifier.
 - It emits only today's objects plus one new field, `ImageObject.crop` (schema, clamp, 9-argument `drawImageFit`, one golden case).
-- The harness gains `--engine`, `--no-ppv` and the native column.
+- The harness gains `--engine` and the native column.
 
 **Files.** `packages/pptx-scene/**`; `packages/domain/src/schemas.ts`; `packages/renderer/src/clamp.ts`, `text2d.ts`, `golden/page.ts`; `tools/pptx-fidelity/src/main.ts`, `native.ts`, `native-page.ts`, `report.ts`, `package.json`.
 
@@ -3875,11 +3875,10 @@ the picture key. An unlabelled, axis-less progress bar keeps its own layout (`pp
 
 The `PptxRenderer` enum values stay forever, so stored presentations validate. A 'pptx-preview' request maps to native.
 
-Status in 0.16.0 (HD-6): retired by switch only. The switch `PPTX_PREVIEW_RETIRED` (hub `routes.ts`, on in 0.16.0 by
-the owner's answer of 2026-12-21, the track's recommendation after the deepen-2 gate: native at or above pptx-preview on
-every worship feature row, 99.9% native class) maps a 'pptx-preview' request to native, keeping the enum; nothing is
-deleted (removing pptx-preview's code and dependency needs a separate owner sign-off). Off (the build constant, or
-`ORDO_PPTX_PREVIEW_RETIRED=off` for one hub, design/12), a request imports with pptx-preview as in 0.15.0.
+Status: done. 0.16.0 retired pptx-preview by a switch (HD-6), after the deepen-2 gate (native at or above it on every
+worship feature row, 99.9% native class). Its code, its npm dependency, the switch (`PPTX_PREVIEW_RETIRED`,
+`ORDO_PPTX_PREVIEW_RETIRED`), the harness's column (`--engine ppv|both`, `--no-ppv`, `--raw`) and the whole of
+`packages/pptx-render` have since been deleted with the owner's sign-off. Numbers for it in this document are from before.
 
 **Kept:**
 - the LibreOffice tools: the hub's bounded `sofficeToPdf` (`pptx/fallback.ts`, with the executable `tools.ts` found; M9: optional), `pdfToPngs` (gains page ranges and 288 dpi), `fitPage`, `addReadyImage`, used for fallbacks, art, references and metafiles; the unbounded `pptxToPdf` moved to the fidelity harness in M9 (`tools/pptx-fidelity/src/libreoffice.ts`), its only user;
@@ -3911,7 +3910,7 @@ deleted (removing pptx-preview's code and dependency needs a separate owner sign
 - **Size growth.** Rich slides make presentations and library snapshots larger. The §3.4 budgets and health reporting bound it; summary-only library snapshots are the follow-up if venues outgrow them.
 - **New attack surface:** XML, guide formulas, path data, color maths, the render-copy writer, the art alpha task, the MTX decoder, sniffing of attacker-named parts, picture preparation through ffmpeg, soffice. Everything stays on the bounded pool or behind `tools.run`, with fuzz tests before native becomes the default.
 - **Editor complexity.** Selection formatting in a plain textarea, run remapping and group transforms are bug-prone, and volunteers may expect on-canvas rich editing. Mitigations: property tests, 'Clear formatting', advanced controls behind 'More'.
-- **Licensing.** POI geometry is Apache-2.0. Ports from LibreOffice (table styles, `pptx-scene` `tablestyles.ts`; line end markers, renderer `geom/markers.ts`) or libeot stay MPL-2.0 at file level. Bundled fonts are OFL or Apache. ordo itself has no declared license yet, so compatibility must be confirmed before shipping data and fonts.
+- **Licensing.** POI geometry is Apache-2.0. Ports from LibreOffice (table styles, `pptx-scene` `tablestyles.ts`; line end markers, renderer `geom/markers.ts`) or libeot stay MPL-2.0 at file level. Bundled fonts are OFL or Apache. ordo itself is Apache-2.0; `THIRD-PARTY-NOTICES.md` lists what its builds include.
 - **Scope creep.** PowerPoint has a long tail (anchorCtr, numCol, spcFirstLastPara, layout-level clrMapOvr). Per-feature harness gates keep the effort on what worship decks use.
 
 ## 18. Documents to update in the same changes (design/24)

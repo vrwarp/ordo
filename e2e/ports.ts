@@ -67,10 +67,10 @@ export const PORT_TABLE = {
   'link-silent-hub': { offset: 20, count: 2, spec: 'link-silent-hub.spec.ts', what: '0 TCP proxy, 1 hub' },
   'link-blip': { offset: 22, count: 2, spec: 'link-blip.spec.ts', what: '0 TCP proxy, 1 hub' },
   'link-fallback-leave': { offset: 24, count: 1, spec: 'link-fallback-leave.spec.ts', what: 'hub' },
-  'pptx-preview': {
+  'pptx-import-choice': {
     offset: 30,
     count: 2,
-    spec: 'pptx-preview.spec.ts',
+    spec: 'pptx-import-choice.spec.ts',
     what: '0 hub, 1 hub without LibreOffice and ORDO_PRERENDER=on (moving auto; then, in a later test, ORDO_PRERENDER_MOVING=off)',
   },
   'pptx-native': {

@@ -327,7 +327,7 @@ describe('scores and summaries', () => {
     n: number,
     tier: PptwebSlide['tier'],
     native: number,
-    ppv: number | undefined,
+    lo: number | undefined,
     features: string[],
   ): PptwebSlide => ({
     n,
@@ -335,7 +335,7 @@ describe('scores and summaries', () => {
     size: { w: 960, h: 540 },
     scores: {
       native: { ssim: native, jpeg: native, blur: native },
-      ...(ppv !== undefined ? { ppv: { ssim: ppv, jpeg: ppv, blur: ppv } } : {}),
+      ...(lo !== undefined ? { lo: { ssim: lo, jpeg: lo, blur: lo } } : {}),
     },
     tier,
     reasons: [],
@@ -377,12 +377,12 @@ describe('scores and summaries', () => {
       ],
       2,
     );
-    expect(sum.engines).toEqual(['native', 'ppv']);
+    expect(sum.engines).toEqual(['native', 'lo']);
     expect(sum.tiers).toEqual({ use: 2, 'down-weight': 1, exclude: 1 });
     // Kept: 3 slides, 2 scored by both engines.
     expect(sum.overall.slides).toBe(2);
     expect(sum.overall.means.native!.blur).toBeCloseTo(0.7);
-    expect(sum.overall.means.ppv!.blur).toBeCloseTo(0.75);
+    expect(sum.overall.means.lo!.blur).toBeCloseTo(0.75);
     expect(sum.byCategory.map((r) => [r.key, r.slides])).toEqual([
       ['church', 1],
       ['general', 1],

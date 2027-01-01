@@ -11,8 +11,7 @@ import type { RasterFont } from './raster-recipe.ts';
  * Chromium, started over the DevTools protocol on a PIPE (`--remote-debugging-pipe`: no port is ever opened),
  * that loads the picture page (raster-page.ts, built to dist/raster-page.js) and draws one recipe at a time.
  *
- * It is a COPY of the old preview driver's `Browser` and `Page` (packages/pptx-render/src/chromium.ts; design 27
- * M8 deletes that package, so the hub never imports it), HARDENED for the hub:
+ * It began as a copy of the removed pptx-preview driver's `Browser` and `Page`, HARDENED for the hub:
  * - spawned as `nice -n 19` in its OWN process group (`detached`), and the whole group is killed at once on close,
  *   on abort and when a service goes live (the old driver killed the main pid only and had neither);
  * - a memory flag for the page's JavaScript heap, `--font-render-hinting=none` and a fontconfig file with hinting

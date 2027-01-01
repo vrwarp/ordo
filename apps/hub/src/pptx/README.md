@@ -423,7 +423,7 @@ Done (`apps/hub/test/pptx-repair.test.ts`, `cues.imported.test.ts`, `model.impor
 ### H: import UI and route
 
 Files: `routes-imports.ts` (`POST /import/document`: `renderer=native` the default; `extendBackgrounds`;
-'libreoffice' keeps the picture path; 'pptx-preview' accepted until M8 retires it),
+'libreoffice' keeps the picture path; an old client's 'pptx-preview' imports natively),
 `apps/operator/src/views/library/ImportTab.tsx`, `packages/client` if the API helper changes.
 
 - ImportTab offers 'Editable (recommended)' and 'Pictures (LibreOffice)' (replacing the `ordo.pptxRenderer`
@@ -432,7 +432,7 @@ Files: `routes-imports.ts` (`POST /import/document`: `renderer=native` the defau
   and the missing fonts ("Upload Century Gothic for exact line breaks").
 - Done (m3/import-ui). Contracts for the integration with B and D:
   - The route parses its form with `documentImportForm` (`documentImport.ts`): `renderer` `native` (default) →
-    `imports.pptx.queueNative(hash, name, options)`; `libreoffice` / `pptx-preview` → the `document` job; a PDF
+    `imports.pptx.queueNative(hash, name, options)`; `libreoffice` → the `document` job; a PDF
     is always `document`. `extendBackgrounds` and `transitionSounds` take `1`/`0` (also `true`/`false`,
     `on`/`off`); anything else is a 400 and the upload is removed.
   - The import card reads the `pptx-native` result defensively (`apps/operator/src/lib/pptxImport.ts`):
@@ -1007,7 +1007,7 @@ The hub's own headless Chromium draws the pictures of many-point shapes at impor
   kills the browser's group if one goes live in the middle of a picture, a crash is relaunched once, each finished picture goes to the planner's `accept`).
 - `tools.ts`: the 'chromium' entry of the tool list (`has`, `chromium()`, `markMissing`, one start-up line).
 
-`ORDO_CHROMIUM` names the browser (also used by pptx-preview) and `ORDO_CHROMIUM_SANDBOX=1` keeps its sandbox. A hub
+`ORDO_CHROMIUM` names the browser and `ORDO_CHROMIUM_SANDBOX=1` keeps its sandbox. A hub
 with no Chromium that answers plans no pictures of shapes. Nothing here stores anything: the planner's store step does.
 <!-- /raster-maker:readme -->
 

@@ -2,6 +2,7 @@
   "name": "@ordo/ipad-test",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "description": "A page that tries on the band's own iPads what the charts of prd/15 rely on. Published with the demo.",
   "scripts": {

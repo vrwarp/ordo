@@ -1,7 +1,5 @@
 /** The harness's command line (`main.ts` documents each option). */
 
-export type Engine = 'ppv' | 'native';
-
 /** One `--slides` value: slide numbers (1-based, as the report numbers them), for one deck or for all. */
 export type SlideSpec = {
   /** Applies to decks whose run name contains this (case-insensitive); every deck when absent. */
@@ -12,9 +10,7 @@ export type SlideSpec = {
 export type Args = {
   out: string;
   corpus: boolean;
-  raw: boolean;
   freshLo: boolean;
-  engines: Set<Engine>;
   chromium?: string;
   baseline?: string;
   manifest?: string;
@@ -121,9 +117,7 @@ export function parseArgs(argv: readonly string[]): Args {
   const a: Args = {
     out: 'tmp/pptx-fidelity',
     corpus: false,
-    raw: false,
     freshLo: false,
-    engines: new Set(['ppv']),
     maxDrop: 0.02,
     loCompat: false,
     scriptStandIns: false,
@@ -140,7 +134,6 @@ export function parseArgs(argv: readonly string[]): Args {
     askHubNoLoTables: false,
     decks: [],
   };
-  let noPpv = false;
   const value = (i: number, name: string) => {
     const v = argv[i];
     if (v === undefined || v.startsWith('--')) throw new Error(`${name} needs a value`);
@@ -150,7 +143,6 @@ export function parseArgs(argv: readonly string[]): Args {
     const v = argv[i]!;
     if (v === '--out') a.out = value(++i, v);
     else if (v === '--corpus') a.corpus = true;
-    else if (v === '--raw') a.raw = true;
     else if (v === '--fresh-lo') a.freshLo = true;
     else if (v === '--lo-compat') a.loCompat = true;
     else if (v === '--script-stand-ins') a.scriptStandIns = true;
@@ -190,19 +182,15 @@ export function parseArgs(argv: readonly string[]): Args {
       const b = value(++i, v);
       if (b !== 'hub' && b !== 'paste') throw new Error('--before takes hub or paste');
       a.before = b;
-    } else if (v === '--no-ppv') noPpv = true;
-    else if (v === '--max-drop') {
+    } else if (v === '--max-drop') {
       a.maxDrop = Number(argv[++i]);
       if (!(a.maxDrop >= 0)) throw new Error('--max-drop takes a number ≥ 0');
     } else if (v === '--engine') {
-      const e = argv[++i];
-      if (e === 'ppv' || e === 'native') a.engines = new Set([e]);
-      else if (e === 'both') a.engines = new Set(['ppv', 'native']);
-      else throw new Error('--engine takes native, ppv or both');
+      // The only renderer scored; the option stays for the command lines that name it.
+      if (argv[++i] !== 'native') throw new Error('--engine takes native');
     } else if (v === '--') continue;
     else if (v.startsWith('--')) throw new Error(`unknown option ${v}`);
     else a.decks.push(v);
   }
-  if (noPpv) a.engines.delete('ppv');
   return a;
 }
