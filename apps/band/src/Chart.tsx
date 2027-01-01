@@ -1,7 +1,6 @@
 import { WhichRoom } from './SetPage.tsx';
 import {
   type BandPlan,
-  type BandSection,
   type BandSong,
   capoShapes,
   hasChords,
@@ -16,7 +15,6 @@ import {
   type Step,
   stepSeconds,
   stepsBetween,
-  startKeys,
   stepsOf,
 } from '@ordo/domain';
 import {
@@ -33,6 +31,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { bandItem, leaders, nextSongAfter, placeFor, songAt, type With } from './follow.ts';
+import { keyAtSection, keysOfSteps, startsOf } from './keys.ts';
 import { keyOf, Lines } from './Lines.tsx';
 import { marksOf, PdfPages, type Turner } from './Pdf.tsx';
 import { isPlain, startFully } from './plain.ts';
@@ -298,7 +297,9 @@ function OneSong(p: {
     [alone.own, song, p.s],
   );
   const from = parseKey(p.s.usual ?? p.s.key);
-  const baseKey = mine.read ?? playKey;
+  // A song without a key cannot be read in another one.
+  const ownKey = from ? mine.read : undefined;
+  const baseKey = ownKey ?? playKey;
   const readKey = baseKey && alone.shift ? keyBy(baseKey, alone.shift) : baseKey;
   const capo = me.instrument === 'two' || me.show === 'numbers' ? 0 : (mine.capo ?? 0);
 
@@ -569,15 +570,14 @@ function OneSong(p: {
 
   // ---- the page ----
   const theme = me.theme ?? 'dark';
-  const starts = useMemo(
-    () => (from ? startKeys(asSections(s.sections), from) : undefined),
-    [s.sections, from],
-  );
+  const starts = useMemo(() => startsOf(s.sections, from), [s.sections, from]);
   const shownSteps = outside ? [...s.steps, { section: outside, nth: 1, of: 1, up: 0 }] : s.steps;
   const newSteps = useNewSteps(s.steps);
-  // The key in force where one is: a song can go up on its way.
-  const up = s.steps[at]?.up ?? 0;
-  const keyHere = keyOfStep(readKey, up);
+  const keys = keysOfSteps(s, shownSteps, readKey);
+  // The key in force where one is: a song can go up on its way, and change key in its chart.
+  const inKey = (key: string | undefined) =>
+    keyAtSection(s, shownSteps[at]?.section, key, shownSteps[at]?.up);
+  const keyHere = inKey(readKey);
   const capoReads = keyHere && capo ? keyName(keyAt(parseKey(keyHere) ?? parseKey('C')!, -capo)) : undefined;
   const lost = lostNotes(s, planId);
   const prevSong = index > 0 ? songsNow[index - 1] : undefined;
@@ -704,7 +704,7 @@ function OneSong(p: {
         )}
         <button
           type="button"
-          className={`key${capo ? ' capo' : ''}${alone.shift || mine.read || pdfOff ? ' odd' : ''}`}
+          className={`key${capo ? ' capo' : ''}${alone.shift || ownKey || pdfOff ? ' odd' : ''}`}
           onClick={() => setSheet('key')}
           aria-label={keyText(keyHere, capo, capoReads)}
           data-key={keyHere}
@@ -712,14 +712,14 @@ function OneSong(p: {
           {capoReads ?? keyHere ?? '?'}
           <small>
             {capo
-              ? `Capo ${capo} · ${mine.read ? `Band: ${keyOfStep(playKey, up)}` : keyHere}`
+              ? `Capo ${capo} · ${ownKey ? `Band: ${inKey(playKey)}` : keyHere}`
               : alone.why === 'recording'
                 ? 'Recording'
                 : alone.shift
                   ? 'Only you'
-                  : mine.read
-                    ? `Band: ${keyOfStep(playKey, up)}`
-                    : up && readKey
+                  : ownKey
+                    ? `Band: ${inKey(playKey)}`
+                    : readKey && !sameKey(keyHere, readKey)
                       ? `from ${readKey}`
                       : p.s.usual
                         ? `was ${p.s.usual}`
@@ -891,8 +891,7 @@ function OneSong(p: {
               const sec = s.sections.find((x) => x.id === st.section);
               if (!sec) return null;
               const ns = notesAt(s, st, planId);
-              const key = keyOfStep(readKey, st.up);
-              const by = st.up - (s.steps[i - 1]?.up ?? 0);
+              const { key, at: here, by, other } = keys[i]!;
               const nowHere = i === bandAt || (i >= s.steps.length && !!outside);
               const wrong = b
                 .list('wrong')
@@ -916,11 +915,13 @@ function OneSong(p: {
                     {sec.band && <small> · band only</small>}
                     {by !== 0 && i < s.steps.length && (
                       <em className="up">
-                        {by > 0 ? 'Up' : 'Down'} to {key}
+                        {by > 0 ? 'Up' : 'Down'} to {here}
                       </em>
                     )}
                     {/* Numbers are the same in every key. */}
-                    {by === 0 && st.up !== 0 && me.show === 'numbers' && <small> · in {key}</small>}
+                    {(by === 0 || i >= s.steps.length) && other && me.show === 'numbers' && (
+                      <small> · in {here}</small>
+                    )}
                   </button>
                   {me.folded && ns.length > 0 && <em className="dot">●</em>}
                   {!me.folded &&
@@ -949,7 +950,7 @@ function OneSong(p: {
                       capo,
                       as: me.show === 'numbers' ? 'numbers' : 'letters',
                     }}
-                    {...(starts?.get(sec.id) ? { began: starts.get(sec.id)! } : {})}
+                    {...(starts.get(sec.id) ? { began: starts.get(sec.id)! } : {})}
                     words={me.show === 'words'}
                     brief={!!me.brief}
                     lang={me.lang ?? 'both'}
@@ -1132,7 +1133,7 @@ function OneSong(p: {
         <KeySheet
           s={{ ...p.s }}
           base={baseKey}
-          up={up}
+          here={inKey(baseKey)}
           capo={capo}
           plan={planId}
           alone={alone}
@@ -1200,8 +1201,9 @@ function FirstOf({ s }: { s: PlannedSong }) {
   const me = b.mine();
   const sec = s.sections.find((x) => x.id === s.steps[0]?.section);
   const from = parseKey(s.usual ?? s.key);
-  const key = keyOf(b.doc('mine', s.song)?.read ?? s.key);
+  const key = keyOf(keyOfStep(b.doc('mine', s.song)?.read ?? s.key, s.steps[0]?.up ?? 0));
   if (!sec) return null;
+  const began = startsOf(s.sections, from).get(sec.id);
   return (
     <section className="into" data-into={s.title}>
       <strong className="h">
@@ -1215,6 +1217,7 @@ function FirstOf({ s }: { s: PlannedSong }) {
           capo: b.doc('mine', s.song)?.capo ?? 0,
           as: me.show === 'numbers' ? 'numbers' : 'letters',
         }}
+        {...(began ? { began } : {})}
         words={me.show === 'words'}
         brief={!!me.brief}
       />
@@ -1282,7 +1285,6 @@ export const shortOf = (s: Pick<PlannedSong, 'steps' | 'sections'>, i: number): 
   const by = st.up - (s.steps[i - 1]?.up ?? 0);
   return `${x?.short || x?.label || '?'}${by ? (by > 0 ? `+${by}` : by) : ''}`;
 };
-const asSections = (xs: readonly BandSection[]) => xs.map((x) => ({ id: x.id, chart: x.lines }));
 
 /** Which places of the order were not there before the last change of it (VIEW-5). */
 function useNewSteps(steps: readonly Step[]): ReadonlySet<number> {

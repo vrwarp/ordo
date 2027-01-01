@@ -23,6 +23,7 @@ import {
   toSong,
   WELL,
   wellSheet,
+  reload,
 } from './bandweek.ts';
 import { CHROMIUM_ARGS } from './chromiumargs.ts';
 import { closeContextsAfterEach } from './contexts.ts';
@@ -248,7 +249,7 @@ test('W8 Make the chart mine', async ({ browser }) => {
     await openSong(second, 'Amazing Grace');
     await expect(keyOn(second)).toContainText('Capo 2');
     await mine(second, 'Columns', 'Two');
-    await leah.reload();
+    await reload(leah);
     await expect(chart(leah).locator('.flow')).toHaveAttribute('style', /--cols: 2/);
     await shot(leah, 'W8.e');
   });
@@ -368,6 +369,79 @@ test('W8 W16 With a capo the keys are those on the page; what is added leaves a 
     await button(lena, 'For everyone').click();
     await expect(chart(lena).locator('[data-step="4"] .h')).toContainText('Up to');
     await expect(chart(lena).locator('[data-step="3"] .h')).not.toContainText('Up to');
+  });
+});
+
+test('A key change written in the chart: the screen names the key each section is in', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const song = await w.ask<{ id: string; sections: { id: string }[] }>(w.admin, 'POST', 'import/songselect', {
+    text: '{title: Turns on Screen}\n{key: D}\n\n{comment: Verse 1}\n[D]One and [G]two\n{keychange: E}\n[E]Three and [A]four\n\n{comment: Chorus}\n[E]Five and [A]six\n',
+  });
+  const [verse, chorus] = song.sections.map((x) => x.id);
+  await w.ask(w.admin, 'POST', 'playlists', {
+    name: 'On screen',
+    serviceDate: dayOf(),
+    serviceTime: '10:00',
+    items: [
+      {
+        id: someId(),
+        kind: 'presentation',
+        presentationId: song.id,
+        sections: [verse, chorus, verse, chorus],
+        band: { rises: [{ at: 3, by: 2 }] },
+      },
+    ],
+  });
+  const cleo = await w.ipad(browser, 'Cleo', 'Guitar');
+  await openSet(cleo, 'On screen');
+  await openSong(cleo, 'Turns on Screen');
+  const places = cleo.locator('nav[aria-label=Order] button');
+  const head = (n: number) => chart(cleo).locator(`[data-step="${n}"] .h`);
+  const chord = (n: number) => chart(cleo).locator(`[data-step="${n}"] b:not(:empty)`).first();
+  const at = async (n: number, key: string) => {
+    await places.nth(n).click();
+    await expect(keyOn(cleo)).toHaveAttribute('data-key', key);
+  };
+  await test.step('the box and the heading name the key of the chords', async () => {
+    await at(0, 'D');
+    await at(1, 'E');
+    await expect(keyOn(cleo)).toContainText('from D');
+    await expect(chord(1)).toHaveText('E');
+    await at(2, 'D');
+    await at(3, 'F#');
+    await expect(head(3)).toContainText('Up to F#');
+    await expect(chord(3)).toHaveText('F#');
+  });
+  await test.step('so do the buttons for a key of her own and for a key change', async () => {
+    await places.nth(1).click();
+    await keyOn(cleo).click();
+    await button(cleo, '+1 F#').click();
+    await expect(keyOn(cleo)).toHaveAttribute('data-key', 'F#');
+    await expect(chord(1)).toHaveText('F#');
+    await keyOn(cleo).click();
+    await button(cleo, 'As it is').click();
+    await button(cleo, 'Order for everyone').click();
+    await cleo
+      .getByRole('dialog', { name: /^Order of/ })
+      .locator('.steps button')
+      .nth(3)
+      .click();
+    const change = cleo.getByRole('group', { name: /^Key change from/ });
+    await expect(change.getByRole('button', { name: 'No change (E)' })).toBeVisible();
+    await expect(change.getByRole('button', { name: '+1 (F#)' })).toBeVisible();
+    // Bars that are added now come after the song's own sections, in the key it has come to.
+    await button(cleo, 'Instrumental, 8 bars').click();
+    await expect(change.getByRole('button', { name: 'No change (F#)' })).toBeVisible();
+    await cleo.locator('dialog.sheet').getByRole('button', { name: 'Close', exact: true }).click();
+  });
+  await test.step('with numbers each heading says it', async () => {
+    await mine(cleo, 'Show', 'Numbers');
+    await expect(head(0)).not.toContainText('in ');
+    await expect(head(1)).toContainText('in E');
+    await expect(head(2)).toContainText('in D');
+    await expect(chord(1)).toHaveText('1');
   });
 });
 
@@ -507,7 +581,7 @@ test('W10 Somebody stands in; W23 an iPad is flat; W35 somebody leaves', async (
     await shot(grace, 'W10.d');
     await row.getByRole('button', { name: 'End it' }).click();
     await expect(row).toHaveCount(0);
-    await nia.reload();
+    await reload(nia);
     await expect(nia.locator('body')).toContainText('Your access has ended');
     await shot(nia, 'W35.0-guest');
   });
@@ -535,7 +609,7 @@ test('W10 Somebody stands in; W23 an iPad is flat; W35 somebody leaves', async (
     await expect(lent.getByRole('link', { name: 'Sign in' })).toBeVisible();
     await expect(lent.locator('body')).not.toContainText('It Is Well');
     // It is gone from the iPad as well, and the code's sign-in with it.
-    await lent.reload();
+    await reload(lent);
     await expect(lent.getByRole('link', { name: 'Sign in' })).toBeVisible();
     await expect(lent.locator('.set')).toHaveCount(0);
   });
@@ -572,11 +646,11 @@ test('W10 Somebody stands in; W23 an iPad is flat; W35 somebody leaves', async (
       const list = Array.isArray(people) ? people : (people.people ?? []);
       const id = list.find((p) => p.name === 'Dan')!.id;
       await w.ask(w.admin, 'PUT', `people/${id}`, { booth: 'none' });
-      await dan.reload();
+      await reload(dan);
       await expect(dan.locator('body')).toContainText('Your access has ended');
       await expect(dan.locator('body')).not.toContainText('It Is Well');
       await w.ask(w.admin, 'PUT', `people/${id}`, { booth: 'view' });
-      await dan.reload();
+      await reload(dan);
       await expect(dan.locator('.set')).toHaveAttribute('data-set', 'Sunday');
       await expect(dan.getByRole('heading', { name: 'Hello Dan' })).toHaveCount(0);
       await shot(dan, 'W35.0');
@@ -694,7 +768,7 @@ test('W13 Practise where there is no internet; W17 write down what we decided', 
   const leah = await w.ipad(browser, 'Leah');
   const grace = await w.ipad(browser, 'Grace', 'Keys');
   await leah.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-  await leah.reload();
+  await reload(leah);
   await expect(leah.locator('.set')).toBeVisible();
   const note = async (
     page: Page,
@@ -710,7 +784,7 @@ test('W13 Practise where there is no internet; W17 write down what we decided', 
   };
   await step('W13.0', 'on the train: the set opens, with her capo, and takes a note', async () => {
     await leah.context().setOffline(true);
-    await leah.reload();
+    await reload(leah);
     await expect(leah.locator('.set .songs li')).toHaveCount(3);
     await expect(leah.locator('.net')).toContainText('no network');
     await shot(leah, 'W13.0');
@@ -791,7 +865,7 @@ test('W13 Practise where there is no internet; W17 write down what we decided', 
     });
     await w.plan('Next week', ['well'], { serviceDate: dayOf(7) });
     await grace.getByRole('button', { name: '☰ Set' }).click();
-    await grace.reload();
+    await reload(grace);
     await openSet(grace, 'Next week');
     await openSong(grace, 'It Is Well');
     await expect(chart(grace).locator('.note', { hasText: 'Drums out' })).toBeVisible();
@@ -815,7 +889,7 @@ test('W13 Practise where there is no internet; W17 write down what we decided', 
         }),
     );
     await leah.context().clearCookies();
-    await leah.reload();
+    await reload(leah);
     await expect(leah.locator('body')).toContainText('The iPad has deleted the copy of');
     await shot(leah, 'W13.c');
   });
@@ -870,7 +944,7 @@ test('W19 Am I ready? W20 Is the band ready?', async ({ browser }) => {
     await leah.route('**/api/**', (r) =>
       r.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Log in to the Wi-Fi</h1>' }),
     );
-    await leah.reload();
+    await reload(leah);
     await expect(leah.locator('.net')).toContainText('ordo does not answer on it');
     await expect(leah.locator('.songs li')).toHaveCount(3);
     await shot(leah, 'W19.j');
@@ -1437,7 +1511,7 @@ test('W36 Make a PDF follow the band; W15.c a PDF in another key', async ({ brow
           };
         }),
     );
-    await grace.reload();
+    await reload(grace);
     await expect(say(grace, 'pdf')).toContainText('does not open here');
     await expect(chart(grace)).toContainText('Intro');
     await shot(grace, 'W36.g');

@@ -23,6 +23,7 @@ import { type CSSProperties, useState } from 'react';
 import type { Alone } from './Chart.tsx';
 import { notesAt } from './Chart.tsx';
 import type { With } from './follow.ts';
+import { keyAtSection } from './keys.ts';
 import { keyOf, Lines } from './Lines.tsx';
 import { band, useBand } from './store.ts';
 import { Pick, Sheet } from './ui.tsx';
@@ -48,9 +49,9 @@ const keysFor = (k: string | undefined): string[] => {
 
 export function KeySheet(p: {
   s: PlannedSong;
-  /** The key the chart is in without a shift, and how far the song has gone up where one is. */
+  /** The key the chart is in without a shift, and the one the song has come to where one is. */
   base: string | undefined;
-  up: number;
+  here: string | undefined;
   /** The one it is drawn for: none with numbers, or for two. */
   capo: number;
   plan: string | undefined;
@@ -136,7 +137,7 @@ export function KeySheet(p: {
             (n) =>
               [
                 n,
-                `${n > 0 ? '+' : '−'}${n === 2 ? '1' : '½'}${p.base ? ` ${reads(keyBy(p.base, n + p.up))}` : ''}`,
+                `${n > 0 ? '+' : '−'}${n === 2 ? '1' : '½'}${p.here ? ` ${reads(keyBy(p.here, n))}` : ''}`,
               ] as const,
           ),
           ...(song?.links ?? []).flatMap((l) => {
@@ -293,8 +294,9 @@ export function OrderSheet(p: {
   const [pick, setPick] = useState(ids.length - 1);
   /** The key the picked one comes in, and `by` half steps from it: changes add up. */
   const keyThere = (by: number) =>
-    s.key &&
-    keyBy(
+    keyAtSection(
+      { ...s, sections: all },
+      ids[pick],
       s.key,
       rises.reduce((n, r) => (r.at < pick ? n + r.by : n), by),
     );

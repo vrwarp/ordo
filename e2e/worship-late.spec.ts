@@ -28,6 +28,7 @@ import {
   toSong,
   WELL,
   wellSheet,
+  reload,
 } from './bandweek.ts';
 import { CHROMIUM_ARGS } from './chromiumargs.ts';
 import { closeContextsAfterEach } from './contexts.ts';
@@ -76,7 +77,7 @@ const goLive = async (page: Page, plan: string, title: string) => {
 /** Its service worker has the page, so that it opens without a network. */
 const kept = async (page: Page) => {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-  await page.reload();
+  await reload(page);
   await expect(page.locator('.set')).toBeVisible();
 };
 /** As a pedal, or the iPad, stops a page and lets it go on. */
@@ -133,7 +134,7 @@ test('The link, an old copy, and what was never fetched', async ({ browser }) =>
   await leah.context().setOffline(true);
   await w.plan('Added later', ['fount', 'well'], { serviceDate: dayOf(1) });
   await step('W9.b W32.e', 'she is offline: the copy opens, and there may be changes', async () => {
-    await leah.reload();
+    await reload(leah);
     await expect(leah.locator('.net')).toContainText('there may be changes');
     await expect(leah.locator('.songs li')).toHaveCount(2);
     await shot(leah, 'W9.b');
@@ -155,7 +156,7 @@ test('The link, an old copy, and what was never fetched', async ({ browser }) =>
   });
   await step('W13.e', 'her sign-in has ended: the set stays open', async () => {
     await leah.context().clearCookies();
-    await leah.reload();
+    await reload(leah);
     await expect(leah.locator('.net')).toContainText(
       'Your sign-in has ended. What is here opens all the same',
     );
@@ -246,7 +247,7 @@ test('A PIN sign-in ends while ordo stays open: it says so, and one button leads
       await toSong(p, 'Amazing Grace');
       await p.locator('nav[aria-label=Order] button').nth(1).click();
       await expect(chart(p)).toHaveAttribute('data-at', '1');
-      await p.reload();
+      await reload(p);
       await expect(say(p, 'signin')).toBeVisible({ timeout: 20_000 });
       // It was opened when the sign-in was new.
       await p.evaluate(() => {
@@ -307,7 +308,7 @@ test('A PDF: missing pages, not for guests, marks, another order', async ({ brow
   await step('W13.b W19.i', 'a page that is missing: the song says it, and "Am I ready?" is no', async () => {
     const tom = await w.signedIn(browser, 'Tom', IPAD, 'view', '/band/');
     await tom.route('**/band/files/**', (r) => r.abort());
-    await tom.reload();
+    await reload(tom);
     await button(tom, 'Bass').click();
     await openSet(tom, 'With a PDF');
     await expect(tom.locator('.set')).toContainText(/0 of \d+ pages here/);
@@ -386,7 +387,7 @@ test('Two services run at once: each iPad goes with one', async ({ browser }) =>
   const ruth = await w.signedIn(browser, 'Ruth', BOOTH, 'run');
   const which = (p: Page) => p.getByRole('dialog', { name: 'Which room is this computer for?' });
   await which(ruth).locator('[data-room]', { hasText: 'Chinese hall' }).click();
-  await vic.reload();
+  await reload(vic);
   await which(vic).or(vic.locator('[data-this-room]')).first().waitFor();
   await vic.waitForTimeout(1500);
   if (await which(vic).isVisible()) await which(vic).locator('[data-room]', { hasText: 'Church' }).click();
@@ -427,7 +428,7 @@ test('Two services run at once: each iPad goes with one', async ({ browser }) =>
       await expect(say(leah, 'other')).toContainText('The booth runs English', { timeout: 20_000 });
       await say(leah, 'other').getByRole('button', { name: 'Go there' }).click();
       // For the day: the choice is there after a restart.
-      await leah.reload();
+      await reload(leah);
       await openSet(leah, 'English');
       await openSong(leah, 'It Is Well');
       await expect(pill(leah)).toContainText('Church', { timeout: 20_000 });
