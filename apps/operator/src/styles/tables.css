@@ -33,7 +33,7 @@
   border-radius: 999px;
   background: rgba(59, 130, 246, 0.22);
   border: 1px solid rgba(59, 130, 246, 0.55);
-  color: #bfdbfe;
+  color: var(--fg);
 }
 .tbl-grid-picker {
   display: flex;
@@ -129,8 +129,8 @@
   padding: 0;
   min-width: 0;
   min-height: 0;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(20, 22, 28, 0.88);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg2) 92%, transparent);
   color: var(--fg2);
   border-radius: 4px;
   cursor: grab;
@@ -143,9 +143,9 @@
 .tbl-grip-rail:hover,
 .tbl-grip-rail.active {
   opacity: 1;
-  background: rgba(59, 130, 246, 0.28);
+  background: color-mix(in srgb, #3b82f6 28%, var(--bg2));
   border-color: #60a5fa;
-  color: #fff;
+  color: var(--fg);
 }
 .tbl-grip-rail:active {
   cursor: grabbing;
@@ -243,8 +243,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px dashed rgba(255, 255, 255, 0.24);
-  background: rgba(20, 22, 28, 0.85);
+  border: 1px dashed var(--line);
+  background: color-mix(in srgb, var(--bg2) 92%, transparent);
   color: var(--fg2);
   font-size: 11px;
   font-weight: 600;
@@ -260,9 +260,9 @@
 }
 .tbl-append-col:hover,
 .tbl-append-row:hover {
-  background: rgba(59, 130, 246, 0.25);
+  background: color-mix(in srgb, #3b82f6 25%, var(--bg2));
   border-color: #60a5fa;
-  color: #fff;
+  color: var(--fg);
 }
 .tbl-append-col {
   top: 0;
