@@ -18,6 +18,7 @@ export const AWAY_CAPABILITIES: HubCapabilities = {
 const AWAY: readonly RegExp[] = [
   /^(GET|PUT|DELETE) \/presentations\/[^/]+$/,
   /^(GET|POST) \/presentations(\/[^/]+\/editing)?$/,
+  /^GET \/templates$/,
   /^(GET|PUT|DELETE) \/playlists\/[^/]+$/,
   /^(GET|POST) \/playlists$/,
   /^(GET|PUT|DELETE) \/media\/[^/]+$/,

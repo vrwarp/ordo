@@ -10,6 +10,7 @@ import {
   type Font,
   GeneralSettings,
   GuestSettings,
+  NewItemSettings,
   KeyMap,
   Look,
   type Media,
@@ -237,6 +238,8 @@ export type Settings = {
   serviceParts?: ServicePart[];
   /** Optional in the type like `phones`: an older hub sends none, which reads as off (`settings.guests?.enabled`). */
   guests?: GuestSettings;
+  /** Who can open what people make (design/50 §6). Optional in the type: an older hub sends none, and decks are then private. */
+  newItems?: NewItemSettings;
   /** The rooms, when there is more than one (`/rooms` changes them). Everything else here is as the reader's room has it. */
   rooms?: Room[];
 };
@@ -260,6 +263,7 @@ export const SETTINGS_BODY: Record<SettingsKey, z.ZodType> = {
   music: z.array(MusicPlaylist.strict()).max(MUSIC_PLAYLISTS_MAX),
   serviceParts: z.array(ServicePart.strict()).max(SERVICE_PARTS_MAX),
   guests: GuestSettings.strict(),
+  newItems: NewItemSettings.strict(),
 };
 
 /** `POST /playlists/:id/restore/:rev`; `leftOut`: how many items are gone, because what they show is. */

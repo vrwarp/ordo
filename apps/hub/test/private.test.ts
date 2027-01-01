@@ -411,6 +411,8 @@ const ASKS: Record<string, Asks> = {
   'GET /settings': nothing,
   'GET /settings/:key': () => ['general', 'outputs', 'looks'].map((k) => ({ path: `/settings/${k}` })),
   'PUT /settings/:key': (t) => [{ path: '/settings/general', json: { logoMediaId: t.media } }],
+  'GET /templates': nothing,
+  'PUT /new-items': () => [{ json: { templates: 'edit', decks: 'mine' } }],
   'PATCH /settings/:key': (t) => [
     { path: '/settings/general', json: { base: {}, value: { logoMediaId: t.media } } },
   ],

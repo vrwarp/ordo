@@ -192,5 +192,7 @@ export {
   PhoneSettings,
   MotionSettings,
   GuestSettings,
+  NewItemAccess,
+  NewItemSettings,
   GeneralSettings,
 } from './schemas/settings.ts';

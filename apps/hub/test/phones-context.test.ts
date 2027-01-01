@@ -78,6 +78,7 @@ describe('contextMediaIds and affectsContext', () => {
         'looks',
         'motion',
         'music',
+        'newItems',
         'outputs',
         'phones',
         'serviceParts',

@@ -7,6 +7,7 @@ import type {
   MidiMapping,
   Rgba,
   GuestSettings,
+  NewItemSettings,
   MotionSettings,
   PhoneSettings,
   SurfaceSettings,
@@ -253,6 +254,9 @@ export const DEFAULT_MOTION: MotionSettings = { enabled: false, moving: true };
 
 /** Guest Decks access is off until Settings → Decks enables it. */
 export const DEFAULT_GUESTS: GuestSettings = { enabled: false };
+
+/** Everyone in Decks uses and changes the templates people make; their decks are their own (design/50 §6). */
+export const DEFAULT_NEW_ITEMS: NewItemSettings = { templates: 'edit', decks: 'mine' };
 
 /**
  * Stored surface settings written before MIDI became opt-in (2026-11-09) have no `midiEnabled`: MIDI always

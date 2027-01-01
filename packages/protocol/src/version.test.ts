@@ -313,9 +313,11 @@ import { APP_VERSION } from './index.ts';
 // `passage.end`, and the action `biblePassage`. A 0.49.1 screen would refuse such a state, or show the slide under it.
 // 0.51.0 for QR codes: `ShapeObject.qr`, the text a code opens. A 0.50.0 editor would strip it when it saves, and the code's
 // link could not be changed any more.
+// 0.52.0 for deck templates and the slide master (design/50, design/31 W13): `meta.template`, `meta.fromTemplate`, `TextObject.prompt`
+// and the setting `newItems`. A 0.51.0 editor would strip what an empty box asks for when it saves, and list templates as decks.
 const RECORDED = {
-  version: '0.51.0',
-  digest: '495728514b10da5683e68a67320b3fb3e8d5d03bfaca9c66fc87b00274fdfed0',
+  version: '0.52.0',
+  digest: 'b1f5cef246ed7ce5759ecf8b86163e0c5391590e0b74d48b0af3b270784699e8',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

@@ -65,6 +65,13 @@ export const Presentation = z.object({
       /** The themes of the file the deck was read from. */
       themes: z.array(DeckTheme).max(DECK_THEMES_MAX).optional().catch(undefined),
       guides: DeckGuides.optional().catch(undefined),
+      /** A template (design/50): a deck that others start theirs from. The hub sets it when it is made, and keeps it. */
+      template: z.literal(true).optional().catch(undefined),
+      /** The template a deck was made from, and its version then. Kept by the hub; nothing follows it. */
+      fromTemplate: z
+        .object({ id: Id, rev: z.number().int().min(0) })
+        .optional()
+        .catch(undefined),
       /** Its PDFs, in the order they are offered. */
       pdfs: z.array(SongPdf).max(30).optional().catch(undefined),
       links: z.array(SongLink).max(20).optional().catch(undefined),

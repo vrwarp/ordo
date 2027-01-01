@@ -23,6 +23,7 @@ import { PPTX_SPLIT_ON } from '@ordo/pptx-scene/version.ts';
 import type { Job } from '@ordo/protocol';
 import { browserFontsOn } from '../config.ts';
 import { writeTx } from '../db.ts';
+import { openNew } from '../enforce.ts';
 import { errorMessage } from '../errors.ts';
 import type { JobCtx } from '../jobs.ts';
 import { filedIn } from '../library.ts';
@@ -637,6 +638,7 @@ export class NativeImport {
         { ...parsed, ...filedIn(deps.lib, ctx.payload.into) },
         { create: true, by: 'pptx-import' },
       );
+      openNew(deps.lib, v1);
       let after: Job | undefined;
       // Without LibreOffice nothing is pending (`provenance`), so no follow-up is ever queued.
       if (lo.length && this.run.lo) {

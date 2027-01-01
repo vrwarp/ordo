@@ -70,6 +70,7 @@ export const SETTINGS_KEYS = [
   'music',
   'serviceParts',
   'guests',
+  'newItems',
 ] as const;
 
 /**
