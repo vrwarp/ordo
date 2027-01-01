@@ -1028,11 +1028,26 @@ test('links: a click follows them in the show, on a shared deck and in the Power
     expect((await a.put(`presentations/${made!.id}`, { data: made })).ok()).toBe(true);
     await expect.poll(async () => (await slides(page))[0]!.objects.some((o) => o.link)).toBe(true);
 
-    // PowerPoint: a clear area over the picture for each.
+    // PowerPoint: a clear area over the picture for each. By the keyboard: its arrows stay in the side menu.
     await page.getByRole('button', { name: 'File', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Download' }).click();
+    const download = page.getByRole('menuitem', { name: 'Download', exact: true });
+    await download.focus();
+    await page.keyboard.press('ArrowRight');
+    const side = page.getByRole('menu', { name: 'Download' }).getByRole('menuitem');
+    await expect(side.first()).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(side.last()).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(side.first()).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(download).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    const pptx = page.getByRole('menuitem', { name: 'Download as PowerPoint' });
+    for (let i = 0; i < 6 && !(await pptx.evaluate((b) => b === document.activeElement)); i++)
+      await page.keyboard.press('ArrowDown');
+    await expect(pptx).toBeFocused();
     const got = page.waitForEvent('download');
-    await page.getByRole('menuitem', { name: 'Download as PowerPoint' }).click();
+    await page.keyboard.press('Enter');
     const file = readFileSync((await (await got).path())!);
     expect(file.includes('/?away" TargetMode="External"')).toBe(true);
     expect(file.includes('Target="slide4.xml"')).toBe(true);
