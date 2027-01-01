@@ -693,6 +693,13 @@ test('W36 Make a PDF follow the band; W15.c a PDF in another key', async ({ brow
     p
       .locator('[data-pdf]')
       .evaluate((e) => e.scrollTop / (e.querySelector('[data-page]') as HTMLElement).offsetHeight);
+  await test.step('inside the section, and nobody marked any: it turns all the same', async () => {
+    await mine(ben, 'The pedal moves', 'Inside the section: it never leaves the band');
+    await ben.keyboard.press('PageDown');
+    await expect.poll(() => page(ben)).toBeGreaterThan(0.2);
+    await ben.keyboard.press('PageUp');
+    await expect.poll(() => page(ben)).toBe(0);
+  });
   await step('W36.1', 'ordo has found the headings, and they look them over', async () => {
     await expect(say(grace, 'unmarked')).toContainText('ordo found Intro, Verse 1, Chorus, Verse 2');
     await say(grace, 'unmarked').getByRole('button', { name: 'They are right' }).click();
@@ -727,6 +734,32 @@ test('W36 Make a PDF follow the band; W15.c a PDF in another key', async ({ brow
     await shot(ben, 'W36.3');
     await grace.locator('nav[aria-label=Order] button').nth(1).click();
     await expect.poll(() => page(ben)).toBeLessThan(0.5);
+  });
+  await test.step('inside the section: on to where the next one is marked, and back', async () => {
+    await ben.locator('nav[aria-label=Order] button').nth(2).click();
+    await expect(chart(ben)).toHaveAttribute('data-at', '2');
+    const from = await page(ben);
+    const press = async (key: string) => {
+      for (let n = 0; n < 4; n++) {
+        await ben.keyboard.press(key);
+        await ben.waitForTimeout(100);
+      }
+    };
+    await press('PageDown');
+    expect(await page(ben)).toBeGreaterThan(from + 0.05);
+    // The next one's mark has come in sight, at the foot.
+    const [next, box] = [
+      (await ben.locator('.mark', { hasText: 'Verse 2' }).boundingBox())!,
+      (await ben.locator('[data-pdf]').boundingBox())!,
+    ];
+    expect((next.y - box.y) / box.height).toBeGreaterThan(0.7);
+    expect((next.y - box.y) / box.height).toBeLessThan(1);
+    await expect(chart(ben)).toHaveAttribute('data-at', '2');
+    await press('PageUp');
+    expect(await page(ben)).toBeCloseTo(from, 1);
+    await mine(ben, 'The pedal moves', 'Page by page');
+    await pill(ben).click();
+    await expect(pill(ben)).toContainText('With Grace');
   });
   await test.step('turned by hand, the order says which section is in sight', async () => {
     const lit = ben.locator('nav[aria-label=Order] button.mine, nav[aria-label=Order] button.on');
@@ -844,6 +877,69 @@ test('A page turns at the first touch, and stays where it was turned to', async 
   await test.step('another size of the window keeps the page', async () => {
     await tess.setViewportSize({ width: 810, height: 600 });
     await stays(1);
+  });
+});
+
+test('With a mouse and a keyboard: after a click the keys and the edges still turn', async ({ browser }) => {
+  test.setTimeout(120_000);
+  await w.plan('At a desk', ['well', 'grace']);
+  const size = { width: 820, height: 600 };
+  const [dora, finn] = [
+    await w.ipad(browser, 'Dora', 'Guitar', size),
+    await w.ipad(browser, 'Finn', 'Guitar', size),
+  ];
+  for (const p of [dora, finn]) {
+    await openSet(p, 'At a desk');
+    await openSong(p, 'It Is Well');
+  }
+  await mine(dora, 'Columns', 'One');
+  const flow = chart(dora).locator('.flow');
+  const page = () => flow.evaluate((e) => Math.round(e.scrollLeft / e.clientWidth));
+  const places = dora.locator('nav[aria-label=Order] button');
+  await test.step('Space and Enter after a click on the order and the top bar', async () => {
+    for (const key of ['Space', 'Enter']) {
+      await places.first().click();
+      await expect.poll(page).toBe(0);
+      await dora.keyboard.press(key);
+      await expect.poll(page).toBe(1);
+    }
+    await places.first().click();
+    await button(dora, 'Light').click();
+    await dora.keyboard.press('Space');
+    await expect.poll(page).toBe(1);
+    await expect(button(dora, 'Dark')).toBeVisible();
+  });
+  await test.step('a button reached by key still answers to the key', async () => {
+    await button(dora, 'Dark').focus();
+    await dora.keyboard.press('Space');
+    await expect(button(dora, 'Light')).toBeVisible();
+    expect(await page()).toBe(1);
+  });
+  await test.step('let go above the chart, and the edges still turn', async () => {
+    const b = (await flow.boundingBox())!;
+    await dora.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await dora.mouse.down();
+    await dora.mouse.move(b.x + b.width / 2, 10);
+    await dora.mouse.up();
+    await dora.mouse.click(b.x + b.width * 0.05, b.y + b.height / 2);
+    await expect.poll(page).toBe(0);
+    await dora.mouse.click(b.x + b.width * 0.95, b.y + b.height / 2);
+    await expect.poll(page).toBe(1);
+  });
+  await test.step('whoever leads takes the others along with Space after a click', async () => {
+    await button(dora, '☰ Set').click();
+    await button(dora, 'Lead the band').click();
+    await openSong(dora, 'It Is Well');
+    await pill(finn).click();
+    await expect(pill(finn)).toContainText('With Dora');
+    await places.nth(1).click();
+    await expect(chart(finn)).toHaveAttribute('data-at', '1');
+    for (let n = 0; n < 6 && (await nowStep(dora)) === '1'; n++) {
+      await dora.keyboard.press('Space');
+      await dora.waitForTimeout(200);
+    }
+    await expect(chart(finn)).toHaveAttribute('data-at', '2');
+    await pill(dora).click();
   });
 });
 

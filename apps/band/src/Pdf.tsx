@@ -16,8 +16,8 @@ export type Turner = {
   toSection: (id: string) => void;
   /** The place of the order that is in sight. */
   at: () => number | undefined;
-  /** `end`: there is no more of it. `within`: of the section, and not past it. */
-  turn: (by: 1 | -1, within: boolean) => 'ok' | 'end';
+  /** `end`: there is no more of it. `within`: of the section, and not past it; `unknown`: nobody marked where it is. */
+  turn: (by: 1 | -1, within: boolean) => 'ok' | 'end' | 'unknown';
 };
 
 const PAGES_NEAR = 2;
@@ -125,12 +125,11 @@ export function PdfPages(p: {
         if (within) {
           const m = placeOnPdf({ marks }, p.steps, cur.current);
           const from = m && top(m);
-          // Nobody knows where it ends.
-          if (typeof from !== 'number') return 'end';
+          if (typeof from !== 'number') return 'unknown';
           lo = from;
           const next = marks.map(top).filter((y) => typeof y === 'number' && y > from + 4) as number[];
-          // It ends where the next one begins, and that one's first line need not be in sight.
-          if (next.length) hi = Math.min(max, Math.min(...next) - el.clientHeight * 0.95);
+          // It ends where the next one begins: that one's mark comes in sight, and no more.
+          if (next.length) hi = Math.min(max, Math.min(...next) - el.clientHeight * 0.85);
         }
         if (by > 0 ? el.scrollTop >= hi - 4 : el.scrollTop <= lo + 4) return 'end';
         const page = el.querySelector<HTMLElement>(`[data-page="${pageAt(el.scrollTop)}"]`);
@@ -140,7 +139,7 @@ export function PdfPages(p: {
           ? Math.min(tall / 2, el.clientHeight * 0.5)
           : Math.min(tall, el.clientHeight * 0.94);
         way.current = by;
-        scroll(Math.max(within ? lo : 0, Math.min(max, el.scrollTop + by * far)));
+        scroll(by > 0 ? Math.min(hi, el.scrollTop + far) : Math.max(lo, el.scrollTop - far));
         return 'ok';
       },
     };

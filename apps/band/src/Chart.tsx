@@ -406,7 +406,11 @@ function OneSong(p: {
         return;
       }
       const r = turner.current?.turn(by, within);
-      if (within) return;
+      if (within) {
+        // No marks, no section to stay in: it turns as any page does.
+        if (r === 'unknown') turner.current?.turn(by, false);
+        return;
+      }
       // Past the end is the next song, where the band is not yet.
       if (r === 'end' && !songsNow[index + by]) return;
       left();
@@ -599,6 +603,10 @@ function OneSong(p: {
       data-at={at}
       data-following={following || undefined}
       style={style}
+      onClick={(e) => {
+        // A button that was pressed by hand does not keep Space and Enter: they turn the page. By key (`detail` 0) it does.
+        if (e.detail > 0) (e.target as HTMLElement).closest<HTMLElement>('button')?.blur();
+      }}
     >
       <header>
         <button type="button" className="bt set" onClick={p.onSet}>
@@ -758,6 +766,8 @@ function OneSong(p: {
           if (g && g.now !== g.size) b.setMe({ size: g.now });
         }}
         onPointerDown={(e) => {
+          // The first of them: one that was let go beside the page is not down any more.
+          if (e.isPrimary) fingers.current = 0;
           fingers.current++;
           press.current = { x: e.clientX, y: e.clientY, t: Date.now(), n: fingers.current };
           setRolling(false);
