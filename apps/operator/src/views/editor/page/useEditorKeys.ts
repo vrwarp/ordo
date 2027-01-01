@@ -45,6 +45,7 @@ import { uploadFiles } from '../../library/mediaShared.tsx';
 import {
   canEditorClipboard,
   composing,
+  editorUndoes,
   historyKey,
   keyLetter,
   keyPlace,
@@ -286,7 +287,8 @@ export function useEditorKeys({
         e.preventDefault();
         return;
       }
-      if (place === 'field' || place === 'dialog') return;
+      const step = historyKey(e);
+      if (place === 'dialog' || (place === 'field' && !(step && editorUndoes(e.target)))) return;
       // Escape closes an open Find & replace card first (one Escape, one thing), even when the focus left it.
       if (e.key === 'Escape' && !ctrl && findingRef.current) {
         e.preventDefault();
@@ -299,7 +301,6 @@ export function useEditorKeys({
         closeChartGrid();
         return;
       }
-      const step = historyKey(e);
       if (step) {
         e.preventDefault();
         if (!readOnly) (step === 'undo' ? undo : redo)();

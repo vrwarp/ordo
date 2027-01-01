@@ -52,6 +52,11 @@ export function isTypingTarget(t: EventTarget | null): boolean {
   return !!el && (!!el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName ?? ''));
 }
 
+/** A drop-down keeps its own keys, but has no undo of its own: Ctrl+Z on one just used is the editor's. */
+export function editorUndoes(t: EventTarget | null): boolean {
+  return (t as El | null)?.tagName === 'SELECT';
+}
+
 /** Where a key event's target is, for the editor's shortcuts (see the module comment). */
 export function keyPlace(
   t: EventTarget | null,
