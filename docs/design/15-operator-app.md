@@ -736,7 +736,7 @@ cells in place of the shape fields).
   own selection (`fieldSelection.ts`). The 'Paragraph' strip under the field styles the PowerPoint paragraphs the
   selection or the caret touches, and every one when only the box is selected, whatever caret typing left (`paragraphRange`): Align and Direction (Auto, Left to right, Right to left) as radio groups, List (bullets
   • ● ■ ▪ ➢ ✓, numbers 1. (1) 1) a. i. with 'Start at'; a list started on paragraphs without an indent gets
-  a hanging one wide enough for its labels), Level and Indent − / + (each paragraph from its own value),
+  a hanging one wide enough for its labels, and "No bullets" takes that away again but not what else a paragraph was moved in by, `withoutBullets`), Level and Indent − / + (each paragraph from its own value),
   space before and after, and line spacing (as the box, a multiple of single, or exactly). Number fields
   apply as they are typed, coalesced into one undo step per field. Every control is a design-system
   button or field (44 px under a finger).

@@ -6,6 +6,7 @@ export {
   formatSelection,
   resizeSelection,
   setCellStyle,
+  removeBullets,
   setParagraphs,
   refit,
   setTextOverflow,
