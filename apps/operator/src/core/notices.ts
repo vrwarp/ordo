@@ -35,6 +35,14 @@ export class Notices {
     );
   }
 
+  takenLater(name: string): void {
+    this.d.toast(
+      `“${name}” is still being prepared. It goes into the service by itself once it is ready.`,
+      'info',
+      8000,
+    );
+  }
+
   notice(n: LiveNotice): void {
     switch (n.kind) {
       case 'rejected': {

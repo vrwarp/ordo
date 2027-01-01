@@ -1,5 +1,12 @@
 import { api, type HubConnection } from '@ordo/client';
-import type { LiveCommand, Take } from '@ordo/domain';
+import {
+  type LiveCommand,
+  type Media,
+  partOf,
+  referencedMediaIds,
+  slideOnlyMedia,
+  type Take,
+} from '@ordo/domain';
 import { LIVE_PREPARE_PATH, type LivePrepareRes } from '@ordo/protocol';
 import type { LibraryData } from '../lib/libraryData.ts';
 import { GO_LIVE_LOST_MS, type LiveCore } from '../lib/liveCore.ts';
@@ -20,6 +27,9 @@ const PREPARE_GIVE_UP_MS = 45_000;
 const PREPARE_POLL_MIN_MS = 150;
 /** What was asked to go on the screens at once (`Take.aside`) is not shown when it comes later than this. */
 const TAKE_SHOW_MS = 15_000;
+/** How often what the service waits for is looked at, and how long a file that is not in the library yet is waited for. */
+const TAKE_LOOK_MS = 250;
+const TAKE_UNKNOWN_MS = 5000;
 
 /** How long ago a copy was saved, as W41's button says it ("3 days ago"; librarylink.ts `ago` on the hub). */
 export function savedCopyAgo(ms: number): string {
@@ -42,6 +52,8 @@ export type GoingLiveDeps = {
   submit(cmd: LiveCommand, aid: string): void;
   /** The service goes on without what it was to take. */
   notTaken(reason: string): void;
+  /** `name` is not ready; the service takes it once it is. */
+  takenLater(name: string): void;
   post: Post;
   log: Log;
 };
@@ -139,7 +151,8 @@ export class GoingLive {
 
   /**
    * Something new in the running service (`withTaken`). The hub takes it from its library, so what was made here goes there
-   * first; what was to go on the screens at once does not when that took long.
+   * first; what was to go on the screens at once does not when that took long. What the hub is still preparing (a
+   * countdown's picture, a video) is waited for: without it the hub would refuse the whole item.
    */
   async take(take: Take, aid: string): Promise<void> {
     const playlistId = this.d.core().view.resolved?.playlist.id;
@@ -149,7 +162,77 @@ export class GoingLive {
       await this.d.sendHome();
     if (take.aside && Date.now() - asked > TAKE_SHOW_MS)
       return this.d.notTaken('the hub took too long to get it. Try again.');
-    this.d.submit({ k: 'goLive', playlistId, take }, aid);
+    const waited = !take.aside && (await this.prepared(playlistId, take));
+    if (waited === 'gone') return;
+    this.d.submit({ k: 'goLive', playlistId, take: this.placed(playlistId, take, !!waited) }, aid);
+  }
+
+  /**
+   * Waits until every file that `take` needs is ready or has failed. False: nothing had to be waited for. 'gone': the
+   * service ended, or the item was taken out of the playlist again.
+   */
+  private async prepared(playlistId: string, take: Take): Promise<boolean | 'gone'> {
+    const since = Date.now();
+    const saved = () => this.d.data().playlists.find((p) => p.id === playlistId)?.items;
+    const ids = (take.items ?? []).map((x) => x.item.id);
+    const had = new Set(saved()?.map((it) => it.id));
+    let waited = false;
+    let told = false;
+    for (;;) {
+      const { mode, resolved } = this.d.core().view;
+      if (mode !== 'live' || resolved?.playlist.id !== playlistId) return waited ? 'gone' : false;
+      const now = saved();
+      if (now && ids.some((id) => had.has(id) && !now.some((it) => it.id === id))) return 'gone';
+      const waits = this.unready(resolved.playlist, take, Date.now() - since < TAKE_UNKNOWN_MS);
+      if (!waits) return waited;
+      if (waits.media && !told) {
+        told = true;
+        this.d.takenLater(waits.media.name);
+      }
+      waited = true;
+      await new Promise((r) => setTimeout(r, TAKE_LOOK_MS));
+    }
+  }
+
+  /** The first file that the hub would refuse `take` for and that may still become ready. */
+  private unready(
+    running: Parameters<typeof partOf>[0],
+    take: Take,
+    unknown: boolean,
+  ): { media?: Media } | undefined {
+    const d = this.d.data();
+    const part = partOf(running, take);
+    // A loop goes on without a file that is not ready (design/37 §4).
+    const items = part.items.map((it) =>
+      it.kind === 'loop' ? { ...it, entries: it.entries.filter((e) => e.kind !== 'media') } : it,
+    );
+    const playlist = { ...part, items };
+    const decks = Object.fromEntries(d.presentations.map((p) => [p.id, p]));
+    const optional = slideOnlyMedia(playlist, decks);
+    const media = new Map(d.media.map((m) => [m.id, m]));
+    for (const id of referencedMediaIds(playlist, decks)) {
+      if (optional.has(id)) continue;
+      const m = media.get(id);
+      if (m ? m.state !== 'ready' && m.state !== 'failed' : unknown) return { ...(m ? { media: m } : {}) };
+    }
+    return undefined;
+  }
+
+  /**
+   * `take` with its places as the saved playlist has them now, when it `waited` or the item it comes after is not in the
+   * service (yet).
+   */
+  private placed(playlistId: string, take: Take, waited: boolean): Take {
+    const saved = this.d.data().playlists.find((p) => p.id === playlistId)?.items ?? [];
+    const there = new Set(this.d.core().view.resolved?.playlist.items.map((it) => it.id));
+    const items = take.items?.map((x) => {
+      const at = saved.findIndex((it) => it.id === x.item.id);
+      const keep = at < 0 || (!waited && (x.after === undefined || there.has(x.after)));
+      const before = keep ? x.after : saved.slice(0, at).findLast((it) => there.has(it.id))?.id;
+      there.add(x.item.id);
+      return { item: x.item, ...(before === undefined ? {} : { after: before }) };
+    });
+    return items ? { ...take, items } : take;
   }
 
   /** Forget the Go live being prepared (sent, given up, or End service pressed): W41's toast closes. */
