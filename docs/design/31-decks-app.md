@@ -679,6 +679,19 @@ do Clear all, Logo and the end; a slide that turns by itself does not. A click w
 - **Media and fonts** the held slide needs stay in the show's copy even when the new deck has them no longer.
 - Services are not updated this way: it is a show's only, and what a service may change about itself waits while a slide is held.
 
+### 4.8a A room computer that is out of reach (2026-12-31)
+
+"Present on another computer" goes over the hub (`services/pairShow.ts`, `apps/output/src/pair-bus.ts`), and a phone sleeps, loses
+the network or loads the page again in the middle of a talk. None of that ends the show in the room:
+
+- **It catches up by itself.** What could not be sent is not sent late: with the connection back, the room is given the
+  state as it is. A show's window that stopped waiting for its opener (5 s of silence) goes on with its next word.
+- **A request is given up after a few seconds**, since over a connection that is gone it may get no answer for minutes.
+- **The speaker is told.** The room computer says how it is every second. After 6 s without a word the presenter view says that
+  it can't be reached and may show an older slide, until it is heard again. One that ended the session is "disconnected".
+- **A reload takes the room up again**, from the show's mark in the tab. A clicker's keys from before are not done again.
+- **End show** ends the pairing, and keeps trying for about a minute where the network is away.
+
 ### 4.9 What is left, and in which order (2026-12-29)
 
 **To build:**

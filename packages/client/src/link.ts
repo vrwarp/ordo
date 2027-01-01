@@ -46,6 +46,9 @@ const HELD_REFRESH_MS = 60_000;
  * - no message has arrived from the operator for 5 s (the host heartbeats every 2 s);
  * - the opener window is closed.
  * It also leaves when the operator posts `fallback.hub { hubUp: true }`.
+ *
+ * A show's window has no hub to go to: it only stops waiting, and the next word of its opener takes it back. So a
+ * phone that slept, or a network that was gone, leaves a room computer behind for no longer than that.
  */
 export class OutputLink extends Emitter<{
   bus: { bus: Bus; reason?: string };
@@ -162,14 +165,15 @@ export class OutputLink extends Emitter<{
     this.hub.on('library', (m) => this.emit('library', m));
     this.hub.on('rtc', (m) => this.emit('rtc', m));
 
-    this.fallback?.on('hello', ({ hold, hubRefused, used }) => {
-      this.setHeld(hold);
-      this.hubRefused = hubRefused;
-      this.used = used;
-      this.setBus('fallback', 'operator hello');
+    const join = (m: { hold: boolean; hubRefused: boolean; used: boolean }, why: string) => {
+      this.setHeld(m.hold);
+      this.hubRefused = m.hubRefused;
+      this.used = m.used;
+      this.setBus('fallback', why);
       clock.fallback = true;
       this.fallback!.ready(this.mirror.state.seq);
-    });
+    };
+    this.fallback?.on('hello', (m) => join(m, 'operator hello'));
     this.fallback?.on('state', (m) => {
       if (this.bus === 'fallback') this.mirror.applyState(m.state);
     });
@@ -192,7 +196,7 @@ export class OutputLink extends Emitter<{
         if (hold && this.held) this.refreshHeld();
         this.hubRefused = hubRefused;
         this.used = used;
-      }
+      } else if (this.hubless) join({ hold, hubRefused, used }, 'operator heard again');
     });
   }
 

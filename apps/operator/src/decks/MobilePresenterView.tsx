@@ -41,6 +41,8 @@ export function MobilePresenterView(props: {
   onTv: boolean;
   onPair: boolean;
   windowClosed: boolean;
+  /** The room computer has not been heard for a while. */
+  pairAway: boolean;
   tvSilent: boolean;
   tvPlainer: boolean;
   tvLoops: number;
@@ -84,6 +86,7 @@ export function MobilePresenterView(props: {
     onTv,
     onPair,
     windowClosed,
+    pairAway,
     tvSilent,
     tvPlainer,
     tvLoops,
@@ -169,6 +172,14 @@ export function MobilePresenterView(props: {
         dismissible: false,
       };
     }
+    if (pairAway) {
+      return {
+        key: 'pair-away',
+        tone: 'amber',
+        text: 'Room computer can’t be reached. It catches up once the connection is back.',
+        dismissible: false,
+      };
+    }
     if (tvSilent) {
       return {
         key: 'tv-silent',
@@ -231,6 +242,7 @@ export function MobilePresenterView(props: {
     windowClosed,
     onTv,
     onPair,
+    pairAway,
     tvSilent,
     changed,
     saved?.rev,
@@ -324,6 +336,7 @@ export function MobilePresenterView(props: {
           className={`mp-float ${notice.tone === 'amber' ? 'amber' : ''}`}
           role="status"
           data-window-closed={windowClosed ? '' : undefined}
+          data-pair-away={pairAway ? '' : undefined}
           data-tv-silent={tvSilent ? '' : undefined}
           data-tv-plainer={tvPlainer && !tvSilent ? '' : undefined}
           data-tv-loops={tvLoops > 0 && !tvSilent ? '' : undefined}

@@ -253,6 +253,33 @@ describe('OutputLink bus transitions', () => {
     expect(buses).not.toContain('hub:hub caught up');
   });
 
+  it('a show’s window that stopped waiting for a silent opener goes on with its next word', () => {
+    const op = new FakeWindow(OP);
+    const out = new FakeWindow(OUT);
+    out.opener = op;
+    installWindow(out);
+    const fallback = new FallbackClient(OP, 'show-1');
+    const link = new OutputLink({
+      role: 'output',
+      appVersion: '0.1.0',
+      fallback,
+      outputId: 'show-1',
+      hubless: true,
+    });
+    out.deliver(op, { t: 'fallback.hello', v: 1, seq: 2, operatorMs: Date.now() });
+    out.deliver(op, { t: 'live.state', v: 1, seq: 2, state: st(2) });
+    // The speaker's phone sleeps, and a slide later it is back: its core took this window for one that follows.
+    vi.advanceTimersByTime(FALLBACK_SILENCE_MS + 1000);
+    link.watchFallback();
+    expect(link.bus).toBe('none');
+    op.posted = [];
+    out.deliver(op, { t: 'fallback.hub', v: 1, hubUp: false });
+    expect(link.bus).toBe('fallback');
+    expect(op.posted.at(-1)!.m).toMatchObject({ t: 'fallback.ready', appliedSeq: 2 });
+    out.deliver(op, { t: 'live.state', v: 1, seq: 3, state: st(3, { black: true }) });
+    expect(link.state.black).toBe(true);
+  });
+
   it('a used operator that falls silent releases the window to the hub', () => {
     const { link, ws, out, op } = setup();
     out.deliver(op, { t: 'fallback.hello', v: 1, seq: 2, operatorMs: Date.now(), used: true });

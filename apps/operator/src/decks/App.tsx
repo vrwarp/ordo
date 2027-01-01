@@ -17,6 +17,7 @@ import { watchVenueLive } from '../lib/venueLive.ts';
 import { controller, startController, stopController } from '../services/controller.ts';
 import { clearDocumentFonts, syncFonts } from '../services/fonts.ts';
 import { resumeTv, warmTv } from '../services/castShow.ts';
+import { resumePair } from '../services/pairShow.ts';
 import { endShow, resumeShow, useShow, useStillBackgrounds, venueMoves } from '../services/show.ts';
 import { thumbs } from '../services/thumbs.ts';
 import { installUpdateGuard, useUpdate } from '../services/update.ts';
@@ -276,6 +277,7 @@ function Shell({
     const off = guest ? undefined : installUpdateGuard(ctl.hub);
     resumeShow(ctl);
     resumeTv(ctl);
+    resumePair(ctl);
     restorePractice();
     return off;
   }, [guest]);
