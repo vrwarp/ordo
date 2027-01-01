@@ -220,6 +220,8 @@ Copy, Duplicate and Select one work.
 
 - Box select and Ctrl/Cmd+A skip both kinds: `pickable` in `group.ts` also tests `userLockOf(o) === undefined`. A group
   with a locked member is still picked by its other members, as `locked` members are today.
+- A drag that starts on a Lock (`'all'`) is a box select, as from empty space (`objectHit` `'locked'`, owner,
+  2027-01-01); a click or tap without a drag still selects it. Lock position only is pressed as any object.
 - Group (`groupObjects`, `groupCommandFor`) leaves locked objects out. If fewer than two units remain, Group is
   disabled.
 - **Mixed selection.** Move, resize, nudge, Align, Distribute and Delete act on the unlocked members only. The
