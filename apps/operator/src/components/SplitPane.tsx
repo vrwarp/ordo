@@ -4,6 +4,10 @@ export type SplitPanel = {
   id: string;
   /** Initial pixel size. Omit (or pass undefined) for the flexible `1fr` center panel. */
   size?: number;
+  /**
+   * The least it is dragged to. With one on the flexible panel too, the sized panels give way, down to theirs,
+   * where the window is too narrow for all of them.
+   */
   min?: number;
   max?: number;
   className?: string;
@@ -139,6 +143,7 @@ export function SplitPane({
   };
 
   const isH = direction === 'horizontal';
+  const gives = panels.some((p) => p.size === undefined && p.min !== undefined);
 
   return (
     <div
@@ -147,10 +152,17 @@ export function SplitPane({
     >
       {panels.map((p, i) => {
         const px = sizeOf(p);
+        const least = isH ? 'minWidth' : 'minHeight';
         const panelStyle: CSSProperties =
           px !== undefined
-            ? { flex: `0 0 ${px}px`, [isH ? 'width' : 'height']: px, minWidth: 0, minHeight: 0 }
-            : { flex: '1 1 0%', minWidth: 0, minHeight: 0 };
+            ? {
+                flex: `0 ${gives ? 1 : 0} ${px}px`,
+                [isH ? 'width' : 'height']: px,
+                minWidth: 0,
+                minHeight: 0,
+                ...(gives ? { [least]: p.min ?? 120 } : {}),
+              }
+            : { flex: '1 1 0%', minWidth: 0, minHeight: 0, ...(gives ? { [least]: p.min ?? 0 } : {}) };
         const nextPanel = panels[i + 1];
         return (
           <div key={p.id} style={{ display: 'contents' }}>
