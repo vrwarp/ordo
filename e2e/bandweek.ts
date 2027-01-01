@@ -391,6 +391,16 @@ export async function setKey(page: Page, k: string) {
     .click();
 }
 
+/**
+ * Loads the page again. What was just closed by a touch takes its step out of the browser's history a moment later
+ * (packages/client historyLayers.ts), and a reload beside that step is given up: net::ERR_ABORTED.
+ */
+export async function reload(page: Page): Promise<void> {
+  // As long as the app itself waits for the step.
+  await page.waitForTimeout(300);
+  await page.reload();
+}
+
 /** Another set than the one the iPad opened with. */
 export async function openSet(page: Page, name: string): Promise<void> {
   if ((await page.locator('.set').getAttribute('data-set')) === name) return;

@@ -8,20 +8,17 @@ import {
   INSTRUMENTS,
   type Instrument,
   keyBy,
-  keyName,
-  keyOfStep,
   orderText,
   parseKey,
   type PlannedSong,
   sameKey,
-  startKeys,
-  stepsBetween,
   startsWith,
 } from '@ordo/domain';
 import { BAND_ROUTES, type BandCodeMade, type BandDevice, type BandLeft } from '@ordo/protocol';
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Go } from './App.tsx';
 import { labelOf, notesAt, type Open, turnOf } from './Chart.tsx';
+import { keysOfSteps, startsOf } from './keys.ts';
 import { keyOf, Lines } from './Lines.tsx';
 import { type Notes, notesNow, notesOff, notesOn } from './notify.ts';
 import { Qr, Scan } from './qr.tsx';
@@ -968,18 +965,8 @@ export function Paper(p: { plan: BandPlan; onBack: () => void }) {
         const read = (forMe && from && mine.read) || s.key;
         const c = noCapo || !parseKey(read) ? 0 : (mine.capo ?? 0);
         const reads = (k: string) => (c ? `: read ${keyBy(k, -c)}` : '');
-        const starts = from
-          ? startKeys(
-              s.sections.map((x) => ({ id: x.id, chart: x.lines })),
-              from,
-            )
-          : undefined;
-        /** A key written in the song, as it is where that is read in `key`; the same as readChart. */
-        const moved = (k: string, key: string | undefined) => {
-          const to = parseKey(key);
-          return from && to && !sameKey(k, keyName(from)) ? keyBy(k, stepsBetween(from, to)) : key;
-        };
-        let last = read;
+        const starts = startsOf(s.sections, from);
+        const keys = keysOfSteps(s, s.steps, read);
         return (
           <article key={s.item}>
             <h1>{s.title}</h1>
@@ -998,14 +985,7 @@ export function Paper(p: { plan: BandPlan; onBack: () => void }) {
               {s.steps.map((st, i) => {
                 const sec = s.sections.find((x) => x.id === st.section);
                 if (!sec) return null;
-                const key = keyOfStep(read, st.up);
-                const by = st.up - (s.steps[i - 1]?.up ?? 0);
-                const began = starts?.get(sec.id);
-                const at = began ? moved(keyName(began), key) : key;
-                // Numbers are the same in every key: another one than at the top or just before is named.
-                const named = me.show === 'numbers' && !!at && !(sameKey(at, read) && sameKey(at, last));
-                const turn = sec.lines.findLast((l) => parseKey(l.key))?.key;
-                last = turn ? moved(turn, key) : at;
+                const { key, at, by, other } = keys[i]!;
                 return (
                   // biome-ignore lint/suspicious/noArrayIndexKey: a place of the order is known by its number
                   <section key={i}>
@@ -1017,7 +997,7 @@ export function Paper(p: { plan: BandPlan; onBack: () => void }) {
                           {reads(at)}
                         </em>
                       )}
-                      {by === 0 && named && <small> · in {at}</small>}
+                      {by === 0 && other && me.show === 'numbers' && <small> · in {at}</small>}
                     </h3>
                     {notesAt(s, st, p.plan.id).map(({ doc, data }) => (
                       <em className="note" key={doc.id}>
@@ -1032,7 +1012,7 @@ export function Paper(p: { plan: BandPlan; onBack: () => void }) {
                         capo: c,
                         as: me.show === 'numbers' ? 'numbers' : 'letters',
                       }}
-                      {...(starts?.get(sec.id) ? { began: starts.get(sec.id)! } : {})}
+                      {...(starts.get(sec.id) ? { began: starts.get(sec.id)! } : {})}
                       words={me.show === 'words'}
                       brief={!!me.brief}
                       lang={(forMe && me.lang) || 'both'}
