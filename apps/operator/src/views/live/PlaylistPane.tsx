@@ -248,6 +248,7 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
         {...(op.playlist ? { playlist: op.playlist } : {})}
         {...(names ? { names } : {})}
         ran={op.live ? ranWords(live, it.id, lib.settings.general) : ''}
+        running={op.live}
         isLive={op.live && i === liveItem}
         unsaved={it.kind === 'presentation' && Boolean(unsavedItems[`pres:${it.presentationId}`])}
         leading={<DragHandle label="Drag to reorder" disabled={op.live} {...sort.handle(i)} />}

@@ -174,6 +174,28 @@ describe('the services that were run', () => {
     expect(r.playlist.items).toHaveLength(2);
     expect(r.playlist.items[0]).toMatchObject({ presentationId: p.id });
   });
+
+  it('whose sections do not keep the countdown of that day', async () => {
+    const { op, pl } = await setup();
+    const head = { id: 'head', kind: 'header', title: 'Before', part: { typeId: 'part-before' } } as const;
+    await op.json(`/playlists/${pl.id}`, {
+      method: 'PUT',
+      json: { ...pl, serviceTime: '01:52', items: [head, ...pl.items] },
+    });
+    await event(op, { k: 'goLive', playlistId: pl.id });
+    expect(hub!.live.state.resolved!.playlist.items[0]).toHaveProperty('actions');
+    const { id } = (await op.json<LiveSummaryRes>('/live/summary')).started!;
+    await event(op, { k: 'endService', at: Date.now() });
+    await hub!.lib.services.ended(id!, 5000);
+    await expect.poll(async () => (await op.fetch(`/services/${id}`)).status, { timeout: 30_000 }).toBe(200);
+    for (const asItWas of [true, false]) {
+      const r = await op.json<PlaylistRestoreRes>(`/services/${id}/playlist`, {
+        method: 'POST',
+        json: { asItWas },
+      });
+      expect(r.playlist.items[0]).toEqual({ ...head, id: expect.any(String) });
+    }
+  });
 });
 
 describe('versions', () => {

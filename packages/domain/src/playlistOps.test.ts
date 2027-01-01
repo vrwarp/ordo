@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { withCarried } from './music.ts';
 import {
   applyPlaylistOp,
   copiedPlaylist,
@@ -103,6 +104,22 @@ it('a copy has new ids, keeps the order of a song and forgets what was hidden an
   expect(c.id).not.toBe(p.id);
   expect(c.items[0]).toEqual({ ...song('a', { sections: ['v'], audioMediaId: 'm' }), id: c.items[0]!.id });
   expect(c.items[0]!.id).not.toBe('a');
+});
+
+it('a copy of what a service ran from leaves what Go live put in, and keeps what somebody set', () => {
+  const part = { typeId: 'part-before', minutes: 3 };
+  const mine = { do: 'countdown', timer: { kind: 'countdown', durationMs: 60_000 } } as const;
+  const p = list(
+    { id: 'h', kind: 'header', title: 'Before', part },
+    { id: 't', kind: 'trigger', title: 'Mine', actions: [mine] },
+    { id: 'l', kind: 'loop', entries: [], defaultSlideMs: 8000, musicId: 'm' },
+  );
+  const music = [{ id: 'm', name: 'Walk in', songs: ['a'] }] as never;
+  const ran = withCarried({ ...p, serviceTime: '01:52' }, { music });
+  expect(ran.items[0]).toHaveProperty('actions');
+  expect(ran.items[2]).toHaveProperty('music');
+  const { items } = copiedPlaylist(ran, { name: 'Next' });
+  expect(items.map(({ id: _i, ...it }) => it)).toEqual(p.items.map(({ id: _i, ...it }) => it));
 });
 
 it('a service begins at its time where the venue is', () => {
