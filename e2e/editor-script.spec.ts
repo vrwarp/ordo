@@ -126,6 +126,20 @@ test('Split at cursor and Alt+Enter cut only at the focused caret, never a word 
   expect(broken, 'every word on the slides is a whole word of the song').toEqual([]);
 });
 
+test('Ctrl+Z right after Lines per slide takes the new cut back', async ({ page }) => {
+  const a = await hubApi(PORT);
+  const song = (await (await a.post('import/songselect', { data: { text: SONG } })).json()) as { id: string };
+  await openSong(page, song.id);
+  const lines = page.locator('[data-song-tools="reflow"] select');
+  await lines.focus();
+  await lines.selectOption('1');
+  await expect.poll(async () => texts(await draft(page)).length).toBe(4);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => texts(await draft(page))).toEqual([V1, V2]);
+  await page.keyboard.press('Control+y');
+  await expect.poll(async () => texts(await draft(page)).length).toBe(4);
+});
+
 test('typing and Alt+Enter in a formatted song keep its numbers and bold through Save and a reload', async ({
   page,
 }) => {
