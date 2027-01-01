@@ -163,3 +163,49 @@ test('header items: dividers in the grid, never live, skipped by Next and Next i
     hub.kill();
   }
 });
+
+test('with nothing chosen, what is added goes to the end, and after a chosen row when there is one', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    expect((await page.request.post(`${api}/auth/pin`, { data: { pin: '246810' } })).ok()).toBe(true);
+    const song = (text: string) =>
+      json<{ id: string }>(page.request.post(`${api}/import/songselect`, { data: { text } }));
+    const [one, two] = [await song(SONG), await song(SONG2)];
+    await song(SONG2.replace('Second Header Song', 'Late Song'));
+    const pl = await json<{ id: string }>(
+      page.request.post(`${api}/playlists`, {
+        data: {
+          name: 'Two songs',
+          items: [one, two].map((s, i) => ({ id: `it-${i}`, kind: 'presentation', presentationId: s.id })),
+        },
+      }),
+    );
+    await page.goto(`${op}/#/playlists/${pl.id}`);
+    await page.locator('input.pin').fill('246810');
+    await page.getByRole('button', { name: 'OK' }).click();
+    const rows = page.locator('.pl-item');
+    await expect(rows).toHaveCount(2);
+    const add = async () => {
+      await page.locator('[data-add-to-playlist]').click();
+      await page
+        .getByPlaceholder(/Search/)
+        .last()
+        .fill('Late Song');
+      await page.getByTitle('Add to playlist').first().click();
+      await page.keyboard.press('Escape');
+    };
+    await add();
+    await expect(rows).toHaveCount(3);
+    await expect(rows.last()).toContainText('Late Song');
+    await rows.first().click();
+    await add();
+    await expect(rows).toHaveCount(4);
+    await expect(rows.nth(1)).toContainText('Late Song');
+  } finally {
+    hub.kill();
+  }
+});
