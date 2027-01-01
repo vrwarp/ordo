@@ -338,7 +338,7 @@ export type UiEvent =
   /** A hand-back conflict to decide; without `open` the dialog is closed (nothing left to decide). */
   | { k: 'conflict'; open?: true; hubPlaylist?: string; localPlaylist?: string }
   | { k: 'goLiveError'; reason: string }
-  /** W41's progress toast; without `p` it is closed (the goLive was sent, or given up). */
+  /** W41's progress toast; without `p` it is closed and no Go live is on its way (it was sent, or given up). */
   | { k: 'goLivePrepare'; p?: GoLivePrepare }
   | { k: 'offlineCheck'; result: OfflineCheck }
   /** The answer to `showLacks`: the names of the files that are not here. */

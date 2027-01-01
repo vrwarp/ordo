@@ -375,9 +375,9 @@ export const PORT_TABLE = {
   // golive-prepare (design/29 §2.3 M8): Go live prepared beside the running service.
   'golive-prepare': {
     offset: 450,
-    count: 2,
+    count: 3,
     spec: 'golive-prepare.spec.ts',
-    what: '0 hub with a slowed library (Go live again during a service), 1 hub (size ceiling)',
+    what: '0 hub with a slowed library (Go live again during a service), 1 hub (size ceiling), 2 hub with a slowed library (Go live from Playlists)',
   },
   // live-frame (sub-wave 2): crowded slides, pictures past a screen's prepared count and effects past one frame of
   // units drawn whole, from the underlay frame under the live raster.

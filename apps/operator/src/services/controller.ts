@@ -158,8 +158,9 @@ export class Controller {
           });
         else if (e.k === 'endedUsed')
           useLive.setState({ endedUsed: e.open ? { playlist: e.playlist } : undefined });
-        else if (e.k === 'goLiveError') useLive.setState({ goLiveError: e.reason });
-        else if (e.k === 'goLivePrepare') useLive.setState({ goLivePrepare: e.p });
+        else if (e.k === 'goLiveError') useLive.setState({ goLiveError: e.reason, goingLive: undefined });
+        else if (e.k === 'goLivePrepare')
+          useLive.setState({ goLivePrepare: e.p, ...(e.p ? {} : { goingLive: undefined }) });
         else if (e.k === 'offlineCheck')
           useLive.setState((s) => ({
             offlineChecks: { ...s.offlineChecks, [e.result.playlistId]: e.result },
@@ -188,6 +189,8 @@ export class Controller {
       c.on('ready', ({ generation, restart }) => {
         this.hooks.onCore?.();
         if (restart) {
+          // What it was getting ready went with it.
+          useLive.setState({ goingLive: undefined, goLivePrepare: undefined });
           log('warn', `operator core recovered (generation ${generation}); state restored, ports re-offered`);
           toast('ordo restarted a part of itself. Nothing was lost.', 'warn', 6000);
         }
@@ -430,7 +433,8 @@ export class Controller {
   }
   /** `replaces`: the running playlist this one takes the place of; without it the hub refuses while another is live. */
   goLive(playlistId: string, replaces?: string): void {
-    useLive.setState({ goLiveError: undefined });
+    useLive.setState({ goLiveError: undefined, goingLive: playlistId });
+    useUi.setState({ selectedPlaylistId: playlistId });
     this.call('goLive', playlistId, replaces);
     this.holdBakes();
   }
@@ -445,7 +449,8 @@ export class Controller {
   }
   /** Go live from this PC with the hub unreachable (after the operator confirmed; design/17), or `alone` by choice (design/39 §4). */
   goLiveLocal(playlistId: string, alone = false): void {
-    useLive.setState({ goLiveError: undefined });
+    useLive.setState({ goLiveError: undefined, goingLive: undefined });
+    useUi.setState({ selectedPlaylistId: playlistId });
     this.call('goLiveLocal', playlistId, alone);
     this.holdBakes();
   }

@@ -7,6 +7,7 @@ vi.mock('../src/services/controller.ts', () => ({
 
 const { startService } = await import('../src/lib/startService.ts');
 const { useLive } = await import('../src/state/live.ts');
+const { useUi } = await import('../src/state/ui.ts');
 const { useSession } = await import('../src/state/session.ts');
 
 /** Go live pressed right after Booth was opened, before the page has its connection. */
@@ -34,6 +35,26 @@ describe('Go live while Booth still connects', () => {
     expect(await started).toBe(true);
     expect(goLive).toHaveBeenCalledExactlyOnceWith('p1');
     expect(useLive.getState().localGoLive).toBeUndefined();
+  });
+
+  it('shows the playlist in Live from the press on, and again the one before when it did not start', async () => {
+    useUi.setState({ selectedPlaylistId: 'picked-before' });
+    useLive.setState({ goingLive: undefined });
+    const started = startService('p1');
+    expect(useUi.getState().selectedPlaylistId).toBe('p1');
+    expect(useLive.getState().goingLive).toBe('p1');
+    useLive.setState({ hubConnected: true, everConnected: true });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await started).toBe(true);
+    expect(useUi.getState().selectedPlaylistId).toBe('p1');
+
+    useUi.setState({ selectedPlaylistId: 'picked-before' });
+    goLive.mockImplementationOnce(() => {
+      throw new Error('it did not start');
+    });
+    await expect(startService('p1')).rejects.toThrow('it did not start');
+    expect(useUi.getState().selectedPlaylistId).toBe('picked-before');
+    expect(useLive.getState().goingLive).toBeUndefined();
   });
 
   it('asks about going live without the hub when it does not come', async () => {
