@@ -10,7 +10,7 @@ import {
 } from '@ordo/domain';
 import { useEffect, useMemo, useState } from 'react';
 import type { Open } from './Chart.tsx';
-import { leaders, songAt } from './follow.ts';
+import { bandItem, leaders } from './follow.ts';
 import type { Go } from './App.tsx';
 import { band, today, useBand } from './store.ts';
 import { dayText, Say, when } from './ui.tsx';
@@ -57,14 +57,7 @@ export function SetPage(p: {
   const { changes, fresh } = useNews(plan);
   const { service, lead } = leaders(b, plan.id);
   const pos = service?.pos ?? lead?.pos;
-  const follow = () =>
-    p.onOpen({
-      plan: plan.id,
-      item:
-        (pos && (songs.some((x) => x.item === pos.item) ? pos.item : songAt(b.now.live, pos.item))) ??
-        songs[0]?.item ??
-        '',
-    });
+  const follow = () => p.onOpen({ plan: plan.id, item: bandItem(b, plan.id, pos) ?? '' });
   const guest = !!b.me?.guest;
   const past = !!plan.serviceDate && plan.serviceDate < today();
   const [first, setFirst] = useState(false);

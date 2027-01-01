@@ -1080,7 +1080,7 @@ export function WhoSheet(p: {
   return (
     <Sheet title="Who turns" onClose={p.onClose}>
       <Turns />
-      {!lead && !b.leading() && (b.mine().turns ?? 'band') !== 'me' && (
+      {!b.now.live.from && (b.mine().turns ?? 'band') !== 'me' && (
         <p className="soft">No one is leading yet — you can turn pages yourself or take the lead below.</p>
       )}
       {p.withWho && (
