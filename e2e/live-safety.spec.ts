@@ -63,6 +63,34 @@ async function backgroundOn(out: Page): Promise<string> {
 
 test.describe.configure({ mode: 'serial' });
 
+test('Space after a mouse press on Clear all is still the next slide, never a second Clear all', async ({
+  page,
+}) => {
+  const api = await operatorApi();
+  await goLive(api, await songPlaylist(api, 'Clear then Space'));
+  await liveView(page);
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await liveState(api)).layers.slide.content !== null).toBe(true);
+  const first = (await liveState(api)).live ?? -1;
+
+  // Pressed once with the mouse and thought better of: the button keeps the focus, Space steps on.
+  const clear = page.locator('.clear-all-console');
+  await clear.click();
+  await expect(clear).toHaveText(/Press again/);
+  await expect(clear).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await liveState(api)).live).toBe(first + 1);
+  expect((await liveState(api)).layers.slide.content).not.toBeNull();
+  await expect(clear).toHaveText(/Clear all/, { timeout: 5000 });
+
+  // Cleared on purpose (two presses): Space brings the next slide back.
+  await clear.click();
+  await clear.click();
+  await expect.poll(async () => (await liveState(api)).layers.slide.content).toBeNull();
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await liveState(api)).layers.slide.content !== null).toBe(true);
+});
+
 test('Escape closes Diagnostics and a confirmation and leaves the slide on the screens', async ({ page }) => {
   const api = await operatorApi();
   await goLive(api, await songPlaylist(api, 'Escape'));
