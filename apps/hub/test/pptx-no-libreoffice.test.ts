@@ -296,10 +296,7 @@ describe('a hub without LibreOffice (design/27 M9)', () => {
     expect(hub.lib.files.getFile(createHash('sha256').update(bytes).digest('hex'))).toBeUndefined();
     // A picture import queued before LibreOffice went away fails in words, never with a tool's output.
     const stored = await hub.store.putBytes(bytes, { ext: 'pptx', mime: 'application/zip' });
-    const job = await waitJob(
-      hub,
-      hub.imports.queueDocument(stored.hash, 'Old.pptx', 'pptx', 'libreoffice').id,
-    );
+    const job = await waitJob(hub, hub.imports.queueDocument(stored.hash, 'Old.pptx', 'pptx').id);
     expect(job.state).toBe('failed');
     expect(job.error).toMatch(/^This hub has no LibreOffice/);
     neverRan();

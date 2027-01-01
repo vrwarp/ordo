@@ -4,7 +4,7 @@ import { startTags } from './xml.ts';
 /**
  * The text family (`index.ts`): text features of a slide, read from its own XML (design/27 §15 M2 exit): the rules of the validation
  * suite's inventory (`superSub`, `lnSpcPct`, `normAutofitScaled`, `rtl`, `rtlScriptText`, `bulletsAuto`),
- * which gave pptx-preview's per-feature means the M2 exit compares with, and the census's `mixedRuns` (the
+ * which gave the per-feature means of pptx-preview (since removed) the M2 exit compared with, and the census's `mixedRuns` (the
  * classifier's rule, `packages/pptx-scene/src/classify.ts`: runs of one text body whose explicit
  * properties differ beyond the neutral attributes).
  *
@@ -32,7 +32,7 @@ export const TEXT_FEATURES = [
 export type TextFeature = (typeof TEXT_FEATURES)[number];
 
 /**
- * pptx-preview's mean SSIM (with ordo's corrections) on the worship decks of the validation suite, per
+ * The mean SSIM of pptx-preview (the renderer before native, since removed), with ordo's corrections, on the worship decks of the validation suite, per
  * feature: what native has to reach for the M2 exit (design/27 §15 M2).
  */
 export const M2_FEATURE_TARGETS: Readonly<Partial<Record<TextFeature, number>>> = {

@@ -7,11 +7,9 @@ import type { Job } from '@ordo/protocol';
 import JSZip from 'jszip';
 import pptxgen from 'pptxgenjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { annotatePptx } from '@ordo/pptx-render';
-import { annotatePptxInWorker, type Importers, MAX_INLINE_BYTES, type Pro7Result } from '../src/imports.ts';
+import { type DocPayload, type Importers, MAX_INLINE_BYTES, type Pro7Result } from '../src/imports.ts';
 import { fixtures } from './fixtures.ts';
 import { type Client, EDIT_PIN, login, song, startHub, type TestHub, tempDir } from './helpers.ts';
-import { findChromium } from '../../../tools/find-chromium.ts';
 
 const fx = tempDir('ordo-fx-');
 
@@ -56,9 +54,6 @@ beforeAll(async () => {
   const dir = tempDir();
   hub = await startHub({
     dataDir: dir,
-    // pptx-preview not retired (injected; 0.16.0 retires it, PPTX_PREVIEW_RETIRED): its import path is tested here.
-    pptxPreviewRetired: false,
-    // No browser here: a pptx-preview import must fall back to LibreOffice.
     chromium: { path: join(dir, 'no-such-chromium'), sandbox: false },
     importers: {
       importPro7: fakePro7,
@@ -464,78 +459,32 @@ describe('PowerPoint renderers', () => {
     expect((await ed.fetch('/import/document', { method: 'POST', body: fd })).status).toBe(400);
   });
 
-  it('falls back to LibreOffice when pptx-preview cannot run, and says so', async () => {
-    const job = await importDeck(ed, await pptxgenDeck(tempDir()), 'pptx-preview');
+  it('draws a job an older hub queued for pptx-preview (since removed) with LibreOffice, from its first page', async () => {
+    const native = await importDeck(ed, await pptxgenDeck(tempDir()));
+    await hub.jobs.idle();
+    const nativeDone = await ed.json<Job>(`/jobs/${native.id}`);
+    const { presentationId } = nativeDone.result as { presentationId: string };
+    const { fileId } = (await ed.json<Presentation>(`/presentations/${presentationId}`)).source!;
+    // A page the old renderer had stored before the upgrade: it must not be mixed with LibreOffice's.
+    const old = [...hub.lib.media.list()][0]!.id;
+    const payload: DocPayload = {
+      hash: fileId!,
+      name: 'Sermon.pptx',
+      ext: 'pptx',
+      renderer: 'pptx-preview',
+      done: { 1: old },
+    };
+    const job = hub.jobs.enqueue('document', payload, 'heavy');
     await hub.jobs.idle();
     const done = await ed.json<Job>(`/jobs/${job.id}`);
     expect(done.error).toBeUndefined();
     expect(done.state).toBe('done');
-    expect(done.log.join('\n')).toMatch(
-      /pptx-preview failed \(Chromium not found.*\); rendering with LibreOffice instead/,
-    );
+    expect(done.log.join('\n')).not.toMatch(/resuming/);
     const p = await ed.json<Presentation>(
       `/presentations/${(done.result as { presentationId: string }).presentationId}`,
     );
     expect(p.source).toMatchObject({ kind: 'pptx', renderer: 'libreoffice' });
     expect(p.sections[0]!.slides).toHaveLength(2);
-  }, 120_000);
-});
-
-describe('pptx-preview annotation on the CPU pool', () => {
-  it('annotates a deck on a worker thread as it would on the main thread', async () => {
-    const buf = new Uint8Array(readFileSync(await pptxgenDeck(tempDir())));
-    const inline = await annotatePptx(buf);
-    const pooled = await annotatePptxInWorker(buf);
-    expect(inline.runs.length).toBeGreaterThanOrEqual(3);
-    const { bytes: _a, ...rest } = pooled;
-    const { bytes: _b, ...want } = inline;
-    expect(rest).toEqual(want);
-    // The repaired deck comes back too (pptxgenjs lists a slide master per slide).
-    expect(pooled.notes.join('\n')).toMatch(/Content_Types.*removed/);
-    expect(
-      await (await JSZip.loadAsync(pooled.bytes)).file('ppt/slides/slide1.xml')!.async('string'),
-    ).toContain('\u2064');
-  });
-
-  it('stops a cancelled annotation', async () => {
-    const ctrl = new AbortController();
-    ctrl.abort();
-    await expect(annotatePptxInWorker(new Uint8Array(8), ctrl.signal)).rejects.toThrow('cancelled');
-  });
-});
-
-const chromiumExe = await findChromium();
-
-describe.skipIf(!chromiumExe)('pptx-preview import (headless Chromium)', () => {
-  let h2: TestHub;
-  let c2: Client;
-  beforeAll(async () => {
-    h2 = await startHub({
-      dataDir: tempDir(),
-      chromium: { path: chromiumExe!, sandbox: false },
-      // pptx-preview not retired (injected; 0.16.0 retires it): its drawing is tested here.
-      pptxPreviewRetired: false,
-    });
-    c2 = await login(h2.url, EDIT_PIN);
-  });
-  afterAll(() => h2.cleanup());
-
-  it('draws each slide with pptx-preview into a 1920x1080 picture and records the renderer', async () => {
-    const job = await importDeck(c2, await pptxgenDeck(tempDir()), 'pptx-preview');
-    await h2.jobs.idle();
-    const done = await c2.json<Job>(`/jobs/${job.id}`);
-    expect(done.error).toBeUndefined();
-    expect(done.state).toBe('done');
-    expect(done.log.join('\n')).toMatch(/2 slide\(s\) drawn, \d+ text run\(s\) corrected/);
-    const p = await c2.json<Presentation>(
-      `/presentations/${(done.result as { presentationId: string }).presentationId}`,
-    );
-    expect(p.source).toMatchObject({ kind: 'pptx', renderer: 'pptx-preview' });
-    const slides = p.sections[0]!.slides;
-    expect(slides).toHaveLength(2);
-    const img = h2.lib.media.must(slides[0]!.imported!.imageMediaId);
-    expect(img).toMatchObject({ kind: 'image', state: 'ready', width: 1920, height: 1080 });
-    // The text is still extracted for "make editable", whichever renderer drew the picture.
-    expect(slides[0]!.imported?.textBoxes?.[0]?.text).toBe('Welcome to church');
+    expect(p.sections[0]!.slides[0]!.imported!.imageMediaId).not.toBe(old);
   }, 120_000);
 });

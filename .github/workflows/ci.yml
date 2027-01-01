@@ -99,8 +99,10 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils libreoffice-impress fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation2 fonts-noto-core fonts-inter
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - name: The third-party notices match the packages installed
+        run: node tools/third-party-notices.mjs --check
       - run: pnpm typecheck
-      # The browser unit tests (*.browser.test.ts, the harness's NativeRenderer, pptx-preview) drive
+      # The browser unit tests (*.browser.test.ts, the harness's NativeRenderer) drive
       # Playwright's Chromium; under CI they fail without it rather than skip (tools/find-chromium.ts).
       - name: Playwright's Chromium for the browser unit tests
         run: pnpm exec playwright install --with-deps chromium

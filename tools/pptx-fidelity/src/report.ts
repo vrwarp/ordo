@@ -8,11 +8,6 @@ export type SlideScore = {
   n: number;
   /** LibreOffice's page (undefined when LibreOffice drew fewer pages than the deck shows). */
   libreoffice?: string;
-  // pptx-preview
-  ssim?: number;
-  raw?: number;
-  ppv?: string;
-  rawPpv?: string;
   // native (design/27 §14.1)
   native?: string;
   /** Native SSIM as drawn: with `--lo-compat`, the slide drawn as LibreOffice would. */
@@ -98,12 +93,6 @@ export type DeckScore = {
   sha256?: string;
   /** Pages LibreOffice drew. */
   slides: number;
-  ppvSlides?: number;
-  /** Mean pptx-preview SSIM over LibreOffice's pages. */
-  ssim?: number;
-  rawSsim?: number;
-  ms?: number;
-  styled?: number;
   /** Shown slides the native converter emitted, and their mean SSIM over LibreOffice's pages. */
   nativeSlides?: number;
   nativeSsim?: number;
@@ -134,8 +123,6 @@ export type Summary = {
   createdAt: string;
   chromium?: string;
   engines?: string[];
-  /** Mean pptx-preview SSIM over decks. */
-  mean?: number;
   /** Mean native SSIM over decks without embedded fonts, and over every deck (as drawn). */
   nativeMean?: number;
   nativeMeanAll?: number;
@@ -200,14 +187,13 @@ export function quantile(xs: number[], q: number): number {
   return s[Math.min(s.length - 1, Math.max(0, Math.ceil(q * s.length) - 1))]!;
 }
 
-/** One row of a group table: how many, and the mean native (and pptx-preview) SSIM. */
+/** One row of a group table: how many, and the mean native SSIM. */
 export type GroupRow = {
   key: string;
   count: number;
   /** Share of the slides (or decks) in the table. */
   share: number;
   native: number;
-  ppv?: number;
   /** Share of the scored slides where native beats an all-black frame. */
   beatsBlack?: number;
 };
@@ -217,7 +203,6 @@ export type NativeStats = {
   scored: number;
   beatsBlack: number;
   meanNative: number;
-  meanPpv?: number;
   /** With `--lo-compat`: the mean with every slide drawn as ordo does. */
   meanPolicy?: number;
   convertMs: { p50: number; p95: number };
@@ -230,14 +215,14 @@ export type NativeStats = {
     '3840': { p50: number; p95: number; max: number };
   };
   tiers: GroupRow[];
-  /** T1 and T2 together (the M2 exit compares them with pptx-preview). */
+  /** T1 and T2 together (the M2 exit compared them with pptx-preview, since removed). */
   t1t2?: GroupRow;
   classes: GroupRow[];
   reasons: GroupRow[];
 };
 
 /** One tier's slides with a text feature. */
-export type TierCell = { count: number; native: number; ppv?: number };
+export type TierCell = { count: number; native: number };
 
 /** A text feature (`features.ts`) over the shown slides that have it, per tier, and over decks. */
 export type TextFeatureRow = GroupRow & {
@@ -248,8 +233,7 @@ export type TextFeatureRow = GroupRow & {
   /** Decks with the feature anywhere (left out: embedded fonts), and their mean deck SSIM. */
   decks: number;
   deckNative: number;
-  deckPpv?: number;
-  /** pptx-preview's mean on the suite's worship decks: the M2 exit target (`M2_FEATURE_TARGETS`). */
+  /** What pptx-preview (since removed) scored on the suite's worship decks: the M2 exit target (`M2_FEATURE_TARGETS`). */
   target?: number;
 };
 
@@ -321,13 +305,11 @@ function groupRows(slides: Counted[], keysOf: (s: SlideScore) => string[], order
     }
   const rows = [...groups].map(([key, g]) => {
     const scored = scoredOf(g);
-    const ppv = scored.filter((s) => s.ssim !== undefined);
     return {
       key,
       count: g.length,
       share: slides.length ? g.length / slides.length : 0,
       native: mean(scored.map((s) => s.nativeSsim!)),
-      ...(ppv.length ? { ppv: mean(ppv.map((s) => s.ssim!)) } : {}),
       ...(scored.length ? { beatsBlack: beats(scored) } : {}),
     };
   });
@@ -359,7 +341,6 @@ function beats(scored: SlideScore[]): number {
 export function nativeStats(decks: DeckScore[]): NativeStats {
   const slides = shownSlides(decks);
   const scored = scoredOf(slides);
-  const ppv = scored.filter((s) => s.ssim !== undefined);
   const t1t2 = groupRows(slides, (s) => (s.tier === 'T1' || s.tier === 'T2' ? ['T1+T2'] : []));
   const raster = (
     w: '1920' | '3840',
@@ -381,7 +362,6 @@ export function nativeStats(decks: DeckScore[]): NativeStats {
     scored: scored.length,
     beatsBlack: beats(scored),
     meanNative: mean(scored.map((s) => s.nativeSsim!)),
-    ...(ppv.length ? { meanPpv: mean(ppv.map((s) => s.ssim!)) } : {}),
     ...(scored.some((s) => s.policySsim !== undefined) ? { meanPolicy: mean(scored.map(policyOf)) } : {}),
     convertMs: { p50: quantile(conv, 0.5), p95: quantile(conv, 0.95) },
     rasterMs: { '1920': two(raster('1920', warm)), '3840': two(raster('3840', warm)) },
@@ -429,20 +409,16 @@ function featureTable(
     const dg = counted.filter((d) => d[field]?.includes(f));
     if (!g.length && !dg.length) return [];
     const scored = scoredOf(g);
-    const ppv = scored.filter((s) => s.ssim !== undefined);
     const tiers: Record<string, TierCell> = {};
     for (const t of TIER_ORDER) {
       const tg = g.filter((x) => x.s.tier === t);
       if (!tg.length) continue;
       const ts = scoredOf(tg);
-      const tp = ts.filter((s) => s.ssim !== undefined);
       tiers[t] = {
         count: tg.length,
         native: mean(ts.map((s) => s.nativeSsim!)),
-        ...(tp.length ? { ppv: mean(tp.map((s) => s.ssim!)) } : {}),
       };
     }
-    const dppv = dg.filter((d) => d.ssim !== undefined);
     const target = targets[f];
     return [
       {
@@ -450,13 +426,11 @@ function featureTable(
         count: g.length,
         share: slides.length ? g.length / slides.length : 0,
         native: mean(scored.map((s) => s.nativeSsim!)),
-        ...(ppv.length ? { ppv: mean(ppv.map((s) => s.ssim!)) } : {}),
         ...(scored.length ? { beatsBlack: beats(scored) } : {}),
         ...(scored.some((s) => s.policySsim !== undefined) ? { policy: mean(scored.map(policyOf)) } : {}),
         tiers,
         decks: dg.length,
         deckNative: mean(dg.map((d) => d.nativeSsim!)),
-        ...(dppv.length ? { deckPpv: mean(dppv.map((d) => d.ssim!)) } : {}),
         ...(target !== undefined ? { target } : {}),
       },
     ];
@@ -470,7 +444,6 @@ export function policyRows(decks: DeckScore[]): PolicyRow[] {
     const g = slides.filter((x) => x.s.compat?.includes(rule));
     if (!g.length) return [];
     const scored = scoredOf(g);
-    const ppv = scored.filter((s) => s.ssim !== undefined);
     return [
       {
         key: rule,
@@ -478,7 +451,6 @@ export function policyRows(decks: DeckScore[]): PolicyRow[] {
         count: g.length,
         share: slides.length ? g.length / slides.length : 0,
         native: mean(scored.map((s) => s.nativeSsim!)),
-        ...(ppv.length ? { ppv: mean(ppv.map((s) => s.ssim!)) } : {}),
         ...(scored.length ? { beatsBlack: beats(scored) } : {}),
         ...(scored.some((s) => s.policySsim !== undefined) ? { policy: mean(scored.map(policyOf)) } : {}),
       },
@@ -588,13 +560,11 @@ export function featureRows(decks: DeckScore[]): GroupRow[] {
     }
   return [...groups]
     .map(([key, g]) => {
-      const ppv = g.filter((d) => d.ssim !== undefined);
       return {
         key,
         count: g.length,
         share: counted.length ? g.length / counted.length : 0,
         native: mean(g.map((d) => d.nativeSsim!)),
-        ...(ppv.length ? { ppv: mean(ppv.map((d) => d.ssim!)) } : {}),
       };
     })
     .sort((a, b) => a.native - b.native);
@@ -604,59 +574,53 @@ const f3 = (v: number | undefined) => (v === undefined ? '' : v.toFixed(3));
 const pct = (v: number | undefined) => (v === undefined ? '' : `${(v * 100).toFixed(1)}%`);
 const ms = (v: number) => (v < 10 ? v.toFixed(2) : v.toFixed(1));
 
-function table(title: string, unit: string, rows: GroupRow[], ppv: boolean): string {
+function table(title: string, unit: string, rows: GroupRow[]): string {
   if (!rows.length) return '';
   const black = rows.some((r) => r.beatsBlack !== undefined);
-  const head = `<tr><th>${esc(unit)}</th><th>count</th><th>share</th><th>native</th>${ppv ? '<th>pptx-preview</th>' : ''}${black ? '<th>beats black</th>' : ''}</tr>`;
+  const head = `<tr><th>${esc(unit)}</th><th>count</th><th>share</th><th>native</th>${black ? '<th>beats black</th>' : ''}</tr>`;
   const body = rows
     .map(
       (r) =>
-        `<tr><td>${esc(r.key)}</td><td>${r.count}</td><td>${pct(r.share)}</td><td>${f3(r.native)}</td>${ppv ? `<td>${f3(r.ppv)}</td>` : ''}${black ? `<td>${pct(r.beatsBlack)}</td>` : ''}</tr>`,
+        `<tr><td>${esc(r.key)}</td><td>${r.count}</td><td>${pct(r.share)}</td><td>${f3(r.native)}</td>${black ? `<td>${pct(r.beatsBlack)}</td>` : ''}</tr>`,
     )
     .join('');
   return `<div><h3>${esc(title)}</h3><table>${head}${body}</table></div>`;
 }
 
 /** Text features: slides, means, per-tier means, and the deck-level means the M2 targets are. */
-function textFeatureTable(rows: TextFeatureRow[], ppv: boolean, title = 'Text features (slide XML'): string {
+function textFeatureTable(rows: TextFeatureRow[], title = 'Text features (slide XML'): string {
   if (!rows.length) return '';
   const tiers = TIER_ORDER.filter((t) => rows.some((r) => r.tiers[t]));
   const policy = rows.some((r) => r.policy !== undefined);
-  const cell = (c: TierCell | undefined) =>
-    c ? `${f3(c.native)}${ppv && c.ppv !== undefined ? ` / ${f3(c.ppv)}` : ''} (${c.count})` : '';
+  const cell = (c: TierCell | undefined) => (c ? `${f3(c.native)} (${c.count})` : '');
   const head =
     '<tr><th>feature</th><th>slides</th><th>share</th><th>native</th>' +
-    (ppv ? '<th>pptx-preview</th>' : '') +
     (policy ? "<th>ordo's policies</th>" : '') +
     '<th>beats black</th>' +
     tiers.map((t) => `<th>${esc(t)}</th>`).join('') +
-    `<th>decks</th><th>deck native</th>${ppv ? '<th>deck pptx-preview</th>' : ''}<th>M2 target</th></tr>`;
+    `<th>decks</th><th>deck native</th><th>M2 target</th></tr>`;
   const body = rows
     .map(
       (r) =>
         // A feature only some deck has (its slides left out by --slides, or not scored) has no slide means.
         `<tr><td>${esc(r.key)}</td><td>${r.count}</td><td>${pct(r.share)}</td><td>${r.beatsBlack !== undefined ? f3(r.native) : ''}</td>` +
-        (ppv ? `<td>${f3(r.ppv)}</td>` : '') +
         (policy ? `<td>${f3(r.policy)}</td>` : '') +
         `<td>${pct(r.beatsBlack)}</td>` +
         tiers.map((t) => `<td>${cell(r.tiers[t])}</td>`).join('') +
-        `<td>${r.decks}</td><td>${r.decks ? f3(r.deckNative) : ''}</td>${ppv ? `<td>${f3(r.deckPpv)}</td>` : ''}<td>${f3(r.target)}</td></tr>`,
+        `<td>${r.decks}</td><td>${r.decks ? f3(r.deckNative) : ''}</td><td>${f3(r.target)}</td></tr>`,
     )
     .join('');
-  return (
-    `<div><h3>${esc(title)}; per tier: native${ppv ? ' / pptx-preview' : ''} (slides))</h3>` +
-    `<table>${head}${body}</table></div>`
-  );
+  return `<div><h3>${esc(title)}; per tier: native (slides))</h3>` + `<table>${head}${body}</table></div>`;
 }
 
 /** LibreOffice policy rules: the slides each changes, and their means drawn either way. */
-function policyTable(rows: PolicyRow[], ppv: boolean, loCompat: boolean): string {
+function policyTable(rows: PolicyRow[], loCompat: boolean): string {
   if (!rows.length) return '';
   const policy = rows.some((r) => r.policy !== undefined);
   const head =
     `<tr><th>rule</th><th>slides</th><th>share</th><th>${loCompat ? "native (LibreOffice's way)" : 'native'}</th>` +
     (policy ? "<th>ordo's way</th><th>gain</th>" : '') +
-    `${ppv ? '<th>pptx-preview</th>' : ''}<th class="text">what LibreOffice does</th></tr>`;
+    `<th class="text">what LibreOffice does</th></tr>`;
   const body = rows
     .map(
       (r) =>
@@ -664,7 +628,7 @@ function policyTable(rows: PolicyRow[], ppv: boolean, loCompat: boolean): string
         (policy
           ? `<td>${f3(r.policy)}</td><td>${r.policy !== undefined ? signed(r.native - r.policy) : ''}</td>`
           : '') +
-        `${ppv ? `<td>${f3(r.ppv)}</td>` : ''}<td class="text">${esc(r.text)}</td></tr>`,
+        `<td class="text">${esc(r.text)}</td></tr>`,
     )
     .join('');
   const note = loCompat
@@ -698,16 +662,15 @@ function causeTable(rows: CauseRow[]): string {
 function statsHtml(title: string, decks: DeckScore[], loCompat: boolean): string {
   const st = nativeStats(decks);
   if (!st.slides) return '';
-  const ppv = st.meanPpv !== undefined;
   const r = st.rasterMs;
   const t = st.t1t2;
   return (
     `<h2>${esc(title)}</h2>` +
-    `<p>${st.slides} shown slides, ${st.scored} scored · native ${f3(st.meanNative)}${st.meanPolicy !== undefined ? ` (ordo's policies ${f3(st.meanPolicy)})` : ''}${ppv ? ` · pptx-preview ${f3(st.meanPpv)}` : ''} · beats an all-black frame on ${pct(st.beatsBlack)}${t ? ` · T1+T2 ${t.count} slides: native ${f3(t.native)}${t.ppv !== undefined ? `, pptx-preview ${f3(t.ppv)}` : ''}` : ''} · convert p50 ${ms(st.convertMs.p50)} ms, p95 ${ms(st.convertMs.p95)} ms · raster 1920 p50 ${ms(r['1920'].p50)} ms, p95 ${ms(r['1920'].p95)} ms · 3840 p50 ${ms(r['3840'].p50)} ms, p95 ${ms(r['3840'].p95)} ms · cold (pictures prepared + first draw) p95 ${ms(st.coldMs['1920'].p95)} / ${ms(st.coldMs['3840'].p95)} ms</p>` +
-    `<div class="tables">${table('Tiers', 'tier', st.tiers, ppv)}${table('Classes', 'class', st.classes, ppv)}${table('Reasons (classifier features), worst first', 'reason', st.reasons, ppv)}</div>` +
-    `<div class="tables">${textFeatureTable(textFeatureRows(decks), ppv)}</div>` +
-    `<div class="tables">${textFeatureTable(xmlFeatureRows(decks), ppv, 'Other XML features (slide XML and the parts it names')}</div>` +
-    `<div class="tables">${policyTable(policyRows(decks), ppv, loCompat)}</div>` +
+    `<p>${st.slides} shown slides, ${st.scored} scored · native ${f3(st.meanNative)}${st.meanPolicy !== undefined ? ` (ordo's policies ${f3(st.meanPolicy)})` : ''} · beats an all-black frame on ${pct(st.beatsBlack)}${t ? ` · T1+T2 ${t.count} slides: native ${f3(t.native)}` : ''} · convert p50 ${ms(st.convertMs.p50)} ms, p95 ${ms(st.convertMs.p95)} ms · raster 1920 p50 ${ms(r['1920'].p50)} ms, p95 ${ms(r['1920'].p95)} ms · 3840 p50 ${ms(r['3840'].p50)} ms, p95 ${ms(r['3840'].p95)} ms · cold (pictures prepared + first draw) p95 ${ms(st.coldMs['1920'].p95)} / ${ms(st.coldMs['3840'].p95)} ms</p>` +
+    `<div class="tables">${table('Tiers', 'tier', st.tiers)}${table('Classes', 'class', st.classes)}${table('Reasons (classifier features), worst first', 'reason', st.reasons)}</div>` +
+    `<div class="tables">${textFeatureTable(textFeatureRows(decks))}</div>` +
+    `<div class="tables">${textFeatureTable(xmlFeatureRows(decks), 'Other XML features (slide XML and the parts it names')}</div>` +
+    `<div class="tables">${policyTable(policyRows(decks), loCompat)}</div>` +
     `<div class="tables">${causeTable(causeRows(decks))}</div>`
   );
 }
@@ -745,15 +708,14 @@ function runHtml(s: Summary): string {
  * decks first), then decks worst first, each deck's slides worst first, pictures side by side.
  */
 export async function writeReport(file: string, s: Summary): Promise<void> {
-  const score = (d: DeckScore) => d.nativeSsim ?? d.ssim ?? 0;
+  const score = (d: DeckScore) => d.nativeSsim ?? 0;
   const decks = [...s.decks].sort((a, b) => score(a) - score(b));
   const hasNative = s.decks.some((d) => d.nativeSlides !== undefined);
-  const hasPpv = s.decks.some((d) => d.ppvSlides !== undefined);
   const img = (src: string | undefined, label: string) =>
     src
       ? `<figure><img loading="lazy" src="${esc(src)}" alt="${esc(label)}"><figcaption>${esc(label)}</figcaption></figure>`
       : `<figure class="missing"><div>not drawn</div><figcaption>${esc(label)}</figcaption></figure>`;
-  const slideScore = (p: SlideScore) => p.nativeSsim ?? p.ssim ?? 0;
+  const slideScore = (p: SlideScore) => p.nativeSsim ?? 0;
   const body = decks
     .map((d) => {
       const rows = [...d.perSlide]
@@ -771,8 +733,6 @@ export async function writeReport(file: string, s: Summary): Promise<void> {
             p.missing?.length ? `missing: ${p.missing.join(', ')}` : '',
             p.metafiles ? `${p.metafiles} metafile(s) pending` : '',
             p.exception ? `exception: ${p.exception}` : '',
-            p.ssim !== undefined ? `pptx-preview ${f3(p.ssim)}` : '',
-            p.raw !== undefined ? `unmodified ${f3(p.raw)}` : '',
             p.tier
               ? `${p.tier} ${p.class ?? ''}${p.reasons?.length ? ` (${p.reasons.join(', ')})` : ''}`
               : '',
@@ -793,8 +753,6 @@ export async function writeReport(file: string, s: Summary): Promise<void> {
           return (
             `<section class="slide"><h3>${esc(head)}</h3><div class="row">` +
             img(p.libreoffice, 'LibreOffice (ground truth)') +
-            (d.ppvSlides !== undefined ? img(p.ppv, 'pptx-preview + ordo') : '') +
-            (p.raw !== undefined ? img(p.rawPpv, 'pptx-preview unmodified') : '') +
             (d.nativeSlides !== undefined
               ? img(
                   p.native,
@@ -821,11 +779,6 @@ export async function writeReport(file: string, s: Summary): Promise<void> {
         d.beforeHubSsim !== undefined ? `before hub ${f3(d.beforeHubSsim)}` : '',
         d.noLoSsim !== undefined ? `without LibreOffice ${f3(d.noLoSsim)}` : '',
         d.textFeatures?.length ? `text: ${d.textFeatures.join(', ')}` : '',
-        d.ssim !== undefined
-          ? `pptx-preview ${f3(d.ssim)}${d.rawSsim !== undefined ? ` (unmodified ${f3(d.rawSsim)})` : ''}`
-          : '',
-        d.styled !== undefined ? `${d.styled} runs corrected` : '',
-        d.ms !== undefined ? `pptx-preview ${d.ms} ms` : '',
         d.nativeMs !== undefined ? `native ${d.nativeMs} ms (convert ${d.convertMs ?? 0} ms)` : '',
         d.worship ? 'worship' : '',
         d.embeddedFonts ? 'embedded fonts (left out of means)' : '',
@@ -845,9 +798,9 @@ export async function writeReport(file: string, s: Summary): Promise<void> {
         : '') +
       statsHtml(`Native, all decks (${s.decks.length})`, s.decks, s.loCompat === true) +
       (worship.length
-        ? `<div class="tables">${table('Manifest features, worship decks, worst first', 'feature', featureRows(worship), hasPpv)}</div>`
+        ? `<div class="tables">${table('Manifest features, worship decks, worst first', 'feature', featureRows(worship))}</div>`
         : '') +
-      `<div class="tables">${table('Manifest features, all decks, worst first', 'feature', featureRows(s.decks), hasPpv)}</div>` +
+      `<div class="tables">${table('Manifest features, all decks, worst first', 'feature', featureRows(s.decks))}</div>` +
       (left ? `<p class="notes">${left} deck(s) with embedded fonts are left out of the means.</p>` : '') +
       fontsHtml(s.scriptFallbacks);
   }
@@ -856,7 +809,6 @@ export async function writeReport(file: string, s: Summary): Promise<void> {
     s.nativePolicyMean !== undefined ? `native with ordo's policies ${f3(s.nativePolicyMean)}` : '',
     s.beforeHubMean !== undefined ? `before hub (${s.before ?? 'hub'}) ${f3(s.beforeHubMean)}` : '',
     s.noLoMean !== undefined ? `without LibreOffice ${f3(s.noLoMean)}` : '',
-    s.mean !== undefined ? `pptx-preview ${f3(s.mean)}` : '',
   ]
     .filter(Boolean)
     .join(' · ');

@@ -28,12 +28,12 @@ const deck = (name: string, extra: Partial<DeckScore>, perSlide: SlideScore[]): 
 
 /** Three decks: two counted, one with embedded fonts (counted in shares, left out of means). */
 const decks: DeckScore[] = [
-  deck('a', { nativeSsim: 0.85, ssim: 0.8, textFeatures: ['superSub', 'lnSpcPct'], worship: true }, [
-    { n: 1, tier: 'T2', nativeSsim: 0.9, ssim: 0.7, blackSsim: 0.1, textFeatures: ['superSub'] },
-    { n: 2, tier: 'T3', nativeSsim: 0.8, ssim: 0.9, blackSsim: 0.1, textFeatures: ['superSub', 'lnSpcPct'] },
+  deck('a', { nativeSsim: 0.85, textFeatures: ['superSub', 'lnSpcPct'], worship: true }, [
+    { n: 1, tier: 'T2', nativeSsim: 0.9, blackSsim: 0.1, textFeatures: ['superSub'] },
+    { n: 2, tier: 'T3', nativeSsim: 0.8, blackSsim: 0.1, textFeatures: ['superSub', 'lnSpcPct'] },
   ]),
-  deck('b', { nativeSsim: 0.6, ssim: 0.5, textFeatures: ['superSub'] }, [
-    { n: 1, tier: 'T1', nativeSsim: 0.6, ssim: 0.5, blackSsim: 0.7, compat: ['runShadow'] },
+  deck('b', { nativeSsim: 0.6, textFeatures: ['superSub'] }, [
+    { n: 1, tier: 'T1', nativeSsim: 0.6, blackSsim: 0.7, compat: ['runShadow'] },
   ]),
   deck('c', { nativeSsim: 0.1, embeddedFonts: true, textFeatures: ['superSub'] }, [
     { n: 1, tier: 'T2', nativeSsim: 0.1, blackSsim: 0.05, textFeatures: ['superSub'] },
@@ -49,16 +49,14 @@ describe('text feature rows', () => {
     expect(sup.count).toBe(3);
     expect(sup.share).toBeCloseTo(3 / 4);
     expect(sup.native).toBeCloseTo(0.85);
-    expect(sup.ppv).toBeCloseTo(0.8);
     expect(sup.beatsBlack).toBe(1);
     expect(sup.tiers).toEqual({
-      T2: { count: 2, native: 0.9, ppv: 0.7 },
-      T3: { count: 1, native: 0.8, ppv: 0.9 },
+      T2: { count: 2, native: 0.9 },
+      T3: { count: 1, native: 0.8 },
     });
     // Decks with the feature anywhere: a and b (c has embedded fonts).
     expect(sup.decks).toBe(2);
     expect(sup.deckNative).toBeCloseTo(0.725);
-    expect(sup.deckPpv).toBeCloseTo(0.65);
     expect(sup.target).toBe(0.61);
     expect(rows[1]).toMatchObject({ key: 'lnSpcPct', count: 1, decks: 1, target: 0.75 });
     expect(sup.policy).toBeUndefined();
@@ -90,12 +88,11 @@ describe('text feature rows', () => {
 describe('policy rows and tier totals', () => {
   it('counts the slides each LibreOffice rule changes, and T1+T2 together', () => {
     expect(policyRows(decks)).toEqual([
-      expect.objectContaining({ key: 'runShadow', count: 1, native: 0.6, ppv: 0.5, beatsBlack: 0 }),
+      expect.objectContaining({ key: 'runShadow', count: 1, native: 0.6, beatsBlack: 0 }),
     ]);
     const t = nativeStats(decks).t1t2!;
     expect(t).toMatchObject({ key: 'T1+T2', count: 3 });
     expect(t.native).toBeCloseTo(0.75);
-    expect(t.ppv).toBeCloseTo(0.6);
     const tables = nativeTables(decks);
     expect(tables.textFeatures).toHaveLength(2);
     expect(tables.policy).toHaveLength(1);

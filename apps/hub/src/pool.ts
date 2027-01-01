@@ -1,6 +1,6 @@
 /**
  * Worker-thread pool for CPU-bound parsing in the library process (design/25 "Hub"): ProPresenter decode
- * (including its RTF), PPTX XML text extraction, the pptx-preview annotation of a deck, font table parsing
+ * (including its RTF), PPTX XML text extraction, font table parsing
  * and the native PowerPoint import's tasks (design/27: parse and emit, render copy, art pixels) never run
  * on the event loop that answers HTTP requests.
  *
@@ -18,7 +18,6 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import type { Annotation } from '@ordo/pptx-render/annotate/types.ts';
 import type { Pro7ImportOptions, Pro7Result, PptxText } from './imports.ts';
 import type {
   PrerenderKeysTaskInput,
@@ -52,8 +51,6 @@ export class WorkerStartError extends Error {}
 export type CpuTasks = {
   pro7: { input: { files: Map<string, Uint8Array>; opts?: Pro7ImportOptions }; output: Pro7Result };
   pptx: { input: { buf: Uint8Array }; output: PptxText };
-  /** A deck's annotation for pptx-preview (`annotatePptx`: run markers, styles, repaired parts). */
-  'pptx-annotate': { input: { buf: Uint8Array }; output: Annotation };
   font: { input: { buf: Uint8Array }; output: FontFace };
   /** The embedded faces a deck lists with their parts (`@ordo/pptx-scene` `readEmbeddedFontRefs`, B3 fonts). */
   'pptx-font-refs': { input: { parts: Map<string, Uint8Array> }; output: EmbeddedFontRef[] };
@@ -83,7 +80,6 @@ export type CpuTaskKind = keyof CpuTasks;
 export const TASK_TIMEOUT_MS: Record<CpuTaskKind, number> = {
   pro7: 15 * 60_000,
   pptx: 2 * 60_000,
-  'pptx-annotate': 2 * 60_000,
   font: 15_000,
   eot: 20_000,
   'pptx-font-refs': 60_000,

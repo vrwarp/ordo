@@ -104,7 +104,7 @@ const RULES = [
   [/^apps\/hub\/src\/(pptx|fonts|media)\/|^apps\/hub\/src\/(pro7|imports)/, 'import'],
   [/^apps\/hub\/src\/(auth|access|people|teams|google|signin|shar|routes-(accounts|shares))/, 'accounts'],
   [/^apps\/hub\//, 'core'],
-  [/^packages\/(importers|pptx-scene|pptx-render)\//, 'import'],
+  [/^packages\/(importers|pptx-scene)\//, 'import'],
   [/^packages\/local-hub\//, 'away demo'],
   [/^apps\/demo\//, 'demo'],
   [/^packages\/renderer\/src\/motion\//, 'backgrounds'],

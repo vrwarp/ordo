@@ -5,7 +5,7 @@ import type { FontEnv, ParaStyle } from './types.ts';
 
 /*
  * The LibreOffice line model and autofit (design/27 §6 steps 7 and 10), ported from
- * packages/pptx-render/src/page.ts (`layoutPara` and `fitBox`), whose numbers were measured against
+ * the removed pptx-render package (`layoutPara` and `fitBox`), whose numbers were measured against
  * LibreOffice 24.2 with probe decks (docs/design/20-importers.md, the pptx-render commits). Owner:
  * lines-office (B).
  *

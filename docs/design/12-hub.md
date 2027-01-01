@@ -554,7 +554,7 @@ a still on the screens (its first frame).
 
 The Docker image includes `ffmpeg`, `poppler-utils`, LibreOffice (`libreoffice-impress`
 with a minimal font set plus the venue's uploaded fonts mounted so PPTX renders use them) and headless
-Chromium for the pptx-preview PowerPoint renderer (design/20 "PPTX and PDF").
+Chromium for the pictures of many-point shapes (design/20 "Pictures of many-point shapes").
 
 The native PowerPoint import (`pptx-native`, light; [design/27](27-pptx-native-renderer.md) §2) reads the
 deck's XML into memory within its caps, parses and converts it on the CPU pool (a scan call, then batches
@@ -1004,7 +1004,7 @@ Environment variables: `ORDO_DOMAIN` (`<venue>.synology.me`), `ORDO_DATA=/data`,
 `ORDO_TRUSTED_PROXY` (DSM's address), `ORDO_TZ`, `ORDO_PORT=8080`,
 `ORDO_ALLOWED_HOSTS` (optional extra hostnames), `ORDO_CAST_APP_ID` (Google Cast from Decks, design/46), `ORDO_GOOGLE_CLIENT_ID` and `ORDO_GOOGLE_CLIENT_SECRET` (both: people sign in with
 Google), `ORDO_GOOGLE_PICKER_KEY` (Google Drive's picker, with the client's ID alone, design/48), `ORDO_ADMIN_EMAILS` (admins at every sign-in), `ORDO_ACCOUNTS=on` (accounts without Google, for the demo and tests), `ORDO_CHROMIUM` and `ORDO_CHROMIUM_SANDBOX`
-(the pptx-preview renderer's browser), `ORDO_CPU_WORKERS` (worker threads for
+(the picture maker's browser), `ORDO_CPU_WORKERS` (worker threads for
 CPU-heavy parsing, 1 to 8, default 1), `ORDO_SINGLE_PROCESS=1` (one process instead of the
 supervisor and its two children; development and diagnosis), `ORDO_LOG_LEVEL`, and for
 development and tests only `ORDO_DEV_PIN`, `ORDO_APPS_DIR` and `ORDO_GOOGLE_TEST_URL` (the pretend Google, only with
@@ -1034,8 +1034,8 @@ after an image with new fonts or on a fresh data folder (the technician can set 
 design/14 "Measuring on venue machines") whatever `BENCH_PAGE_ON` says, `off` never serves it; unset or any other
 value follows the build constant (on in 0.16.0, owner 2026-12-21). Read once at start.
 
-`ORDO_PPTX_PREVIEW_RETIRED` (0.16.0 HD-6): `on` or `off` overrides `PPTX_PREVIEW_RETIRED` (on in 0.16.0) for one hub;
-`off` imports a `renderer=pptx-preview` request with pptx-preview as 0.15.0 did, else such a request imports natively.
+`ORDO_PPTX_PREVIEW_RETIRED` is gone with the pptx-preview renderer (design/27 §16): a `renderer=pptx-preview` request
+always imports natively.
 Unset or any other value follows the build constant. Read once at start.
 
 <!-- prerender-store:floor -->

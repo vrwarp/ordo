@@ -1,12 +1,11 @@
 /**
- * Worker thread of the CPU pool (pool.ts): ProPresenter decode (with its RTF), PPTX XML text extraction, the
- * pptx-preview annotation of a deck, font table parsing and the native PowerPoint import's tasks (pptx/). Built as its own bundle entry
+ * Worker thread of the CPU pool (pool.ts): ProPresenter decode (with its RTF), PPTX XML text extraction,
+ * font table parsing and the native PowerPoint import's tasks (pptx/). Built as its own bundle entry
  * (dist/cpu.worker.js); run from source under tsx in dev.
  * Messages: { id, kind, input } in, { id, ok, result | error } out. Messages tagged `__ordo` are ignored.
  */
 import { parentPort } from 'node:worker_threads';
 import { extractPptxText, importPro7, type Pro7ImportOptions } from '@ordo/importers';
-import { annotatePptx } from '@ordo/pptx-render/annotate.ts';
 import { readEmbeddedFontRefs } from '@ordo/pptx-scene/deck.ts';
 import { openPackage } from '@ordo/pptx-scene/opc.ts';
 import { eotTask } from './fonts/eot.ts';
@@ -43,8 +42,6 @@ async function handle(m: Req): Promise<unknown> {
       );
     case 'pptx':
       return extractPptxText(m.input.buf as Uint8Array);
-    case 'pptx-annotate':
-      return annotatePptx(m.input.buf as Uint8Array);
     case 'font':
       return readFontFace(m.input.buf as Uint8Array);
     case 'pptx-font-refs':

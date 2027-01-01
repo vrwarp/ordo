@@ -4,6 +4,7 @@
   "description": "ordo shell: a minimal Electron wrapper that loads the client from a hub",
   "author": "ordo",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "main": "dist/main.cjs",
   "scripts": {
@@ -22,6 +23,16 @@
     "files": [
       "dist/main.cjs",
       "package.json"
+    ],
+    "extraFiles": [
+      {
+        "from": "../../LICENSE",
+        "to": "LICENSE.ordo.txt"
+      },
+      {
+        "from": "../../NOTICE",
+        "to": "NOTICE.ordo.txt"
+      }
     ],
     "artifactName": "ordo-shell-${version}-${os}-${arch}.${ext}",
     "win": {

@@ -1,22 +1,21 @@
 /**
- * `--reference pptweb`: score native, pptx-preview and LibreOffice against PowerPoint for the web's own pictures of a
+ * `--reference pptweb`: score native and LibreOffice against PowerPoint for the web's own pictures of a
  * corpus (`reference/3p-pptx-goldens-corpus`; `pptweb.ts` says what the goldens are and how far each is trusted).
  *
- *   npx tsx src/main.ts --reference pptweb --corpus <corpus> --out <dir> [--engine native,ppv,lo|all]
+ *   npx tsx src/main.ts --reference pptweb --corpus <corpus> --out <dir> [--engine native,hub,lo|all]
  *        [--category church]... [--deck church#7]... [--chromium PATH] [--fresh-lo] [--resume] [--worst 40]
  *   npx tsx src/main.ts --reference pptweb --out <summary dir> --merge <run dir>...
  *
- * Per deck `<out>/<category>-<id>/` holds `result.json`, `native/`, `pptx-preview/` and `libreoffice/` (LibreOffice's
+ * Per deck `<out>/<category>-<id>/` holds `result.json`, `native/` and `libreoffice/` (LibreOffice's
  * pages are reused by the next run into the same folder unless `--fresh-lo`); the run writes `<out>/results.json` (every
  * deck) and `<out>/summary.json` (`summarize`). Decks are named by category and manifest id only, never by file name.
  * The LibreOffice mode (`main.ts` without `--reference`) is unchanged.
  */
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import { extractZip } from '@ordo/importers/zip-stream.ts';
-import { renderWithPptxPreview } from '@ordo/pptx-render';
 import { findChromium } from '../../find-chromium.ts';
 import { type Features, featureSource, partFeatures } from './features/index.ts';
 import { fcFamily, fcMatch, hostFamilies, isStandIn } from './fonts.ts';
@@ -91,33 +90,6 @@ async function pngsIn(dir: string): Promise<string[]> {
     .filter((f) => /^slide-\d+\.png$/.test(f))
     .sort()
     .map((f) => join(dir, f));
-}
-
-/** pptx-preview's pages (presentation order) into `outDir`. */
-async function drawWithPptxPreview(
-  deck: string,
-  outDir: string,
-  chromium: string,
-  notes: string[],
-): Promise<string[]> {
-  const work = join(outDir, '.work');
-  await rm(work, { recursive: true, force: true });
-  try {
-    const r = await renderWithPptxPreview(deck, work, { chromium, timeoutMs: 300_000, fixes: true });
-    const out: string[] = [];
-    for (let i = 0; i < r.pages.length; i++) {
-      const f = join(outDir, `slide-${String(i + 1).padStart(4, '0')}.png`);
-      await copyFile(r.pages[i]!, f);
-      out.push(f);
-    }
-    notes.push(...r.notes.map((n) => `pptx-preview: ${n}`));
-    return out;
-  } catch (e) {
-    notes.push(`pptx-preview failed: ${(e as Error).message.slice(0, 300)}`);
-    return [];
-  } finally {
-    await rm(work, { recursive: true, force: true });
-  }
 }
 
 /** Set by the run: resolves and remembers a family's `HostStatus` (`host` then reads it synchronously). */
@@ -221,17 +193,6 @@ async function runDeck(
     }
     pics.native = m;
     result.ms.native = Math.round(performance.now() - t0);
-  }
-  if (a.engines.includes('ppv')) {
-    const t0 = performance.now();
-    const pd = join(dir, 'pptx-preview');
-    await rm(pd, { recursive: true, force: true });
-    await mkdir(pd, { recursive: true });
-    const pages = await drawWithPptxPreview(file, pd, chromium, result.notes);
-    if (pages.length && pages.length !== order.length)
-      result.notes.push(`pptx-preview: ${pages.length} page(s) for ${order.length} slide(s)`);
-    pics.ppv = new Map(pages.map((p, i) => [i, p]));
-    result.ms.ppv = Math.round(performance.now() - t0);
   }
   if (a.engines.includes('lo')) {
     const t0 = performance.now();

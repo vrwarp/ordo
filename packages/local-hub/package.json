@@ -2,6 +2,7 @@
   "name": "@ordo/local-hub",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "description": "The part of the hub's REST API a browser answers itself: in the demo, and in Booth while the hub is away.",
   "sideEffects": false,

@@ -5,7 +5,7 @@
  * - **Order**: `p:sldIdLst`, each entry's relationship id read whatever its prefix. Slides it does not list
  *   are not read. When it lists no slide that exists, the presentation's slide relationships (else the
  *   content types' slide parts) by the number in their name (`slide2` before `slide10`). At most 2,000.
- * - **Hidden and shown** (port of `pptx-render/src/annotate/order.ts` `placeSlides`): `show="0"` or `"false"` on
+ * - **Hidden and shown** (port of the removed pptx-render package's `placeSlides`): `show="0"` or `"false"` on
  *   `p:sld` hides a slide; it keeps its place in the order and has no shown index. A slide listed twice is read
  *   once, at its first place, but each later listing of a shown slide still takes a shown index: LibreOffice
  *   prints one page per listing (verified), and the shown index is the LibreOffice page.

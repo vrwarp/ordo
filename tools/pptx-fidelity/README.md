@@ -1,7 +1,7 @@
 # @ordo/pptx-fidelity
 
 How faithfully ordo draws PowerPoint decks (design/27 §14). LibreOffice 24.2 is the reference: each deck is
-drawn by LibreOffice (as the hub draws it: outline repair, PDF export, 144 dpi pages), by pptx-preview and
+drawn by LibreOffice (as the hub draws it: outline repair, PDF export, 144 dpi pages) and
 natively (`@ordo/pptx-scene` drawn by `@ordo/renderer` in headless Chromium), and every slide is scored
 against LibreOffice's page with SSIM of grayscale pictures at 960x540 (1 = identical, ffmpeg). The native
 page's browser draws text with glyph hinting off, whatever the machine's fontconfig asks for
@@ -24,8 +24,7 @@ by the next run with the same `--out` (they are the slow part); `--fresh-lo` dra
 
 | option                       |                                                                                                                                                                 |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--engine native\|ppv\|both` | which renderers to score (default pptx-preview)                                                                                                                 |
-| `--no-ppv`                   | leave pptx-preview out whatever `--engine` says                                                                                                                 |
+| `--engine native`            | the only renderer scored, and the default (kept for the command lines that name it)                                                                             |
 | `--lo-compat`                | draw native slides with LibreOffice's policies where ordo's differ (`src/compat/`); each slide a rule changes is drawn both ways                                |
 | `--before hub\|paste`        | also score what a hub with LibreOffice shows (`beforeHubSsim`, below): its real version 2, or (`paste`) the pixel paste alone                                   |
 | `--ask-hub [DECK:]LIST`      | with `--before hub`, also ask the hub for these slides (the `--slides` syntax), whatever it stores: measured on the real hub, not inferred; repeatable          |
@@ -39,7 +38,6 @@ by the next run with the same `--out` (they are the slow part); `--fresh-lo` dra
 | `--table-vert`               | convert and draw with `TABLE_VERT_ON` on for this run only (0.16.0 HD-2; the product constant is untouched)                                                     |
 | `--sheets`                   | convert with picture sheets (`PPTX_SHEETS` on for this run only, 0.16.0 HD-3) and make each sheet as the hub would                                              |
 | `--corpus`                   | add the synthetic decks of `src/corpus.ts`                                                                                                                      |
-| `--raw`                      | also draw with pptx-preview unmodified                                                                                                                          |
 | `--script-stand-ins`         | serve a missing script fallback family with fontconfig's face for the script                                                                                    |
 | `--chromium PATH`            | the Chromium to drive (else `ORDO_CHROMIUM`, Playwright's, `ORDO_TEST_CHROMIUM`, or the system's)                                                               |
 
@@ -133,14 +131,14 @@ tight (the summaries keep every number).
 
 ```
 npx tsx src/main.ts --reference pptweb --corpus ../../reference/3p-pptx-goldens-corpus --out <dir> \
-    [--engine native,hub,ppv,lo|all] [--category church]... [--deck church#7]... [--chromium PATH] [--fresh-lo] [--resume] \
+    [--engine native,hub,lo|all] [--category church]... [--deck church#7]... [--chromium PATH] [--fresh-lo] [--resume] \
     [--faces host|hub|offers] [--try-faces FILE] [--font-cache DIR]
 npx tsx src/main.ts --reference pptweb --out <dir> --merge <run dir>...   # one summary of several runs
 ```
 
 The reference is PowerPoint for the web's "Export to images" of each slide (`renderings/<category>/<deck>/slide-NN.jpg`
 in the goldens corpus), not LibreOffice; the LibreOffice mode above is unchanged. Every deck of the corpus's
-`manifest.json` is drawn natively (ordo's own policies: PowerPoint's, no `--lo-compat`), by pptx-preview and by
+`manifest.json` is drawn natively (ordo's own policies: PowerPoint's, no `--lo-compat`) and by
 LibreOffice (its pages reused from `<dir>/<category>-<id>/libreoffice/` unless `--fresh-lo`), and each picture is
 scaled to its golden's own size (the slide at 96 dpi, `round(EMU / 9525)`, which is not always 1280x720 or 960x720)
 and scored in grayscale three ways (`src/pptweb-score.ts`): `ssim` (as the LibreOffice mode scores), `jpeg` (the picture

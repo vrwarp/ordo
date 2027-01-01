@@ -268,8 +268,8 @@ Hub jobs ([design/12](12-hub.md)) render pages to PNG and create a `slides`
 presentation with one image slide per page. For PPTX, the text is read by `@ordo/pptx-scene` on
 the CPU pool (`apps/hub/src/pptx/textRepair.ts` `readDeckText`): each slide's text objects, placed
 with the same uniform contain mapping as the page picture (a 4:3 deck sits between empty bars), and
-given to the page that shows that slide (`pagesOf`: LibreOffice prints shown slides only; for
-pptx-preview, shown slides when the page count equals the shown count, else every listed slide).
+given to the page that shows that slide (`pagesOf`: LibreOffice prints shown slides only; for a
+stored pptx-preview import, shown slides when the page count equals the shown count, else every listed slide).
 Result is stored as `Slide.imported.textBoxes` with `textAligned`; the editor's "make editable"
 command uses them, and labels, the stage and search fall back to them on a slide without text of its
 own (design/27 §11). Imports made before M3 matched boxes by list index, so after a hidden slide they
@@ -439,145 +439,22 @@ Hybrid slides (a chart, SmartArt without a drawing, OLE, 3D, …) and picture sl
   service is live and the pacing grace after End service has passed, in the single-process hub and the library process
   alike; 2 hours at most; it stops if the presentation is gone or re-imported from another deck.
 
-### Two renderers: LibreOffice and pptx-preview
+### Editable or pictures
 
 The import screen asks how to import a PowerPoint: 'Editable (recommended)', the native import of
 [design/27](27-pptx-native-renderer.md) (`renderer=native`, the route's default, with 'Extend plain backgrounds
-to 16:9' as `extendBackgrounds`), or 'Pictures (LibreOffice)' (`renderer=libreoffice`). pptx-preview
-(experimental) is no longer offered there; the route still takes `renderer=pptx-preview` until design/27 M8
-retires it. The choice is a form field on `POST /import/document`, stays in the job payload and, for the
-picture imports, is recorded on the presentation (`source.renderer`). 'native' is never stored there (the
-`PptxRenderer` enum is not widened): a native import records `source.native` instead.
+to 16:9' as `extendBackgrounds`), or 'Pictures (LibreOffice)' (`renderer=libreoffice`). The choice is a form field
+on `POST /import/document` and, for the picture import, is recorded on the presentation (`source.renderer`).
+'native' is never stored there (the `PptxRenderer` enum is not widened): a native import records `source.native`
+instead.
 
-pptx-preview is an npm library that draws a deck as HTML in a browser. Its npm package is free to use,
-commercial use included, but it ships minified, and its author's terms forbid publishing modified source,
-so ordo does not fork it. Its rendering is corrected from the outside instead, in `packages/pptx-render`,
-which ordo owns and can keep fixing:
+A third renderer, the npm library pptx-preview run in headless Chromium, drew pictures until 0.16.0 and has been
+deleted with its package (`packages/pptx-render`). What is left of it: `renderer=pptx-preview` from an old client is
+accepted and imports natively; a `document` job an older hub queued for it is drawn by LibreOffice, from its first
+page; and `PptxRenderer` keeps the value, so presentations it drew still validate, show their stored pictures, and
+have their text matched to their pages as it drew them (`pagesOf`, `storedPagesOf`).
 
-- **Repair before drawing** (`annotate.ts`). Package defects that stop pptx-preview are mended in a copy of
-  the deck: content-type entries for parts that do not exist (pptxgenjs writes one slide master per slide,
-  and pptx-preview then draws nothing) are dropped. A Strict OOXML deck (ISO 29500 Strict, namespaces and
-  relationship types under `http://purl.oclc.org/ooxml/`) is rewritten to Transitional, the only form
-  pptx-preview knows (it finds no theme, layout or master otherwise and draws no slide): URIs in every XML
-  part and `.rels`, and percentages in slides, layouts, masters and themes (`"90%"` is `"90000"`). A
-  group transform missing one of `a:off`, `a:ext`, `a:chOff`, `a:chExt` (all optional; Aspose omits
-  some) gets it (a missing offset is the origin, as LibreOffice reads it, a missing size the other one).
-  A slide placeholder without a position of its own whose layout has no placeholder pptx-preview matches
-  (by idx, else by type) gets the position it inherits (the layout's placeholder of its type, else the
-  master's); with none, a date, footer, slide number or header is dropped (LibreOffice draws none) and
-  anything else gets the whole slide. Each of these otherwise stops pptx-preview drawing the whole deck.
-  pptx-preview loads only pictures whose part is named
-  `ppt/media/image*`; others (pptxgenjs writes `Slide-3-image-1.png`) are renamed, with every relationship
-  to them. A chart without a title gets the one PowerPoint shows (none when it was deleted, the series name
-  for a single series) instead of pptx-preview's placeholder ("图表标题"). Embedded color profiles are
-  removed from pictures: Chromium converts a picture from its profile, LibreOffice uses the values as
-  they are. Every part is read through a stream that stops at a size limit (8 MB per XML part, 128 MB of
-  XML in all, 64 MB per picture), counted while inflating rather than trusted from the zip, and at most
-  65,536 runs and paragraphs are described: a deck is untrusted input. The hub runs the annotation on its
-  CPU worker pool (`pptx-annotate`, with its own timeout and the pool's heap limit), never on the event
-  loop, and the render's timeout counts from its start, annotation included.
-- **Slide order.** pptx-preview takes slides from `[Content_Types].xml` and sorts them by the number in
-  the part name, ignoring the presentation's order, and draws hidden slides. The annotator maps each
-  slide it will draw to its place among the presentation's shown slides, and the captured pictures are
-  put in that order with hidden slides left out, as LibreOffice exports them.
-- **Run markers.** Every text run's `<a:t>` gets an invisible marker (U+2064 and eight base-4 digits from
-  U+2060..U+2063: zero-width format characters, no line breaks) carrying an id into a side table of what
-  ordo computed for that run from the XML, with PowerPoint's inheritance: run, paragraph, shape list style,
-  layout placeholder, master placeholder, master text styles (title, body, other), presentation defaults,
-  theme fonts (`+mj-lt`, `+mn-ea`…), theme effect styles and the master's color map.
-- **Restyle after drawing** (`page.ts`, run inside the page). The markers are found in the DOM, removed, and
-  the run's element restyled: the Latin and East Asian typefaces (pptx-preview takes the East Asian one for
-  Latin text, or none), each followed by the family fontconfig substitutes when it is not installed (what
-  LibreOffice does; Chromium would otherwise fall back to its serif default); the size (pptx-preview
-  shrinks some faces to 85%) and character spacing (it condenses Latin text by 4% and ignores `spc`);
-  superscripts and subscripts (`baseline`, ignored); kept runs of spaces; underlines that do not skip
-  descenders; and the run's own shadow over the one an unfilled shape casts. Text colored by its shape's
-  own list style or its placeholders' (`a:defRPr` fills below the master's text styles, which pptx-preview
-  does read) gets that color; pptx-preview drew it black. Gradient text (`a:gradFill` in a run's properties
-  or inherited), which pptx-preview also drew black, is painted through the glyphs (`background-clip: text`):
-  linear gradients at their angle, path gradients as radial ones from the center of their fill rectangle.
-  PowerPoint spreads one gradient over the whole text box, so when every run of a box has the same one the
-  box paints it; a shadow under gradient text is a drop shadow of the painted glyphs. Hollow text
-  (`a:noFill`), which pptx-preview filled black, shows only its outline (`a:ln`, 0.75 pt by default) or
-  nothing. pptx-preview draws no text outlines on filled text either, matching what LibreOffice draws once
-  the render copy has removed them. WordArt warps (`a:prstTxWarp`) are not drawn.
-- **Paragraphs and text boxes.** Through the markers, and the side table's list of a text box's paragraphs
-  (pptx-preview draws one block per paragraph, empty ones included), the page sets the box's margins and
-  anchor, each paragraph's spacing, and its line height, as LibreOffice's text engine computes them
-  (measured with test decks, and from its source): single spacing is 1.2 times the font size whatever the
-  font; the baseline sits one font size below the top of a line; spacing above 100% or exact spacing
-  adds or removes space above the line, below 100% caps the ascent at 80% of the line; space before
-  the first paragraph and after the last is not drawn; a percentage of space is a share of the font
-  size. CSS splits leading above and below the line, so each paragraph is then moved until its first
-  baseline is where LibreOffice puts it (a zero-size probe measures where Chromium put it). A box whose
-  lines do not wrap (`wrap="none"`, which pptx-preview ignores) keeps each line whole, and a line wider than
-  the box grows from its alignment, both ways when centered, leftwards when right-aligned, as in PowerPoint
-  and LibreOffice (CSS lets it run out on the right). pptx-preview ignores animations, so text that builds
-  in (`p:bldP`) is drawn in its final state, as LibreOffice draws it.
-- **Bullets and numbers.** pptx-preview merges bullet settings from anywhere up the chain, so a nearer
-  `a:buNone` (a template's layout or slide turning off the master's bullet) does not stop it drawing one,
-  and it numbers every list 1., 2., 3. whatever `startAt` and the format say (scripture slides number
-  verses with automatic numbers starting at the verse: "(17)", "(18)"). The annotator resolves each
-  paragraph's bullet from the nearest setting in its chain and counts automatic numbers along the text box
-  as PowerPoint and LibreOffice do (from `startAt`, per level, continued past empty paragraphs and deeper
-  levels, ended by a shallower paragraph or one of the level without a number); the page removes the
-  bullet pptx-preview drew where none applies and writes the number's label, colors it (`a:buClr`), and
-  hangs it in the paragraph's indent (`marL`, negative `indent`) with every line of text at the margin.
-- **Group coordinates.** pptx-preview guesses the unit of a grouped shape's offset: an x within 20,000 of
-  zero is read as twentieths of a point, offset and size alike, so a text box at its group's origin (common
-  in Google Slides decks) is drawn hundreds of times too large and its text lands off the slide. The
-  annotator moves such a group's child coordinate space (its `a:chOff` and its children's offsets, by the
-  same amount), which changes nothing in the picture.
-- **Shrink on overflow.** PowerPoint stores the scale it found with its own fonts (`normAutofit`); with
-  substitutes the text may not fit. LibreOffice ignores the stored scale and re-fits the text from full
-  size, and the page does the same with LibreOffice's procedure (`SdrTextObj::autoFitTextForCompatibility`):
-  a ten-step search on the font scale, moved by whether the text fits at full spacing, trying 100, 90 and
-  80% spacing at each step and keeping the tightest fit; font sizes are rounded to whole points. Boxes
-  within about half a percent of fitting can still come out one step apart.
-- **Tables.** LibreOffice makes a row as tall as its stored height or its tallest cell's text plus the
-  cell's margins, and draws cell lines centered on the grid. pptx-preview's collapsed HTML borders and the
-  browser's 1 px cell padding added their widths to every row, so dense tables ran off the slide: the page
-  removes both and draws each cell's lines on an overlay centered on its edges. pptx-preview rounds the
-  margins down, takes a point off left and right and uses 5 and 3 points when they are unset; the side
-  table gives a cell's paragraphs its exact margins (`tcPr` `marL`/`marT`/`marR`/`marB`, PowerPoint's
-  7.2 and 3.6 points by default). Cell text uses the line model above.
-- **Video and audio.** pptx-preview lays a live `<video controls>` over a video's poster picture (and an
-  audio player over a sound's icon), so the browser's play bar ended up in the slide picture. The players
-  are removed and the poster stays, as PowerPoint and LibreOffice draw a stopped video. The media itself
-  is not imported (by either renderer): see "Embedded media" below.
-- **Pictures** in an ellipse, a rounded rectangle or a custom outline (`a:custGeom`: lines and Béziers;
-  arcs are not drawn) are clipped to it (pptx-preview draws every picture as a rectangle). A slide background picture is stretched over the slide: pptx-preview writes its size
-  without units, which CSS rejects, and the picture sat at its own size in the corner.
-- **Background pictures** (`p:bg`, of the slide, else its layout, else its master) are placed as
-  PowerPoint places them; pptx-preview ignores everything but the picture and its transparency. A tiled
-  picture (`a:tile`) is repeated at its own size (pixels at the resolution its PNG, JPEG or BMP header
-  states, else 96 per inch), scaled by sx/sy, from the aligned corner moved by tx/ty, and mirrored every
-  other tile for `flip` (the page draws the mirrored unit on a canvas). A stretched one fills its fill
-  rectangle (`a:fillRect` insets, which may be negative) and shows only its crop (`a:srcRect`). The
-  annotation computes these as fractions of the slide (`backgrounds`) and the page sets the CSS
-  background size, position and repeat. A background that refers to a picture among the theme's
-  background styles (`p:bgRef` idx 1001 and up) is drawn by pptx-preview as a flat color: the picture
-  fill is written into the part, with a relationship to the theme's picture; a gradient among them (Office
-  2007 and 2010 themes) is written in with the reference's color in place of the placeholder color
-  (`phClr`), the placeholder's own tint or shade following it. Not corrected: a crop of a tiled picture,
-  duotone and other color changes of the picture (a theme picture with one is left as the flat color pptx-preview draws).
-- **A slide's own color mapping** (`p:clrMapOvr`, a dark slide in a light deck: bg1 → dk1, tx1 → lt1) is
-  ignored by pptx-preview, which maps scheme colors through the master only: such a slide is pointed to a
-  copy of its layout and master whose `p:clrMap` is the slide's mapping.
-- **"Hide background graphics"** (`showMasterSp="0"` on a slide, or on its layout for the master's shapes)
-  is ignored by pptx-preview, which draws the master's and layout's shapes under every slide in their own
-  boxes: those boxes are removed from such slides.
-- **Drawing** (`chromium.ts`). The hub starts headless Chromium (`ORDO_CHROMIUM`) and drives it over the
-  DevTools protocol on a pipe (no Playwright or Puppeteer at run time): a harness page beside the deck loads
-  the unmodified pptx-preview bundle, draws every slide at 1920x1080, and each slide is captured on its own,
-  pinned over the viewport (hiding the other slides instead resized their charts).
-  Every network request is refused (`--host-resolver-rules`), so a deck's linked pictures fetch nothing.
-  Chromium runs without its sandbox unless `ORDO_CHROMIUM_SANDBOX=1`: containers lack the user namespaces
-  it needs. The page is ordo's own and the deck is data, as it is for LibreOffice, which has no sandbox.
-- **Fallback.** If pptx-preview cannot run (no browser, a crash, a timeout), the job says why in its log and
-  draws the deck with LibreOffice instead; the presentation then records `libreoffice`.
-
-The text extraction for "make editable" runs whichever renderer draws the pictures.
+The text extraction for "make editable" runs on the picture import too.
 
 ### Embedded media
 
@@ -678,11 +555,11 @@ The ProPresenter import finds media with the same content through the same index
 
 ### Fidelity
 
-`tools/pptx-fidelity` draws decks with both renderers and scores pptx-preview against LibreOffice slide by
+`tools/pptx-fidelity` draws decks natively and with LibreOffice and scores them slide by
 slide (SSIM of grayscale pictures at 960x540, computed by ffmpeg; 1 is identical). LibreOffice is the ground
 truth for now; PowerPoint's own PDF exports would be better and can replace it. `--corpus` adds synthetic
 decks written with pptxgenjs, one feature per slide (`src/corpus.ts`); real decks are passed as paths and
-never committed. `--raw` also draws with pptx-preview unmodified, to show what ordo's corrections are worth.
+never committed.
 It writes `summary.json` and an HTML report with the pictures side by side, worst slides first. LibreOffice
 rounds a 960 pt slide up to 1921 pixels; its pictures are cut to the slide's proportions before scoring.
 
@@ -694,18 +571,8 @@ text lowered at 58% of its size, where PowerPoint and ordo draw it in place at f
 column's `--lo-compat` draws the slides those policies change as LibreOffice would and as ordo does, and
 reports the means both ways and per rule (design/27 §14.1).
 
-Known gaps: pptx-preview's charts (ECharts) misread some chart data (pptxgenjs's multi-level category
-labels; values drawn far too small), table text can still wrap differently, and photographs score
-lower than their look suggests because the two renderers scale pictures with different filters.
-pptx-preview applies a color's `a:tint` as a blend of HSL lightness toward white, after its shade and
-luminance changes whatever their order in the XML; PowerPoint and LibreOffice blend in linear RGB, in
-order, so a dark theme color with a tint comes out darker (black with a 95% tint: #0D0D0D against
-#404040). Correcting it means resolving each scheme color, theme placeholder colors included, per slide.
-Slide decks that are not valid packages (no theme, master or layout: hand-written test files) can draw
-nothing, where LibreOffice draws them with defaults.
-
 ```
-pnpm --filter @ordo/pptx-fidelity start -- --corpus --raw --out tmp/pptx-fidelity ~/decks/*.pptx
+pnpm --filter @ordo/pptx-fidelity start -- --corpus --out tmp/pptx-fidelity ~/decks/*.pptx
 ```
 
 ## Google Fonts

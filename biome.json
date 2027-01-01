@@ -6,6 +6,7 @@
       "!**/dist",
       "!**/node_modules",
       "!**/*.gen.ts",
+      "!THIRD-PARTY-NOTICES.md",
       "!tools/fixtures/out",
       "!reference",
       "!tools/corpus_manifest_input.json",

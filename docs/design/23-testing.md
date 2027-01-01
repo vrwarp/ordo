@@ -710,8 +710,7 @@ Docker images are built by `docker-pr.yml` and published by `docker-publish.yml`
 Not run in CI: the benches (`bench:*`, whose 50 ms and frame gates need a known machine) and the PowerPoint
 fidelity harness against LibreOffice (design/27 §14 item 2).
 
-Browser unit tests (the `*.browser.test.ts` files, the harness's `NativeRenderer`, the hub's pptx-preview
-import, `packages/pptx-render`) find their browser with one helper, `tools/find-chromium.ts`: Playwright's
+Browser unit tests (the `*.browser.test.ts` files, the harness's `NativeRenderer`) find their browser with one helper, `tools/find-chromium.ts`: Playwright's
 Chromium (the build the end-to-end suite runs), else `ORDO_TEST_CHROMIUM`. On a developer's machine without
 either they skip; with `CI` or `ORDO_CI` set the helper throws instead, so a browser test can no longer pass CI
 by skipping (before the check job installed Playwright's Chromium, CI run 164 skipped 12 of them). The CLI tools

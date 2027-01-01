@@ -20,7 +20,6 @@ const HOMES: [string, string, boolean][] = [
   ['packages/pptx-scene/src/version.ts', 'PPTX_SHEETS', false],
   ['packages/pptx-scene/src/version.ts', 'PPTX_SPLIT_ON', true],
   ['apps/hub/src/pptx/shared.ts', 'FINISH_LATER_ON', false],
-  ['apps/hub/src/documentImport.ts', 'PPTX_PREVIEW_RETIRED', true],
 ];
 
 describe('0.16.0 SO/HD switches', () => {

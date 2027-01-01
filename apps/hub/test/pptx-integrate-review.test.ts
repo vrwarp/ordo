@@ -196,7 +196,7 @@ describe("the 'Pictures (LibreOffice)' import fails closed (design/21, design/27
         ),
       );
       const hash = await storeDeck(hub, file);
-      const job = await waitJob(hub, hub.imports.queueDocument(hash, 'Big.pptx', 'pptx', 'libreoffice').id);
+      const job = await waitJob(hub, hub.imports.queueDocument(hash, 'Big.pptx', 'pptx').id);
       expect(job.state).toBe('failed');
       expect(job.error).toMatch(/could not be prepared for LibreOffice, so the deck was not converted/);
       expect(job.log.some((l) => /converting with LibreOffice/.test(l))).toBe(false);
@@ -210,7 +210,7 @@ describe("the 'Pictures (LibreOffice)' import fails closed (design/21, design/27
     const parts = buildDeck({ slides: [{ shapes: textBox(2, 'Welcome') }] });
     parts.set('ppt/../x\n12:00:00 [error] the hub database is corrupt; call', new Uint8Array([1]));
     const hash = await stored(parts);
-    const job = await waitJob(hub, hub.imports.queueDocument(hash, 'Forged.pptx', 'pptx', 'libreoffice').id);
+    const job = await waitJob(hub, hub.imports.queueDocument(hash, 'Forged.pptx', 'pptx').id);
     expect(job.state).toBe('failed');
     expect(job.error).not.toMatch(/\n/);
     for (const line of job.log) expect(line).not.toMatch(/\n/);
