@@ -1,4 +1,4 @@
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import { type Browser, type BrowserContextOptions, expect, type Page, test } from '@playwright/test';
 import { portOf } from '../ports.ts';
 import {
   behindKeyboard,
@@ -48,8 +48,8 @@ Somebody
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 const tap = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true }).tap();
 
-async function phone(browser: Browser): Promise<Page> {
-  const page = await (await browser.newContext(test.info().project.use)).newPage();
+async function phone(browser: Browser, more: BrowserContextOptions = {}): Promise<Page> {
+  const page = await (await browser.newContext({ ...test.info().project.use, ...more })).newPage();
   page.setDefaultTimeout(10_000);
   return page;
 }
@@ -228,7 +228,8 @@ test('a plan’s change the phone had not saved when its page went is offered ag
   try {
     const { ids, next, get } = await seed(api);
     const order = async () => (await get()).items.map((i) => i.presentationId);
-    const p = await phone(browser);
+    // No service worker: once one has the page, WebKit sends its saves past `route` below, and they are saved.
+    const p = await phone(browser, { serviceWorkers: 'block' });
     await signInPhone(p, url);
     await p.goto(`${url}#/playlists/${next.id}`);
     const saves = `**/api/v1/playlists/${next.id}`;
