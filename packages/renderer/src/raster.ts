@@ -72,8 +72,14 @@ export function rasterSlide(
   });
 }
 
-export function rasterLowerThird(ctx: Ctx2D, text: string, look: Look, scale: number): void {
-  const { style, band } = lowerThirdStyle(look);
+/** The banner, in its usual place or where `bannerPlace` (banner.ts) put it. */
+export function rasterLowerThird(
+  ctx: Ctx2D,
+  text: string,
+  look: Look,
+  scale: number,
+  { style, band }: { style: TextStyle; band: Box } = lowerThirdStyle(look),
+): void {
   drawBandText(ctx, text, style, band, scale);
 }
 
@@ -254,7 +260,10 @@ export function jobFontFamilies(job: AssetJob, opts: { fallbacks?: boolean } = {
       addStyle(rule.style);
       if (rule.nextSlide && job.nextSlide) addStyle(rule.nextSlide.style);
     }
-  } else if (job.kind === 'lowerThird') addStyle(lowerThirdStyle(look).style);
-  else if (job.kind === 'props') for (const it of job.model.items ?? []) addStyle(it.style);
+  } else if (job.kind === 'lowerThird') {
+    addStyle(lowerThirdStyle(look).style);
+    // Measured, to stay above it.
+    if (job.words?.nextSlide && rule.mode === 'lyricOnly') addStyle(rule.nextSlide?.style);
+  } else if (job.kind === 'props') for (const it of job.model.items ?? []) addStyle(it.style);
   return [...out];
 }

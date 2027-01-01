@@ -40,6 +40,7 @@ const MOTION = 'a generated background (design/32): a slide only ever draws its 
  * the bundler would tree-shake it: a false inclusion costs one record, a false exclusion ships stale pictures.
  */
 const NOT_PIXELS: Record<string, string> = {
+  'banner.ts': 'where a screen draws the name banner (a live layer)',
   'canvas2d.ts': 'the Canvas 2D presenter',
   'compositor.ts': 'layer compositing and presentation on a screen',
   'cue-flip.ts': 'the B1 cue flip on the live layer stacks and the flip ring (presentation)',
@@ -701,7 +702,10 @@ const RECORDED = {
   // for its column's band, and the slices of a pie with two rings take the colours of its points. Every chart laid out at
   // PowerPoint's measures carries the mark `chartFit` in its picture's key (`drawnPart`), so its stored pictures are keyed
   // anew; a bare progress bar is neither, and all else is as before.
-  digest: '1dc67158ece8918592960cb2483e5c7a74d34bfadf0d983110b473b330f618eb',
+  // The banner above the words (prd/04; same pixels, PRERENDER_VERSION unchanged): raster.ts `rasterLowerThird` and
+  // sprite.ts `lowerThirdReach` take the place to draw the name banner at, its usual one when none is given, and
+  // `effectReach` is exported. The banner is a live layer; no picture of a slide holds it.
+  digest: '043fb8f1011b2dd4b9492760ac592472991e5c550433bebd5808d83bd46a7e40',
 };
 
 /** The source without comments and layout. */

@@ -146,6 +146,37 @@ describe('look visibility rules', () => {
     expect(planFrame(s, LOOK_STAGE).lowerThird.key).toBe('');
   });
 
+  it('the lobby and stream banner is planned over the words that are up, and moves with them', () => {
+    const banner = { content: { kind: 'lowerThird' as const, text: 'Pastor Sam' }, at: 500, seq: 3 };
+    const shown = (s: ReturnType<typeof slideLive>) => ({
+      ...s,
+      layers: { ...s.layers, lowerThird: banner },
+    });
+    for (const look of [LOOK_LOWER_THIRD, LOOK_STREAM]) {
+      const one = planFrame(shown(slideLive(0, 1000)), look).lowerThird;
+      const two = planFrame(shown(slideLive(1, 2000)), look).lowerThird;
+      expect(one.desc?.words?.slide.id).toBe('s1');
+      expect(two.desc?.words?.slide.id).toBe('s2');
+      expect(one.key).not.toBe(two.key);
+      // With the slide's change, not at the moment the banner was shown.
+      expect([one.at, two.at]).toEqual([1000, 2000]);
+      // No words: cleared, and a slide with none.
+      const cleared = slideLive(0);
+      cleared.layers = { ...cleared.layers, slide: { content: null, at: 3000, seq: 4 } };
+      const usual = planFrame(shown(cleared), look).lowerThird;
+      expect(usual.desc).not.toHaveProperty('words');
+      expect(usual.at).toBe(3000);
+      expect(planFrame(shown(slideLive(3)), look).lowerThird.key).toBe(usual.key);
+      // Shown while words are up: at its own time.
+      const later = shown(slideLive(0, 100));
+      expect(planFrame(later, look).lowerThird.at).toBe(500);
+    }
+    const main = planFrame(shown(slideLive(0, 1000)), LOOK_MAIN).lowerThird;
+    expect(main.desc).not.toHaveProperty('words');
+    expect(main.at).toBe(500);
+    expect(main.key).toBe(planFrame(shown(slideLive(1, 2000)), LOOK_MAIN).lowerThird.key);
+  });
+
   it('idle draws only the clear colour', () => {
     const p = planFrame({ ...slideLive(0), mode: 'idle' }, LOOK_MAIN);
     expect(p.idle).toBe(true);

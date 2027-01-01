@@ -979,6 +979,13 @@ text into the band at arm time; the band is a `Box` in logical 1920x1080 space, 
 asset worker rasterizes it at the output's device resolution (`scale = width / 1920`), so
 nothing is scaled on the GPU: the compositors copy every bitmap 1:1.
 
+The name banner of a lyric-only look (not a stage one) shares that band, so while words are up it is drawn above them
+(prd/04). The planner puts the slide the look shows in the banner's descriptor and the slide's key in its key
+(`LowerThirdDesc.words`), and its flip takes the slide's time and fade when the slide changed last; the asset worker
+measures the words and places the banner when it draws it (`bannerPlace`, `packages/renderer/src/banner.ts`), armed ahead
+with the next cue like every layer. So each slide change draws the banner again, mostly in the same place, where its
+crossfade shows nothing; the frame loop knows nothing of it.
+
 ## Props and timers
 
 Clock, countdown and elapsed timers are rasterized once per second by the asset worker,

@@ -737,6 +737,19 @@ describe('asset worker: tight sprites and opaque layers (design/27 §7.3, M7)', 
     expect(transfer).toEqual([msg!.bitmap]);
   });
 
+  it('draws a lower third above the words it is given', async () => {
+    const lt = { kind: 'lowerThird' as const, layer: 2, text: 'Fake Person', look: LOOK_LOWER_THIRD };
+    const usual = (await run({ ...lt, key: 'lt|a' })).msg!;
+    const { slide, isSong } = slideJob({ video: undefined, isSong: true }) as Extract<
+      AssetJob,
+      { kind: 'slide' }
+    >;
+    const above = (await run({ ...lt, key: 'lt|b', words: { slide, isSong } })).msg!;
+    const bottom = above.y! + (above.bitmap as unknown as FakeBitmap).height;
+    expect(above.y).toBeLessThan(usual.y!);
+    expect(bottom).toBeLessThan(usual.y! + (usual.bitmap as unknown as FakeBitmap).height);
+  });
+
   it('draws a lyric-only band as a sprite, and a slide covering the frame full-frame', async () => {
     const band = (await run(slideJob({ video: undefined, look: LOOK_LOWER_THIRD, isSong: true }))).msg!;
     expect(band.y).toBeGreaterThan(0);

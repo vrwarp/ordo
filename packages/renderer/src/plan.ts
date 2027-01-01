@@ -73,7 +73,20 @@ export type SlideDesc = {
   video?: { objectId: string; mediaId: string; hash: string; w?: number; h?: number };
 };
 
-export type LowerThirdDesc = { layer: 'lowerThird'; key: string; text: string };
+/** The words on the same screen, which the banner stays clear of (banner.ts). */
+export type BannerWords = Pick<SlideDesc, 'slide' | 'nextSlide' | 'isSong' | 'presentationKind'>;
+
+export type LowerThirdDesc = {
+  layer: 'lowerThird';
+  key: string;
+  text: string;
+  /** Set while words are up on a look whose words and banner share a band: the banner is drawn above them. */
+  words?: BannerWords;
+};
+
+/** Whether the look's banner and words have the same place, so the banner gives way (the lobby and the stream). */
+const bannerGivesWay = (look: Look): boolean =>
+  look.kind !== 'stage' && look.layers.slide.mode === 'lyricOnly';
 
 export type MediaDesc = {
   layer: 'media';
@@ -459,8 +472,23 @@ export function planFrame(service: LiveState, rawLook: Look, opts: PlanOptions =
     const fadeMs = fadeMsFor(look, ls.transition);
     const text = clampText(ls.content?.text);
     if (look.layers.lowerThird.visible && text.trim()) {
-      const key = `lt|${sig}|${text}`;
-      plan.lowerThird = { key, desc: { layer: 'lowerThird', key, text }, at: ls.at, fadeMs };
+      // Words up: the banner goes above them. It moves with the slide's own change, not before it.
+      const gives = bannerGivesWay(look);
+      const d = gives ? plan.slide.desc : null;
+      const words = d && {
+        slide: d.slide,
+        nextSlide: d.nextSlide,
+        isSong: d.isSong,
+        presentationKind: d.presentationKind,
+      };
+      const key = `lt|${sig}|${text}${d ? `|${d.key}` : ''}`;
+      const moves = gives && plan.slide.at > ls.at;
+      plan.lowerThird = {
+        key,
+        desc: { layer: 'lowerThird', key, text, ...(words ? { words } : {}) },
+        at: moves ? plan.slide.at : ls.at,
+        fadeMs: moves ? plan.slide.fadeMs : fadeMs,
+      };
     } else plan.lowerThird = { key: '', desc: null, at: ls.at, fadeMs };
   }
 
