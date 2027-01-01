@@ -53,6 +53,20 @@ describe('Decks’ look (design/31), light and dark', () => {
     expect(colours(dark)).toEqual(colours(light));
   });
 
+  it('a surface of its own has words of its own: the note under the toolbar, a log, the chosen one of a row or list', () => {
+    const rule = (from: string, sel: string) =>
+      from.match(new RegExp(`(?:^|\\n)${sel.replace(/[.():]/g, '\\$&')}[^{]*\\{([^}]*)\\}`))?.[1];
+    const note = rule(look, '.gs-tools .ed-floating-overflow');
+    expect(note).toMatch(/background: var\(--bg2\);/);
+    expect(note).toMatch(/\n\s*color: var\(--fg\);/);
+    const log = rule(css, '.logbox')!;
+    const of = (what: string) => log.match(new RegExp(`\\n\\s*${what}: (#\\w{6});`))![1]!;
+    expect(contrast(of('color'), of('background'))).toBeGreaterThanOrEqual(4.5);
+    // White words, so not on the pale ground that any other button gets under the pointer.
+    expect(rule(look, '.decks-look .segmented-bar button.active')).toMatch(/var\(--accent\)/);
+    expect(rule(look, '.decks-look .select-option.selected')).toMatch(/color: var\(--link\);/);
+  });
+
   it.each([
     ['light', light!],
     ['dark', dark!],
@@ -70,20 +84,6 @@ describe('Decks’ look (design/31), light and dark', () => {
     check('fg2', 'tag');
     check('#ffffff', 'accent2');
     expect(low).toEqual([]);
-  });
-
-  it('a surface of its own has words of its own: the note under the toolbar, a log, the chosen one of a row or list', () => {
-    const rule = (from: string, sel: string) =>
-      from.match(new RegExp(`(?:^|\\n)${sel.replace(/[.():]/g, '\\$&')}[^{]*\\{([^}]*)\\}`))?.[1];
-    const note = rule(look, '.gs-tools .ed-floating-overflow');
-    expect(note).toMatch(/background: var\(--bg2\);/);
-    expect(note).toMatch(/\n\s*color: var\(--fg\);/);
-    const log = rule(css, '.logbox')!;
-    const of = (what: string) => log.match(new RegExp(`\\n\\s*${what}: (#\\w{6});`))![1]!;
-    expect(contrast(of('color'), of('background'))).toBeGreaterThanOrEqual(4.5);
-    // White words, so not on the pale ground that any other button gets under the pointer.
-    expect(rule(look, '.decks-look .segmented-bar button.active')).toMatch(/var\(--accent\)/);
-    expect(rule(look, '.decks-look .select-option.selected')).toMatch(/color: var\(--link\);/);
   });
 
   it('presenting is dark whatever the computer is set to: words read on every surface of its own', () => {
