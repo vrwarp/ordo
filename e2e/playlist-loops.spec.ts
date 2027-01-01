@@ -96,6 +96,12 @@ test('a loop is made in the playlist, filled by drag, browser and menu, and play
     await expect.poll(() => shape()).toEqual(['i-song', ['i-welcome'], 'i-camp']);
     await expect(row('i-welcome')).toHaveAttribute('data-in-loop', /.+/);
 
+    // With the loop chosen, what it holds shows whole under its settings: the page scrolls, not a strip in it.
+    await page.locator('[data-playlist-item]').nth(1).click();
+    const held = page.locator('[data-playlist-inline-settings] .pl-pane-scroll .pl-pane-scroll');
+    await expect(held.locator('.thumb').first()).toBeVisible();
+    expect(await held.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+
     // With something of the loop chosen, what the browser adds goes into it.
     await row('i-welcome').click();
     await page.locator('[data-add-to-playlist]').click();
