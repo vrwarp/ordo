@@ -48,6 +48,11 @@ const keysFor = (k: string | undefined): string[] => {
 
 export function KeySheet(p: {
   s: PlannedSong;
+  /** The key the chart is in without a shift, and how far the song has gone up where one is. */
+  base: string | undefined;
+  up: number;
+  /** The one it is drawn for: none with numbers, or for two. */
+  capo: number;
   plan: string | undefined;
   alone: Alone;
   onAlone: (a: Alone) => void;
@@ -65,6 +70,9 @@ export function KeySheet(p: {
     b.write('mine', s.song, next);
   };
   const key = parseKey(mine.read ?? s.key);
+  /** The key of the chords on the page, for one that sounds: below the capo. */
+  const reads = (k: string) => (p.capo ? keyBy(k, -p.capo) : k);
+  const shapes = p.capo ? `With capo ${p.capo}: the key of the chords on the page` : undefined;
   const guitar = b.mine().instrument === 'guitar' || !b.mine().instrument;
   const [more, setMore] = useState(guitar || !!mine.capo);
   const song = b.songs.get(s.song);
@@ -107,31 +115,40 @@ export function KeySheet(p: {
       <hr />
       <Pick
         label="Only me: the key I read"
-        hint={`The band plays ${s.key ?? 'without a key'}`}
+        hint={`The band plays ${s.key ?? 'without a key'}${shapes ? `. ${shapes}` : ''}`}
         value={mine.read ?? ''}
         of={[
-          ['', 'As the band'] as const,
+          ['', p.capo && s.key ? `As the band (${reads(s.key)})` : 'As the band'] as const,
           ...keysFor(s.key)
             .filter((k) => !sameKey(k, s.key))
-            .map((k) => [k, k] as const),
+            .map((k) => [k, reads(k)] as const),
         ]}
         onPick={(k) => setMine({ read: k || undefined })}
       />
       <hr />
       <Pick
         label="Only me, until this song is closed"
+        hint={shapes}
         value={p.alone.shift}
         of={[
           [0, 'As it is'] as const,
           ...([1, 2, -1] as const).map(
             (n) =>
-              [n, `${n > 0 ? '+' : '−'}${n === 2 ? '1' : '½'}${s.key ? ` ${keyBy(s.key, n)}` : ''}`] as const,
+              [
+                n,
+                `${n > 0 ? '+' : '−'}${n === 2 ? '1' : '½'}${p.base ? ` ${reads(keyBy(p.base, n + p.up))}` : ''}`,
+              ] as const,
           ),
           ...(song?.links ?? []).flatMap((l) => {
-            const [a, z] = [parseKey(s.key), parseKey(l.key)];
-            if (!a || !z || sameKey(s.key, l.key)) return [];
+            const [a, z] = [parseKey(p.base), parseKey(l.key)];
+            if (!a || !z || sameKey(p.base, l.key)) return [];
             const up = (KEYS_SHOWN.length + semis(z) - semis(a)) % 12;
-            return [[up > 6 ? up - 12 : up, `${l.name}: ${keyName(keyAt(z, 0))}`] as const];
+            return [
+              [
+                up > 6 ? up - 12 : up,
+                `${l.name}: ${keyName(keyAt(z, 0))}${p.capo ? ` (${reads(l.key!)})` : ''}`,
+              ] as const,
+            ];
           }),
         ].filter((x, i, xs) => xs.findIndex((y) => y[0] === x[0]) === i)}
         onPick={(shift) => {
@@ -274,6 +291,13 @@ export function OrderSheet(p: {
     }),
   );
   const [pick, setPick] = useState(ids.length - 1);
+  /** The key the picked one comes in, and `by` half steps from it: changes add up. */
+  const keyThere = (by: number) =>
+    s.key &&
+    keyBy(
+      s.key,
+      rises.reduce((n, r) => (r.at < pick ? n + r.by : n), by),
+    );
   const [extra, setExtra] = useState<NonNullable<ItemBand['extra']>>([]);
   const all = [
     ...s.sections,
@@ -304,6 +328,12 @@ export function OrderSheet(p: {
     });
     p.onClose();
   };
+  /** After the picked one; a change of key stays with its own section. */
+  const add = (id: string) => {
+    setIds([...ids.slice(0, pick + 1), id, ...ids.slice(pick + 1)]);
+    setRises(rises.map((r) => (r.at > pick ? { ...r, at: r.at + 1 } : r)));
+    setPick(pick + 1);
+  };
   const bars = (label: string, n: number) => {
     const id = newId();
     setExtra([
@@ -315,8 +345,7 @@ export function OrderSheet(p: {
         chart: [{ text: Array.from({ length: n }, () => '  ').join('|'), chords: [], bars: true }] as never,
       },
     ]);
-    setIds([...ids.slice(0, pick + 1), id, ...ids.slice(pick + 1)]);
-    setPick(pick + 1);
+    add(id);
   };
   return (
     <Sheet title={`Order of ${s.title}`} onClose={p.onClose} wide>
@@ -344,16 +373,7 @@ export function OrderSheet(p: {
           </p>
           <div className="row">
             {all.map((x) => (
-              <button
-                type="button"
-                className="bt"
-                key={x.id}
-                onClick={() => {
-                  setIds([...ids.slice(0, pick + 1), x.id, ...ids.slice(pick + 1)]);
-                  setRises(rises.map((r) => (r.at > pick ? { ...r, at: r.at + 1 } : r)));
-                  setPick(pick + 1);
-                }}
-              >
+              <button type="button" className="bt" key={x.id} onClick={() => add(x.id)}>
                 + {x.label}
               </button>
             ))}
@@ -370,9 +390,9 @@ export function OrderSheet(p: {
             label={`Key change from “${label(ids[pick] ?? '')}”`}
             value={rises.find((x) => x.at === pick)?.by ?? 0}
             of={[
-              [0, 'No change'],
-              [1, s.key ? `+½ (${keyBy(s.key, 1)})` : 'Up ½'],
-              [2, s.key ? `+1 (${keyBy(s.key, 2)})` : 'Up 1'],
+              [0, s.key ? `No change (${keyThere(0)})` : 'No change'],
+              [1, s.key ? `+½ (${keyThere(1)})` : 'Up ½'],
+              [2, s.key ? `+1 (${keyThere(2)})` : 'Up 1'],
             ]}
             onPick={(by) =>
               setRises([...rises.filter((x) => x.at !== pick), ...(by ? [{ at: pick, by }] : [])])

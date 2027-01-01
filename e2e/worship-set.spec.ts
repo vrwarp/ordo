@@ -251,6 +251,123 @@ test('W8 Make the chart mine', async ({ browser }) => {
   });
 });
 
+test('W16 A song that goes up twice: each place names the key it is in', async ({ browser }) => {
+  test.setTimeout(90_000);
+  await w.plan('Goes up', ['well']);
+  const ivy = await w.ipad(browser, 'Ivy', 'Bass');
+  await openSet(ivy, 'Goes up');
+  await openSong(ivy, 'It Is Well');
+  const change = ivy.getByRole('group', { name: /^Key change from/ });
+  const pick = (name: string) =>
+    ivy
+      .getByRole('dialog', { name: /^Order of/ })
+      .getByRole('button', { name, exact: true })
+      .first()
+      .click();
+  await test.step('the buttons of the order name the key that will be', async () => {
+    await button(ivy, 'Order for everyone').click();
+    await pick('V1');
+    await expect(change.getByRole('button')).toHaveText(['No change (D)', '+½ (Eb)', '+1 (E)']);
+    await change.getByRole('button', { name: '+1 (E)' }).click();
+    await pick('C');
+    await expect(change.getByRole('button')).toHaveText(['No change (E)', '+½ (F)', '+1 (F#)']);
+    await pick('V2');
+    await change.getByRole('button', { name: '+1 (F#)' }).click();
+    // What the picked place has itself is not counted twice.
+    await expect(change.getByRole('button')).toHaveText(['No change (E)', '+½ (F)', '+1 (F#)']);
+    await button(ivy, 'For everyone').click();
+  });
+  await test.step('the chart says the same, also in numbers and after a jump', async () => {
+    await mine(ivy, 'Show', 'Numbers');
+    const places = ivy.locator('nav[aria-label=Order] button');
+    const head = (i: number) => chart(ivy).locator(`[data-step="${i}"] .h`);
+    await expect(head(1)).toContainText('Up to E');
+    await expect(head(2)).toContainText('in E');
+    await expect(head(3)).toContainText('Up to F#');
+    await places.nth(3).click();
+    await expect(keyOn(ivy)).toHaveAttribute('data-key', 'F#');
+    await expect(keyOn(ivy)).toContainText('from D');
+    await places.nth(2).click();
+    await expect(keyOn(ivy)).toHaveAttribute('data-key', 'E');
+    await places.nth(0).click();
+    await expect(keyOn(ivy)).toHaveAttribute('data-key', 'D');
+  });
+  await test.step('only me: each button names the key the chart will show, also from a key of her own', async () => {
+    const places = ivy.locator('nav[aria-label=Order] button');
+    const shift = ivy.getByRole('group', { name: 'Only me, until this song is closed' });
+    const own = ivy.getByRole('group', { name: 'Only me: the key I read' });
+    await keyOn(ivy).click();
+    await own.getByRole('button', { name: 'A', exact: true }).click();
+    await expect(shift.getByRole('button')).toHaveText(['As it is', '+½ Bb', '+1 B', '−½ Ab']);
+    await shift.getByRole('button', { name: '+1 B' }).click();
+    await expect(keyOn(ivy)).toHaveAttribute('data-key', 'B');
+    await keyOn(ivy).click();
+    await shift.getByRole('button', { name: 'As it is' }).click();
+    // Where the song has gone up already.
+    await places.nth(2).click();
+    await expect(keyOn(ivy)).toHaveAttribute('data-key', 'B');
+    await keyOn(ivy).click();
+    await shift.getByRole('button', { name: '+½ C' }).click();
+    await expect(keyOn(ivy)).toHaveAttribute('data-key', 'C');
+  });
+});
+
+test('W8 W16 With a capo the keys are those on the page; what is added leaves a key change where it was', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  await w.plan('Capo and bars', ['well']);
+  const lena = await w.ipad(browser, 'Lena', 'Guitar');
+  await openSet(lena, 'Capo and bars');
+  await openSong(lena, 'It Is Well');
+  const own = lena.getByRole('group', { name: 'Only me: the key I read' });
+  const shut = () => lena.locator('dialog.sheet').getByRole('button', { name: 'Close', exact: true }).click();
+  const chord = chart(lena).locator('[data-step="1"] b:not(:empty)').first();
+  await test.step('the key that is pressed is the one of the chords', async () => {
+    await keyOn(lena).click();
+    await button(lena, 'Capo 2 (C)').click();
+    await expect(own.getByRole('button', { name: 'As the band (C)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await own.getByRole('button', { name: 'G', exact: true }).click();
+    await shut();
+    await expect(chord).toHaveText('G');
+    await expect(keyOn(lena)).toContainText('G');
+    await expect(keyOn(lena)).toContainText('Capo 2 · Band: D');
+    await keyOn(lena).click();
+    await button(lena, '+1 A').click();
+    await expect(chord).toHaveText('A');
+    await keyOn(lena).click();
+    await button(lena, 'As it is').click();
+    await keyOn(lena).click();
+    await own.getByRole('button', { name: 'As the band (C)' }).click();
+    await shut();
+    await expect(chord).toHaveText('C');
+    await expect(keyOn(lena)).toContainText('Capo 2 · D');
+  });
+  await test.step('bars before a key change, added and taken out', async () => {
+    const sheet = lena.getByRole('dialog', { name: /^Order of/ });
+    const places = sheet.locator('.steps button');
+    await button(lena, 'Order for everyone').click();
+    await places.nth(3).click();
+    await lena
+      .getByRole('group', { name: /^Key change from/ })
+      .getByRole('button', { name: /^\+1/ })
+      .click();
+    await places.nth(1).click();
+    await button(lena, 'Instrumental, 8 bars').click();
+    await expect(places).toHaveText(['I', 'V1', 'In', 'C', 'V2+2']);
+    await sheet.getByRole('button', { name: /^Take “Instrumental” out/ }).click();
+    await expect(places).toHaveText(['I', 'V1', 'C', 'V2+2']);
+    await places.nth(1).click();
+    await button(lena, 'Instrumental, 8 bars').click();
+    await button(lena, 'For everyone').click();
+    await expect(chart(lena).locator('[data-step="4"] .h')).toContainText('Up to');
+    await expect(chart(lena).locator('[data-step="3"] .h')).not.toContainText('Up to');
+  });
+});
+
 test('W10 Somebody stands in; W23 an iPad is flat; W35 somebody leaves', async ({ browser }) => {
   test.setTimeout(200_000);
   const grace = await w.ipad(browser, 'Grace', 'Keys');
