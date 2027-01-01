@@ -212,12 +212,29 @@ button.arr-chip-label {
 }
 .pl-once {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 8px;
   border-top: 1px solid var(--line);
   background: var(--bg2);
   font-size: 12px;
+}
+/* A long name goes on to the next line, and the button under it: the playlist keeps its room. */
+.pl-once > .grow {
+  flex: 1 1 150px;
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.pl-once > button {
+  max-width: 100%;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .find-box {
   width: 100%;
