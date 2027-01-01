@@ -264,6 +264,12 @@ function Shell({
   const [q, setQ] = useState('');
   const [dropoffOpen, setDropoffOpen] = useState(false);
   const [pairTarget, setPairTarget] = useState<{ id: string; slideId?: string }>();
+  // It is about the deck on the page it was opened from, also while it is still being loaded.
+  useEffect(() => {
+    const close = () => setPairTarget(undefined);
+    window.addEventListener('hashchange', close);
+    return () => window.removeEventListener('hashchange', close);
+  }, []);
   const cap = useSession((s) => (guest ? 'full' : capOf(s.me)));
   const bible = useBibleOn((s) => s.on);
   const phone = thisIsPhone() || cap !== 'full';

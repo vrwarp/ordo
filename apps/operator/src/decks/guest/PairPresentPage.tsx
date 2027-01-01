@@ -74,7 +74,7 @@ export function PairPresentPage() {
           {busy ? 'Connecting…' : 'Connect screen'}
         </button>
         <a className="ghost small" href="#/" style={{ textAlign: 'center' }}>
-          Back to sign in
+          Back to Decks
         </a>
       </form>
       <Toasts all />
