@@ -507,6 +507,19 @@ test('a link shows one deck to someone without a PIN, who comments; ending it cl
     });
     await page.getByRole('button', { name: 'Comments (1)' }).click({ timeout: 20_000 });
     const panel = page.locator('[data-comments]');
+    // A half-written comment waits on its slide while another one is open, and while the panel is closed.
+    const mine = panel.getByLabel('Comment on this slide');
+    const card = (n: number) => page.locator('[data-slide-id]').nth(n - 1);
+    await card(1).click();
+    await mine.fill('Not sent yet');
+    await card(3).click();
+    await expect(mine).toHaveValue('');
+    await card(1).click();
+    await expect(mine).toHaveValue('Not sent yet');
+    await page.getByRole('button', { name: 'Close comments' }).click();
+    await page.getByRole('button', { name: 'Comments (1)' }).click();
+    await expect(mine).toHaveValue('Not sent yet');
+    await mine.fill('');
     await panel.getByRole('button', { name: 'All slides' }).click();
     await expect(panel).toContainText('Slide 2');
     await expect(panel.locator('.comment')).toContainText('Lee');
