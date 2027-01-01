@@ -172,6 +172,22 @@ record whole until the copy is saved.
 4. If the hub has a different live playlist (another operator went live meanwhile), the
    operator shows a conflict dialog: keep local (adopt with `force`) or take the hub's.
 
+## Decks without live updates
+
+Some networks let the hub's pages and requests through and no WebSocket. Decks loads and saves over HTTP, so there only
+what others change is missing. While its socket is down Decks asks for that (`apps/operator/src/core/changesPoll.ts`): a second
+after the socket went, then every 15 s, with `GET /library/snapshot?since=<seq>`, which answers with a few bytes when nothing
+changed. An answer is taken as the `library.delta` the socket would have brought, so merges and second versions are the same. One
+that left before a save of this page came back is thrown away and asked for again. Questions never overlap, a page
+nobody sees asks nothing, no answer makes the waits 30 and then 60 s, and the socket ends it.
+
+The same questions say whether the hub answers at all (`LiveSlice.hubAnswers`). An error page of a proxy before a dead hub, or
+the sign-in page of a network, is no answer. An ended session (401) makes the page ask who is signed in.
+
+Who is in a deck, the slide locks and the comments were asked for over HTTP before, and go on. What only the socket brings stays
+away: the progress of a job comes from the job's own polling, and changed access shows with the next answer. Booth and the
+screens have none of this: a service has the fallback bus.
+
 ## Going live beside the running service
 
 While a playlist is live the hub refuses Go live for another one, and names the running one, unless the request says that it takes
