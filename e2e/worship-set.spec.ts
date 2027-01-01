@@ -755,7 +755,7 @@ test('W36 Make a PDF follow the band; W15.c a PDF in another key', async ({ brow
   });
 });
 
-test('TURN A page turns at the first touch, and stays where it was turned to', async ({ browser }) => {
+test('A page turns at the first touch, and stays where it was turned to', async ({ browser }) => {
   test.setTimeout(120_000);
   const tess = await w.ipad(browser, 'Tess', 'Guitar', { width: 820, height: 600 });
   const theo = await w.ipad(browser, 'Theo', 'Keys');
@@ -776,13 +776,13 @@ test('TURN A page turns at the first touch, and stays where it was turned to', a
   };
   expect(await flow.evaluate((e) => e.scrollWidth / e.clientWidth)).toBeGreaterThan(1.5);
   await stays(0);
-  await step('TURN', 'one touch, one page', async () => {
+  await test.step('one touch, one page', async () => {
     await touch(0.95);
     await stays(1);
     await touch(0.05);
     await stays(0);
   });
-  await step('TURN', 'one press of the pedal, one page', async () => {
+  await test.step('one press of the pedal, one page', async () => {
     await tess.keyboard.press('PageDown');
     await stays(1);
     await tess.keyboard.press('PageUp');
@@ -790,7 +790,7 @@ test('TURN A page turns at the first touch, and stays where it was turned to', a
     await tess.keyboard.press('PageDown');
     await stays(1);
   });
-  await step('TURN', 'what is drawn anew does not turn it back', async () => {
+  await test.step('what is drawn anew does not turn it back', async () => {
     await button(tess, 'Light').click();
     await expect(button(tess, 'Dark')).toBeVisible();
     await stays(1);
@@ -802,7 +802,7 @@ test('TURN A page turns at the first touch, and stays where it was turned to', a
     await expect(chart(tess).locator('em.note', { hasText: 'Drums out' })).toHaveCount(1);
     await stays(1);
   });
-  await step('TURN', 'another size of the window keeps the page', async () => {
+  await test.step('another size of the window keeps the page', async () => {
     await tess.setViewportSize({ width: 810, height: 600 });
     await stays(1);
   });
