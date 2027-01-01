@@ -9,8 +9,8 @@ import { onlyLooks } from './access.ts';
 import { logAccess } from './accesslog.ts';
 import { noteChange } from './filenews.ts';
 import { LINK_DAYS_MAX } from './sharing.ts';
-import { mediaMotion, movingOn } from './pptx/shared.ts';
-import { replanOnSave } from './prerenderplan.ts';
+import { planHub } from './pptx/shared.ts';
+import { planOnSave } from './prerenderplan.ts';
 import { sendStored } from './send.ts';
 import { validate } from './validate.ts';
 import type { LibraryKit } from './libraryKit.ts';
@@ -224,7 +224,7 @@ export function registerLinkRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
       const l = linkIn(req);
       const b = validate(GuestSlidePatchBody, req.body);
       const v = sharing.guestSaveSlide(l, params(req).slideId!, b, b.guestName ?? 'Guest', (p) =>
-        replanOnSave(p, { moving: movingOn(hub.cfg), isMotion: mediaMotion(lib) }),
+        planOnSave(p, planHub(hub.cfg, lib)),
       );
       return reply.type('application/json; charset=utf-8').send(v.json);
     },

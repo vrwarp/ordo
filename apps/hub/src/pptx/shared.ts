@@ -20,10 +20,11 @@ import type { PictureBake } from '@ordo/pptx-scene/bake.ts';
 import { PPTX_IMPORT_LIMITS, type SceneScan, type SceneSlideExtra } from '@ordo/importers/pptx-scan.ts';
 import type { RenderCopyPage } from '@ordo/pptx-scene/rendercopy.ts';
 import type { Logger } from 'pino';
-import type { HubConfig } from '../config.ts';
+import { type HubConfig, movingOn } from '../config.ts';
 import type { DiskFloor } from '../diskfloor.ts';
 import type { JobClass, JobQueue } from '../jobs.ts';
 import type { Library } from '../library.ts';
+import type { PlanHub } from '../prerenderplan.ts';
 import type { MediaService } from '../media/service.ts';
 import type { Store } from '../store.ts';
 import type { HubTools } from '../tools.ts';
@@ -703,6 +704,13 @@ export function mediaMotion(lib: Pick<Library, 'media'>): (mediaId: string) => b
     return kind === undefined ? undefined : kind === 'video';
   };
 }
+
+/** What a save plans a deck's records with (`planOnSave`). */
+export const planHub = (cfg: HubConfig, lib: Pick<Library, 'media'>): PlanHub => ({
+  pictures: cfg.prerender?.on === true,
+  moving: movingOn(cfg),
+  isMotion: mediaMotion(lib),
+});
 
 /**
  * The options of `planRecord` at a site with no import core of its own (a re-import's merge, the LibreOffice follow-up's

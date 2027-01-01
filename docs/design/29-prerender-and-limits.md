@@ -1068,6 +1068,33 @@ Measures (gates in brackets):
     and 512 MB of shape files an import (import-scale), the 4 MB and 128 MB queue caps (library-light).
 11. Editor: open, select and drag on slides of 340, 1,000 and 6,251 objects on a desktop and an iPad [sets W63].
 
+### 1.14 Slides past 16 pictures made in the editor
+
+As built (`MANY_PICTURES_ON`, `packages/domain/src/manyPictures.ts`). Until then only an import could make a slide with
+more than 16 distinct pictures, and only an import gave a slide a record: the editor refused the 17th, and a save
+re-planned only the records it found. The live clamp is as it was. A screen draws such a slide from its picture, and
+while there is none, or when there never is, as an underlay frame and a direct part (design/14): the topmost 16 at once,
+those below as one frame that fades in. Measured with 12-megapixel photos on a 4-CPU container without a GPU, on a jump
+to a slide nothing had prepared: 25 pictures whole in 1.1 s and 50 in 1.1 s.
+
+- **Which slides** (`picturesRefusal`, asked of the slide as it is shown): up to `SLIDE_PICTURES_MAX` (50) pictures,
+  `easyPlan` eligible, nothing that comes, goes or moves (`planFrame` shows a slide past the counts complete, without its
+  effects), and at most 16 pictures from its lowest playing video up (the frame is only what lies below the video, and
+  the live clamp cuts the rest: 10 of 25 were missing on a screen in such a slide).
+- **The bound** is one of time and files, not of memory: past the live count a screen and the bake decode one picture at
+  a time, and the thumbnail worker at most 16.
+- **The record** is written by the hub at a save (`planPictures`, `planOnSave`; also of a new deck and of any deck with
+  such a slide that has none). Not for a slide the deck draws more on, a layout's objects or a slide number: a picture is
+  of the slide as it is stored, and a recorded slide is not dressed. Such a slide loses the record it has and is drawn
+  by the screens. A phone may send a slide without the record the hub gave it (Undo; `capfields.ts`).
+- **Everything that is not an output** (slide lists, the presenter's pages, print, PowerPoint and `.ordo` files, shared
+  links, a TV that gets the laptop's picture) draws through the thumbnail worker, which cut the slide at the live clamp.
+  It now draws it in passes of at most 16 pictures (`lib/slidePasses.ts`), for imported slides too. An inline record no longer
+  makes a slide of an `.ordo` file a flat picture.
+- **Who makes the picture**: a desktop with Booth open (§1.4). Decks alone makes none. Until then the line before Go
+  live (W33) says so.
+- The 200-object bound of the editor is as it was.
+
 ## 2. Limits
 
 ### 2.1 How each limit was judged

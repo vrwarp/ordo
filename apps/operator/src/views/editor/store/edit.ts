@@ -9,6 +9,8 @@ import { closedNow, sayClosed } from './closed.ts';
 import { followLayouts } from '../ops/layouts.ts';
 import { followBuilds } from '../ops/motion.ts';
 import { fileFormGuard } from '../fileForm.ts';
+import { newSlideNote, picturesGuard } from '../ops/slides.ts';
+import { picturesAsk } from '../picturesAsk.ts';
 import { applyTheme } from '../ops.ts';
 import { history, syncActiveToSessions } from './sessions.ts';
 import { isDraftDirty } from './sent.ts';
@@ -129,6 +131,12 @@ export function change(
     toast(refusal, 'warn');
     return;
   }
+  const ask = picturesAsk(next.kind);
+  const pictures = picturesGuard(s.draft, next, ask);
+  if (pictures) {
+    toast(pictures, 'warn', 8000);
+    return;
+  }
   // Follow-up 0.17.0 item 2 (OBJECT_LOCK_ON): a write that breaks a lock is refused the same way, the single backstop
   // behind the controls that the editor disables (ops/userLock.ts `lockGuard`). Off: nothing is read.
   // An edited layout's slides follow it and skip what a lock holds (`followLayouts`); what they take is checked as
@@ -147,6 +155,8 @@ export function change(
     toast(locked, 'warn');
     return;
   }
+  const note = newSlideNote(s.draft, next, ask);
+  if (note) toast(note, 'warn', 10_000);
   // A key coalesces on the open slide only: object ids repeat across slides (the steps of a split reveal share
   // them, plan §4.2 fix 3), so typing on one step and then on the next is two undo steps, not one.
   history.push(s.draft, key === undefined ? undefined : `${s.slideId ?? ''}\u0000${key}`);

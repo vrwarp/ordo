@@ -4,9 +4,9 @@ import { atLeast } from './access.ts';
 import type { Change } from './library.ts';
 import { type AsideJob, type FixJob, isRecord, type SavedFixes } from './liveaside.ts';
 import type { LeftOutFix } from './services.ts';
-import { mediaMotion, movingOn } from './pptx/shared.ts';
+import { planHub } from './pptx/shared.ts';
 import type { LeftOutTexts } from '@ordo/protocol';
-import { replanOnSave } from './prerenderplan.ts';
+import { planOnSave } from './prerenderplan.ts';
 import type { LibraryApiCtx } from './routeKit.ts';
 
 const TRIES = 5;
@@ -77,7 +77,7 @@ export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<Sa
           slides: s.slides.map((sl) => (stale.has(sl.id) ? was.get(sl.id)! : sl)),
         }));
       }
-      const planned = replanOnSave(next, { moving: movingOn(ctx.cfg), isMotion: mediaMotion(lib) });
+      const planned = planOnSave(next, planHub(ctx.cfg, lib));
       const keys = await ctx.prerenderKeys.keysFor(planned);
       // Somebody saved while the keys were made: once more, on top of theirs.
       if (lib.presentations.rev(deck.id) !== now.rev) continue;

@@ -573,11 +573,18 @@ cells in place of the shape fields).
   Object panel are server-rendered for thousands of mutated objects the paste keeps
   (`untrustedReaders.test.ts`).
 - Every add stops at what the screens draw (`canAdd`, `ops/slides.ts`): the render clamp draws at most 200
-  objects and 16 distinct pictures of a slide and drops the topmost, which would be the volunteer's newest.
+  objects and 16 distinct pictures of a slide at once and drops the topmost, which would be the volunteer's newest.
   The toolbar's Text, Image, Video and shapes, a pasted picture, text or objects, and Duplicate check first
   and say why they did not add ("This slide already has the most objects a slide can show (200)" or "…the
-  most pictures…"). A picture pasted from the clipboard is added when its upload finishes, unless the
+  maximum number of images (16)…"). A picture pasted from the clipboard is added when its upload finishes, unless the
   presentation went live meanwhile.
+- More than 16 pictures, up to 50 (`MANY_PICTURES_ON`, `SLIDE_PICTURES_MAX`), go on a slide that the screens can show
+  whole in another way (`picturesRefusal` of the domain, design/29 §1.14). Refused as before, with what to do about it:
+  a slide with effects, and one with more than 16 pictures in front of a playing video. Pictures are counted as the
+  slide is shown, those of its layout too, and the words say so when some came with the theme. `change()` refuses the
+  reverse (`picturesGuard`: an effect or a video behind the pictures of a slide that has more than 16, a replaced
+  picture, a picture put on the layout), so no way in is missed; a slide that an import made so stays editable, and
+  one that comes into the deck as a new slide is said (`newSlideNote`).
 - Errors (`components/ErrorBoundary.tsx`): a render error stays in the part of the page it happened in. In
   the canvas-first editor the stage (the Stage lens or the canvas), the side panel, the tray of screen
   previews and the Lyric Script each sit in an error boundary whose fallback says that part could not be shown,
