@@ -2129,6 +2129,8 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
   that the changes stay on this phone until Done, since nothing goes into the deck by itself (§17.4).
 - **A sheet stands on the keyboard** (`viewport.ts`, `--ph-h`), here and in Booth, so what is searched for and the button
   below a field are never behind it.
+- **The field shows the line of its caret** when that is set by a tap on the slide (`showCaret`, `fieldSelection.ts`): browsers
+  scroll to a caret for a key, and not for a selection that is set.
 - **The slide goes away** while the keyboard is up, which is told from `visualViewport`, and only while a field has the
   focus.
 - **A photo is drawn again before it is sent** (`photoFile.ts`): upright, at most 3,840 px, and without the place and time

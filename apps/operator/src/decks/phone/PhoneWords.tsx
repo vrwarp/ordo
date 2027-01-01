@@ -33,7 +33,7 @@ import {
   stopInlineEditing,
   useEditor,
 } from '../../views/editor/editorStore.ts';
-import { restoreFieldSelection } from '../../views/editor/fieldSelection.ts';
+import { restoreFieldSelection, showCaret, TEXT_FIELD_ID } from '../../views/editor/fieldSelection.ts';
 import { listChoice } from '../../views/editor/ParagraphStrip.tsx';
 import { updateObject } from '../../views/editor/ops.ts';
 import { selectionParas } from '../../views/editor/ops/text.ts';
@@ -56,6 +56,24 @@ const inside = (r: Range, length: number): Range => ({
   start: Math.min(r.start, length),
   end: Math.min(r.end, length),
 });
+
+/** The caret at one place, in the field too, which then shows its line. A phone may move it as the keyboard comes: it is put back. */
+function caretTo(at: number): void {
+  setTextRange({ start: at, end: at, caret: at });
+  const field = document.getElementById(TEXT_FIELD_ID) as HTMLTextAreaElement | null;
+  if (!field) return;
+  const put = () => {
+    field.setSelectionRange(at, at);
+    showCaret(field);
+  };
+  const again = () => {
+    if (document.activeElement === field) put();
+  };
+  field.focus({ preventScroll: true });
+  put();
+  requestAnimationFrame(again);
+  setTimeout(again, 60);
+}
 
 /** The words of one text box, or of one cell of a table (design/28 §17.3, §17.5). */
 export function PhoneWords({
@@ -119,18 +137,7 @@ export function PhoneWords({
     if (!ctx) return;
     appliedInitialTap.current = true;
     const offset = cursorMod.hitTestText(ctx, o, initialTap.x, initialTap.y);
-    setTextRange({ start: offset, end: offset, caret: offset });
-    const field = document.getElementById('ordo-text-editor') as HTMLTextAreaElement | null;
-    if (field) {
-      field.focus({ preventScroll: true });
-      field.setSelectionRange(offset, offset);
-      requestAnimationFrame(() => {
-        if (document.activeElement === field) field.setSelectionRange(offset, offset);
-      });
-      setTimeout(() => {
-        if (document.activeElement === field) field.setSelectionRange(offset, offset);
-      }, 60);
-    }
+    caretTo(offset);
   }, [initialTap, cursorMod, o, off, part.cell]);
   // Blink the WYSIWYG caret on the slide preview.
   // biome-ignore lint/correctness/useExhaustiveDependencies: restart blink on caret or text change
@@ -202,18 +209,7 @@ export function PhoneWords({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const offset = cursorMod.hitTestText(ctx, o, slideX, slideY);
-    setTextRange({ start: offset, end: offset, caret: offset });
-    const field = document.getElementById('ordo-text-editor') as HTMLTextAreaElement | null;
-    if (field) {
-      field.focus({ preventScroll: true });
-      field.setSelectionRange(offset, offset);
-      requestAnimationFrame(() => {
-        if (document.activeElement === field) field.setSelectionRange(offset, offset);
-      });
-      setTimeout(() => {
-        if (document.activeElement === field) field.setSelectionRange(offset, offset);
-      }, 60);
-    }
+    caretTo(offset);
   };
   return (
     <>
@@ -287,11 +283,16 @@ function Field({
     if (!el || el.disabled) return;
     el.focus({ preventScroll: true });
     el.setSelectionRange(el.value.length, el.value.length);
+    // Now, and whenever the keyboard or the side the phone is held on gives the field another size.
+    const seen = new ResizeObserver(() => showCaret(el));
+    seen.observe(el);
+    return () => seen.disconnect();
   }, []);
   const caretAt = (at: number | null) => {
     if (at === null) return false;
     setTextRange({ start: at, end: at, caret: at });
     restoreFieldSelection({ start: at, end: at });
+    if (ref.current) showCaret(ref.current);
     return true;
   };
   return (

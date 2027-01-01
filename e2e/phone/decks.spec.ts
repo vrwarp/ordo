@@ -1,5 +1,6 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { startPretendGoogle } from '../../apps/hub/test/pretend-google.ts';
+import { DEFAULT_LYRIC_STYLE } from '../../packages/domain/src/defaults.ts';
 import { DEFAULT_LOOK, LOOK_PRESETS } from '../../apps/operator/src/views/editor/ops/deckLook.ts';
 import { layoutSlide } from '../../apps/operator/src/views/editor/ops/layouts.ts';
 import { HubProcess } from '../hubproc.ts';
@@ -74,6 +75,54 @@ const makeDeck = (page: Page) =>
     ],
     arrangements: [],
     archived: false,
+  });
+
+/** One text of six lines over the middle of the slide. */
+const LINES = [1, 2, 3, 4, 5, 6].map((n) => `Placeholder line ${n}`);
+const makeLines = (page: Page) =>
+  ask<Deck>(page, 'POST', 'presentations', {
+    title: 'Six lines',
+    kind: 'slides',
+    meta: { tags: [] },
+    sections: [
+      {
+        id: 's',
+        label: '',
+        short: '',
+        slides: [
+          {
+            id: 'one',
+            objects: [
+              {
+                id: 'lines',
+                type: 'text',
+                box: { x: 160, y: 120, w: 1600, h: 840, rotation: 0 },
+                text: LINES.join('\n'),
+                style: DEFAULT_LYRIC_STYLE,
+                opacity: 1,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    arrangements: [],
+    archived: false,
+  });
+/** A tap on one of them, on the slide as it is drawn: the six stand in its middle. */
+async function tapLine(page: Page, n: number): Promise<void> {
+  const b = (await page.locator('.ph-slide').boundingBox())!;
+  const y = 540 + (n - 3.5) * DEFAULT_LYRIC_STYLE.fontSizePx * 1.2;
+  await page.touchscreen.tap(b.x + b.width / 2, b.y + (y / 1080) * b.height);
+}
+/** The line of the field that has the caret, and whether all of it is to be seen. */
+const caretLine = (page: Page) =>
+  words(page).evaluate((el: HTMLTextAreaElement) => {
+    const css = getComputedStyle(el);
+    const high = Number.parseFloat(css.lineHeight);
+    const line = el.value.slice(0, el.selectionEnd).split('\n').length;
+    const top = Number.parseFloat(css.paddingTop) + (line - 1) * high;
+    return { line, seen: top >= el.scrollTop - 1 && top + high <= el.scrollTop + el.clientHeight + 1 };
   });
 
 async function phone(browser: Browser): Promise<Page> {
@@ -520,6 +569,27 @@ test("the hub is away: every page of the editor says so, in a phone's words, wit
     await hub.start();
     await expect(line).toHaveCount(0, { timeout: 40_000 });
     await expect(waits(p)).toBeVisible();
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a line that is tapped on the slide is the one that the field shows', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { p, hub } = await opened(browser, portOf('phone-decks', 12 + phoneSlot()), makeLines);
+  try {
+    await tapLine(p, 5);
+    await expect(words(p)).toBeFocused();
+    await expect.poll(() => caretLine(p)).toEqual({ line: 5, seen: true });
+    await shot(p, 'line-5');
+    await tapLine(p, 1);
+    await expect.poll(() => caretLine(p)).toEqual({ line: 1, seen: true });
+    await tapLine(p, 6);
+    await expect.poll(() => caretLine(p)).toEqual({ line: 6, seen: true });
+    // From the list the caret stands after the last word.
+    await tap(p, 'OK');
+    await part(p, LINES[0]!).tap();
+    await expect.poll(() => caretLine(p)).toEqual({ line: 6, seen: true });
   } finally {
     hub.kill();
   }

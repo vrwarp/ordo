@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { restoreFieldSelection, TEXT_FIELD_ID } from '../src/views/editor/fieldSelection.ts';
+import { restoreFieldSelection, scrollForLine, TEXT_FIELD_ID } from '../src/views/editor/fieldSelection.ts';
 
 /** A stand-in for the Object panel's text field: its value and the range last set on it. */
 class FakeField {
@@ -49,5 +49,31 @@ describe('restoreFieldSelection (the range after an undo, a redo, a cut or a pas
     expect(restoreFieldSelection({ start: 0, end: 1 })).toBeUndefined();
     vi.stubGlobal('document', undefined);
     expect(restoreFieldSelection({ start: 0, end: 1 })).toBeUndefined();
+  });
+});
+
+describe('scrollForLine (the line of a caret that was set, in a field of a few lines)', () => {
+  const line = (n: number) => ({ top: 6 + (n - 1) * 22, height: 22 });
+
+  it('leaves a field that shows the line where it is', () => {
+    expect(scrollForLine(line(1), { scrollTop: 0, clientHeight: 46 })).toBe(0);
+    expect(scrollForLine(line(3), { scrollTop: 40, clientHeight: 46 })).toBe(40);
+  });
+
+  it('brings a line below or above to the middle, whole', () => {
+    for (const [n, scrollTop] of [
+      [6, 0],
+      [5, 20],
+      [2, 110],
+    ] as const) {
+      const at = scrollForLine(line(n), { scrollTop, clientHeight: 46 });
+      expect(at).toBe(line(n).top - 12);
+      expect(line(n).top).toBeGreaterThanOrEqual(at);
+      expect(line(n).top + 22).toBeLessThanOrEqual(at + 46);
+    }
+  });
+
+  it('does not scroll past the first line', () => {
+    expect(scrollForLine(line(1), { scrollTop: 90, clientHeight: 100 })).toBe(0);
   });
 });

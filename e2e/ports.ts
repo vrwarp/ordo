@@ -487,8 +487,8 @@ export const PORT_TABLE = {
   },
   'touch-holds': { offset: 720, count: 1, spec: 'touch-holds.spec.ts', what: 'hub' },
   'phone-decks': {
-    offset: 984,
-    count: 14,
+    offset: 982,
+    count: 16,
     spec: 'phone/decks.spec.ts',
     what: '0 webkit-iphone (hub, the pretend Google), 2 chromium-android (the same); 4 and 6 test 2, 5 and 7 test 3 (hub); from 8 on, test 4+k: 8+2k webkit-iphone, 9+2k chromium-android (hub)',
   },
