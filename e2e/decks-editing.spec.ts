@@ -1096,6 +1096,54 @@ test('pictures: dropped on the slide, brighter, described, spaced evenly, with a
   }
 });
 
+test('the picture picker sets the pictures of imported presentations aside, and a search says when they match', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    const a = await hubApi(PORT);
+    const buffer = await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 120 } });
+    const add = async (name: string, tags: string) => {
+      const file = { name: `${name}.png`, mimeType: 'image/png', buffer };
+      const r = await a.post('media', { multipart: { name, tags, file } });
+      expect(r.ok()).toBe(true);
+    };
+    await add('Placeholder photo', '');
+    await add('Import – image1', 'pptx');
+    await add('Import – image2', 'pptx');
+    await a.dispose();
+
+    const pick = page.getByRole('dialog', { name: 'Insert image' });
+    const open = () => page.getByRole('button', { name: '+ Image', exact: true }).click();
+    const tile = (name: string) => pick.getByRole('button', { name: new RegExp(`^${name}`) });
+    await open();
+    await expect(tile('Placeholder photo')).toBeVisible();
+    await expect(tile('Import')).toHaveCount(0);
+    await shot(page, 'picker');
+    // A search does not pass over them without a word.
+    await pick.getByPlaceholder('Search').fill('image1');
+    await expect(pick.getByText('1 slide image from an imported presentation also matches.')).toBeVisible();
+    await expect(pick.getByText('Nothing found')).toHaveCount(0);
+    await shot(page, 'picker-search');
+    await pick.getByRole('button', { name: 'Show', exact: true }).click();
+    await expect(pick.getByRole('checkbox', { name: 'Slide images' })).toBeChecked();
+    await tile('Import – image1').click();
+    await expect.poll(async () => (await openSlide(page)).objects.some((o) => o.type === 'image')).toBe(true);
+
+    // The one this deck shows now is there without the switch; the other is not.
+    await page.keyboard.press('Escape');
+    await open();
+    await expect(tile('Import – image1')).toBeVisible();
+    await expect(tile('Import – image2')).toHaveCount(0);
+    await pick.getByRole('checkbox', { name: 'Slide images' }).check();
+    await expect(tile('Import – image2')).toBeVisible();
+  } finally {
+    hub.kill();
+  }
+});
+
 test('links: a click follows them in the show, on a shared deck and in the PowerPoint file', async ({
   browser,
 }) => {

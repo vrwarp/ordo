@@ -11,11 +11,11 @@ import { VirtualList } from '../../components/VirtualList.tsx';
 import { accessTo, isShared, mayEdit, mayManage } from '../../lib/access.ts';
 import { movesNote } from '../../lib/generated.ts';
 import {
-  isPresentationPicture,
   mediaInUseText,
   musicUsing,
   playlistsUsing,
   presentationsUsing,
+  setAside,
 } from '../../lib/mediaUse.ts';
 import { patchMedia } from '../../services/mediaPatch.ts';
 import { canPlayPreview } from '../../services/previewPlayer.ts';
@@ -30,6 +30,7 @@ import {
   MediaPreview,
   mediaFacts,
   stateTag,
+  SlideImages,
   UploadProgress,
   uploadFiles,
 } from './mediaShared.tsx';
@@ -65,16 +66,18 @@ export function MediaTab() {
   };
   const list = useMemo(
     () =>
-      docs
-        .map((d) => byId.get(d.id)!)
-        .filter(
-          (m) =>
-            m &&
-            (isShared(lib, m.id) || lib.access?.media[m.id]?.mine) &&
-            (!kind || m.kind === kind) &&
-            (!bgOnly || m.isBackground) &&
-            (showPictures || !isPresentationPicture(m)),
-        ),
+      setAside(
+        docs
+          .map((d) => byId.get(d.id)!)
+          .filter(
+            (m) =>
+              m &&
+              (isShared(lib, m.id) || lib.access?.media[m.id]?.mine) &&
+              (!kind || m.kind === kind) &&
+              (!bgOnly || m.isBackground),
+          ),
+        showPictures,
+      ).shown,
     [docs, kind, bgOnly, showPictures, byId, lib],
   );
 
@@ -236,14 +239,7 @@ export function MediaTab() {
           <input type="checkbox" checked={bgOnly} onChange={(e) => setBgOnly(e.target.checked)} />
           Backgrounds
         </label>
-        <label
-          className="check small"
-          style={{ gap: 5 }}
-          title="Pages and images created by imports for presentations"
-        >
-          <input type="checkbox" checked={showPictures} onChange={(e) => setShowPictures(e.target.checked)} />
-          Slide images
-        </label>
+        <SlideImages small on={showPictures} onChange={setShowPictures} />
         <span className="spacer" />
         <input
           type="range"

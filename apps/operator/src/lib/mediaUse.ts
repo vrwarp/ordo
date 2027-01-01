@@ -15,6 +15,21 @@ export function isPresentationPicture(m: Pick<Media, 'tags'>): boolean {
 }
 
 /**
+ * The pictures imports made are set aside unless `show` (the "Slide images" switch of the Media tab and of Decks' pickers);
+ * those in `keep` never are.
+ */
+export function setAside<M extends Pick<Media, 'id' | 'tags'>>(
+  media: readonly M[],
+  show: boolean,
+  keep?: ReadonlySet<string>,
+): { shown: M[]; aside: M[] } {
+  const shown: M[] = [];
+  const aside: M[] = [];
+  for (const m of media) (show || !isPresentationPicture(m) || keep?.has(m.id) ? shown : aside).push(m);
+  return { shown, aside };
+}
+
+/**
  * The presentations that use a media item, by title: any JSON string equal to its id (backgrounds,
  * pictures, imported pages, reference pictures, clips), the hub's own test for `DELETE /media/:id`.
  */

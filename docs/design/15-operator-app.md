@@ -1420,7 +1420,9 @@ it (the hub does not accept HEIC), videos as MOV or MP4.
 ## Media library
 
 The Media tab hides the pictures imports make for presentations (pages tagged `document`, native-import
-pictures tagged `pptx`) unless 'Slide images' is ticked (design/27 §11 item 15). Deleting
+pictures tagged `pptx`) unless 'Slide images' is ticked (design/27 §11 item 15). Every picker of Decks
+(`MediaPickerDialog`) does the same with the same switch and rule (`setAside`, lib/mediaUse.ts), except for the pictures the
+open deck shows, and a search says how many of them match and offers to show them; in Booth the picker lists all. Deleting
 media that stored presentations or playlists use (a playlist's media item, an item's background or its
 music) names them in the confirmation first, since a missing picture or media item refuses goLive and
 missing music leaves the pre-service loop silent: the hub answers such a `DELETE /media/:id` with 409

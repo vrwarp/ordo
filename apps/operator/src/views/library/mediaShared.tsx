@@ -240,3 +240,17 @@ export function MediaPreview({
     </Dialog>
   );
 }
+
+/** The switch for the pictures imports made for presentations (`setAside`): off at first. */
+export function SlideImages(props: { on: boolean; onChange: (on: boolean) => void; small?: boolean }) {
+  return (
+    <label
+      className={`check${props.small ? ' small' : ''}`}
+      style={props.small ? { gap: 5 } : undefined}
+      title="Pages and images created by imports for presentations"
+    >
+      <input type="checkbox" checked={props.on} onChange={(e) => props.onChange(e.target.checked)} /> Slide
+      images
+    </label>
+  );
+}

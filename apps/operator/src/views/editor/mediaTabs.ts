@@ -32,7 +32,8 @@ export function mediaTabs(
   return ['shared', ...(person ? (['mine'] as const) : []), ...(deck ? (['deck'] as const) : [])];
 }
 
-const ID = /"([^"\\]{1,200})"/g;
+/** Every string of it, whole: one that is empty or has an escape in it must not shift where the next begins. */
+const ID = /"((?:[^"\\]|\\.)*)"/g;
 /** Every name in a deck, to look up which media it shows, wherever it shows them. */
 export function namesIn(deck: unknown): Set<string> {
   return deck ? new Set([...JSON.stringify(deck).matchAll(ID)].map((m) => m[1]!)) : new Set();
