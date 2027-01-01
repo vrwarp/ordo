@@ -319,6 +319,46 @@ test('Tab on the slide goes through its boxes, Enter types in one, and after the
   }
 });
 
+test('a pasted list has one bullet a line', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    const box = async () => (await openSlide(page)).objects.findLast((o) => o.type === 'text')!;
+    const paste = (plain: string, html = '') =>
+      page.evaluate(
+        ([t, h]) => {
+          const data = new DataTransfer();
+          data.setData('text/plain', t!);
+          if (h) data.setData('text/html', h);
+          document.activeElement!.dispatchEvent(
+            new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+          );
+        },
+        [plain, html],
+      );
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    await page.getByRole('button', { name: '+ Text', exact: true }).click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('- Placeholder');
+    await expect.poll(async () => (await box()).paras?.[0]?.bullet?.char).toBe('•');
+    for (const html of ['', '<p>• One</p><p>• Two</p>']) {
+      await page.keyboard.press('Control+A');
+      await page.keyboard.type('x');
+      await expect.poll(async () => (await box()).text).toBe('x');
+      await page.keyboard.press('Control+A');
+      await paste('• One\n• Two', html);
+      await expect.poll(async () => (await box()).text).toBe('One\nTwo');
+      expect((await box()).paras?.map((p) => p?.bullet?.char)).toEqual(['•', '•']);
+    }
+  } finally {
+    hub.kill();
+  }
+});
+
 test('slides: several at once, side by side, and the deck’s own layouts', async ({ browser }) => {
   const hub = HubProcess.fresh(PORT);
   await hub.start();
