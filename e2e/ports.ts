@@ -665,6 +665,7 @@ export const PORT_TABLE = {
     spec: 'phone/back-fidelity.spec.ts',
     what: 'one hub per phone project slot',
   },
+  'live-bible': { offset: 604, count: 1, spec: 'live-bible.spec.ts', what: 'hub' },
 } as const satisfies Record<string, Row>;
 
 export type PortRow = keyof typeof PORT_TABLE;

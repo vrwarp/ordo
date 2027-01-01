@@ -30,6 +30,7 @@ import {
 } from './cues.ts';
 import { goTo } from './goTo.ts';
 import { clear, mediaTransport, setBlackout, setBlankText } from './screen.ts';
+import { covered, endPassage, showPassage, turnPassage } from './passage.ts';
 import { playMusic } from './sound.ts';
 import { stageTimerAside, withoutGroup } from './stageTimers.ts';
 import { nothingRan, ranAfterRehearsal, runTrigger, stepLights } from './triggers.ts';
@@ -98,13 +99,14 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       if (!s.cues[e.cueIndex]) return s;
       return { ...s, armed: e.cueIndex };
     case 'go': {
-      // A slide whose time is up turns under the black, as a loop does; whoever goes to one sees it.
-      const turn = s.blackout ? autoAdvance(s) : null;
+      // A slide whose time is up turns under the black or a passage, as a loop does; whoever goes to one sees it.
+      const turn = s.blackout || s.passage ? autoAdvance(s) : null;
       const itself = turn?.target === e.cueIndex && e.at >= turn.dueAt;
       const out = goTo(s, e.cueIndex, e.at);
-      return itself ? setBlackout(out, true) : out;
+      return itself ? covered(s, out) : out;
     }
     case 'next': {
+      if (s.passage) return turnPassage(s, s.passage.index + 1, e.at);
       // Before the first GO, the armed cue (which `select` may have set to a hidden one).
       // While a loop is live, Next fires the armed standby cue (custom-selected or default next item).
       const step = stepOn(s);
@@ -126,6 +128,7 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       return target === undefined ? s : goTo(s, target, e.at);
     }
     case 'prev': {
+      if (s.passage) return turnPassage(s, s.passage.index - 1, e.at);
       if (s.live === undefined) return s;
       // Back a click, with nothing playing again; then to the slide before as it stood when it was left.
       if (s.step && s.step.n > 0 && slideShown(s)) {
@@ -172,6 +175,12 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       return setBlankText(s, e.on ?? !s.blankText, e.at);
     case 'blackout':
       return setBlackout(s, e.on ?? !s.blackout);
+    case 'passage.show':
+      return showPassage(s, e);
+    case 'passage.part':
+      return turnPassage(s, e.index, e.at);
+    case 'passage.end':
+      return endPassage(s, e.at);
     case 'logo':
       return {
         ...setBlackout(s, false),
@@ -198,7 +207,7 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       // In a loop the end of the last entry leads to the first (design/37 §4).
       if (s.live === e.cueIndex && s.cues[e.cueIndex]?.autoAdvanceMs !== undefined) {
         const target = nextInLoop(s, s.cues[e.cueIndex]!);
-        return target === undefined ? s : setBlackout(goTo(s, target, e.at), !!s.blackout);
+        return target === undefined ? s : covered(s, goTo(s, target, e.at));
       }
       if (m.onEnd === 'black')
         return { ...s, layers: { ...s.layers, media: { content: null, at: e.at, seq } } };
@@ -212,7 +221,7 @@ function reduceEvent(prev: LiveState, e: LiveEvent): LiveState {
       if (m.onEnd === 'advance' && s.live === e.cueIndex) {
         const target = nextShownCue(s.cues, onward(e.cueIndex, s));
         // Nobody pressed anything: screens somebody turned black stay so.
-        return target === undefined ? ended : setBlackout(goTo(ended, target, e.at), !!s.blackout);
+        return target === undefined ? ended : covered(s, goTo(ended, target, e.at));
       }
       return ended;
     }

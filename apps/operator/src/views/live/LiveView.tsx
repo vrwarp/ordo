@@ -3,6 +3,7 @@ import { useCoarsePointer } from '../../components/pointer.ts';
 import { DialogHost } from '../../components/DialogHost.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { PAGES } from '../../pages.ts';
+import { dispatch } from '../../services/controller.ts';
 import { useLaunch } from '../../services/outputs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
@@ -31,11 +32,17 @@ import { StageTools } from './StageTools.tsx';
 import { TopBar } from './TopBar.tsx';
 import { useOperatorPlaylist } from './useOperatorPlaylist.ts';
 
+/** Its window closed, the passage is off the screens: none is left up without a way back in sight. */
+const closeBible = () => {
+  if (useLive.getState().state.passage) dispatch({ id: 'biblePassage' });
+  setUi({ bible: false });
+};
+
 /** The operator view (prd/02 Layout, design/30 §5.1). */
 export function LiveView() {
   const coarse = useCoarsePointer();
   const op = useOperatorPlaylist();
-  const { followLive, viewItemIndex, finding } = useUi();
+  const { followLive, viewItemIndex, finding, bible } = useUi();
   const manualBanner = useLaunch((s) => s.manualBanner);
   const dismissManualBanner = useLaunch((s) => s.dismissManualBanner);
   const liveItem = useLive((s) => {
@@ -76,8 +83,11 @@ export function LiveView() {
           chunk={PAGES.find}
           props={{ onClose: () => setUi({ finding: false }) }}
           name="find"
-          title="Find a song or a verse"
+          title="Find a song"
         />
+      )}
+      {bible && op.live && (
+        <DialogHost chunk={PAGES.bible} props={{ onClose: closeBible }} name="bible" title="Bible passage" />
       )}
       <SplitPane
         storageKey="live-main"

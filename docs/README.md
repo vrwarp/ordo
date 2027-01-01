@@ -100,6 +100,7 @@ an ADR.
 | [design/46-google-cast.md](design/46-google-cast.md)                                                   | Built; not for a service yet. A deck on a TV from Decks over Google Cast: the TV draws the slides within 96 MB, the videos as files, one pass for one show                                                                                                |
 | [design/47-sections-and-triggers.md](design/47-sections-and-triggers.md)                               | Built. A heading in the playlist is a section    that sets lights, stage layout, timer and music as it starts; the trigger underneath, and ProPresenter's trigger slides                                                                                  |
 | [design/48-google-drive.md](design/48-google-drive.md)                                                 | Built; not yet tried with a real Google account. Files from Google Drive in Decks and Booth: Google’s own picker, one file at a time, and large Google Slides decks by way of the hub                                                                     |
+| [design/49-live-bible-passage.md](design/49-live-bible-passage.md)                                     | Built. A Bible passage over a running service from Booth's **Bible** button: looked up, in parts, and back to the slide                                                                                                                                   |
 
 ## Glossary
 

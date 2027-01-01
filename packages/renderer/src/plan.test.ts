@@ -497,3 +497,55 @@ describe('a Background override over slides imported on a colour (Cue.background
     expect(ids(planFrame(live(true), hidden).slide.desc?.slide)).toEqual(['bd', 'lyric']);
   });
 });
+
+describe('a Bible passage over what is live (design/49)', () => {
+  const words = (id: string, text: string): Slide => ({
+    id,
+    objects: [
+      {
+        id: `${id}-o`,
+        type: 'text',
+        box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+        text,
+        style: DEFAULT_LYRIC_STYLE,
+        opacity: 1,
+      },
+    ],
+  });
+  const over = (s: ReturnType<typeof slideLive>, index = 0) => ({
+    ...s,
+    passage: {
+      id: 'p',
+      title: 'Romans 8:28–39',
+      slides: [words('p0', 'We know'), words('p1', 'What then')],
+      index,
+      at: 77,
+      seq: s.seq,
+    },
+  });
+
+  it('is drawn in the place of the slide, over the same background, and the slide is then as it was', () => {
+    const s = slideLive(0);
+    const plain = planFrame(s, LOOK_MAIN);
+    const p = planFrame(over(s), LOOK_MAIN);
+    expect(p.slide.desc?.slide.id).toBe('p0');
+    expect(p.slide.at).toBe(77);
+    expect(p.background).toEqual(plain.background);
+    // Health goes on telling of the cue that is live.
+    expect(p.slideCue).toBe(plain.slideCue);
+    expect(planFrame(over(s, 1), LOOK_MAIN).slide.key).not.toBe(p.slide.key);
+  });
+
+  it('shows the words alone where a look does, with its next part on the stage', () => {
+    const s = slideLive(0);
+    expect(planFrame(over(s), LOOK_LOWER_THIRD).slide.desc?.slide.id).toBe('p0');
+    expect(planFrame(over(s), LOOK_STAGE).slide.desc?.nextSlide?.id).toBe('p1');
+    expect(planFrame(over(s, 1), LOOK_STAGE).slide.desc?.nextSlide).toBeUndefined();
+  });
+
+  it('is not for the audience in a rehearsal', () => {
+    const s = { ...over(slideLive(0)), rehearsal: {} };
+    expect(planFrame(s, LOOK_MAIN).slide.desc).toBeNull();
+    expect(planFrame(s, LOOK_STAGE).slide.desc?.slide.id).toBe('p0');
+  });
+});

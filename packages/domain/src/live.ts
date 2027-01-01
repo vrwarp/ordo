@@ -13,6 +13,7 @@ import {
   Playlist,
   PlaylistItem,
   Presentation,
+  Slide,
   CountdownLength,
   TimerSpec,
   type Transition,
@@ -320,6 +321,21 @@ export type HeldSlide = {
   gone?: number;
 };
 
+/** A Bible passage over what is live (design/49), part by part. */
+export type LivePassage = {
+  /** One for each time a passage is looked up: whose passage this is, for the computer that put it up. */
+  id: Id;
+  /** "Romans 8:28–39 (ESV)". */
+  title: string;
+  slides: Slide[];
+  /** The part on the screens, and since when. */
+  index: number;
+  at: number;
+  seq: number;
+};
+/** The parts of one passage at most: 200 verses, one on each. */
+export const PASSAGE_PARTS_MAX = 200;
+
 /** The presentations as cue `cueIndex` shows them: the held slide's deck for the live one while it is held. */
 export function shownPresentations(
   s: Pick<LiveState, 'held' | 'live' | 'resolved'>,
@@ -397,6 +413,11 @@ export type LiveState = {
    * when it goes. Going to a slide ends it. The Stage and screens with a stage look are not covered.
    */
   blackout?: boolean;
+  /**
+   * A Bible passage in the place of the slide's words, on every screen; what is under it goes on, as under `blackout`
+   * (`passageView`). Going to a slide ends it.
+   */
+  passage?: LivePassage;
   /** The slide on air as it was before **Update show** changed the deck under it. Going to a slide ends it. */
   held?: HeldSlide;
   /**
@@ -484,6 +505,19 @@ const CLIENT_EVENTS = [
     .strict(),
   z.object({ k: z.literal('blankText'), on: z.boolean().optional(), at }).strict(),
   z.object({ k: z.literal('blackout'), on: z.boolean().optional(), at }).strict(),
+  z
+    .object({
+      k: z.literal('passage.show'),
+      id: Id,
+      title: z.string().max(300),
+      slides: z.array(Slide).min(1).max(PASSAGE_PARTS_MAX),
+      index: cueIndex,
+      at,
+    })
+    .strict(),
+  /** Another part of the passage that is up. */
+  z.object({ k: z.literal('passage.part'), index: cueIndex, at }).strict(),
+  z.object({ k: z.literal('passage.end'), at }).strict(),
   z.object({ k: z.literal('logo'), at }).strict(),
   z.object({ k: z.literal('lowerThird'), text: z.string().max(2000), at }).strict(),
   z.object({ k: z.literal('media.play'), at }).strict(),

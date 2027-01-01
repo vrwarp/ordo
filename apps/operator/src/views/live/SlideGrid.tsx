@@ -1036,6 +1036,17 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
             </button>
           </div>
         )}
+        {state.mode === 'live' && state.passage && (
+          <div className="banner row" role="status" data-passage-banner style={HELD_BANNER}>
+            <span className="grow">
+              <b>{state.passage.title}</b> is on the screens in the place of the slide. Next turns its parts,
+              and going to a slide takes it off.
+            </span>
+            <button type="button" className="small primary" onClick={() => dispatch({ id: 'biblePassage' })}>
+              Back to slide
+            </button>
+          </div>
+        )}
         {state.mode === 'live' && state.blankText && (
           <div className="banner row" role="status" data-hold-blank-banner style={HELD_BANNER}>
             <span className="grow">

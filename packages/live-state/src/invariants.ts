@@ -121,6 +121,12 @@ export function checkInvariants(s: LiveState): string[] {
         v.push('what is shown for once is not live');
       inRange(s.back.cueIndex, 'the cue after what is shown for once');
     }
+    if (s.passage) {
+      const { index, slides } = s.passage;
+      if (s.mode === 'idle') v.push('idle state has a passage');
+      if (!Number.isInteger(index) || index < 0 || index >= slides.length)
+        v.push(`part ${index} of the passage is out of range (0..${slides.length - 1})`);
+    }
     if (s.held) {
       const c = s.live === undefined ? undefined : s.cues[s.live];
       if (s.mode === 'idle') v.push('idle state has a held slide');

@@ -494,12 +494,12 @@ export function PlaylistPane({ op, viewItem }: { op: OperatorPlaylist; viewItem:
             <button
               type="button"
               className="small"
-              title="A song that is not planned, or a passage of the Bible: on the screens at once, then back"
+              title="A song that is not planned: on the screens at once, and then back"
               onClick={() => setUi({ finding: true })}
               data-live-find
             >
               <Icon name="search" size={12} />
-              Find a song or verse…
+              Find a song…
             </button>
           )}
           <button

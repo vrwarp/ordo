@@ -1,4 +1,11 @@
-import { type ItemBand, type LiveCommand, type LiveEvent, newId, type TimerSpec } from '@ordo/domain';
+import {
+  type ItemBand,
+  type LiveCommand,
+  type LiveEvent,
+  type LivePassage,
+  newId,
+  type TimerSpec,
+} from '@ordo/domain';
 import type { CallName, StageTimerCall } from './protocol.ts';
 
 /**
@@ -17,6 +24,12 @@ export function callCommand(
       return { k: 'go', cueIndex: n(0), at: at() };
     case 'select':
       return { k: 'select', cueIndex: n(0) };
+    case 'showPassage': {
+      const p = args[0] as Pick<LivePassage, 'id' | 'title' | 'slides' | 'index'>;
+      return { k: 'passage.show', id: p.id, title: p.title, slides: p.slides, index: p.index, at: at() };
+    }
+    case 'passagePart':
+      return { k: 'passage.part', index: n(0), at: at() };
     case 'goToSection':
       return { k: 'goToSection', sectionIndex: n(0), at: at() };
     case 'sendMessage': {

@@ -381,7 +381,7 @@ The new events are `take` (a newer copy of what runs, with an item more or a dec
 
 A search over songs and verses that puts the result on the screens over the current item, and goes back to it afterwards. The Bible text (WEB) is kept on this computer; it needs the hub today.
 
-T8.1 **e2e**: in a service without the hub, find a song that is not in the playlist, two GOs, back to the slide from before. T8.2 **e2e**: the same with a verse.
+T8.1 **e2e**: in a service without the hub, find a song that is not in the playlist, two GOs, back to the slide from before. T8.2 **e2e**: the same with a verse. A verse is shown from the **Bible** button since 0.50.0 ([design/49](49-live-bible-passage.md)).
 
 ### Step 9. Sending home, the rest (medium)
 

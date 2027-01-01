@@ -161,6 +161,38 @@ describe('StageLinkCore', () => {
     core.stop();
   });
 
+  it('a Bible passage is read from the stage, each part as its flip is due, and then the song again', async () => {
+    const { core, hub, last } = setup();
+    await core.start();
+    hub.connect();
+    const s0 = liveAt(0);
+    hub.emit('state', { t: 'live.state', v: 1, seq: s0.seq, state: s0 });
+    let seq = s0.seq;
+    const send = (event: unknown) => {
+      hub.emit('delta', { t: 'live.delta', v: 1, seq: seq + 1, fromSeq: seq, event });
+      seq++;
+    };
+    const slides = ['We know', 'What then'].map((text, i) => {
+      const slide = structuredClone(song.sections[0]!.slides[0]!);
+      for (const o of slide.objects) if (o.type === 'text') o.text = text;
+      return { ...slide, id: `p${i}` };
+    });
+    send({ k: 'passage.show', id: 'p', title: 'Romans 8', slides, index: 0, at: Date.now() + 400 });
+    expect(last().current?.text).toBe('First line\nSecond line');
+    await vi.advanceTimersByTimeAsync(450);
+    expect(last().current).toMatchObject({ text: 'We know', label: 'Romans 8', position: '1/2' });
+    expect(last().next?.text).toBe('What then');
+    send({ k: 'next', at: Date.now() + 400 });
+    expect(last().current?.text).toBe('We know');
+    await vi.advanceTimersByTimeAsync(450);
+    expect(last().current?.text).toBe('What then');
+    send({ k: 'passage.end', at: Date.now() + 400 });
+    expect(last().current?.text).toBe('What then');
+    await vi.advanceTimersByTimeAsync(450);
+    expect(last().current?.text).toBe('First line\nSecond line');
+    core.stop();
+  });
+
   it('the live song gets another order: the slide on screen keeps its section, position and next words', async () => {
     const { core, hub, last } = setup();
     await core.start();

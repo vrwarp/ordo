@@ -20,6 +20,10 @@ function isIndex(x: unknown): boolean {
   return x === undefined || (isNum(x) && Number.isInteger(x) && x >= 0);
 }
 
+function isSlides(x: unknown): boolean {
+  return Array.isArray(x) && x.length > 0 && x.every((s) => isObj(s) && Array.isArray(s.objects));
+}
+
 /**
  * Cheap structural check of a LiveState (every field the reducer and renderers dereference without a guard).
  * Not a full schema validation: cue and content internals are not inspected.
@@ -48,6 +52,12 @@ export function isLiveStateShape(x: unknown): x is LiveState {
   if (!isIndex(x.countdownTurn)) return false;
   if (x.blankText !== undefined && typeof x.blankText !== 'boolean') return false;
   if (x.blackout !== undefined && typeof x.blackout !== 'boolean') return false;
+  if (x.passage !== undefined) {
+    const p = x.passage;
+    if (!isObj(p) || typeof p.id !== 'string' || !isSlides(p.slides) || !isIndex(p.index)) return false;
+    if (!isNum(p.index) || p.index >= (p.slides as unknown[]).length || !isNum(p.at) || !isNum(p.seq))
+      return false;
+  }
   if (x.back !== undefined && !(isObj(x.back) && typeof x.back.itemId === 'string' && isNum(x.back.cueIndex)))
     return false;
   if (x.held !== undefined && !(isObj(x.held) && isObj(x.held.deck) && Array.isArray(x.held.deck.sections)))
@@ -106,6 +116,10 @@ export function isLiveEventShape(x: unknown): x is LiveEvent {
     case 'blankText':
     case 'blackout':
       return x.on === undefined || typeof x.on === 'boolean';
+    case 'passage.show':
+      return typeof x.id === 'string' && typeof x.title === 'string' && isSlides(x.slides) && isNum(x.index);
+    case 'passage.part':
+      return isNum(x.index);
     case 'lowerThird':
       return typeof x.text === 'string';
     case 'timer.start':
@@ -168,6 +182,7 @@ export function isLiveEventShape(x: unknown): x is LiveEvent {
     case 'prev':
     case 'nextItem':
     case 'prevItem':
+    case 'passage.end':
     case 'logo':
     case 'media.play':
     case 'media.pause':
