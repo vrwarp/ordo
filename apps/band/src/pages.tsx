@@ -21,7 +21,7 @@ import {
 import { BAND_ROUTES, type BandCodeMade, type BandDevice, type BandLeft } from '@ordo/protocol';
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Go } from './App.tsx';
-import { labelOf, notesAt, type Open } from './Chart.tsx';
+import { labelOf, notesAt, type Open, turnOf } from './Chart.tsx';
 import { keyOf, Lines } from './Lines.tsx';
 import { type Notes, notesNow, notesOff, notesOn } from './notify.ts';
 import { Qr, Scan } from './qr.tsx';
@@ -193,15 +193,21 @@ export function HomeHint() {
 export function Ready(p: { plan: BandPlan | undefined; onBack: () => void; onSignIn: () => void }) {
   const b = useBand();
   const [pedal, setPedal] = useState('');
+  const [wrong, setWrong] = useState('');
   const [tried, setTried] = useState(false);
   const [ticks, setTicks] = useState<ReadonlySet<string>>(new Set());
   const refused = useSyncExternalStore(wakeSubscribe, wakeRefused);
   useEffect(() => {
     void stayOn(true);
     const down = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement | null)?.closest('input')) return;
-      setPedal(e.key === ' ' ? 'Space' : e.key);
-      e.preventDefault();
+      const by = turnOf(e);
+      if (by === undefined) return;
+      if (by) e.preventDefault();
+      // Held down: its first press has been told, or was for the page before.
+      if (e.repeat) return;
+      // The last press counts: each switch of a pedal sends its own key.
+      setPedal(by ? (e.key === ' ' ? 'Space' : e.key) : '');
+      setWrong(by ? '' : e.key);
     };
     addEventListener('keydown', down);
     return () => {
@@ -309,14 +315,25 @@ export function Ready(p: { plan: BandPlan | undefined; onBack: () => void; onSig
         ? 'You play without one'
         : pedal
           ? `It works: ${pedal}`
-          : tried
-            ? 'Look at its battery, then at Bluetooth in the settings, then at its mode: it has to act as a keyboard (arrows or pages). Without it a touch at the edge turns'
-            : 'Listening now — press your pedal to test',
+          : wrong
+            ? `“${wrong}” turns nothing. Change the mode of your pedal: it has to act as a keyboard (arrows or pages)`
+            : tried
+              ? 'Look at its battery, then at Bluetooth in the settings, then at its mode: it has to act as a keyboard (arrows or pages). Without it a touch at the edge turns'
+              : 'Listening now — press your pedal to test',
       ok: noPedal || !!pedal || 'ask',
       act:
         noPedal || pedal ? undefined : (
           <>
-            <button type="button" className="bt" onClick={() => setTried(true)}>
+            <button
+              type="button"
+              className="bt"
+              onClick={(e) => {
+                setWrong('');
+                setTried(true);
+                // Touched, it would keep the Space or Enter of the pedal for itself.
+                if (e.detail) e.currentTarget.blur();
+              }}
+            >
               Nothing happens
             </button>
             <button

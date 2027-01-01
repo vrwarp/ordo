@@ -47,6 +47,16 @@ type SheetName = 'key' | 'tempo' | 'order' | 'who' | 'view' | { note: number };
 const PALM = 45;
 const TAP_MS = 400;
 
+/** Which way a key turns (TURN-2): 0 is a key that turns nothing, undefined one that is for the browser, a field or a button. */
+export function turnOf(e: KeyboardEvent): 1 | -1 | 0 | undefined {
+  const t = e.target as HTMLElement | null;
+  if (e.metaKey || e.ctrlKey || e.altKey || t?.closest('input,textarea,select,dialog')) return undefined;
+  if ((e.key === ' ' || e.key === 'Enter') && t?.closest('button')) return undefined;
+  if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) return 1;
+  if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) return -1;
+  return e.shiftKey || /^(Tab|F\d+|CapsLock|AltGraph)$/.test(e.key) ? undefined : 0;
+}
+
 /** The notes that stand at one place of the order. */
 export function notesAt(s: PlannedSong, st: Step, plan: string | undefined) {
   return band
@@ -480,15 +490,9 @@ function OneSong(p: {
     const swap = me.pedal?.swap;
     const within = !!me.pedal?.within;
     const down = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (e.metaKey || e.ctrlKey || e.altKey || t?.closest('input,textarea,select,dialog')) return;
       if (document.querySelector('dialog[open]')) return;
-      const by = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)
-        ? 1
-        : ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)
-          ? -1
-          : 0;
-      if (!by || ((e.key === ' ' || e.key === 'Enter') && t?.closest('button'))) return;
+      const by = turnOf(e);
+      if (!by) return;
       e.preventDefault();
       band.talk?.here(true);
       // Held down: back to the band (FOLL-7).

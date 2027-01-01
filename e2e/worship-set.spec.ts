@@ -19,7 +19,6 @@ import {
   say,
   setKey,
   shot,
-  someId,
   step,
   toSong,
   WELL,
@@ -1175,6 +1174,87 @@ test('W14 The place in a long order is in sight', async ({ browser }) => {
     expect(await still()).toEqual([0, 0]);
     await shot(una, 'W14.order');
     await pill(theo).click();
+  });
+});
+
+test('W19.g only a key that turns the chart is a pedal that works', async ({ browser }) => {
+  const page = await w.ipad(browser, 'Miriam');
+  const pedal = page.locator('[data-check="Your pedal"]');
+  const nothing = pedal.getByRole('button', { name: 'Nothing happens' });
+  const open = page.getByRole('button', { name: /Am I ready/ });
+  const held = (key: string) =>
+    page.evaluate(
+      (k) =>
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { key: k, repeat: true, bubbles: true, cancelable: true }),
+        ),
+      key,
+    );
+  await open.click();
+  await expect(pedal).toContainText('Listening now');
+  await test.step('what is for the browser says nothing, and goes to it', async () => {
+    await page.evaluate(() => {
+      const kept: string[] = [];
+      Object.assign(window, { kept });
+      // After the page had it; the browser of the test must not load anew.
+      addEventListener('keydown', (e) => {
+        if (e.defaultPrevented) kept.push(e.key);
+        if (e.key === 'F5' || e.ctrlKey) e.preventDefault();
+      });
+    });
+    for (const k of ['F5', 'Control+r', 'Control+ArrowRight', 'Alt+b', 'Shift+b', 'Shift', 'Control', 'Alt'])
+      await page.keyboard.press(k);
+    await expect(pedal).toContainText('Listening now');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: '‹ Back' })).toBeFocused();
+    await expect(pedal).toContainText('Listening now');
+    expect(await page.evaluate(() => (window as unknown as { kept: string[] }).kept)).toEqual([]);
+  });
+  await test.step('a key held since the page before is no press', async () => {
+    await held('Enter');
+    await expect(pedal).toContainText('Listening now');
+  });
+  await test.step('Space on a button is for the button', async () => {
+    await nothing.focus();
+    await page.keyboard.press('Space');
+    await expect(pedal).toContainText('Look at its battery');
+  });
+  await test.step('a key that turns nothing: the mode of the pedal, and it is still to verify', async () => {
+    await page.keyboard.press('b');
+    await expect(pedal).toContainText('“b” turns nothing. Change the mode of your pedal');
+    await expect(pedal).toHaveAttribute('data-ok', 'ask');
+  });
+  await test.step('a touched button leaves Space and Enter to the pedal', async () => {
+    await nothing.click();
+    await expect(pedal).toContainText('Look at its battery');
+    await page.keyboard.press('Space');
+    await expect(pedal).toContainText('It works: Space');
+  });
+  await test.step('every key that turns works, and the last press counts', async () => {
+    for (const k of [
+      'ArrowRight',
+      'ArrowDown',
+      'PageDown',
+      'Enter',
+      'ArrowLeft',
+      'ArrowUp',
+      'PageUp',
+      'Backspace',
+    ]) {
+      await page.keyboard.press(k);
+      await expect(pedal).toContainText(`It works: ${k}`);
+      await expect(pedal).toHaveAttribute('data-ok', 'true');
+    }
+    await page.keyboard.press('b');
+    await expect(pedal).toHaveAttribute('data-ok', 'ask');
+  });
+  await test.step('the chart turns by them', async () => {
+    await back(page);
+    await openSong(page, 'It Is Well');
+    await expect(async () => {
+      await page.keyboard.press('PageDown');
+      await expect(chart(page)).toHaveAttribute('data-song', 'Amazing Grace', { timeout: 500 });
+    }).toPass();
   });
 });
 
