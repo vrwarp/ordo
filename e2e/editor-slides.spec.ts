@@ -176,10 +176,10 @@ test('change the announcement date by find and replace, hide a slide: dimmed, sk
     expect({ ...after[3], hidden: undefined }).toEqual({ ...slides[3], hidden: undefined });
 
     // ---- Live: Next skips the hidden slides, a double-click in the slide grid shows one.
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'Sunday', items: [{ id: 'deck', kind: 'presentation', presentationId: p.id }] },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const live = async () => (await apiJson<{ state: Live }>(a, 'live')).state;
     expect((await live()).cues.map((c) => c.hidden === true)).toEqual([
       false,

@@ -430,7 +430,7 @@ test('only the hub loads: foreign pages are refused, WebHID needs no chooser, Ch
   await expect(op).toHaveURL(`${OP}/`);
 });
 
-// Last: it leaves a song, a playlist and an ended service on the hub the tests share.
+// Last: it leaves a song, a plan and an ended service on the hub the tests share.
 test('a window that runs a live service asks before it is closed: Stay keeps it, Leave lets it go', async () => {
   const app = await connected();
   const op = await app.firstWindow();

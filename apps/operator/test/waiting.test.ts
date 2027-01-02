@@ -3,7 +3,7 @@ import {
   DEFAULT_THEME,
   type LiveFixes,
   lyricSlide,
-  type Playlist,
+  type Plan,
   type Presentation,
   type TextObject,
 } from '@ordo/domain';
@@ -49,10 +49,10 @@ const deck = (text: string, rev = 3): Presentation => {
   };
 };
 const words = (p: Presentation) => (p.sections[0]!.slides[0]!.objects[0] as TextObject).text;
-const playlist = { id: 'pl', rev: 1, name: 'Sunday', items: [] } as unknown as Playlist;
+const plan = { id: 'pl', rev: 1, name: 'Sunday', items: [] } as unknown as Plan;
 const lib = (text: string, rev = 3) => ({
   ...emptyLibrary(),
-  playlists: [playlist],
+  plans: [plan],
   presentations: [deck(text, rev)],
 });
 const fix = (text: string, was: string[], rev = 3): LiveFixes => ({

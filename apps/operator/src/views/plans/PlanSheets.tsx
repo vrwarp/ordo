@@ -2,9 +2,9 @@ import { api } from '@ordo/client';
 import {
   arrangedSections,
   firstText,
-  type Playlist,
-  type PlaylistItem,
-  type PlaylistOp,
+  type Plan,
+  type PlanItem,
+  type PlanOp,
   type Presentation,
   type DeckUse,
   entriesOf,
@@ -15,13 +15,13 @@ import { ArrangementEditor } from '../../components/ArrangementEditor.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { entryItem } from '../../lib/loops.ts';
-import { itemNumbers } from '../../lib/playlistItems.ts';
+import { itemNumbers } from '../../lib/planItems.ts';
 import { usePresentationLookup } from '../../hooks.ts';
 import { arrangementLabel } from '../../lib/arrangement.ts';
-import { duplicateName, nextSundayIso } from '../../lib/playlists.ts';
+import { duplicateName, nextSundayIso } from '../../lib/plans.ts';
 import { useSearch } from '../../services/search.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
-import { updatePlaylistDraft } from '../../state/playlistOutbox.ts';
+import { updatePlanDraft } from '../../state/planOutbox.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { navigate } from '../../useRoute.ts';
 import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
@@ -31,10 +31,10 @@ import type { PlanSheet } from './PlanPage.tsx';
 type DeckItem = DeckUse;
 type Props = {
   sheet: PlanSheet;
-  plan: Playlist;
-  title: (it: PlaylistItem) => string;
+  plan: Plan;
+  title: (it: PlanItem) => string;
   /** `text`: what the line with Undo says; without it the sheet shows the change itself. */
-  make: (op: PlaylistOp, text?: string) => void;
+  make: (op: PlanOp, text?: string) => void;
   onAdd: (p: Presentation) => void;
   /** `itemId`: the item's, or in a loop the entry's. */
   onBackground: (itemId: string, mediaId: string | undefined) => void;
@@ -80,7 +80,7 @@ export default function PlanSheets(props: Props) {
 
 /** The plan itself: its name, when it is, its history and a copy. */
 function PlanSheetView({ plan, onSheet }: Props) {
-  const set = (more: Partial<Playlist>) => updatePlaylistDraft(plan, (p) => ({ ...p, ...more }));
+  const set = (more: Partial<Plan>) => updatePlanDraft(plan, (p) => ({ ...p, ...more }));
   return (
     <Dialog title="Plan" onClose={() => onSheet(undefined)}>
       <div className="plan-sheet" data-plan-sheet>
@@ -101,8 +101,8 @@ function PlanSheetView({ plan, onSheet }: Props) {
 }
 
 function WhenFields(props: {
-  value: Pick<Playlist, 'serviceDate' | 'serviceTime'>;
-  onChange: (v: Pick<Playlist, 'serviceDate' | 'serviceTime'>) => void;
+  value: Pick<Plan, 'serviceDate' | 'serviceTime'>;
+  onChange: (v: Pick<Plan, 'serviceDate' | 'serviceTime'>) => void;
 }) {
   return (
     <div className="plan-when">
@@ -127,7 +127,7 @@ function WhenFields(props: {
 }
 
 /** The hub makes the copy, so its timers and actions come along, which a phone may not add itself. */
-function CopySheet({ plan, onClose }: { plan: Playlist; onClose: () => void }) {
+function CopySheet({ plan, onClose }: { plan: Plan; onClose: () => void }) {
   const [at, setAt] = useState({ serviceDate: nextSundayIso(), serviceTime: plan.serviceTime });
   const [name, setName] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -135,7 +135,7 @@ function CopySheet({ plan, onClose }: { plan: Playlist; onClose: () => void }) {
   const make = async () => {
     setBusy(true);
     try {
-      const p = await api<Playlist>(`/playlists/${encodeURIComponent(plan.id)}/copy`, {
+      const p = await api<Plan>(`/plans/${encodeURIComponent(plan.id)}/copy`, {
         method: 'POST',
         json: {
           name: called.trim() || plan.name,
@@ -143,9 +143,9 @@ function CopySheet({ plan, onClose }: { plan: Playlist; onClose: () => void }) {
           ...(at.serviceTime ? { serviceTime: at.serviceTime } : {}),
         },
       });
-      upsertLocal('playlists', p);
+      upsertLocal('plans', p);
       onClose();
-      navigate({ name: 'playlists', id: p.id }, { replace: true });
+      navigate({ name: 'plans', id: p.id }, { replace: true });
       toast(`“${p.name}” is a plan of its own now.`, 'ok');
     } catch (e) {
       toast(`Could not copy the plan: ${errorText(e)}`, 'error');
@@ -228,7 +228,7 @@ function ItemSheet({
   title,
   make,
   onSheet,
-}: Props & { it: PlaylistItem; entryId: string }) {
+}: Props & { it: PlanItem; entryId: string }) {
   const entry = entriesOf(item).find((e) => e.id === entryId);
   // Of a deck in a loop: the same, but it stays where it is.
   const it = entry ? entryItem(entry) : item;

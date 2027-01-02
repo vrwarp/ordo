@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { expandCues } from './cues.ts';
-import type { Media, Playlist, PlaylistItem, Presentation } from './schemas.ts';
+import type { Media, Plan, PlanItem, Presentation } from './schemas.ts';
 
 const f = (c: string) => ({ hash: c.repeat(64), bytes: 10, mime: 'video/mp4', path: 'p' });
 const media: Media = {
@@ -32,12 +32,12 @@ const song: Presentation = {
   arrangements: [],
   archived: false,
 } as Presentation;
-const hdr = (id: string): PlaylistItem => ({ id, kind: 'header', title: id });
-const pres: PlaylistItem = { id: 'p1', kind: 'presentation', presentationId: 'P' };
-const vid: PlaylistItem = { id: 'm1', kind: 'media', mediaId: 'M' };
-const pl = (items: PlaylistItem[]): Playlist => ({ id: 'pl', rev: 1, name: 'x', items });
-const expand = (items: PlaylistItem[]) =>
-  expandCues({ playlist: pl(items), presentations: { P: song }, media: { M: media } });
+const hdr = (id: string): PlanItem => ({ id, kind: 'header', title: id });
+const pres: PlanItem = { id: 'p1', kind: 'presentation', presentationId: 'P' };
+const vid: PlanItem = { id: 'm1', kind: 'media', mediaId: 'M' };
+const pl = (items: PlanItem[]): Plan => ({ id: 'pl', rev: 1, name: 'x', items });
+const expand = (items: PlanItem[]) =>
+  expandCues({ plan: pl(items), presentations: { P: song }, media: { M: media } });
 
 describe('expandCues with header items', () => {
   it('[header, song, header, media, header] = the same cues as without headers but itemIndex', () => {
@@ -48,7 +48,7 @@ describe('expandCues with header items', () => {
     expect(withH.map((c) => c.itemIndex)).toEqual([1, 1, 1, 3]);
     expect(withH.some((c) => c.itemId.startsWith('h'))).toBe(false);
   });
-  it('a playlist of only headers has no cue', () => {
+  it('a plan of only headers has no cue', () => {
     expect(expand([hdr('a'), hdr('b')])).toEqual([]);
   });
 });

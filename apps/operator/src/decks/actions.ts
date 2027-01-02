@@ -15,7 +15,7 @@ import { useSession } from '../state/session.ts';
 import { toast, whyNot } from '../state/toasts.ts';
 import { choiceDialog, confirmDialog } from '../components/Confirm.tsx';
 import { accessTo, hasOwners, teamOf } from '../lib/access.ts';
-import { playlistsWith } from '../lib/boothDeck.ts';
+import { plansWith } from '../lib/boothDeck.ts';
 import { useUnsaved } from '../state/unsaved.ts';
 import { savedDeck } from './download.ts';
 import { freeName } from '../lib/copyName.ts';
@@ -146,10 +146,10 @@ async function deleteDeck(p: Presentation): Promise<boolean> {
 /** One share added, changed or (`can: null`) ended. */
 export const putShare = (at: string, share: ShareReq): Promise<SharesRes> =>
   api<SharesRes>(`${at}/shares`, { method: 'PUT', json: share });
-/** Whether to go on with taking it out of Booth: asked only when playlists use it. */
+/** Whether to go on with taking it out of Booth: asked only when plans use it. */
 export async function outOfBoothAgreed(what: Shared, id: string): Promise<boolean> {
   const now = await api<SharesRes>(`${pathOf(what, id)}/shares`).catch(() => undefined);
-  const warning = boothWarning(now?.playlists, what);
+  const warning = boothWarning(now?.plans, what);
   return !warning || confirmDialog('Remove from Booth?', warning, 'Remove from Booth', true);
 }
 export const pathOf = (kind: 'deck' | 'folder', id: string): string =>
@@ -280,13 +280,13 @@ export async function deleteFolder(f: Folder): Promise<void> {
   }
 }
 
-/** "“Sunday” and “Easter”": the playlists a deck is in, for a question before it goes. */
+/** "“Sunday” and “Easter”": the plans a deck is in, for a question before it goes. */
 const usedBy = (id: string): string =>
-  playlistsWith(useLibrary.getState().data.playlists, id)
+  plansWith(useLibrary.getState().data.plans, id)
     .map((n) => `“${n}”`)
     .join(', ');
 
-/** Puts a deck away: it leaves every list, and stays where it lives. Asked first when a playlist needs it. */
+/** Puts a deck away: it leaves every list, and stays where it lives. Asked first when a plan needs it. */
 export async function archiveDeck(id: string): Promise<void> {
   const deck = useLibrary.getState().data.presentations.find((p) => p.id === id);
   if (!deck) return;

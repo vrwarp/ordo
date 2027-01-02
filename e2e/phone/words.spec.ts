@@ -59,7 +59,7 @@ test('words are split, noted and hidden, wait, and go into the song with Done', 
     const get = async () => (await (await api.get(`presentations/${made.id}`)).json()) as Song;
     const before = texts(await get());
     for (const name of ['First', 'Second'])
-      await api.post('playlists', {
+      await api.post('plans', {
         data: { name, items: [{ id: `i-${name}`, kind: 'presentation', presentationId: made.id }] },
       });
     const p = await phone(browser);

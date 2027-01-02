@@ -48,10 +48,10 @@ export const PORT_TABLE = {
   },
   degraded: { offset: 10, count: 1, spec: 'degraded.spec.ts', what: 'hub' },
   operator: { offset: 11, count: 1, spec: 'operator.spec.ts', what: 'hub' },
-  'playlist-continuous-scroll': {
+  'plan-continuous-scroll': {
     offset: 12,
     count: 1,
-    spec: 'playlist-continuous-scroll.spec.ts',
+    spec: 'plan-continuous-scroll.spec.ts',
     what: 'hub',
   },
   'surfaces-upgrade': {
@@ -181,6 +181,7 @@ export const PORT_TABLE = {
     spec: 'decks-templates.spec.ts',
     what: '0 hub with accounts, 1 the pretend Google, 2 the hub of another church',
   },
+  thumbnails: { offset: 608, count: 1, spec: 'thumbnails.spec.ts', what: 'hub' },
   'decks-songs': { offset: 717, count: 1, spec: 'decks-songs.spec.ts', what: 'hub' },
   'pages-demo': {
     offset: 85,
@@ -337,12 +338,12 @@ export const PORT_TABLE = {
     spec: 'effect-units.spec.ts',
     what: '0 hub (effects past the budget), 1 hub without LibreOffice and ORDO_PRERENDER=on (hostile lone line art, upload route)',
   },
-  // units-live: a GO never waits for drawing; late parts fade in; the playlist warmed ahead.
+  // units-live: a GO never waits for drawing; late parts fade in; the plan warmed ahead.
   'units-live': {
     offset: 405,
     count: 2,
     spec: 'units-live.spec.ts',
-    what: '0 hub without LibreOffice and ORDO_PRERENDER=on (a jump to a slide not prepared; a GO 50 ms after its arm), 1 the same kind of hub (the playlist warmed ahead)',
+    what: '0 hub without LibreOffice and ORDO_PRERENDER=on (a jump to a slide not prepared; a GO 50 ms after its arm), 1 the same kind of hub (the plan warmed ahead)',
   },
   // leaf-editor (sub-wave 2): the editor draws line art, shadows and glows whole, in idle time, never while live.
   'editor-whole': {
@@ -390,7 +391,7 @@ export const PORT_TABLE = {
     offset: 450,
     count: 3,
     spec: 'golive-prepare.spec.ts',
-    what: '0 hub with a slowed library (Go live again during a service), 1 hub (size ceiling), 2 hub with a slowed library (Go live from Playlists)',
+    what: '0 hub with a slowed library (Go live again during a service), 1 hub (size ceiling), 2 hub with a slowed library (Go live from Plans)',
   },
   // live-frame (sub-wave 2): crowded slides, pictures past a screen's prepared count and effects past one frame of
   // units drawn whole, from the underlay frame under the live raster.
@@ -491,12 +492,12 @@ export const PORT_TABLE = {
     what: '0 hub on the domain venue.test over plain HTTP (resolved only inside the shell), 1 nothing listens (a hub that cannot be reached)',
   },
   // 0.16.0 service order (track SO).
-  'playlist-headers': { offset: 710, count: 1, spec: 'playlist-headers.spec.ts', what: 'hub' },
+  'plan-headers': { offset: 710, count: 1, spec: 'plan-headers.spec.ts', what: 'hub' },
   'pro7-hotkeys': { offset: 711, count: 1, spec: 'pro7-hotkeys.spec.ts', what: 'hub' },
   'stage-rtl': { offset: 712, count: 1, spec: 'stage-rtl.spec.ts', what: 'hub' },
   // 0.16.0 robustness (track RB): the hub's venue bench page (ORDO_BENCH_PAGE=on).
   'bench-page': { offset: 713, count: 1, spec: 'bench-page.spec.ts', what: 'hub with the bench page on' },
-  'playlist-loops': { offset: 747, count: 1, spec: 'playlist-loops.spec.ts', what: 'hub' },
+  'plan-loops': { offset: 747, count: 1, spec: 'plan-loops.spec.ts', what: 'hub' },
   'list-swipe': { offset: 714, count: 1, spec: 'list-swipe.spec.ts', what: 'hub' },
   'accounts-tabs': {
     offset: 715,
@@ -545,7 +546,7 @@ export const PORT_TABLE = {
   'phone-folders': {
     offset: 764,
     count: 2,
-    spec: 'phone/playlist-folders.spec.ts',
+    spec: 'phone/plan-folders.spec.ts',
     what: '0 webkit-iphone, 1 chromium-android (a hub each)',
   },
   'phone-revamp-cujs': {
@@ -647,7 +648,7 @@ export const PORT_TABLE = {
   },
   'decks-practice': { offset: 152, count: 1, spec: 'decks-practice.spec.ts', what: 'hub' },
   'decks-handout': { offset: 153, count: 1, spec: 'decks-handout.spec.ts', what: 'hub' },
-  sections: { offset: 42, count: 2, spec: 'sections.spec.ts', what: '0 set up and run, 1 old playlists' },
+  sections: { offset: 42, count: 2, spec: 'sections.spec.ts', what: '0 set up and run, 1 old plans' },
   triggers: { offset: 44, count: 6, spec: 'triggers.spec.ts', what: 'hub per test' },
   'pro7-sections': { offset: 72, count: 1, spec: 'pro7-sections.spec.ts', what: 'hub' },
   'next-background': { offset: 73, count: 1, spec: 'next-background.spec.ts', what: 'hub' },

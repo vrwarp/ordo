@@ -4,7 +4,7 @@
  * live.ack and the stripped library.delta; a live.event is refused with an ack, anything else above its cap
  * is dropped. Operate, output, stage and uncapped edit sockets run none of the new checks.
  */
-import { type Playlist, newId, type Presentation } from '@ordo/domain';
+import { type Plan, newId, type Presentation } from '@ordo/domain';
 import { APP_VERSION, ClientMessage, type LiveSummaryRes } from '@ordo/protocol';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CLIENT_MESSAGE_CAP, SERVER_MESSAGE_CAP } from '../src/caps.ts';
@@ -62,13 +62,13 @@ describe('a phone on the socket and the Live now summary', () => {
   let op: Client;
   let ph: Client;
   let p: Presentation;
-  let pl: Playlist;
+  let pl: Plan;
   beforeEach(async () => {
     hub = await startHub();
     op = await login(hub.url, OPERATE_PIN);
     ph = await phone(hub.url, OPERATE_PIN);
     p = await op.json<Presentation>('/presentations', { method: 'POST', json: song() });
-    pl = await op.json<Playlist>('/playlists', {
+    pl = await op.json<Plan>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
@@ -78,7 +78,7 @@ describe('a phone on the socket and the Live now summary', () => {
   });
 
   const goLive = async () => {
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     await op.json('/live/events', { method: 'POST', json: { k: 'next', at: Date.now() } });
   };
 
@@ -149,7 +149,7 @@ describe('a phone on the socket and the Live now summary', () => {
     const forIpad = await ipad.json<LiveSummaryRes>('/live/summary');
     // Before P0 the phone got liveLabel "Amazing grace" (the live slide's text, measured at d0f49cb).
     expect(forPhone).not.toHaveProperty('liveLabel');
-    expect(forPhone).toMatchObject({ mode: 'live', playlistName: 'Sunday', lockedPresentationIds: [p.id] });
+    expect(forPhone).toMatchObject({ mode: 'live', planName: 'Sunday', lockedPresentationIds: [p.id] });
     expect(forIpad.liveLabel).toBeTruthy();
     expect(forIpad.started).toBeDefined();
     const { liveLabel: _l, started: _s, ...rest } = forIpad;

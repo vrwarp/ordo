@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { BandSong } from './band.ts';
-import { type PlaylistBand, PdfMark, type SongPdf, ToldSong } from './schemas.ts';
-import type { Playlist } from './schemas.ts';
+import { type PlanBand, PdfMark, type SongPdf, ToldSong } from './schemas.ts';
+import type { Plan } from './schemas.ts';
 import type { SongItem } from './band.ts';
 
 /**
@@ -187,10 +187,10 @@ export type BandPlan = {
   name: string;
   serviceDate?: string;
   serviceTime?: string;
-  band?: Omit<PlaylistBand, 'maybe'>;
+  band?: Omit<PlanBand, 'maybe'>;
   items: (SongItem | { id: string; kind: 'other'; title: string })[];
 };
-export function bandPlan(p: Playlist, titleOf: (it: Playlist['items'][number]) => string | null): BandPlan {
+export function bandPlan(p: Plan, titleOf: (it: Plan['items'][number]) => string | null): BandPlan {
   const { maybe: _m, ...band } = p.band ?? {};
   return {
     id: p.id,

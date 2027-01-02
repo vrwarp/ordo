@@ -1,9 +1,9 @@
-/** design/16: the stage timers that come with playlist items. */
+/** design/16: the stage timers that come with plan items. */
 import {
   type LiveEvent,
   type LiveState,
-  type PlaylistItem,
-  type ResolvedPlaylist,
+  type PlanItem,
+  type ResolvedPlan,
   type StageTimerSpec,
   stageTimerView,
 } from '@ordo/domain';
@@ -28,11 +28,11 @@ const item = (id: string, stageTimer?: StageTimerSpec, more: object = {}) =>
     presentationId: id,
     ...(stageTimer ? { stageTimer } : {}),
     ...more,
-  }) as PlaylistItem;
-const header = (id: string) => ({ id, kind: 'header', title: id }) as PlaylistItem;
-const resolved = (items: PlaylistItem[], hidden: string[] = []) =>
+  }) as PlanItem;
+const header = (id: string) => ({ id, kind: 'header', title: id }) as PlanItem;
+const resolved = (items: PlanItem[], hidden: string[] = []) =>
   ({
-    playlist: { id: 'P', rev: 1, name: 'P', items },
+    plan: { id: 'P', rev: 1, name: 'P', items },
     presentations: Object.fromEntries(
       items
         .filter((x) => x.kind === 'presentation')
@@ -48,10 +48,10 @@ const resolved = (items: PlaylistItem[], hidden: string[] = []) =>
     fonts: [],
     looks: [],
     manifestId: 'm',
-  }) as unknown as ResolvedPlaylist;
+  }) as unknown as ResolvedPlan;
 
 /** Each deck has three slides: cues 0-2, 3-5 and so on. */
-const live = (items: PlaylistItem[], hidden?: string[]) =>
+const live = (items: PlanItem[], hidden?: string[]) =>
   reduce(initialState(), { k: 'goLive', resolved: resolved(items, hidden) } as LiveEvent);
 const run = (s: LiveState, ...es: LiveEvent[]): LiveState =>
   es.reduce((x, e) => {
@@ -142,7 +142,7 @@ describe('a stage timer on an item', () => {
   });
 
   it('Update show changes its length where it counts, and brings one to the item on the screens', () => {
-    const update = (s: LiveState, items: PlaylistItem[], min: number) =>
+    const update = (s: LiveState, items: PlanItem[], min: number) =>
       run(s, {
         k: 'goLive',
         keep: true,

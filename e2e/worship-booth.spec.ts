@@ -27,10 +27,10 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(() => w?.stop());
 
 const open = async (page: Page, plan: Plan) => {
-  await page.goto(`${w.url}/#/playlists/${plan.id}`);
-  await expect(page.getByLabel('Playlist name')).toHaveValue(plan.name);
+  await page.goto(`${w.url}/#/plans/${plan.id}`);
+  await expect(page.getByLabel('Plan name')).toHaveValue(plan.name);
 };
-const row = (page: Page, title: string) => page.locator('[data-playlist-item]', { hasText: title });
+const row = (page: Page, title: string) => page.locator('[data-plan-item]', { hasText: title });
 const saved = (page: Page) => expect(page.locator('.pl-rundown-head')).toContainText('Saved');
 const forBand = async (page: Page, title: string) => {
   await row(page, title).click();
@@ -48,7 +48,7 @@ const key = async (page: Page, k: string) => {
 };
 /** The plan as it was before the last change, from its history. */
 const restore = async (page: Page) => {
-  await page.getByRole('button', { name: 'Playlist actions' }).click();
+  await page.getByRole('button', { name: 'Plan actions' }).click();
   await page.getByRole('menuitem', { name: 'Version history…' }).click();
   const list = page.locator('[data-plan-history]');
   await list.locator('li > button').nth(1).click();
@@ -64,7 +64,7 @@ test('W1 A plan is made: what was not played, the wrong Sunday, no connection', 
   const plan = await w.plan('Next Sunday', ['well', 'grace'], { serviceDate: dayOf(6) });
   await open(grace, plan);
   await step('W1.c', 'planned last week and skipped: it was not played', async () => {
-    await grace.locator('[data-add-to-playlist]').click();
+    await grace.locator('[data-add-to-plan]').click();
     const add = grace.locator('[data-add-popover]');
     await expect(add.locator('.vrow', { hasText: 'Come, Thou Fount' }).first()).toBeVisible();
     await expect(add.locator('.vrow', { hasText: 'Come, Thou Fount' }).first()).not.toContainText(
@@ -95,8 +95,8 @@ test('W1 A plan is made: what was not played, the wrong Sunday, no connection', 
     await expect
       .poll(
         async () =>
-          (await w.ask<{ items: { band?: { key?: string } }[] }>(w.admin, 'GET', `playlists/${plan.id}`))
-            .items[1]?.band?.key,
+          (await w.ask<{ items: { band?: { key?: string } }[] }>(w.admin, 'GET', `plans/${plan.id}`)).items[1]
+            ?.band?.key,
       )
       .toBe('A');
   });
@@ -115,7 +115,7 @@ test('W5 Two people want something else of one song; W32.i', async ({ browser })
     const his = new Promise<void>((ok) => {
       go = ok;
     });
-    await grace.route('**/playlists/*', async (r) => {
+    await grace.route('**/plans/*', async (r) => {
       if (r.request().method() === 'PUT') await his;
       await r.continue();
     });
@@ -128,7 +128,7 @@ test('W5 Two people want something else of one song; W32.i', async ({ browser })
     go();
     const told = grace.locator('.toast', { hasText: 'you set the key' });
     await expect(told).toContainText('It Is Well: you set the key to “B”, and somebody else to “C”');
-    await grace.unroute('**/playlists/*');
+    await grace.unroute('**/plans/*');
     await expect(line(grace, 'It Is Well')).toContainText('C (usually D)');
     await shot(grace, 'W5.a');
     await told.getByRole('button', { name: 'Take mine' }).click();
@@ -222,7 +222,7 @@ test('W3 Words are changed under the chords; W4 a song in two keys', async ({ br
         items: undefined,
       })
       .catch(() => undefined);
-    const plan = await w.ask<Plan>(w.admin, 'POST', 'playlists', {
+    const plan = await w.ask<Plan>(w.admin, 'POST', 'plans', {
       name: 'Up in the middle',
       serviceDate: dayOf(4),
       items: [{ id: 'up-1', kind: 'presentation', presentationId: song.id }],
@@ -263,7 +263,7 @@ test('W4 A PDF in one key only; W36 nobody marked it, another one replaces it; W
     await shot(grace, 'W4.a');
   });
   await step('W6.a', 'a day before, and not marked ready: it is said above the plans', async () => {
-    await grace.goto(`${w.url}/#/playlists`);
+    await grace.goto(`${w.url}/#/plans`);
     await expect(grace.locator('[data-late-ready="PDF"]')).toContainText('not marked ready for the band');
     await shot(grace, 'W6.a');
   });
@@ -304,7 +304,7 @@ test('W33 It is offered again; W34 what counts as played', async ({ browser }) =
     await shot(grace, 'W33.c');
   });
   await step('W34.d', 'older than a year is there as well, and it says how far back it goes', async () => {
-    await grace.goto(`${w.url}/#/playlists`);
+    await grace.goto(`${w.url}/#/plans`);
     await grace
       .getByRole('button', { name: /Past services/ })
       .first()

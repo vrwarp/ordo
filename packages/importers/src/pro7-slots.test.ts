@@ -45,7 +45,7 @@ function run(items: Record<string, unknown>[]) {
     { keep: true, headers: true },
   );
   const title = new Map(r.presentations.map((p) => [p.id, p.title]));
-  const raw = r.playlists[0]!.items;
+  const raw = r.plans[0]!.items;
   return {
     r,
     raw,

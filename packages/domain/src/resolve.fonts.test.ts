@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GENERAL, DEFAULT_LOOKS, SCRIPT_FALLBACK_FONTS } from './defaults.ts';
-import { type GoLiveInputs, localDigest, resolvePlaylist } from './goLive.ts';
+import { type GoLiveInputs, localDigest, resolvePlan } from './goLive.ts';
 import { parseLyrics, songFromParsed } from './lyrics.ts';
 import {
   fallbackFontScripts,
@@ -39,21 +39,21 @@ const LIBRARY: Font[] = [
 ];
 
 function goLive(...presentations: Presentation[]) {
-  const playlist = {
+  const plan = {
     id: 'pl',
     rev: 1,
     name: 'Sunday',
     items: presentations.map((p, i) => ({ id: `i${i}`, kind: 'presentation', presentationId: p.id })),
   };
   const inputs: GoLiveInputs = {
-    playlist,
+    plan,
     presentation: (id) => presentations.find((p) => p.id === id),
     media: () => undefined,
     fonts: () => LIBRARY,
     looks: DEFAULT_LOOKS,
     general: DEFAULT_GENERAL,
   };
-  return resolvePlaylist(inputs, 'pl', { digest: localDigest });
+  return resolvePlan(inputs, 'pl', { digest: localDigest });
 }
 
 describe('script fallback fonts by text scan (design/27 §10)', () => {

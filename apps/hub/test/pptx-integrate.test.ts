@@ -549,7 +549,7 @@ describe('a deck with a hidden slide (design/27 §4, §15 M3 exit)', () => {
     saved.push({ name: 'hidden slide', p });
 
     // Live (design/27 §9): Next skips the hidden slide, a click (a GO with its index) shows it.
-    const pl = hub.lib.playlists.insert({
+    const pl = hub.lib.plans.insert({
       id: newId(),
       rev: 1,
       name: 'Hidden',
@@ -558,7 +558,7 @@ describe('a deck with a hidden slide (design/27 §4, §15 M3 exit)', () => {
     const live = hub.live;
     const shows = () => live.state.layers.slide.content?.slideId;
     try {
-      live.submit({ k: 'goLive', playlistId: pl.id }, { role: 'operate' });
+      live.submit({ k: 'goLive', planId: pl.id }, { role: 'operate' });
       expect(live.state.cues.map((c) => c.hidden ?? false)).toEqual([false, true, false, false]);
       expect(live.state.armed).toBe(0);
       live.submit({ k: 'next', at: Date.now() }, { role: 'operate' });

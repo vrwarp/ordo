@@ -532,7 +532,7 @@ describe('HubConnection holds the resolved copy (live-by-ref)', () => {
     vi.useRealTimers();
   });
 
-  const copy = (name = 'a') => ({ playlist: { id: 'pl', name }, presentations: {} });
+  const copy = (name = 'a') => ({ plan: { id: 'pl', name }, presentations: {} });
   const whole = (resolvedId: string, resolved: unknown, seq = 3) => ({
     t: 'live.state',
     v: 1,

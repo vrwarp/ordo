@@ -15,14 +15,14 @@ import { apiIn, openBooth } from './roomshelpers.ts';
 closeContextsAfterEach(test);
 
 /*
- * ProPresenter files imported again while ordo is in use, and playlists in folders: the journeys J1 to J14 of design/40
- * §3 (J11, on a phone, is phone/playlist-folders.spec.ts). What a service shows is read from the stage screen. The songs
- * are in the public domain and the playlists are made up. SHOTS=<folder> keeps the pictures of the walkthrough.
+ * ProPresenter files imported again while ordo is in use, and plans in folders: the journeys J1 to J14 of design/40
+ * §3 (J11, on a phone, is phone/plan-folders.spec.ts). What a service shows is read from the stage screen. The songs
+ * are in the public domain and the plans are made up. SHOTS=<folder> keeps the pictures of the walkthrough.
  */
 
 const FILE = 'input[type=file][accept*=".proplaylist"]';
 type Item = { id: string; kind: string; presentationId?: string; [k: string]: unknown };
-type Playlist = {
+type Plan = {
   id: string;
   name: string;
   serviceDate?: string;
@@ -129,14 +129,14 @@ async function bring(
   return card.locator('[data-import-again] li').allTextContents();
 }
 
-const playlists = () => json<Playlist[]>(api.get('playlists'));
-const playlist = async (name: string) => (await playlists()).find((p) => p.name === name)!;
+const plans = () => json<Plan[]>(api.get('plans'));
+const plan = async (name: string) => (await plans()).find((p) => p.name === name)!;
 const deck = async (title: string) =>
   (await json<Deck[]>(api.get('presentations'))).find((p) => p.title === title)!;
 const save = <T>(path: string, data: unknown) => json<T>(api.put(path, { data }));
 const make = (name: string, items: object[], more: object = {}) =>
-  json<Playlist>(
-    api.post('playlists', { data: { name, items: items.map((x, i) => ({ id: `i${i}`, ...x })), ...more } }),
+  json<Plan>(
+    api.post('plans', { data: { name, items: items.map((x, i) => ({ id: `i${i}`, ...x })), ...more } }),
   );
 
 /** The stage screen, which shows the words that are on now. */
@@ -156,7 +156,7 @@ async function stage(browser: Browser): Promise<Page> {
 const next = () => json(api.post('actions', { data: { id: 'next' } }));
 const event = (e: object) =>
   json(api.post('live/events', { data: { id: `e-${Date.now()}-${Math.random()}`, event: e } }));
-const begin = async (name: string) => event({ k: 'goLive', playlistId: (await playlist(name)).id });
+const begin = async (name: string) => event({ k: 'goLive', planId: (await plan(name)).id });
 const end = () => event({ k: 'endService', at: Date.now() });
 async function sees(on: Page, lines: readonly string[]): Promise<void> {
   for (const l of lines) {
@@ -164,7 +164,7 @@ async function sees(on: Page, lines: readonly string[]): Promise<void> {
     await expect(on.locator('.current')).toContainText(l);
   }
 }
-/** A service of this playlist shows these slides, in this order. */
+/** A service of this plan shows these slides, in this order. */
 async function sings(on: Page, name: string, lines: readonly string[]): Promise<void> {
   await begin(name);
   await sees(on, lines);
@@ -219,9 +219,9 @@ test('J2: a song added in ProPresenter comes in, and Friday’s work in ordo sta
   await start(1);
   const page = await booth(browser);
   await bring(page, [list('Sunday', GRACE, SERMON)], undefined);
-  const was = await playlist('Sunday');
+  const was = await plan('Sunday');
   const sermon = await deck('Sermon: Psalm 23');
-  await save(`playlists/${was.id}`, {
+  await save(`plans/${was.id}`, {
     ...was,
     serviceDate: day(2),
     items: [
@@ -230,14 +230,14 @@ test('J2: a song added in ProPresenter comes in, and Friday’s work in ordo sta
       { ...was.items[1]!, hiddenSlides: [sermon.sections[0]!.slides[0]!.id] },
     ],
   });
-  await go(page, `#/playlists/${was.id}`);
+  await go(page, `#/plans/${was.id}`);
   await expect(page.locator('.page')).toContainText('Sermon: Psalm 23');
   await shot(page, 'j02-friday');
   await bring(page, [list('Sunday', GRACE, FOUNT, SERMON)], undefined);
-  await go(page, `#/playlists/${was.id}`);
+  await go(page, `#/plans/${was.id}`);
   await expect(page.locator('.page')).toContainText('Come, Thou Fount');
   await shot(page, 'j02-saturday');
-  const now = await playlist('Sunday');
+  const now = await plan('Sunday');
   expect(now.serviceDate).toBe(day(2));
   expect(now.items.map((i) => i.kind)).toEqual(['timer', ...Array(3).fill('presentation')]);
   expect(now.items[3]!.hiddenSlides).toHaveLength(1);
@@ -267,7 +267,7 @@ test('J3, J4: a correction made in ordo stays, and one made in ProPresenter gets
   await bring(page, fixed, 'Keep both');
   await sings(on, 'January', ['Amazing grase!']);
   await sings(on, 'February', ['Amazing grace!']);
-  await go(page, `#/playlists/${(await playlist('February')).id}`);
+  await go(page, `#/plans/${(await plan('February')).id}`);
   await expect(page.locator('.page')).toContainText('Amazing Grace');
   await shot(page, 'j04-keep');
   expect(await bring(page, fixed, 'Overwrite')).toEqual([
@@ -321,10 +321,10 @@ const YEARS: Pro7Folder[] = [
   },
   { id: 'Y25', name: '2025', in: [list('20250105', GRACE), list('20250112', DOXOLOGY)] },
 ];
-const side = (page: Page) => page.locator('[data-playlists-browser]');
-const folder = (page: Page, name: string) => page.locator(`[data-playlist-folder="${name}"]`);
+const side = (page: Page) => page.locator('[data-plans-browser]');
+const folder = (page: Page, name: string) => page.locator(`[data-plan-folder="${name}"]`);
 
-test('J6, J7, J8: what comes next is on top, and years of playlists are in folders', async ({ browser }) => {
+test('J6, J7, J8: what comes next is on top, and years of plans are in folders', async ({ browser }) => {
   test.setTimeout(180_000);
   await start(4);
   const page = await booth(browser);
@@ -337,9 +337,9 @@ test('J6, J7, J8: what comes next is on top, and years of playlists are in folde
     await make(name, songs, { serviceDate: day(3) });
 
   // J6: the services to come, then two closed folders and nothing else.
-  await go(page, '#/playlists');
+  await go(page, '#/plans');
   await expect(folder(page, '2024')).toHaveAttribute('aria-expanded', 'false');
-  await expect(side(page).locator('[data-playlist-card]')).toHaveCount(3);
+  await expect(side(page).locator('[data-plan-card]')).toHaveCount(3);
   await expect(page.getByText('20240107', { exact: true })).toHaveCount(0);
   await shot(page, 'j06-morning');
 
@@ -354,28 +354,28 @@ test('J6, J7, J8: what comes next is on top, and years of playlists are in folde
   await page.getByRole('dialog').getByRole('textbox').fill('Youth');
   await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
   await expect(folder(page, 'Youth')).toBeVisible();
-  await side(page).locator('[data-playlist-card]', { hasText: 'Youth night' }).click({ button: 'right' });
+  await side(page).locator('[data-plan-card]', { hasText: 'Youth night' }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Move to folder…' }).click();
   await page.getByRole('dialog').getByRole('combobox').selectOption({ label: 'Youth' });
   await page.getByRole('dialog').getByRole('button', { name: 'Move' }).click();
   await expect(
-    side(page).locator('[data-playlist-card]', { hasText: 'Youth night' }).locator('.pl-where'),
+    side(page).locator('[data-plan-card]', { hasText: 'Youth night' }).locator('.pl-where'),
   ).toHaveText('Youth');
   await expect(
-    side(page).locator('[data-playlist-card]', { hasText: 'English 9:30' }).locator('.pl-where'),
+    side(page).locator('[data-plan-card]', { hasText: 'English 9:30' }).locator('.pl-where'),
   ).toHaveCount(0);
   await shot(page, 'j08-ministries');
 
   // Dragged into a folder, and out of it again.
-  await side(page).locator('[data-playlist-card]', { hasText: 'Chinese 11:00' }).dragTo(folder(page, '2025'));
+  await side(page).locator('[data-plan-card]', { hasText: 'Chinese 11:00' }).dragTo(folder(page, '2025'));
   await expect(
-    side(page).locator('[data-playlist-card]', { hasText: 'Chinese 11:00' }).locator('.pl-where'),
+    side(page).locator('[data-plan-card]', { hasText: 'Chinese 11:00' }).locator('.pl-where'),
   ).toHaveText('2025');
   await side(page)
-    .locator('[data-playlist-card]', { hasText: 'Chinese 11:00' })
+    .locator('[data-plan-card]', { hasText: 'Chinese 11:00' })
     .dragTo(page.locator('.pl-folders .pl-browser-group-head'));
   await expect(
-    side(page).locator('[data-playlist-card]', { hasText: 'Chinese 11:00' }).locator('.pl-where'),
+    side(page).locator('[data-plan-card]', { hasText: 'Chinese 11:00' }).locator('.pl-where'),
   ).toHaveCount(0);
 
   // J7: Easter again: two clicks to it, and its duplicate is for another year.
@@ -383,16 +383,16 @@ test('J6, J7, J8: what comes next is on top, and years of playlists are in folde
   await folder(page, 'Easter').click();
   await folder(page, '2025').click();
   await shot(page, 'j07-easter');
-  await side(page).locator('[data-playlist-card]', { hasText: '20240331 Easter' }).click({ button: 'right' });
+  await side(page).locator('[data-plan-card]', { hasText: '20240331 Easter' }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Duplicate' }).click();
-  await expect.poll(async () => (await playlists()).length).toBe(10);
-  const copy = (await playlists()).find((p) => !p.id.startsWith('pro7-') && p.items.length > 0)!;
+  await expect.poll(async () => (await plans()).length).toBe(10);
+  const copy = (await plans()).find((p) => !p.id.startsWith('pro7-') && p.items.length > 0)!;
   expect(copy.folderId).toBeUndefined();
   // It opens by itself: not after the list below has been opened.
-  await expect(page.getByLabel('Playlist name')).toHaveValue('20240331 Easter copy');
+  await expect(page.getByLabel('Plan name')).toHaveValue('20240331 Easter copy');
 
   // What was opened is open after a reload.
-  await go(page, '#/playlists');
+  await go(page, '#/plans');
   await page.reload();
   await expect(folder(page, 'Easter')).toHaveAttribute('aria-expanded', 'true');
 
@@ -410,8 +410,8 @@ test('J6, J7, J8: what comes next is on top, and years of playlists are in folde
   await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(folder(page, '2024')).toHaveCount(0);
   await expect(folder(page, 'Easter')).toBeVisible();
-  await expect(side(page).locator('[data-playlist-card]', { hasText: '20240107' })).toBeVisible();
-  expect((await playlists()).length).toBe(10);
+  await expect(side(page).locator('[data-plan-card]', { hasText: '20240107' })).toBeVisible();
+  expect((await plans()).length).toBe(10);
 });
 
 test('J9, J10: one year after the other, and a song that two teams sing in two ways', async ({ browser }) => {
@@ -441,7 +441,7 @@ test('J9, J10: one year after the other, and a song that two teams sing in two w
   await sings(on, '20250105', ['sweet the sound', 'taught my heart']);
   const song = await deck('Amazing Grace');
   expect(song.arrangements).toHaveLength(3);
-  await go(page, `#/playlists/${(await playlist('Youth night')).id}`);
+  await go(page, `#/plans/${(await plan('Youth night')).id}`);
   await expect(page.locator('.page')).toContainText('Amazing Grace');
   await shot(page, 'j10-youth');
 });
@@ -452,9 +452,9 @@ test('J14: a church without folders sees the list it always had', async ({ brows
   const page = await booth(browser);
   await bring(page, [list('20240107', GRACE)], undefined);
   await make('Next Sunday', [], { serviceDate: day(3) });
-  await go(page, '#/playlists');
-  await expect(side(page).locator('[data-playlist-card]')).toHaveCount(2);
-  await expect(page.locator('.pl-folders, [data-playlist-folder], .pl-where')).toHaveCount(0);
+  await go(page, '#/plans');
+  await expect(side(page).locator('[data-plan-card]')).toHaveCount(2);
+  await expect(page.locator('.pl-folders, [data-plan-folder], .pl-where')).toHaveCount(0);
   await shot(page, 'j14-none');
 });
 
@@ -493,14 +493,14 @@ test('J12: a speaker in Decks is sent nothing of the folders', async ({ browser 
     expect((await as(ruth, 'booth', 'POST', 'invitations', invited)).status).toBeLessThan(300);
     const decks = await open(maria, 'decks');
     await expect(decks.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
-    const made = await as(ruth, 'booth', 'POST', 'playlist-folders', { name: 'Budget meetings' });
+    const made = await as(ruth, 'booth', 'POST', 'plan-folders', { name: 'Budget meetings' });
     expect(made.status).toBe(201);
     expect((await as(ruth, 'booth', 'GET', 'library/snapshot')).text).toContain('Budget meetings');
     const sent = await as(decks, 'decks', 'GET', 'library/snapshot');
     expect(sent.status).toBe(200);
     expect(sent.text).not.toContain('Budget meetings');
-    expect(sent.text).not.toContain('playlistFolders');
-    expect((await as(decks, 'decks', 'GET', 'playlist-folders')).status).toBe(403);
+    expect(sent.text).not.toContain('planFolders');
+    expect((await as(decks, 'decks', 'GET', 'plan-folders')).status).toBe(403);
     await decks.reload();
     await expect(decks.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
     await expect(decks.getByText('Budget meetings')).toHaveCount(0);

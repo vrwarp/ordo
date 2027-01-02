@@ -13,7 +13,7 @@ const NOT_LIVE = { live: false, armed: false };
 const time = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
-const NOUN = { presentation: 'Presentation', playlist: 'Playlist', media: 'Picture or video', font: 'Font' };
+const NOUN = { presentation: 'Presentation', plan: 'Plan', media: 'Picture or video', font: 'Font' };
 const whatOf = (w: WaitingItem): string =>
   w.kind === 'fixes'
     ? 'Changed during a service'

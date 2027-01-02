@@ -3,13 +3,13 @@ import {
   type LiveState,
   DEGRADED_MAX,
   quarantinePresentation,
-  validatePlaylist,
+  validatePlan,
   type Degraded as DomainDegraded,
-  type ResolvedPlaylist,
-  resolvePlaylist,
+  type ResolvedPlan,
+  resolvePlan,
   GoLiveRejection,
   type Take,
-  type Playlist,
+  type Plan,
   partOf,
   withTaken,
   resolvedSizeRefusal,
@@ -58,7 +58,7 @@ export type DeltaListener = (d: {
 export type StateListener = (state: LiveState) => void;
 
 export { AT_FUTURE_MS, AT_PAST_MS, AT_REPLACE_MS } from '@ordo/live-core';
-export { DEGRADED_MAX, quarantinePresentation, validatePlaylist };
+export { DEGRADED_MAX, quarantinePresentation, validatePlan };
 export type Degraded = DomainDegraded;
 
 /** Hub-authoritative live state: resolve, reduce, journal, snapshot, broadcast. */
@@ -101,7 +101,7 @@ export class LiveService {
   private goLiveChain: Promise<unknown> = Promise.resolve();
   /** Bumped by End service: a goLive sent before it and still being prepared is not applied after it. */
   private goLiveGen = 0;
-  /** Playlists of goLives sent and not yet applied or refused, by count. */
+  /** Plans of goLives sent and not yet applied or refused, by count. */
   private pendingGoLives = new Map<string, number>();
   /** goLives of the in-process source waiting for their picture keys (`LiveSource.ready`). */
   private readyWaits = 0;
@@ -116,7 +116,7 @@ export class LiveService {
   /** Who started the service, and changes of ended ones on their way into the library. */
   readonly aside: LiveAside;
   /** The copy as it went live; unknown after a restart. `state.resolved` has what was changed since. */
-  private wentLive?: ResolvedPlaylist;
+  private wentLive?: ResolvedPlan;
   private db: DB;
   private source: LiveSource;
   private log: Logger;
@@ -282,11 +282,11 @@ export class LiveService {
     }
   }
 
-  /** Playlist, presentations, media and fonts currently frozen in the live session (edit locks). */
-  locks(): { playlistId?: string; presentations: Set<string>; media: Set<string>; fonts: Set<string> } {
+  /** Plan, presentations, media and fonts currently frozen in the live session (edit locks). */
+  locks(): { planId?: string; presentations: Set<string>; media: Set<string>; fonts: Set<string> } {
     const r = this.state.mode === 'live' ? this.state.resolved : undefined;
     return {
-      playlistId: r?.playlist.id,
+      planId: r?.plan.id,
       presentations: new Set(Object.keys(r?.presentations ?? {})),
       media: new Set(Object.keys(r?.media ?? {})),
       // The faces the frozen copy draws with (goLive keeps the families its slides and looks name): a font
@@ -296,15 +296,15 @@ export class LiveService {
   }
 
   /**
-   * Resolve a playlist into the frozen copy a goLive carries, on this loop: the in-process source only (a
+   * Resolve a plan into the frozen copy a goLive carries, on this loop: the in-process source only (a
    * remote source's goLive is prepared in golive-worker.ts, `prepare`). Every presentation is validated
    * against the schema; what fails is quarantined (design/25) and listed in `degraded`, and the service still
    * goes live. Missing presentations, media that is not ready and a service past GOLIVE_MAX_BYTES (W58) still
    * refuse the goLive. Throws LiveRejection.
    */
-  resolve(playlistId: string, given?: GoLiveInputs): ResolvedPlaylist {
+  resolve(planId: string, given?: GoLiveInputs): ResolvedPlan {
     try {
-      return resolvePlaylist(given ?? this.source.goLiveInputs(playlistId), playlistId, {
+      return resolvePlan(given ?? this.source.goLiveInputs(planId), planId, {
         ...this.prep.pictures,
         digest: manifestDigest,
         warn: (message, detail) => this.log.warn(detail ?? {}, message),
@@ -328,16 +328,16 @@ export class LiveService {
     return this.source.settings().surfaces.messagePresets ?? [];
   }
 
-  /** What `take` needs of the library, as a playlist: only while this playlist is the one that runs. */
-  private partFor(playlistId: string, take: Take): Playlist {
+  /** What `take` needs of the library, as a plan: only while this plan is the one that runs. */
+  private partFor(planId: string, take: Take): Plan {
     const running = this.state.mode === 'live' ? this.state.resolved : undefined;
-    if (running?.playlist.id !== playlistId) throw new LiveRejection('This service is not running any more.');
-    return partOf(running.playlist, take);
+    if (running?.plan.id !== planId) throw new LiveRejection('This service is not running any more.');
+    return partOf(running.plan, take);
   }
 
   /** The running copy, as it is by now, with what `take` brings (`withTaken`): the event every screen gets. */
-  private takeEvent(playlistId: string, take: Take, part: ResolvedPlaylist): LiveEvent {
-    this.partFor(playlistId, take);
+  private takeEvent(planId: string, take: Take, part: ResolvedPlan): LiveEvent {
+    this.partFor(planId, take);
     const now = settleTextEdits(this.state, true);
     try {
       const resolved = withTaken(now.resolved!, part, take, {
@@ -353,20 +353,20 @@ export class LiveService {
       throw e;
     }
   }
-  private taking?: ResolvedPlaylist;
+  private taking?: ResolvedPlan;
 
   /** `take` prepared beside the running service, as a goLive is (a remote source). */
-  private async takePrepared(playlistId: string, take: Take, origin: Origin): Promise<number> {
-    const part = this.partFor(playlistId, take);
+  private async takePrepared(planId: string, take: Take, origin: Origin): Promise<number> {
+    const part = this.partFor(planId, take);
     const bundle = await this.source.part!(part);
-    const r = await this.prep.asOfNow(playlistId, await this.prep.check(playlistId, bundle, false));
+    const r = await this.prep.asOfNow(planId, await this.prep.check(planId, bundle, false));
     if (!r.ok) throw new LiveRejection(r.reason);
     return this.enqueue(() => {
       const size = resolvedSizeRefusal(
         (this.rows.resolvedCopy()?.json.byteLength ?? 0) + r.buffer.byteLength,
       );
       if (size) throw new LiveRejection(size);
-      const event = this.takeEvent(playlistId, take, readCopy(r.buffer, r.deckSpans));
+      const event = this.takeEvent(planId, take, readCopy(r.buffer, r.deckSpans));
       return this.apply(event, origin.id, undefined, 'who' in origin ? origin.who : undefined);
     });
   }
@@ -382,14 +382,14 @@ export class LiveService {
       return cmd;
     }
     if (cmd.k === 'goLive') {
-      if (!('playlistId' in cmd) || 'resolved' in cmd)
-        throw new LiveRejection('goLive must carry only playlistId; the hub resolves it');
+      if (!('planId' in cmd) || 'resolved' in cmd)
+        throw new LiveRejection('goLive must carry only planId; the hub resolves it');
       if (cmd.take) {
-        const part = this.source.partInputs?.(this.partFor(cmd.playlistId, cmd.take));
-        return this.takeEvent(cmd.playlistId, cmd.take, this.resolve(cmd.playlistId, part));
+        const part = this.source.partInputs?.(this.partFor(cmd.planId, cmd.take));
+        return this.takeEvent(cmd.planId, cmd.take, this.resolve(cmd.planId, part));
       }
-      this.refuseOther(cmd.playlistId, cmd.replaces);
-      return { k: 'goLive', resolved: this.resolve(cmd.playlistId) };
+      this.refuseOther(cmd.planId, cmd.replaces);
+      return { k: 'goLive', resolved: this.resolve(cmd.planId) };
     }
     if (origin.role === 'operate') return this.clampAt(cmd as LiveEvent);
     return cmd as LiveEvent;
@@ -420,10 +420,10 @@ export class LiveService {
     );
   }
 
-  /** One playlist never takes another's place by accident, however close together two people press Go live. */
-  private refuseOther(playlistId: string, replaces: string | undefined): void {
-    const running = this.state.mode === 'live' ? this.state.resolved?.playlist : undefined;
-    if (!running || running.id === playlistId || running.id === replaces) return;
+  /** One plan never takes another's place by accident, however close together two people press Go live. */
+  private refuseOther(planId: string, replaces: string | undefined): void {
+    const running = this.state.mode === 'live' ? this.state.resolved?.plan : undefined;
+    if (!running || running.id === planId || running.id === replaces) return;
     throw new LiveRejection(`“${running.name}” is live. End that service first.`);
   }
 
@@ -486,7 +486,7 @@ export class LiveService {
     const id = newId();
     this.aside.setStarted({
       id,
-      playlistId: r.playlist.id,
+      planId: r.plan.id,
       ...(at === undefined ? {} : { at }),
       ...(who ? { who: by } : {}),
     });
@@ -497,7 +497,7 @@ export class LiveService {
         room: this.opts.room ?? 'main',
         at: at ?? this.now(),
         ...(who ? { by: nameOf(who) } : {}),
-        playlist: { id: r.playlist.id, rev: r.playlist.rev, name: r.playlist.name.slice(0, 500) },
+        plan: { id: r.plan.id, rev: r.plan.rev, name: r.plan.name.slice(0, 500) },
         ...(named ?? namedIn(r, copyJson(r).toString('utf8'))),
       });
     } catch (e) {
@@ -509,24 +509,24 @@ export class LiveService {
    * What was changed in the running service goes into the library now, because another room goes live with some of the same
    * (design/39 S2), in the name of whoever changed it last. From then on it is the version the library made that is changed.
    */
-  async saveNow(of: { playlistId: string; decks: readonly string[] }): Promise<void> {
+  async saveNow(of: { planId: string; decks: readonly string[] }): Promise<void> {
     const now = this.state.mode === 'live' ? settleTextEdits(this.state, true).resolved : undefined;
     const who = this.changedBy;
     if (!now || !who || !this.source.saveFixes) return;
     const all = this.fixesOf(now);
     const wanted = new Set(of.decks);
     const decks = all?.decks.filter((d) => wanted.has(d.id)) ?? [];
-    const playlist = now.playlist.id === of.playlistId ? all?.playlist : undefined;
-    if (!playlist && !decks.length) return;
+    const plan = now.plan.id === of.planId ? all?.plan : undefined;
+    if (!plan && !decks.length) return;
     const service = this.aside.started?.id;
     const saved = await this.source.saveFixes({
       ...(service ? { service } : {}),
-      fixes: { ...(playlist ? { playlist } : {}), decks },
+      fixes: { ...(plan ? { plan } : {}), decks },
       viewer: who.viewer,
       savedBy: who.savedBy,
     });
     if (this.aside.started?.id !== service) return;
-    if (saved.playlist !== undefined) this.saved.playlist = { was: now.playlist, rev: saved.playlist };
+    if (saved.plan !== undefined) this.saved.plan = { was: now.plan, rev: saved.plan };
     for (const [id, rev] of Object.entries(saved.decks ?? {})) {
       const was = now.presentations[id];
       if (was) this.saved.decks.set(id, { was, rev });
@@ -534,25 +534,23 @@ export class LiveService {
   }
   private changedBy?: Who;
   private saved: {
-    playlist?: { was: Playlist; rev: number };
+    plan?: { was: Plan; rev: number };
     decks: Map<string, { was: Presentation; rev: number }>;
   } = { decks: new Map() };
 
   /** What was changed in the service since it went live, or since it was last saved. */
-  private fixesOf(now: ResolvedPlaylist): LiveFixes | undefined {
+  private fixesOf(now: ResolvedPlan): LiveFixes | undefined {
     const was = this.wentLive;
-    const { playlist, decks } = this.saved;
+    const { plan, decks } = this.saved;
     const fixes = liveFixesOf(now, {
-      playlist: playlist?.was ?? was?.playlist,
+      plan: plan?.was ?? was?.plan,
       rehearsal: !!this.state.rehearsal,
       deck: (id) => decks.get(id)?.was ?? was?.presentations[id],
       untouched: (id) => !decks.has(id) && !!was && sameDeck(now.presentations, was.presentations, id),
     });
     return (
       fixes && {
-        ...(fixes.playlist
-          ? { playlist: playlist ? { ...fixes.playlist, rev: playlist.rev } : fixes.playlist }
-          : {}),
+        ...(fixes.plan ? { plan: plan ? { ...fixes.plan, rev: plan.rev } : fixes.plan } : {}),
         decks: fixes.decks.map((d) => ({ ...d, rev: decks.get(d.id)?.rev ?? d.rev })),
       }
     );
@@ -573,7 +571,7 @@ export class LiveService {
       id,
       at: this.now(),
       ...(who ? { by: nameOf(who) } : {}),
-      band: bandRecordOf(this.state, this.saved.playlist?.was ?? this.wentLive?.playlist),
+      band: bandRecordOf(this.state, this.saved.plan?.was ?? this.wentLive?.plan),
     });
   }
 
@@ -582,53 +580,49 @@ export class LiveService {
    * (design/29 §2.3 M8): fetched and checked beside the running service, so GO, Next and Clear sent meanwhile
    * apply to the running service at once; the goLive then applies with one parse of the prepared copy.
    * goLives keep their order among themselves. The operator sends goLive once POST /live/prepare reports it
-   * ready, so a `next` it sends after Go live still applies to the new playlist. End service keeps its place
+   * ready, so a `next` it sends after Go live still applies to the new plan. End service keeps its place
    * after a goLive still being prepared: that goLive is cancelled (its fetch abandoned) and refused with
    * GOLIVE_ENDED_REASON, so the screens never go live again after the operator ended the service.
    */
   submitQueued(cmd: LiveCommand | LiveEvent, origin: Origin): Promise<number> {
     const trusted = origin.role === 'operate' || origin.role === 'system';
-    if (cmd.k === 'goLive' && 'playlistId' in cmd && cmd.take && this.source.part && trusted)
-      return this.takePrepared(cmd.playlistId, cmd.take, origin);
-    if (cmd.k === 'goLive' && 'playlistId' in cmd && !('resolved' in cmd) && this.source.bundle && trusted) {
-      const playlistId = cmd.playlistId;
+    if (cmd.k === 'goLive' && 'planId' in cmd && cmd.take && this.source.part && trusted)
+      return this.takePrepared(cmd.planId, cmd.take, origin);
+    if (cmd.k === 'goLive' && 'planId' in cmd && !('resolved' in cmd) && this.source.bundle && trusted) {
+      const planId = cmd.planId;
       const gen = this.goLiveGen;
-      this.pendingGoLives.set(playlistId, (this.pendingGoLives.get(playlistId) ?? 0) + 1);
-      const prepared = this.prep.preparedFor(playlistId);
+      this.pendingGoLives.set(planId, (this.pendingGoLives.get(planId) ?? 0) + 1);
+      const prepared = this.prep.preparedFor(planId);
       const p = this.goLiveChain
         .then(() => prepared)
-        .then((r) => this.prep.withMatchFiles(playlistId, r))
-        .then((r) => this.prep.asOfNow(playlistId, r))
+        .then((r) => this.prep.withMatchFiles(planId, r))
+        .then((r) => this.prep.asOfNow(planId, r))
         .then((r) =>
           this.enqueue(() => {
             if (gen !== this.goLiveGen) throw new LiveRejection(GOLIVE_ENDED_REASON);
-            this.refuseOther(playlistId, cmd.replaces);
-            return this.applyPrepared(playlistId, r, origin);
+            this.refuseOther(planId, cmd.replaces);
+            return this.applyPrepared(planId, r, origin);
           }),
         )
         .finally(() => {
-          const n = (this.pendingGoLives.get(playlistId) ?? 1) - 1;
-          if (n > 0) this.pendingGoLives.set(playlistId, n);
-          else this.pendingGoLives.delete(playlistId);
+          const n = (this.pendingGoLives.get(planId) ?? 1) - 1;
+          if (n > 0) this.pendingGoLives.set(planId, n);
+          else this.pendingGoLives.delete(planId);
         });
       this.goLiveChain = p.catch(() => undefined);
       return p;
     }
     const wait =
-      cmd.k === 'goLive' &&
-      'playlistId' in cmd &&
-      !('resolved' in cmd) &&
-      trusted &&
-      this.state.mode === 'idle'
-        ? this.source.ready?.(cmd.playlistId)
+      cmd.k === 'goLive' && 'planId' in cmd && !('resolved' in cmd) && trusted && this.state.mode === 'idle'
+        ? this.source.ready?.(cmd.planId)
         : undefined;
-    if (wait && cmd.k === 'goLive' && 'playlistId' in cmd) {
+    if (wait && cmd.k === 'goLive' && 'planId' in cmd) {
       // The in-process source: the picture key rows are brought up to date first (at most a few seconds); an End
       // service sent meanwhile cancels this goLive as it does a prepared one, and the commands sent behind it wait
-      // for it, so they apply to the new playlist in the order they were sent.
-      const playlistId = cmd.playlistId;
+      // for it, so they apply to the new plan in the order they were sent.
+      const planId = cmd.planId;
       const gen = this.goLiveGen;
-      this.pendingGoLives.set(playlistId, (this.pendingGoLives.get(playlistId) ?? 0) + 1);
+      this.pendingGoLives.set(planId, (this.pendingGoLives.get(planId) ?? 0) + 1);
       this.readyWaits++;
       const p = this.goLiveChain
         .then(() => wait)
@@ -640,9 +634,9 @@ export class LiveService {
         )
         .finally(() => {
           this.readyWaits--;
-          const n = (this.pendingGoLives.get(playlistId) ?? 1) - 1;
-          if (n > 0) this.pendingGoLives.set(playlistId, n);
-          else this.pendingGoLives.delete(playlistId);
+          const n = (this.pendingGoLives.get(planId) ?? 1) - 1;
+          if (n > 0) this.pendingGoLives.set(planId, n);
+          else this.pendingGoLives.delete(planId);
         });
       this.goLiveChain = p.catch(() => undefined);
       return p;
@@ -668,7 +662,7 @@ export class LiveService {
   }
 
   /** Apply a prepared goLive: the copy the worker serialised, its decks unread (design/29 M8, D13; `DECKS_UNREAD_ON`). */
-  private applyPrepared(playlistId: string, r: Prepared, origin: Origin): number {
+  private applyPrepared(planId: string, r: Prepared, origin: Origin): number {
     if (!r.ok) throw new LiveRejection(r.reason);
     // Without the worker's cue list the reducer makes it, which reads every deck.
     const resolved = readCopy(r.buffer, r.cues?.list ? r.deckSpans : []);
@@ -681,7 +675,7 @@ export class LiveService {
       'who' in origin ? origin.who : undefined,
     );
     this.resolvedId = r.resolvedId;
-    this.source.applied?.(playlistId);
+    this.source.applied?.(planId);
     return seq;
   }
 
@@ -757,7 +751,7 @@ export class LiveService {
   }
 
   /** Something new was taken into the running service (`withTaken`): what it is compared with, and its record. */
-  private tookNewer(before: ResolvedPlaylist | undefined): void {
+  private tookNewer(before: ResolvedPlan | undefined): void {
     const { taking } = this;
     this.taking = undefined;
     const now = this.state.resolved;
@@ -773,7 +767,7 @@ export class LiveService {
 
   /**
    * Operator reconciliation after degraded mode (design/17): accepted when the hub is idle, or live with
-   * the same playlist and a lower seq, or when forced. The incoming state must pass the structural check
+   * the same plan and a lower seq, or when forced. The incoming state must pass the structural check
    * and the invariants: a broken state is never adopted.
    */
   adopt(
@@ -786,17 +780,17 @@ export class LiveService {
     if (why) return { ok: false, reason: `invalid state: ${why}` };
     const st = incoming as LiveState;
     const hub = this.state;
-    const samePlaylist =
-      hub.mode === 'live' && st.mode === 'live' && hub.resolved?.playlist.id === st.resolved?.playlist.id;
-    if (!force && hub.mode !== 'idle' && !(samePlaylist && (hub.seq < st.seq || this.unused(taken)))) {
+    const samePlan =
+      hub.mode === 'live' && st.mode === 'live' && hub.resolved?.plan.id === st.resolved?.plan.id;
+    if (!force && hub.mode !== 'idle' && !(samePlan && (hub.seq < st.seq || this.unused(taken)))) {
       return {
         ok: false,
-        reason: samePlaylist ? 'hub state is newer' : 'hub is live with a different playlist',
+        reason: samePlan ? 'hub state is newer' : 'hub is live with a different plan',
       };
     }
-    // Another playlist takes its place: what was changed in it is not in the state that comes. A service that ended on
+    // Another plan takes its place: what was changed in it is not in the state that comes. A service that ended on
     // the operator's PC is told by that PC (`POST /service-fixes`).
-    if (!samePlaylist && hub.mode === 'live') {
+    if (!samePlan && hub.mode === 'live') {
       if (st.mode === 'live') this.keepFixes(who);
       this.noteEnd(who);
     }
@@ -804,7 +798,7 @@ export class LiveService {
     if (st.mode !== 'live') this.aside.setStarted(undefined);
     const seq = Math.max(st.seq, hub.seq + 1);
     this.state = { ...st, seq };
-    if (st.mode === 'live' && !samePlaylist) this.noteStart(who);
+    if (st.mode === 'live' && !samePlan) this.noteStart(who);
     this.rows.copy = undefined;
     // The adopted copy is named (one serialisation), its rows, the journal row and the snapshot in one transaction.
     // When it cannot be written (the disk is full) the state is adopted in memory all the same, as an event is

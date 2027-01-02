@@ -24,7 +24,7 @@ export const CORE = [
   'e2e/venue-services.spec.ts',
   'e2e/accounts.spec.ts',
   'e2e/decks-saving.spec.ts',
-  'e2e/playlist-loops.spec.ts',
+  'e2e/plan-loops.spec.ts',
   'e2e/split-full.spec.ts',
   'e2e/triggers.spec.ts',
 ];
@@ -44,7 +44,7 @@ const AREAS = [
   ['away', /^e2e\/(venue-|journeys|retreat-)/],
   ['import', /^e2e\/(pptx-|pro7-|svg-media|prerender-moving|bottom-third|sw2-seams)/],
   ['backgrounds', /^e2e\/(generated-backgrounds|bake)/],
-  ['playlists', /^e2e\/(playlist-|loop-|countdown-|item-media|song-)/],
+  ['plans', /^e2e\/(plan-|loop-|countdown-|item-media|song-)/],
   ['live', /^e2e\//],
 ];
 export const areaOf = (spec) => AREAS.find(([, re]) => re.test(spec))?.[0];
@@ -86,11 +86,11 @@ const RULES = [
   ],
   [/^apps\/operator\/src\/decks\//, 'decks'],
   [/^apps\/operator\/src\/views\/(account|auth|people|LockCover)/, 'accounts'],
-  [/^apps\/operator\/src\/views\/(playlists|plans|checklist)\//, 'playlists'],
+  [/^apps\/operator\/src\/views\/(plans|checklist)\//, 'plans'],
   [/^apps\/operator\/src\/views\/library\//, 'import'],
   [/^apps\/operator\/src\/views\/(live\/|OutputLamps)/, 'live'],
   [/^apps\/operator\/src\/(lib|services|workers)\/(pptx|import)/, 'import'],
-  [/^apps\/operator\/src\/(lib|state|services)\/playlist/, 'playlists'],
+  [/^apps\/operator\/src\/(lib|state|services)\/plan/, 'plans'],
   [/^apps\/operator\/src\/(lib|state|services|workers)\/(generated|bake|mixer|idea|finder)/, 'backgrounds'],
   [/^apps\/operator\/src\/(core\/keptDecks|services\/showPage)/, 'decks'],
   [

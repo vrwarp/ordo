@@ -189,7 +189,7 @@ test('make a music playlist, and change it', async ({ page }) => {
 });
 
 let planId = '';
-const items = async (page: Page) => (await get<{ items: Item[] }>(page, `playlists/${planId}`)).items;
+const items = async (page: Page) => (await get<{ items: Item[] }>(page, `plans/${planId}`)).items;
 
 test('the panel of a sound or video file in Media shows all of its volume, at its own width and its least', async ({
   browser,
@@ -246,7 +246,7 @@ test('put Pre-service and Post-service into the plan', async ({ page }) => {
       }),
     );
     return json<{ id: string }>(
-      page.request.post(`${api}/playlists`, {
+      page.request.post(`${api}/plans`, {
         data: {
           name: 'Christmas Sunday',
           serviceDate: '2030-12-22',
@@ -260,10 +260,10 @@ test('put Pre-service and Post-service into the plan', async ({ page }) => {
     );
   })();
   planId = plan.id;
-  await signIn(page, `#/playlists/${planId}`);
-  const row = (id: string) => page.locator(`[data-playlist-item="${id}"]`);
+  await signIn(page, `#/plans/${planId}`);
+  const row = (id: string) => page.locator(`[data-plan-item="${id}"]`);
   await expect(row('worship')).toBeVisible({ timeout: 20_000 });
-  await page.locator('[data-add-to-playlist]').click();
+  await page.locator('[data-add-to-plan]').click();
   await page.getByRole('button', { name: 'Add Pre-service' }).click();
   // Ready made: first in the plan, with the only music playlist and the countdown to the service.
   const [list] = await music(page);
@@ -279,7 +279,7 @@ test('put Pre-service and Post-service into the plan', async ({ page }) => {
   await expect(settings.getByLabel('Background music')).toContainText('Pre & Post Christmas · 3 songs');
 
   // The announcements go into it from the media.
-  await page.locator('[data-add-to-playlist]').click();
+  await page.locator('[data-add-to-plan]').click();
   await page.getByRole('tab', { name: 'Media', exact: true }).click();
   for (const n of ['Welcome', 'Camp video', 'Thank you'])
     await page.locator('.add-items').getByText(n, { exact: false }).first().dblclick();
@@ -288,12 +288,12 @@ test('put Pre-service and Post-service into the plan', async ({ page }) => {
     .poll(async () => (await items(page))[0]!.entries?.map((e) => e.mediaId))
     .toEqual([media.Welcome, media['Camp video'], media['Thank you']]);
 
-  await page.locator('[data-add-to-playlist]').click();
+  await page.locator('[data-add-to-plan]').click();
   await page.getByRole('button', { name: 'Add Post-service' }).click();
   await expect
     .poll(async () => (await items(page)).at(-1))
     .toMatchObject({ title: 'Post-service', part: 'after' });
-  await page.locator('[data-add-to-playlist]').click();
+  await page.locator('[data-add-to-plan]').click();
   await page.getByRole('tab', { name: 'Media', exact: true }).click();
   await page.locator('.add-items').getByText('Thank you', { exact: false }).first().dblclick();
   await page.keyboard.press('Escape');
@@ -374,7 +374,7 @@ test('the music through a service', async ({ page, context }) => {
   const sound = await openOutput(page, context, (o) => !!o.audioMaster);
   const stage = await openOutput(page, context, (o) => o.kind === 'stage');
   await page.bringToFront();
-  await send(page, { k: 'goLive', playlistId: planId });
+  await send(page, { k: 'goLive', planId: planId });
   await send(page, { k: 'go', cueIndex: 0 });
   const strip = page.getByRole('region', { name: 'Music' });
   const song = strip.locator('[data-music-song]');
@@ -486,7 +486,7 @@ test('a trigger starts the music, and the item after the video fades it out', as
       },
     ],
   });
-  const plan = await post('playlists', {
+  const plan = await post('plans', {
     name: 'Communion Sunday',
     items: [
       { id: 'deck', kind: 'presentation', presentationId: deck.id },
@@ -500,9 +500,9 @@ test('a trigger starts the music, and the item after the video fades it out', as
 
   // Chosen in the plan: the trigger row starts it.
   await page.evaluate((id) => {
-    location.hash = `#/playlists/${id}`;
+    location.hash = `#/plans/${id}`;
   }, plan.id);
-  const trigger = page.locator('[data-playlist-item="play"]');
+  const trigger = page.locator('[data-plan-item="play"]');
   await trigger.click({ timeout: 20_000 });
   const settings = page.locator('[data-trigger-settings]');
   if (!(await settings.isVisible())) await page.getByRole('button', { name: 'Item options' }).click();
@@ -511,14 +511,14 @@ test('a trigger starts the music, and the item after the video fades it out', as
   await expect(trigger).toContainText('Music: Pre & Post Christmas');
   await shot(page, 'trigger');
   type Row = { id: string; actions?: object[]; trigger?: object[] };
-  const items = async () => (await get<{ items: Row[] }>(page, `playlists/${plan.id}`)).items;
+  const items = async () => (await get<{ items: Row[] }>(page, `plans/${plan.id}`)).items;
   await expect
     .poll(async () => (await items()).find((x) => x.id === 'play')?.actions)
     .toEqual([{ do: 'music', play: list!.id }]);
 
   // And the last item fades it out as it starts, without a stop of its own.
-  const row = page.locator('[data-playlist-item="end"]');
-  await page.locator('[data-playlist-item="fade"]').click();
+  const row = page.locator('[data-plan-item="end"]');
+  await page.locator('[data-plan-item="fade"]').click();
   await settings.getByRole('button', { name: 'Do it as the next item starts' }).click();
   await expect(row).toContainText('Fades out the music');
   await expect
@@ -538,7 +538,7 @@ test('a trigger starts the music, and the item after the video fades it out', as
   await page.evaluate(() => {
     location.hash = '#/live';
   });
-  await send(page, { k: 'goLive', playlistId: plan.id });
+  await send(page, { k: 'goLive', planId: plan.id });
   const strip = page.getByRole('region', { name: 'Music' });
   const playing = async () => (await sounds(sound)).length;
   await send(page, { k: 'go', cueIndex: 0 });
@@ -583,11 +583,11 @@ test('a song that is gone is left out, and a music playlist that is gone leaves 
   });
   await expect(page.getByRole('list', { name: 'Songs' })).toContainText('missing');
   await page.evaluate((id) => {
-    location.hash = `#/playlists/${id}`;
+    location.hash = `#/plans/${id}`;
   }, planId);
   await expect(page.locator('[data-readiness]')).toContainText('1 song of the music can’t play');
 
-  await send(page, { k: 'goLive', playlistId: planId });
+  await send(page, { k: 'goLive', planId: planId });
   await send(page, { k: 'go', cueIndex: 0 });
   expect((await state(page)).audio.content!.mediaId).toBe(media['Joy to the World']);
   await send(page, { k: 'endService' });
@@ -599,7 +599,7 @@ test('a song that is gone is left out, and a music playlist that is gone leaves 
   await expect(dialog).toContainText('Christmas Sunday');
   await dialog.getByRole('button', { name: 'Delete' }).click();
   await expect.poll(async () => (await music(page)).length).toBe(0);
-  await send(page, { k: 'goLive', playlistId: planId });
+  await send(page, { k: 'goLive', planId: planId });
   await send(page, { k: 'go', cueIndex: 0 });
   expect((await state(page)).audio.content).toBeNull();
   await send(page, { k: 'endService' });

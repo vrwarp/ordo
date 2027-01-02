@@ -10,7 +10,7 @@ export type Tab = 'plans' | 'library' | 'media';
 /** The tab a route belongs to (previews belong to the Library), or undefined for a route the frame never shows. */
 export function tabOf(r: Route): Tab | undefined {
   switch (r.name) {
-    case 'playlists':
+    case 'plans':
       return 'plans';
     case 'library':
       return r.tab === 'media' ? 'media' : r.tab === 'presentations' ? 'library' : undefined;
@@ -26,9 +26,7 @@ export function tabOf(r: Route): Tab | undefined {
 
 /** A detail screen: a plan, a presentation, its words and its previews. */
 export function isDetail(r: Route): boolean {
-  return (
-    r.name === 'view' || r.name === 'edit' || ((r.name === 'playlists' || r.name === 'previews') && !!r.id)
-  );
+  return r.name === 'view' || r.name === 'edit' || ((r.name === 'plans' || r.name === 'previews') && !!r.id);
 }
 
 /**
@@ -36,8 +34,8 @@ export function isDetail(r: Route): boolean {
  * plan from a presentation opened there (itself for a list).
  */
 export function parentOf(r: Route): Route {
-  if (r.name === 'playlists' && r.id) return { name: 'playlists' };
-  if (r.name === 'view' && r.planId) return { name: 'playlists', id: r.planId };
+  if (r.name === 'plans' && r.id) return { name: 'plans' };
+  if (r.name === 'view' && r.planId) return { name: 'plans', id: r.planId };
   if ((r.name === 'previews' || r.name === 'edit') && r.id) return { name: 'view', id: r.id };
   if (r.name === 'previews' || r.name === 'view') return { name: 'library', tab: 'presentations' };
   return r;
@@ -49,7 +47,7 @@ export function sameScreen(a: Route | undefined, b: Route | undefined): boolean 
   switch (a.name) {
     case 'library':
       return a.tab === (b as typeof a).tab;
-    case 'playlists':
+    case 'plans':
     case 'previews':
     case 'edit':
     case 'view':
@@ -88,7 +86,7 @@ export function screenKey(r: Route): string {
   switch (r.name) {
     case 'library':
       return `library:${r.tab}`;
-    case 'playlists':
+    case 'plans':
     case 'previews':
     case 'edit':
     case 'view':

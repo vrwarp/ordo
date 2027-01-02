@@ -1,6 +1,6 @@
 import { type Cue, entryCue } from '@ordo/domain';
 
-/** Cues of one playlist item grouped by arrangement position (a section), in cue order. */
+/** Cues of one plan item grouped by arrangement position (a section), in cue order. */
 export type CueGroup = {
   /** Of a loop: the entry its cues are of. */
   entryId?: string;
@@ -41,7 +41,7 @@ export function sectionGoTarget(group: CueGroup): number | undefined {
 }
 
 /**
- * The cue a double-click on a playlist item goes to: its first cue that is not hidden (else its first cue),
+ * The cue a double-click on a plan item goes to: its first cue that is not hidden (else its first cue),
  * where Next item lands (design/27 §9).
  */
 export function itemGoTarget(cues: readonly Cue[], itemIndex: number): number | undefined {

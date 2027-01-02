@@ -10,7 +10,7 @@ import { phoneSlot, type Refusal, signInPhone, startPhoneHub, watchRefusals } fr
  * Phones P0, the code split (design/28 §3.1, §7, §8 "Layout"): a phone gets the compact layout from its
  * device class, a forced full profile meets the guard, and (the items below) it never downloads, mounts or
  * precaches the editor, the live view, Setup or the settings pages. Runs in webkit-iphone and chromium-android;
- * one hub per project (row 'phone-split': 0 webkit-iphone, 1 chromium-android) with a song and a live playlist.
+ * one hub per project (row 'phone-split': 0 webkit-iphone, 1 chromium-android) with a song and a live plan.
  */
 
 const SONG = `Phone Split Song
@@ -49,11 +49,11 @@ test.beforeAll(async () => {
   const song = await json<{ id: string }>(api.post('import/songselect', { data: { text: SONG } }));
   songId = song.id;
   const pl = await json<{ id: string }>(
-    api.post('playlists', {
+    api.post('plans', {
       data: { name: 'Sunday Service', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
     }),
   );
-  await json(api.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: pl.id } } }));
+  await json(api.post('live/events', { data: { id: 'gl', event: { k: 'goLive', planId: pl.id } } }));
   const face = FONT_FILES.find((f) => existsSync(f));
   if (face) {
     await json(

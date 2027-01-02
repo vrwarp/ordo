@@ -348,9 +348,9 @@ async function oneOutput(a: APIRequestContext): Promise<void> {
 }
 
 async function goLiveWith(a: APIRequestContext, items: unknown[]): Promise<void> {
-  const pl = await (await a.post('playlists', { data: { name: 'Chaos', items } })).json();
+  const pl = await (await a.post('plans', { data: { name: 'Chaos', items } })).json();
   expect(
-    (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: pl.id } } })).ok(),
+    (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', planId: pl.id } } })).ok(),
   ).toBe(true);
 }
 

@@ -361,7 +361,7 @@ export function pictureArms(o: ArmsOptions): void {
   /** The long arm registered at `res`: `nightly` at 1080, `nightly3840` at 3840. */
   const nightlyAt = (res: string) => (width4k(res) ? nightly3840 : nightly);
   let api: APIRequestContext;
-  let playlistId = '';
+  let planId = '';
   let deckId = '';
   /** Per slide: the hub key and the stored 1920 file (hash) seeded before Go live. */
   const seeded: { key: string; file: string }[] = [];
@@ -418,10 +418,10 @@ export function pictureArms(o: ArmsOptions): void {
       if (SHARED)
         console.log(`ARMS_SHARED: ${new Set(seeded.map((x) => x.file)).size} files for ${SLIDES} slides`);
       deckId = deck.id;
-      const pl = await apiJson<{ id: string }>(api, 'playlists', {
+      const pl = await apiJson<{ id: string }>(api, 'plans', {
         post: { name: 'B1 pictured', items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id }] },
       });
-      playlistId = pl.id;
+      planId = pl.id;
       const outs = await apiJson<OutputRec[]>(api, 'settings/outputs');
       out = outs.find((x) => x.hostIndex === 1 && x.kind !== 'stage')!;
     });
@@ -439,7 +439,7 @@ export function pictureArms(o: ArmsOptions): void {
       q = Q,
       beforeGo?: (p: Page) => Promise<void>,
     ): Promise<Page> {
-      await event({ k: 'goLive', playlistId });
+      await event({ k: 'goLive', planId });
       const p = await roleWindow(context, PORT, out, { width: 1920, height: 1080 }, q);
       if (filesMissing === 0) await cacheReady(p);
       // every file but the ones the hub no longer has (they stay "not cached": the fill retries them)
@@ -1236,7 +1236,7 @@ export function pictureArms(o: ArmsOptions): void {
           const k2 = await keyOf(api as unknown as SeedApi, deckId, `ps${A}`, { not: seeded[A]!.key });
           // The next service, the edited slide with no picture yet: the hub lists the old picture as its stand-by
           // (prerenders.ts goLive), which a screen must never show for the edited slide: it draws it live.
-          await event({ k: 'goLive', playlistId });
+          await event({ k: 'goLive', planId });
           await cacheReady(p);
           const tEdit = await p.evaluate(() => performance.timeOrigin + performance.now());
           await goTo(A);
@@ -1348,7 +1348,7 @@ export function pictureArms(o: ArmsOptions): void {
           slide.objects[0]!.text = `Edited slide ${A + 1} (Q2)`;
           await apiJson(api, `presentations/${deckId}`, { put: deck });
           const k2 = await keyOf(api as unknown as SeedApi, deckId, `ps${A}`, { not: seeded[A]!.key });
-          await event({ k: 'goLive', playlistId });
+          await event({ k: 'goLive', planId });
           for (const w of wins) await cacheReady(w.p);
           const copiedAtEdit = await Promise.all(
             wins.map(async (w) => (await bitmapCounts(w.p)).render.transferred),
@@ -2686,7 +2686,7 @@ export function armH(o: ArmsOptions): void {
               });
               if (!r.ok) throw new Error(`seeding slide ${s}: ${r.status} ${r.message}`);
             }
-          const pl = await apiJson<{ id: string }>(a, 'playlists', {
+          const pl = await apiJson<{ id: string }>(a, 'plans', {
             post: {
               name: 'B1 arm H',
               items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id }],
@@ -2695,7 +2695,7 @@ export function armH(o: ArmsOptions): void {
           let evN = 0;
           const event = (e: Record<string, unknown>) =>
             apiJson(a, 'live/events', { post: { id: `h-${Date.now()}-${evN++}`, event: e } });
-          await event({ k: 'goLive', playlistId: pl.id });
+          await event({ k: 'goLive', planId: pl.id });
           const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
           const out = outs.find((x) => x.hostIndex === 1 && x.kind !== 'stage')!;
           const p = await roleWindow(
@@ -2909,7 +2909,7 @@ export function preFlipSafety(o: { port: number }): void {
           caps.prerender.state,
           "the hub's picture capability after the restart with ORDO_PRERENDER=off",
         ).toBe('off');
-        const pl = await apiJson<{ id: string }>(api, 'playlists', {
+        const pl = await apiJson<{ id: string }>(api, 'plans', {
           post: {
             name: 'B1 pre-flip',
             items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id }],
@@ -2918,7 +2918,7 @@ export function preFlipSafety(o: { port: number }): void {
         let n = 0;
         const ev = (e: Record<string, unknown>) =>
           apiJson(api, 'live/events', { post: { id: `pf-${Date.now()}-${n++}`, event: e } });
-        await ev({ k: 'goLive', playlistId: pl.id });
+        await ev({ k: 'goLive', planId: pl.id });
         const outs = await apiJson<OutputRec[]>(api, 'settings/outputs');
         const out = outs.find((x) => x.hostIndex === 1 && x.kind !== 'stage')!;
         const fetched: string[] = [];

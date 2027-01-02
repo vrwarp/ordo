@@ -1,21 +1,21 @@
 import { api, ApiFailure, demoWithoutHub } from '@ordo/client';
-import { DEFAULT_THEME, hasSongChart, newId, type Playlist, type Presentation } from '@ordo/domain';
+import { DEFAULT_THEME, hasSongChart, newId, type Plan, type Presentation } from '@ordo/domain';
 import type { Folder } from '@ordo/protocol';
 import { useMemo, useState } from 'react';
 import { choiceDialog, confirmDialog, promptDialog } from '../../components/Confirm.tsx';
 import { openContextMenu } from '../../components/ContextMenu.tsx';
 import { PropertyRow, Select } from '../../components/fields.tsx';
-import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
+import { Icon, planItemIconName } from '../../components/Icons.tsx';
 import { SlidePreviewRoll } from '../../components/SlidePreviewRoll.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { useLiveIds } from '../../hooks.ts';
 import { accessTo, hasOwners, mayEdit, mayLeaveBooth, mayManage } from '../../lib/access.ts';
-import { playlistsWith, trashText } from '../../lib/boothDeck.ts';
+import { plansWith, trashText } from '../../lib/boothDeck.ts';
 import type { LibraryData } from '../../lib/libraryData.ts';
 import { removeLocal, upsertLocal, useLibrary } from '../../state/library.ts';
 import { useSearch } from '../../services/search.ts';
-import { flushPlaylist, updatePlaylistDraft } from '../../state/playlistOutbox.ts';
+import { flushPlan, updatePlanDraft } from '../../state/planOutbox.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { setUi, showInLibrary, useUi } from '../../state/ui.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
@@ -386,7 +386,7 @@ export function PresentationsTab() {
         'Delete presentation',
         demoWithoutHub()
           ? `Delete “${p.title}”?${dirtyEntry ? ' Its unsaved edits will also be discarded.' : ''}`
-          : trashText(p, playlistsWith(lib.playlists, p.id), !!dirtyEntry),
+          : trashText(p, plansWith(lib.plans, p.id), !!dirtyEntry),
         'Delete',
         true,
       ))
@@ -416,7 +416,7 @@ export function PresentationsTab() {
       toast(`Could not duplicate: ${explainSaveError(e)}`, 'error');
     }
   };
-  const addToPlaylist = async (p: Presentation, pl: Playlist) => {
+  const addToPlan = async (p: Presentation, pl: Plan) => {
     let arrangement = p.arrangements[0];
     if (p.arrangements.length > 1) {
       const id = await choiceDialog({
@@ -435,14 +435,14 @@ export function PresentationsTab() {
       arrangement = p.arrangements.find((a) => a.id === id);
       if (!arrangement) return;
     }
-    updatePlaylistDraft(pl, (cur) => ({
+    updatePlanDraft(pl, (cur) => ({
       ...cur,
       items: [
         ...cur.items,
         { id: newId(), kind: 'presentation', presentationId: p.id, arrangementId: arrangement?.id },
       ],
     }));
-    if (await flushPlaylist(pl.id)) toast(`Added “${p.title}” at the end of ${pl.name}.`, 'ok');
+    if (await flushPlan(pl.id)) toast(`Added “${p.title}” at the end of ${pl.name}.`, 'ok');
   };
 
   const selectedId = useUi((s) => s.librarySelectedId);
@@ -517,7 +517,7 @@ export function PresentationsTab() {
         onRowContextMenu={(e, p) => {
           setSelectedId(p.id);
           const { edit, manage, del: mayDel, leave } = may(p);
-          const editablePlaylists = lib.playlists;
+          const editablePlans = lib.plans;
           openContextMenu(
             e,
             [
@@ -544,14 +544,14 @@ export function PresentationsTab() {
                     },
                   ]
                 : []),
-              ...(editablePlaylists.length > 0
+              ...(editablePlans.length > 0
                 ? [
                     {
                       kind: 'submenu' as const,
-                      label: 'Add to playlist',
-                      items: editablePlaylists.map((pl) => ({
+                      label: 'Add to plan',
+                      items: editablePlans.map((pl) => ({
                         label: pl.name,
-                        onSelect: () => void addToPlaylist(p, pl),
+                        onSelect: () => void addToPlan(p, pl),
                       })),
                     },
                   ]
@@ -592,7 +592,7 @@ export function PresentationsTab() {
           const { a, edit, manage, del: mayDel, leave } = may(p);
           return (
             <div className="row" style={{ alignItems: 'center', gap: 7, width: '100%', minHeight: 34 }}>
-              <Icon name={playlistItemIconName('presentation', p.kind)} size={13} className="muted" />
+              <Icon name={planItemIconName('presentation', p.kind)} size={13} className="muted" />
               <div
                 className="col grow"
                 style={{ gap: 0, minWidth: 0 }}

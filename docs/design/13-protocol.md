@@ -55,8 +55,8 @@ stripped `library.delta` an edit socket gets; never `live.state`, `live.delta`, 
 type LiveEvent =
   | {
       k: 'goLive';
-      playlistId: Id;
-      resolved: ResolvedPlaylist;
+      planId: Id;
+      resolved: ResolvedPlan;
       manifest: ManifestRef;
     }
   | { k: 'endService' }
@@ -111,22 +111,22 @@ vsync and report the lateness in `health`.
 Design/29 §2.3 M8. Going live has two steps, so a mid-service Go live never holds GO, Next or Clear:
 
 1. `POST /api/v1/live/prepare` (operate role; the live process answers it) with `LivePrepareReq`
-   `{ playlistId, saved?, seen? }`. The hub fetches the playlist's copy from its library and checks it in a
+   `{ planId, saved?, seen? }`. The hub fetches the plan's copy from its library and checks it in a
    worker thread (design/12 "Going live prepared beside the running service"). The answer is a
-   `LivePrepareRes` `{ playlistId, state: 'preparing' | 'ready' | 'failed', pct, reason?, savedAt?, bytes? }`:
+   `LivePrepareRes` `{ planId, state: 'preparing' | 'ready' | 'failed', pct, reason?, savedAt?, bytes? }`:
    `pct` is 0-90 while the copy arrives (by its announced length), 90 while it is checked, 100 when done;
-   `savedAt` is when the hub's saved copy of the playlist was taken, if it has one; `reason` is the goLive's
+   `savedAt` is when the hub's saved copy of the plan was taken, if it has one; `reason` is the goLive's
    refusal. The request is a long poll: it is answered when the prepare ends, or (with `seen`, the `pct` the
    caller last saw) when the progress moves, and otherwise after `LIVE_PREPARE_WAIT_MS` (400 ms). Asking
    again while a prepare is under way joins it. A poll that carries `seen` continues the Go live it watched:
    a prepare that ended since the last answer (within 10 s) is answered with its result, never restarted
    (the operator waits up to 150 ms between polls, so a prepare often ends between two of them). A first
    request (no `seen`) after a prepare that ended starts a fresh one. At most two prepares are in flight
-   (`PREPARES_IN_FLIGHT_MAX`): a third playlist's fails at once with W67 (design/29 §3), "Another service is
+   (`PREPARES_IN_FLIGHT_MAX`): a third plan's fails at once with W67 (design/29 §3), "Another service is
    still getting ready to go live. Try Go live again in a moment.", and only the latest prepare's ready copy
    is kept. `saved: true` goes live from the hub's saved copy instead of waiting for the library (W41's
    button): the fetch under way is abandoned, and the goLive carries the existing cached-copy `degraded` entry.
-2. Once `ready` (or `failed`), the operator sends the ordinary `{ k: 'goLive', playlistId }` command. It
+2. Once `ready` (or `failed`), the operator sends the ordinary `{ k: 'goLive', planId }` command. It
    uses the prepared copy (once, within 10 s), applies at once with one parse, and is refused with the
    prepare's `reason` if it failed.
 
@@ -193,7 +193,7 @@ Same messages over `window.postMessage` with a `targetOrigin` of the output's or
 The operator acts as the hub: it stamps `seq` continuing from the last hub `seq`, and
 `at` values use `Date.now()` (shared OS clock). When the hub returns, the operator sends
 `live.event { k: 'adopt', state }` which the hub accepts only if its own `mode` is `live`
-with the same playlist and its `seq` is lower; otherwise the operator resyncs from the
+with the same plan and its `seq` is lower; otherwise the operator resyncs from the
 hub and surfaces a warning. Details in [design/17](17-offline-and-degraded.md).
 
 ## Output health: units

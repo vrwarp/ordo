@@ -8,7 +8,7 @@ import {
   LOOK_STREAM,
   type Look,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type Slide,
   expandCues,
 } from '@ordo/domain';
@@ -265,7 +265,7 @@ describe('a stage look (PR #28)', () => {
 
   it("an output's planned slide carries no notes: its slide raster never draws them", () => {
     const s = slideLive(0);
-    const r = structuredClone(s.resolved) as ResolvedPlaylist;
+    const r = structuredClone(s.resolved) as ResolvedPlan;
     const c = s.cues[0]!;
     const slide = r.presentations[c.presentationId!]!.sections.flatMap((x) => x.slides).find(
       (x) => x.id === c.slideId,
@@ -287,7 +287,7 @@ describe('transitions', () => {
 });
 
 describe('resolveLook', () => {
-  it('prefers config looks, then playlist looks, then the fallback', () => {
+  it('prefers config looks, then plan looks, then the fallback', () => {
     const custom = { ...LOOK_MAIN, name: 'Custom main' };
     expect(resolveLook('look-main', [[custom], [LOOK_MAIN]], LOOK_STAGE).name).toBe('Custom main');
     expect(resolveLook('look-stage', [[custom], [LOOK_STAGE]], LOOK_MAIN).id).toBe('look-stage');
@@ -366,9 +366,9 @@ describe('the next slide skips hidden slides (design/27 §9)', () => {
     arrangements: [],
     archived: false,
   };
-  const r: ResolvedPlaylist = {
+  const r: ResolvedPlan = {
     ...resolved,
-    playlist: { ...resolved.playlist, items: [{ id: 'i', kind: 'presentation', presentationId: 'deck' }] },
+    plan: { ...resolved.plan, items: [{ id: 'i', kind: 'presentation', presentationId: 'deck' }] },
     presentations: { deck },
   };
   const showing = (i: number) => {
@@ -449,10 +449,10 @@ describe('a Background override over slides imported on a colour (Cue.background
     archived: false,
   };
   const live = (override: boolean) => {
-    const r: ResolvedPlaylist = {
+    const r: ResolvedPlan = {
       ...resolved,
-      playlist: {
-        ...resolved.playlist,
+      plan: {
+        ...resolved.plan,
         items: [
           {
             id: 'i1',

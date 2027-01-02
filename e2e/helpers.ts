@@ -117,7 +117,7 @@ Verse two line one
 Verse two line two
 `;
 
-/** Create a song, an optional media item and a playlist; returns ids. */
+/** Create a song, an optional media item and a plan; returns ids. */
 export async function makeService(
   api: APIRequestContext,
   opts: { backgroundId?: string; videoId?: string } = {},
@@ -133,13 +133,11 @@ export async function makeService(
   }
   const items: unknown[] = [{ id: 'item-song', kind: 'presentation', presentationId: song.id }];
   if (opts.videoId) items.push({ id: 'item-video', kind: 'media', mediaId: opts.videoId, onEnd: 'hold' });
-  const pl = await json<{ id: string }>(
-    api.post('playlists', { data: { name: `E2E ${Date.now()}`, items } }),
-  );
-  return { songId: song.id, playlistId: pl.id };
+  const pl = await json<{ id: string }>(api.post('plans', { data: { name: `E2E ${Date.now()}`, items } }));
+  return { songId: song.id, planId: pl.id };
 }
 
-export async function goLive(api: APIRequestContext, playlistId: string): Promise<void> {
+export async function goLive(api: APIRequestContext, planId: string): Promise<void> {
   const live = await json<{ state: { mode: string } }>(api.get('live'));
   if (live.state.mode === 'live')
     await json(
@@ -148,7 +146,7 @@ export async function goLive(api: APIRequestContext, playlistId: string): Promis
       }),
     );
   await json(
-    api.post('live/events', { data: { id: `golive-${Date.now()}`, event: { k: 'goLive', playlistId } } }),
+    api.post('live/events', { data: { id: `golive-${Date.now()}`, event: { k: 'goLive', planId } } }),
   );
 }
 

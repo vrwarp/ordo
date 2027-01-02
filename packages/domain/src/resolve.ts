@@ -3,7 +3,7 @@ import { SCRIPT_FALLBACK_FONTS } from './defaults.ts';
 import type { ManifestFile } from './live.ts';
 import { extraFontFamilies, extraText } from './m9-readers.ts';
 import { musicStarts } from './music.ts';
-import { decksOf, entriesOf } from './playlistDecks.ts';
+import { decksOf, entriesOf } from './planDecks.ts';
 import type {
   FileRef,
   Font,
@@ -11,7 +11,7 @@ import type {
   Look,
   Media,
   Play,
-  Playlist,
+  Plan,
   Presentation,
   Slide,
   TextStyle,
@@ -60,8 +60,8 @@ export function slideMediaIds(slide: Pick<Slide, 'objects' | 'audio'>): string[]
  * its own clip (`poster`: the editor's 'Add video to slide' shows the clip's poster frame), its sound, or the
  * background of a PowerPoint slide (`background`: the importer makes a looping, muted full-slide video the
  * slide's motion background, and a clip may still be transcoding when the service goes live); or that shows
- * its PowerPoint reference picture (`picture`, design/27 §5 'Show PowerPoint picture'). Or a playlist item's
- * music (`music`, `PlaylistItem.audioMediaId`, the pre-service loop's), which has no `slideId`.
+ * its PowerPoint reference picture (`picture`, design/27 §5 'Show PowerPoint picture'). Or a plan item's
+ * music (`music`, `PlanItem.audioMediaId`, the pre-service loop's), which has no `slideId`.
  */
 export type SlidePlay = {
   presentationId: string;
@@ -72,23 +72,23 @@ export type SlidePlay = {
 };
 
 /**
- * Every media reference of a playlist's items and slides. A slide's pictures are the ones it draws
+ * Every media reference of a plan's items and slides. A slide's pictures are the ones it draws
  * (`slideContent`, design/27 §5): on a slide set to show its PowerPoint picture, that picture and the
  * operator's own objects, not the imported objects it hides. `play` is set for what is optional at goLive:
  * the ids of `slideMediaIds`, an ImageObject's poster when that is its own clip, the reference picture, and
  * an item's music (the service goes live without it, with a warning).
  */
-function visitPlaylistMedia(
-  playlist: Playlist,
+function visitPlanMedia(
+  plan: Plan,
   presentations: Record<string, Presentation>,
   visit: (id: string | undefined, play?: SlidePlay) => void,
 ): void {
   // The songs of the music playlists that its triggers start.
-  for (const { play } of musicStarts(playlist)) {
-    const list = playlist.music?.find((l) => l.id === play);
+  for (const { play } of musicStarts(plan)) {
+    const list = plan.music?.find((l) => l.id === play);
     for (const s of list?.songs ?? []) visit(s.mediaId, { presentationId: '', role: 'song', of: list!.name });
   }
-  for (const item of playlist.items) {
+  for (const item of plan.items) {
     if (item.kind === 'media' || item.kind === 'timer') visit(item.mediaId);
     for (const e of entriesOf(item)) if (e.kind === 'media') visit(e.mediaId);
     if (item.kind === 'loop')
@@ -122,18 +122,18 @@ function visitPlaylistMedia(
 }
 
 /**
- * Every media id referenced by a playlist and its presentations, plus look holding slides and the logo. A
+ * Every media id referenced by a plan and its presentations, plus look holding slides and the logo. A
  * slide's pictures are the ones it draws (`slideContent`), so outputs get every picture they draw.
  */
 export function referencedMediaIds(
-  playlist: Playlist,
+  plan: Plan,
   presentations: Record<string, Presentation>,
   looks: Look[] = [],
   logoMediaId?: string,
 ): Set<string> {
   const ids = new Set<string>();
   const add = (id?: string) => id && ids.add(id);
-  visitPlaylistMedia(playlist, presentations, add);
+  visitPlanMedia(plan, presentations, add);
   for (const l of looks) add(l.holdingMediaId);
   add(logoMediaId);
   return ids;
@@ -146,23 +146,23 @@ export function referencedMediaIds(
  * §8 "Domain"): a clip still processing or failed is left out and its slide shows the poster; a PowerPoint
  * slide's missing background leaves the item's or presentation's background; a reference picture that is
  * missing leaves its slide showing the operator's own objects; an item whose music was deleted or is still
- * processing plays without it. An id that anything else in the playlist draws or plays stays required and
+ * processing plays without it. An id that anything else in the plan draws or plays stays required and
  * is not listed.
  */
 export function slideOnlyMedia(
-  playlist: Playlist,
+  plan: Plan,
   presentations: Record<string, Presentation>,
 ): Map<string, SlidePlay[]> {
   const required = new Set<string>();
   const played = new Map<string, SlidePlay[]>();
-  visitPlaylistMedia(playlist, presentations, (id, play) => {
+  visitPlanMedia(plan, presentations, (id, play) => {
     if (!id) return;
     if (!play) {
       required.add(id);
       return;
     }
     const list = played.get(id) ?? [];
-    // One entry per slide (a presentation in the playlist twice is listed once); its poster comes first.
+    // One entry per slide (a presentation in the plan twice is listed once); its poster comes first.
     if (!list.some((x) => x.slideId === play.slideId && x.presentationId === play.presentationId))
       list.push(play);
     played.set(id, list);

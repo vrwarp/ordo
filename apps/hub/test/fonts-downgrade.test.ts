@@ -129,10 +129,13 @@ describe('a rollback to 0.13.0 leaves deck-embedded faces alone (D2-2)', () => {
     db.prepare(
       `INSERT INTO fonts (id, family, weight, style, json, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
     ).run(draft.id, draft.family, draft.weight, draft.style, JSON.stringify(draft), 'x');
-    db.pragma('user_version = 16');
+    db.pragma('user_version = 0');
     migrate(db);
     // re-running every migration is a no-op (they are idempotent)
-    for (const m of MIGRATIONS) db.exec(m.sql);
+    for (const m of MIGRATIONS) {
+      db.exec(m.sql);
+      m.after?.(db);
+    }
     expect(v013.listFonts(db)).toEqual([]);
     const l = new Library(db, { timeZone: 'UTC', embeddedFonts: true });
     expect(l.fonts.scopedFonts('p1')).toEqual([draft]);
@@ -192,7 +195,10 @@ describe('a rollback to 0.13.0 leaves the font matches alone (migration 18)', ()
     v013.remove(db, real.id);
     expect(again.fonts.listFonts()).toEqual(fonts);
     // re-running every migration keeps them (they are idempotent)
-    for (const m of MIGRATIONS) db.exec(m.sql);
+    for (const m of MIGRATIONS) {
+      db.exec(m.sql);
+      m.after?.(db);
+    }
     expect(again.fonts.standInFonts()).toEqual(fonts);
   });
 

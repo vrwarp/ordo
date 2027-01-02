@@ -5,7 +5,7 @@ import { type OrderStep, OrderStrip } from './OrderStrip.tsx';
 
 /**
  * Compact horizontal section-order strip for song items (ADR 0015 / design/28 §3.5).
- * Edits write to `PlaylistItem.sections` (per-service override) without polluting the shared song.
+ * Edits write to `PlanItem.sections` (per-service override) without polluting the shared song.
  * Whoever shows it owns the button that opens and closes it.
  */
 export function InlineArrangementStrip({
@@ -21,7 +21,7 @@ export function InlineArrangementStrip({
   arrangementId?: string;
   sectionsOverride?: readonly string[];
   extra?: readonly { id: string; label: string; short: string }[];
-  /** The order only shows: the item is on air, or its playlist is. */
+  /** The order only shows: the item is on air, or its plan is. */
   locked?: boolean;
   onChangeSections: (sections: string[] | null) => void;
   onPromoteToSong?: (sectionIds: string[]) => void;

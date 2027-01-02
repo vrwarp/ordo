@@ -1,9 +1,9 @@
 import type { Pro7LoopOffer, Pro7MusicResult } from '@ordo/protocol';
 import { useState } from 'react';
-import { itemTitle } from '../../lib/playlistItems.ts';
+import { itemTitle } from '../../lib/planItems.ts';
 import { offeredMusic, withOfferedLoop } from '../../lib/loops.ts';
 import { useLibrary } from '../../state/library.ts';
-import { flushPlaylist, updatePlaylistDraft, usePlaylistOutbox } from '../../state/playlistOutbox.ts';
+import { flushPlan, updatePlanDraft, usePlanOutbox } from '../../state/planOutbox.ts';
 import { useSession } from '../../state/session.ts';
 import { toast } from '../../state/toasts.ts';
 import { navigate } from '../../useRoute.ts';
@@ -41,37 +41,37 @@ const NAME = { before: 'Pre-service', after: 'Post-service' } as const;
  */
 export function Pro7LoopOffers({ offers }: { offers: readonly Pro7LoopOffer[] }) {
   const lib = useLibrary((s) => s.data);
-  const drafts = usePlaylistOutbox((s) => s.entries);
+  const drafts = usePlanOutbox((s) => s.entries);
   const [busy, setBusy] = useState(false);
   const music = lib.settings.music ?? [];
   const open = offers.flatMap((offer) => {
-    const stored = lib.playlists.find((p) => p.id === offer.playlistId);
-    const playlist = stored && (drafts[stored.id]?.draft ?? stored);
-    return playlist && withOfferedLoop(playlist, offer, music) ? [{ offer, playlist }] : [];
+    const stored = lib.plans.find((p) => p.id === offer.planId);
+    const plan = stored && (drafts[stored.id]?.draft ?? stored);
+    return plan && withOfferedLoop(plan, offer, music) ? [{ offer, plan }] : [];
   });
   if (!open.length) return null;
   const words = {
     presentation: (id: string) => lib.presentations.find((p) => p.id === id),
     media: (id: string) => lib.media.find((m) => m.id === id),
   };
-  const titles = (playlist: (typeof open)[number]['playlist'], ids: readonly string[]) =>
+  const titles = (plan: (typeof open)[number]['plan'], ids: readonly string[]) =>
     ids
-      .flatMap((id) => playlist.items.find((it) => it.id === id) ?? [])
+      .flatMap((id) => plan.items.find((it) => it.id === id) ?? [])
       .map((it) => `“${itemTitle(it, words)}”`)
       .join(', ');
   const take = async () => {
     setBusy(true);
     const ids = new Set<string>();
-    for (const { offer, playlist } of open) {
-      ids.add(playlist.id);
-      updatePlaylistDraft(playlist, (p) => withOfferedLoop(p, offer, music) ?? p);
+    for (const { offer, plan } of open) {
+      ids.add(plan.id);
+      updatePlanDraft(plan, (p) => withOfferedLoop(p, offer, music) ?? p);
     }
-    const saved = await Promise.all([...ids].map((id) => flushPlaylist(id)));
+    const saved = await Promise.all([...ids].map((id) => flushPlan(id)));
     setBusy(false);
-    if (saved.some((ok) => !ok)) toast('The playlist was not saved. Open it to see why.', 'error');
-    else if (ids.size === 1) navigate({ name: 'playlists', id: [...ids][0]! });
+    if (saved.some((ok) => !ok)) toast('The plan was not saved. Open it to see why.', 'error');
+    else if (ids.size === 1) navigate({ name: 'plans', id: [...ids][0]! });
   };
-  const several = new Set(open.map((o) => o.playlist.id)).size > 1;
+  const several = new Set(open.map((o) => o.plan.id)).size > 1;
   return (
     <div className="banner small col" style={{ gap: 8, alignItems: 'stretch' }} data-import-loops>
       <span>
@@ -79,16 +79,16 @@ export function Pro7LoopOffers({ offers }: { offers: readonly Pro7LoopOffer[] })
         {open.length === 1 ? 'a loop' : 'loops'}: the slides turn by themselves while the music plays.
       </span>
       <ul style={{ margin: 0, paddingInlineStart: 18 }}>
-        {open.map(({ offer, playlist }) => {
+        {open.map(({ offer, plan }) => {
           const list = offeredMusic(offer, music);
           return (
-            <li key={`${playlist.id} ${offer.take[0]}`} data-loop-offer={offer.part}>
+            <li key={`${plan.id} ${offer.take[0]}`} data-loop-offer={offer.part}>
               <b>{NAME[offer.part]}</b>
-              {several ? ` in ${playlist.name}` : ''}: {titles(playlist, offer.take)}
+              {several ? ` in ${plan.name}` : ''}: {titles(plan, offer.take)}
               {offer.countdownTo ? `, a countdown to ${offer.countdownTo}` : ''}
               {list ? `, and the music “${list.name}”` : ''}
               {offer.carries ? `. The music goes on through the next item` : ''}.
-              {offer.drop.length > 0 && ` ${titles(playlist, offer.drop)} is not needed any more.`}
+              {offer.drop.length > 0 && ` ${titles(plan, offer.drop)} is not needed any more.`}
               {!list &&
                 ` The music “${offer.music.name}” is not in ordo yet: choose it in the loop afterwards.`}
             </li>

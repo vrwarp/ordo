@@ -1,8 +1,8 @@
-import type { PlaylistItem, PresentationKind } from '@ordo/domain';
+import type { PlanItem, PresentationKind } from '@ordo/domain';
 import type { SVGProps } from 'react';
 
 export type IconName =
-  | 'playlists'
+  | 'plans'
   | 'library'
   | 'live'
   | 'settings'
@@ -110,7 +110,7 @@ export type IconName =
   | 'chart';
 
 const PATHS: Record<IconName, string> = {
-  playlists: 'M4 5h12M4 9.5h8M4 14h6M13.5 10v5.5M11 12.75h5',
+  plans: 'M4 5h12M4 9.5h8M4 14h6M13.5 10v5.5M11 12.75h5',
   library: 'M3.5 4h3v12h-3zM8 4h3v12H8zM12.5 4.3l3-.8 2 11.7-3 .8z',
   live: 'M5.5 5.5a6.4 6.4 0 0 0 0 9M14.5 5.5a6.4 6.4 0 0 1 0 9M7.8 7.8a3.1 3.1 0 0 0 0 4.4M12.2 7.8a3.1 3.1 0 0 1 0 4.4M10 10h.01',
   settings: 'M4 6h12M4 10h12M4 14h12M7.5 4.5v3M12.5 8.5v3M8.5 12.5v3',
@@ -252,11 +252,8 @@ export function Icon({
   );
 }
 
-/** Map a playlist item kind (and optional presentation kind) to a crisp SVG icon name. */
-export function playlistItemIconName(
-  kind: PlaylistItem['kind'],
-  presentationKind?: PresentationKind,
-): IconName {
+/** Map a plan item kind (and optional presentation kind) to a crisp SVG icon name. */
+export function planItemIconName(kind: PlanItem['kind'], presentationKind?: PresentationKind): IconName {
   if (kind === 'presentation') {
     if (presentationKind === 'slides' || presentationKind === 'loop') return 'slides';
     return 'music';

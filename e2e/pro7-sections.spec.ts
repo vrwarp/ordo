@@ -1,5 +1,5 @@
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
-import type { Playlist, ServicePart } from '../packages/domain/src/index.ts';
+import type { Plan, ServicePart } from '../packages/domain/src/index.ts';
 import { type Pro7Doc, pro7Settings, proPlaylist } from '../packages/importers/src/pro7-file.test-util.ts';
 import { json } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
@@ -68,8 +68,7 @@ async function bring(page: Page, name: string, bytes: Uint8Array) {
   await expect(card.locator('.tag').first()).toHaveText('Done', { timeout: 60_000 });
   return card;
 }
-const plan = async (name: string) =>
-  (await json<Playlist[]>(api.get('playlists'))).find((p) => p.name === name)!;
+const plan = async (name: string) => (await json<Plan[]>(api.get('plans'))).find((p) => p.name === name)!;
 const rows = async (name: string) =>
   (await plan(name)).items.map((it) =>
     it.kind === 'header' ? `# ${it.title}${it.part ? ' *' : ''}` : it.kind,
@@ -140,7 +139,7 @@ test('trigger slides become sections, once it is said that they should', async (
   await part('Sermon').getByLabel('Minutes').press('Enter');
   await choose(part('Pre-service'), page, 'Lights', 'Next Lighting Scene');
   await shot(page, 'import-sections');
-  await offer.getByRole('button', { name: 'Set up these sections in 2 playlists' }).click();
+  await offer.getByRole('button', { name: 'Set up these sections in 2 plans' }).click();
   for (const name of ['December 20', 'December 27'])
     await expect
       .poll(() => rows(name), { timeout: 15_000 })
@@ -172,7 +171,7 @@ test('trigger slides become sections, once it is said that they should', async (
     location.hash = '#/live';
   });
   const { id } = await plan('January 3');
-  await send(api, { k: 'goLive', playlistId: id });
+  await send(api, { k: 'goLive', planId: id });
   await expect(liveRow(page, 'Sermon')).toBeVisible();
   await page.waitForTimeout(500);
   await shot(page, 'import-live');
@@ -182,7 +181,7 @@ test('trigger slides become sections, once it is said that they should', async (
   await expect.poll(async () => (await live(api)).live).toBe(cues - 1);
   await expect.poll(() => notes(page)).toEqual([NEXT, NEXT, NEXT, NEXT]);
   const s = await live(api);
-  const headers = s.resolved!.playlist.items.filter((it) => it.kind === 'header');
+  const headers = s.resolved!.plan.items.filter((it) => it.kind === 'header');
   const minutes = headers.map((h) =>
     (h.actions ?? []).flatMap((a) => (a.do === 'stageTimer' ? a.lengthMs / 60_000 : [])),
   );

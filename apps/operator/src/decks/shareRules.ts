@@ -163,13 +163,13 @@ export function goneWithLink(l: { comments: number; answers?: number }): string 
   return `${n(l.comments, 'comment')}${l.answers ? ` and ${n(l.answers, 'answer')}` : ''}`;
 }
 
-export const playlistsUse = (n: number, what: Shared): string =>
-  `${n === 1 ? '1 playlist uses' : `${n} playlists use`} ${what === 'deck' ? 'this deck' : 'decks in this folder'}.`;
+export const plansUse = (n: number, what: Shared): string =>
+  `${n === 1 ? '1 plan uses' : `${n} plans use`} ${what === 'deck' ? 'this deck' : 'decks in this folder'}.`;
 
-/** Asked before Booth loses something that playlists use; undefined: nothing to ask. */
+/** Asked before Booth loses something that plans use; undefined: nothing to ask. */
 export function boothWarning(n: number | undefined, what: Shared): string | undefined {
   if (!n) return undefined;
-  return `${playlistsUse(n, what)} There it will say “Not shared with Booth”, and a service goes on without it.\n\nA service that is running now keeps its copy.`;
+  return `${plansUse(n, what)} There it will say “Not shared with Booth”, and a service goes on without it.\n\nA service that is running now keeps its copy.`;
 }
 
 /** One line on who can open the item now, for whoever may see its shares. `links`: how many work, for people without an account. */
@@ -237,7 +237,7 @@ export function takeOutWords(
         : `Nothing is deleted. The ${what} stays in My decks.`,
     e.loses.length ? `Who loses access: ${names(e.loses)}.` : '',
     e.gains.length ? `Who gains access: ${names(e.gains)}.` : '',
-    e.playlists ? `${playlistsUse(e.playlists, what)} A service goes on without it.` : '',
+    e.plans ? `${plansUse(e.plans, what)} A service goes on without it.` : '',
   ]
     .filter(Boolean)
     .join('\n\n');

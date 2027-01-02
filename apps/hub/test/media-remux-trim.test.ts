@@ -227,8 +227,8 @@ describe('Hub H.264 remux fast-path and non-destructive PUT /media/:id/trim', ()
     });
     expect(phoneRefusal.status).toBe(403);
 
-    // Lock the clip in a live playlist and verify 423
-    const plRes = await ed.fetch('/playlists', {
+    // Lock the clip in a live plan and verify 423
+    const plRes = await ed.fetch('/plans', {
       method: 'POST',
       json: {
         name: 'Trim Lock Test',
@@ -239,7 +239,7 @@ describe('Hub H.264 remux fast-path and non-destructive PUT /media/:id/trim', ()
     const pl = (await plRes.json()) as { id: string };
     const goRes = await op.fetch('/live/events', {
       method: 'POST',
-      json: { k: 'goLive', playlistId: pl.id },
+      json: { k: 'goLive', planId: pl.id },
     });
     expect(goRes.status).toBe(200);
     try {

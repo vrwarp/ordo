@@ -74,7 +74,7 @@ test('typed words stay when the keyboard or a narrower window makes the page sma
   const narrow = { width: 590, height: 746 };
   try {
     const plan = await json<{ id: string }>(
-      api.post('playlists', { data: { name: 'Placeholder plan', items: [] } }),
+      api.post('plans', { data: { name: 'Placeholder plan', items: [] } }),
     );
     await page.setViewportSize(open);
     await signInByTapping(page, url);
@@ -105,8 +105,8 @@ test('typed words stay when the keyboard or a narrower window makes the page sma
 
     const search = page.locator('[data-add-popover] input');
     for (const small of [keyboard, narrow]) {
-      await page.goto(`${url}#/playlists/${plan.id}`);
-      await page.getByRole('button', { name: 'Add to playlist' }).first().tap();
+      await page.goto(`${url}#/plans/${plan.id}`);
+      await page.getByRole('button', { name: 'Add to plan' }).first().tap();
       await search.fill('Placeholder');
       await page.setViewportSize(small);
       await page.waitForTimeout(1500);

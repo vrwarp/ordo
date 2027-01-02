@@ -48,13 +48,13 @@ test('B1 C1 smoke: rapid GOs at 1080 with the picture gate open', async ({ conte
         Array.from({ length: SLIDES }, (_, s) => textSlide(s)),
       ),
     });
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'C1 smoke', items: [{ id: 'deck', kind: 'presentation', presentationId: deck.id }] },
     });
     let evN = 0;
     const event = (e: Record<string, unknown>) =>
       apiJson(a, 'live/events', { post: { id: `c1-${Date.now()}-${evN++}`, event: e } });
-    await event({ k: 'goLive', playlistId: pl.id });
+    await event({ k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const o = outs.find((x) => x.hostIndex === 1 && x.kind !== 'stage')!;
     const p = await roleWindow(

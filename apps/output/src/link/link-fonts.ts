@@ -88,7 +88,7 @@ export class LinkFonts {
     else this.fontFallbackKeys.delete(key);
   }
 
-  /** The asset worker's report on the list. `idle`: no playlist is live. */
+  /** The asset worker's report on the list. `idle`: no plan is live. */
   loaded(m: { loaded: number; failed: string[]; ready?: string[] }, idle: boolean): void {
     this.d.diagLog(
       `fonts loaded: ${m.loaded}${m.failed.length ? `, failed: ${m.failed.join(', ')}` : ''}${m.ready?.length ? `; ready: ${m.ready.join(', ')}` : ''}`,

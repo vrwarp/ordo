@@ -361,7 +361,7 @@ describe('signing out', () => {
     await opens(res({ person: MARIA }));
     dbs.set('ordo-output', new Map([['config:show-1', "maria's"]]));
     await s.logout();
-    expect(gone.sort()).toEqual(['ordo-cache', 'ordo-files']);
+    expect(gone.sort()).toEqual(['ordo-cache', 'ordo-files', 'ordo-thumbs']);
     expect(dbs.has('ordo-output')).toBe(false);
   });
 });

@@ -17,10 +17,10 @@ import { logSafe } from '../pptx-report.ts';
 
 /**
  * The import log's line for a deck PowerPoint plays by itself, over and over (every shown slide timed), on both paths. It is
- * a deck like any other here, with its times; a loop is made of it in a playlist (design/37).
+ * a deck like any other here, with its times; a loop is made of it in a plan (design/37).
  */
 export const LOOP_IMPORT_NOTE =
-  'PowerPoint plays this deck as a loop. To do the same, add it to a playlist and choose Play as a loop.';
+  'PowerPoint plays this deck as a loop. To do the same, add it to a plan and choose Play as a loop.';
 
 const WHITE = { r: 255, g: 255, b: 255, a: 1 };
 

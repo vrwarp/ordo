@@ -143,7 +143,7 @@ test('sharing: whoever may edit a deck shares and moves it, and its owner is tol
     const draft = await makeDeck(maria, 'Easter sermon', 'A draft');
     await give(maria, `presentations/${draft.id}`, person('Omar'), 'view');
     const show = (deck: string) => ({ id: `item-${deck}`, kind: 'presentation', presentationId: deck });
-    await ask(ben, 'POST', 'playlists', { name: 'Sunday 10 am', items: [show(games.id)] });
+    await ask(ben, 'POST', 'plans', { name: 'Sunday 10 am', items: [show(games.id)] });
 
     // S1: Omar can edit Maria's sermon, so he shares it with Cleo himself, and Maria is told on the page that is open.
     await place(omar, 'Shared with me').click();
@@ -187,7 +187,7 @@ test('sharing: whoever may edit a deck shares and moves it, and its owner is tol
     const asked = ben.getByRole('dialog').last();
     await expect(asked).toContainText('goes back to Omar, who is told');
     await expect(asked).toContainText('Who loses access: you, Booth and Youth.');
-    await expect(asked).toContainText('1 playlist uses this deck.');
+    await expect(asked).toContainText('1 plan uses this deck.');
     await press(ben, 'Take it out');
     await expect(card(ben, games.id)).toHaveCount(0);
 
@@ -221,10 +221,10 @@ test('sharing: whoever may edit a deck shares and moves it, and its owner is tol
 
     // S2: preparing Sunday, Ben shares Omar's deck with Booth himself.
     await enter(ben, 'Ben', BOOTH);
-    await ben.goto(`${BOOTH}/#/playlists`);
+    await ben.goto(`${BOOTH}/#/plans`);
     await ben.reload();
     await ben.getByText('Sunday 10 am').first().click();
-    await ben.locator('[data-add-to-playlist]').click();
+    await ben.locator('[data-add-to-plan]').click();
     const own = ben.locator('[data-your-decks]');
     await expect(own).toContainText('Story night from Omar');
     await expect(ben.locator('[data-ask-owner]')).toHaveCount(0);

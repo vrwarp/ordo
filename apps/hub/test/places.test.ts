@@ -8,7 +8,7 @@ import type {
   LibrarySnapshot,
   MoveEffect,
   MoveRes,
-  PlaylistCheckRes,
+  PlanCheckRes,
   SharesRes,
   TrashRow,
 } from '@ordo/protocol';
@@ -270,21 +270,21 @@ describe.each(MODES)('places: %s', (_mode, start) => {
     expect((await deck(omar, d.id)).folderId).toBeUndefined();
   });
 
-  it('D8 a PIN deletes Booth’s deck that a playlist uses, and restores it from there', async () => {
+  it('D8 a PIN deletes Booth’s deck that a plan uses, and restores it from there', async () => {
     const d = await make(vic, 'Announcements');
-    const p = await vic.json<{ id: string; items: { id: string }[] }>('/playlists', {
+    const p = await vic.json<{ id: string; items: { id: string }[] }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: 'one', kind: 'presentation', presentationId: d.id }] },
     });
     expect(await remove(vic, d.id)).toBe(204);
-    const check = await vic.json<PlaylistCheckRes>(`/playlists/${p.id}/check`);
+    const check = await vic.json<PlanCheckRes>(`/plans/${p.id}/check`);
     const row = (await inTrash(vic, d.id))!;
     expect(row).toMatchObject({ place: 'booth', placeName: 'Booth' });
     expect(row.purge).toBeUndefined();
     expect(check.missing).toEqual([{ itemId: p.items[0]!.id, why: 'trash', restore: row.id }]);
     expect((await vic.fetch(`/trash/${row.id}`, { method: 'DELETE' })).status).toBe(403);
     await vic.json(`/trash/${row.id}/restore`, { method: 'POST' });
-    expect((await vic.json<PlaylistCheckRes>(`/playlists/${p.id}/check`)).missing).toEqual([]);
+    expect((await vic.json<PlanCheckRes>(`/plans/${p.id}/check`)).missing).toEqual([]);
     // only an admin takes it out of Booth
     expect(await tryMove(signIn(h, ben.id, 'decks'), d.id, { place: youth })).toMatchObject({ status: 403 });
     await move(ruth, d.id, { place: 'mine' });

@@ -338,7 +338,7 @@ export type DrawingSwitches = {
    * on the screen; 'next' (`?late=next`) leaves it to the slide's next draw.
    */
   late?: 'fade' | 'next';
-  /** False (`?warm=off`): the live playlist's units are not made ahead. */
+  /** False (`?warm=off`): the live plan's units are not made ahead. */
   warm?: boolean;
   /** 'base' (`?effects=base`): effects and decorations drawn as 62a1c3a drew them (wired by C6). */
   effects?: 'units' | 'base';
@@ -393,7 +393,7 @@ export type DrawingSwitches = {
 };
 
 /**
- * The live playlist's slides an output draws as authored, in cue order from the live cue (design/14 "Late
+ * The live plan's slides an output draws as authored, in cue order from the live cue (design/14 "Late
  * units", warm-up): their units are made ahead in bulk work, unpinned, until two thirds of the unit cache.
  */
 export type WarmUnitsJob = {
@@ -452,7 +452,7 @@ export type ToAsset =
    */
   | { t: 'job'; job: AssetJob; role?: JobRole; fallback?: FallbackFields }
   | { t: 'warm'; warm: WarmJob }
-  /** The live playlist's units, made ahead (`WarmUnitsJob`); a newer one replaces it. */
+  /** The live plan's units, made ahead (`WarmUnitsJob`); a newer one replaces it. */
   | { t: 'warmUnits'; warm: WarmUnitsJob }
   /**
    * A GO to a cue whose armed or warm job (these keys) is still running: it stops waiting for units at once,
@@ -645,7 +645,7 @@ export type FromAsset =
     }
   /** The drawing switches the worker applied from its `init` (diagnostics). */
   | { t: 'drawing'; switches: DrawingSwitches }
-  /** Warm-up made (or found) the units of the playlist's cue `cueIndex` (`ready` of the plan's `units`). */
+  /** Warm-up made (or found) the units of the plan's cue `cueIndex` (`ready` of the plan's `units`). */
   | {
       t: 'unitsWarmed';
       key: string;

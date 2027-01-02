@@ -83,7 +83,7 @@ export const PPTX_LIMITS = {
 
 /**
  * 0.16.0 HD-5 (design/29 B14, X3 "finish later"): when an import's pool time runs out, the rescued slides are
- * converted later by a low-priority `pptx-finish` job, held while a playlist is live. Off: 0.15.0 (they keep their text).
+ * converted later by a low-priority `pptx-finish` job, held while a plan is live. Off: 0.15.0 (they keep their text).
  */
 export const FINISH_LATER_ON = false;
 

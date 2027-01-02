@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GENERAL, DEFAULT_LOOKS } from './defaults.ts';
 import { expandCues } from './cues.ts';
-import { FAILED_SLIDE_REASON, localDigest, PENDING_SLIDE_REASON, resolvePlaylist } from './goLive.ts';
+import { FAILED_SLIDE_REASON, localDigest, PENDING_SLIDE_REASON, resolvePlan } from './goLive.ts';
 import { Presentation } from './schemas.ts';
 
 /**
@@ -37,11 +37,11 @@ const deck = Presentation.parse({
   source: { kind: 'pptx', fileId: FILE },
 });
 
-describe('resolvePlaylist: slides waiting for LibreOffice', () => {
+describe('resolvePlan: slides waiting for LibreOffice', () => {
   it('goes live with a degraded note at the cue of each waiting slide', () => {
-    const r = resolvePlaylist(
+    const r = resolvePlan(
       {
-        playlist: {
+        plan: {
           id: 'pl',
           rev: 1,
           name: 'Sunday',
@@ -62,9 +62,9 @@ describe('resolvePlaylist: slides waiting for LibreOffice', () => {
     // Once version 2 is saved nothing is listed.
     const done = structuredClone(deck);
     delete done.sections[0]!.slides[1]!.pptx!.pending;
-    const again = resolvePlaylist(
+    const again = resolvePlan(
       {
-        playlist: {
+        plan: {
           id: 'pl',
           rev: 1,
           name: 'Sunday',
@@ -83,9 +83,9 @@ describe('resolvePlaylist: slides waiting for LibreOffice', () => {
   });
 
   const resolve = (p: Presentation) =>
-    resolvePlaylist(
+    resolvePlan(
       {
-        playlist: {
+        plan: {
           id: 'pl',
           rev: 1,
           name: 'Sunday',
@@ -126,7 +126,7 @@ describe('resolvePlaylist: slides waiting for LibreOffice', () => {
     ]);
   });
 
-  it("gives a slide's own transition to its cue, under the playlist item's", () => {
+  it("gives a slide's own transition to its cue, under the plan item's", () => {
     const t = structuredClone(deck);
     t.sections[0]!.slides[0]!.transition = { kind: 'cut' };
     t.transition = { kind: 'crossfade', ms: 400 };

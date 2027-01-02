@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PlaylistItem } from './schemas.ts';
+import type { PlanItem } from './schemas.ts';
 import {
   STAGE_TIMER_COLORS,
   type StageTimer,
@@ -84,12 +84,12 @@ describe('stageTimerView', () => {
 
   it('a new countdown of the audience’s brings one with the same time, and never changes one that is there', () => {
     const it = { id: 'x', kind: 'timer', timer: { kind: 'countdownTo', timeOfDay: '10:00' } } as const;
-    const first = withStageTimerLike<PlaylistItem>(it);
+    const first = withStageTimerLike<PlanItem>(it);
     expect(first).toEqual({ ...it, stageTimer: { timeOfDay: '10:00', pastZero: false } });
-    const later = { ...first, timer: { kind: 'countdownTo', timeOfDay: '10:05' } } as PlaylistItem;
+    const later = { ...first, timer: { kind: 'countdownTo', timeOfDay: '10:05' } } as PlanItem;
     expect(withStageTimerLike(later)).toBe(later);
     const up = { id: 'x', kind: 'timer', timer: { kind: 'elapsed' } } as const;
-    expect(withStageTimerLike<PlaylistItem>(up)).toBe(up);
+    expect(withStageTimerLike<PlanItem>(up)).toBe(up);
   });
 });
 

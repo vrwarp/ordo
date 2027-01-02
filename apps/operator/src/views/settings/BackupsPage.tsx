@@ -51,9 +51,9 @@ export function BackupsPage() {
     <div className="col" style={{ gap: 12, maxWidth: 640 }}>
       <h2>Backups</h2>
       <p className="muted" style={{ margin: 0 }}>
-        Every night at 03:00 (venue time), the hub saves songs, playlists, and settings, and keeps 30 days.
-        Media files are not in the backup, only a list of them. To go back to one, stop the hub and run its
-        restore command on the hub’s computer.
+        Every night at 03:00 (venue time), the hub saves songs, plans, and settings, and keeps 30 days. Media
+        files are not in the backup, only a list of them. To go back to one, stop the hub and run its restore
+        command on the hub’s computer.
       </p>
       {accounts && (
         <p className="muted" style={{ margin: 0 }} data-restore-people>

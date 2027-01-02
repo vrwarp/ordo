@@ -1,4 +1,4 @@
-import { DEFAULT_LOOKS, LOOK_STAGE, type Playlist, type Presentation } from '@ordo/domain';
+import { DEFAULT_LOOKS, LOOK_STAGE, type Plan, type Presentation } from '@ordo/domain';
 import { type Pro7Config, remapMediaIds } from '@ordo/importers';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Pro7Configuration } from '../src/pro7Config.ts';
@@ -35,7 +35,7 @@ const words = (id: string) => {
   p.sections[0]!.slides[0]!.objects = [{ id: 'o', type: 'text' } as never];
   return p;
 };
-const playlist = (...ids: string[]) =>
+const plan = (...ids: string[]) =>
   ({
     id: 'pl',
     name: 'pl',
@@ -44,7 +44,7 @@ const playlist = (...ids: string[]) =>
         ? { id: `i${i}`, kind: 'header', title: 'H' }
         : { id: `i${i}`, kind: 'presentation', presentationId: p },
     ),
-  }) as unknown as Playlist;
+  }) as unknown as Plan;
 const use = (p: string, uuid: string, name = uuid) => ({ presentationId: p, slideId: `${p}-1`, uuid, name });
 
 /** Just enough of the library: settings and internal rows. */
@@ -66,9 +66,9 @@ function fakeLib() {
   };
   return { settings, c: new Pro7Configuration(lib as never) };
 }
-const triggers = (pl: Playlist) =>
+const triggers = (pl: Plan) =>
   pl.items.map((it) => (it.kind === 'trigger' ? it.actions : 'trigger' in it ? it.trigger : undefined));
-const countdowns = (pl: Playlist) =>
+const countdowns = (pl: Plan) =>
   pl.items
     .map((it) => (it.kind === 'presentation' ? it.countdownTimer : undefined))
     .map((t) => (t?.kind === 'countdownTo' ? t.timeOfDay : ''));
@@ -97,14 +97,14 @@ describe('ProPresenter Configuration in the settings', () => {
     c.apply(config, true, () => {});
     const log: string[] = [];
     const presentations = [deck('trigger'), ...['loop', 'song', 'light', 'after'].map(words)];
-    const pl = playlist('trigger', '-', 'loop', 'song', 'light', 'after');
+    const pl = plan('trigger', '-', 'loop', 'song', 'light', 'after');
     const macroUses = [
       use('trigger', 'pre'),
       use('song', 'set1'),
       use('light', 'next'),
       use('after', 'gone'),
     ];
-    const { gone, loops } = c.link({ presentations, playlists: [pl], macroUses }, true, (m) => log.push(m));
+    const { gone, loops } = c.link({ presentations, plans: [pl], macroUses }, true, (m) => log.push(m));
     expect([...gone]).toEqual(['trigger']);
     expect(triggers(pl)).toEqual([
       [{ do: 'countdown', timer: { kind: 'countdownTo', timeOfDay: '09:30' } }],
@@ -149,12 +149,12 @@ describe('ProPresenter Configuration in the settings', () => {
       two(words('talk')),
       words('old'),
     ];
-    const pl = playlist('pre', 'song', '-', 'talk', 'song', 'old');
+    const pl = plan('pre', 'song', '-', 'talk', 'song', 'old');
     const log: string[] = [];
     c.link(
       {
         presentations,
-        playlists: [pl],
+        plans: [pl],
         macroUses: [use('pre', 'pre'), use('song', 'set'), use('old', 'old')],
         timerUses: [
           { presentationId: 'talk', slideId: 'talk-2', timer: ten },
@@ -176,7 +176,7 @@ describe('ProPresenter Configuration in the settings', () => {
       undefined,
     ]);
     const said = log.join('\n');
-    expect(said).toContain('3 playlist item(s) have a stage timer');
+    expect(said).toContain('3 plan item(s) have a stage timer');
     expect(said).toContain('"talk": its stage timer starts with the item, not at slide 2');
     expect(said).toContain('timers not imported: "Old"');
   });
@@ -184,9 +184,9 @@ describe('ProPresenter Configuration in the settings', () => {
   it('a countdown nothing clears goes no further than the next item', () => {
     const { c } = fakeLib();
     c.apply(config, true, () => {});
-    const pl = playlist('trigger', '-', 'loop', 'song');
+    const pl = plan('trigger', '-', 'loop', 'song');
     c.link(
-      { presentations: [words('trigger')], playlists: [pl], macroUses: [use('trigger', 'pre')] },
+      { presentations: [words('trigger')], plans: [pl], macroUses: [use('trigger', 'pre')] },
       true,
       () => {},
     );
@@ -198,12 +198,12 @@ describe('ProPresenter Configuration in the settings', () => {
     c.apply(config, true, () => {});
     const run = (music?: { uuid: string; name: string }[]) => {
       const presentations = [{ ...words('trigger'), kind: 'song' as const }, words('song'), words('own')];
-      const pl = playlist('trigger', 'song', 'own');
+      const pl = plan('trigger', 'song', 'own');
       const log: string[] = [];
       c.link(
         {
           presentations,
-          playlists: [pl],
+          plans: [pl],
           macroUses: [use('trigger', 'pre')],
           musicUses: [
             { presentationId: 'song', slideId: 'song-1', clears: true },
@@ -238,10 +238,10 @@ describe('ProPresenter Configuration in the settings', () => {
   it('uses a preset of the same name without a Configuration, and keeps both of two triggers', () => {
     const { settings, c } = fakeLib();
     settings.surfaces.midiPresets.push({ id: 'mine', name: 'next lighting scene', cues: [cue(50)] });
-    const pl = playlist('light');
+    const pl = plan('light');
     const r = {
       presentations: [words('light')],
-      playlists: [pl],
+      plans: [pl],
       macroUses: [use('light', 'next', 'Next Lighting Scene')],
       midiUses: [{ presentationId: 'light', slideId: 'light-1', cues: [cue(48)] }],
     };
@@ -256,7 +256,7 @@ describe('ProPresenter Configuration in the settings', () => {
       ],
     ]);
     // Without the right to the settings it is said, and nothing is there twice.
-    pl.items = playlist('light').items;
+    pl.items = plan('light').items;
     c.link(r, false, () => {});
     expect(settings.surfaces.midiPresets).toHaveLength(2);
     expect(triggers(pl)[0]).toHaveLength(2);
@@ -268,7 +268,7 @@ describe('ProPresenter Configuration in the settings', () => {
         remapMediaIds,
         importPro7: () => ({
           presentations: [],
-          playlists: [],
+          plans: [],
           media: [],
           log: [],
           protoVersion: 't',

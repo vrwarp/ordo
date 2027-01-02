@@ -4,6 +4,7 @@ import { type Font, fontRowKey, realFonts, visibleFonts } from '@ordo/domain';
 // engine into the entry); the barrel re-exports this module, so currentFontEnv sees the same env.
 import {
   currentFontEnv,
+  type FontFile,
   FontResolver,
   installFontEnv,
   sizeAdjust,
@@ -11,6 +12,7 @@ import {
 } from '@ordo/renderer/text/fonts.ts';
 import { useEffect, useState } from 'react';
 import { currentLayout, type Layout, onLayoutChange } from '../lib/layout.ts';
+import { ANY_CHAR, createFontDemand, type DemandFont } from '../lib/fontDemand.ts';
 import { createScopedFaces } from '../lib/scopedFaces.ts';
 import { thumbs } from './thumbs.ts';
 
@@ -21,9 +23,44 @@ import { thumbs } from './thumbs.ts';
  */
 const resolver =
   typeof document !== 'undefined' && 'fonts' in document
-    ? new FontResolver({ set: document.fonts, data: async (f) => fileUrl(f.hash) })
+    ? new FontResolver({
+        set: document.fonts,
+        data: async (f) => fileUrl(f.hash),
+        missed: (family, scope) => readMissed(family, scope),
+      })
     : undefined;
 if (resolver) installFontEnv(resolver);
+
+/** The page reads a family when its canvas first draws text in it (design/52 §7); what was drawn meanwhile is drawn again. */
+const pageFaces =
+  resolver &&
+  createFontDemand<FontFile & DemandFont>({
+    sync: (list) => resolver.sync(list),
+    add: (list) => resolver.add(list),
+  });
+let asked = false;
+function readMissed(family: string, scope: string): void {
+  pageFaces?.miss(family, scope);
+  if (asked) return;
+  asked = true;
+  queueMicrotask(() => {
+    asked = false;
+    for (const m of pageFaces?.missed() ?? [])
+      void pageFaces?.want({ families: new Set([m.family]), chars: new Set([ANY_CHAR]), scope: m.scope });
+  });
+}
+
+/** How long after an editor opened, or the fonts changed under it, the fonts its deck does not use are read. */
+const REST_MS = 1500;
+let editing: string | undefined;
+let rest: ReturnType<typeof setTimeout> | undefined;
+/** In an editor any font may be chosen, and the text is measured in it at once: the deck's own come first, then all. */
+function readTheRest(): void {
+  clearTimeout(rest);
+  if (editing === undefined) return;
+  const scope = editing;
+  rest = setTimeout(() => void pageFaces?.wantAll(scope), REST_MS);
+}
 
 /** What syncFonts drives (the page's globals; tests feed fakes). */
 export type FontSyncDeps = {
@@ -44,7 +81,7 @@ export type FontSyncDeps = {
     }[],
   ): void;
   /**
-   * Add a face to the document under the family's own name and load it (CSS: the font picker, the fonts tab). `key`
+   * Add a face to the document under the family's own name (CSS: the font picker, the fonts tab). `key`
    * names it for `removeDocumentFace`; `unicodeRange` and `scale` are given for a font match's face only.
    */
   addDocumentFace?(
@@ -159,7 +196,13 @@ const documentFaces = new Map<string, FontFace>();
 const hasDocumentFonts = typeof document !== 'undefined' && 'fonts' in document;
 const fontSync = createFontSync({
   setThumbFonts: (fonts) => thumbs.setFonts(fonts),
-  resolverSync: resolver ? (list) => void resolver.sync(list) : undefined,
+  resolverSync: pageFaces
+    ? (list) => {
+        pageFaces.list(list);
+        readTheRest();
+      }
+    : undefined,
+  // Not loaded here: the browser reads a face when the page shows text in it (the font picker, the Fonts page).
   addDocumentFace: hasDocumentFonts
     ? (family, url, weight, style, key, unicodeRange, scale) => {
         const face = new FontFace(family, `url(${url})`, {
@@ -170,8 +213,6 @@ const fontSync = createFontSync({
         });
         document.fonts.add(face);
         documentFaces.set(key, face);
-        // One slice of many (a Korean family has about a hundred a weight): the browser reads it when text needs it.
-        if (!unicodeRange) void face.load().catch(() => undefined);
       }
     : undefined,
   removeDocumentFace: (key) => {
@@ -190,9 +231,9 @@ export function clearDocumentFonts(): void {
 onLayoutChange((l) => fontSync.layoutChanged(l));
 
 /**
- * Load every library font: into the thumbnail worker, and on the regular layout into the page's font resolver
- * (canvas drawing) and into the document under its own family name (CSS: the font picker and the fonts tab
- * show each family in itself).
+ * Tell of every library font: the thumbnail worker, and on the regular layout the page's font resolver
+ * (canvas drawing) and the document under its own family name (CSS: the font picker and the fonts tab
+ * show each family in itself). Each reads what it draws with.
  */
 export function syncFonts(fonts: Font[]): void {
   fontSync.sync(fonts);
@@ -205,6 +246,8 @@ export function syncFonts(fonts: Font[]): void {
  */
 export function setEditorFontScope(id: string | undefined): void {
   fontSync.scope(id);
+  editing = id;
+  readTheRest();
   if (resolver) installFontEnv(resolver.scoped(id ?? ''));
 }
 

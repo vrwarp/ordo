@@ -1,6 +1,6 @@
 import {
   Presentation,
-  Playlist,
+  Plan,
   Media,
   Theme,
   type Font,
@@ -74,8 +74,8 @@ import {
 } from './librarysettings.ts';
 import { loopsMoved } from './loopsmove.ts';
 import { Places } from './places.ts';
-import { PlaylistFolders } from './playlistfolders.ts';
-import { PlaylistHistory } from './playlisthistory.ts';
+import { PlanFolders } from './planfolders.ts';
+import { PlanHistory } from './planhistory.ts';
 import { PrerenderIndex } from './prerenders.ts';
 import { Pro7Memory } from './pro7Brought.ts';
 import { RevisionSummaries } from './revisions.ts';
@@ -138,10 +138,10 @@ export function filedIn(
 
 export class Library {
   readonly presentations: EntityTable<Presentation>;
-  readonly playlists: EntityTable<Playlist>;
-  readonly playlistHistory: PlaylistHistory;
-  readonly playlistFolders: EntityTable<Folder & { rev?: number }>;
-  readonly filing: PlaylistFolders;
+  readonly plans: EntityTable<Plan>;
+  readonly planHistory: PlanHistory;
+  readonly planFolders: EntityTable<Folder & { rev?: number }>;
+  readonly filing: PlanFolders;
   readonly pro7: Pro7Memory;
   readonly settingsHistory: SettingsHistory;
   readonly media: EntityTable<Media>;
@@ -210,20 +210,20 @@ export class Library {
         },
       },
     );
-    this.playlistHistory = new PlaylistHistory(db);
+    this.planHistory = new PlanHistory(db);
     this.settingsHistory = new SettingsHistory(db);
-    this.playlists = new EntityTable(db, 'playlists', Playlist, (p) => ({ name: p.name }), {
+    this.plans = new EntityTable(db, 'plans', Plan, (p) => ({ name: p.name }), {
       // One stored before design/47 is as the next save will have it.
       read: (p) => (p.items ? { ...p, items: withoutActionRows(p.items) } : p),
-      saved: this.playlistHistory.saved,
-      aside: this.playlistHistory.aside,
+      saved: this.planHistory.saved,
+      aside: this.planHistory.aside,
     });
-    this.playlistFolders = new EntityTable(
+    this.planFolders = new EntityTable(
       db,
-      'playlist_folders',
+      'plan_folders',
       FolderSchema.extend({ rev: z.number().int().optional() }),
     );
-    this.filing = new PlaylistFolders(this);
+    this.filing = new PlanFolders(this);
     this.pro7 = new Pro7Memory(db);
     this.media = new EntityTable(
       db,
@@ -964,7 +964,7 @@ export class Library {
       see: (kind, id, entity) => {
         if (kind === 'presentation' || kind === 'folder' || kind === 'media' || kind === 'job')
           return accessOf(v, access.grants(kind, id), opts.app);
-        if (kind === 'playlist' || kind === 'playlistFolder') return mayBooth(v) || undefined;
+        if (kind === 'plan' || kind === 'planFolder') return mayBooth(v) || undefined;
         const deck = kind === 'font' ? (entity as Font).scope : undefined;
         if (deck) return levelOf(v, access.grants('presentation', deck), opts.app) ? true : undefined;
         return v.kind === 'none' ? undefined : true;
@@ -972,7 +972,7 @@ export class Library {
       had: (kind, id) => {
         if (kind === 'presentation' || kind === 'folder' || kind === 'media' || kind === 'job')
           return !!levelOf(v, access.goneGrants(kind, id), opts.app);
-        return kind === 'playlist' || kind === 'playlistFolder' ? mayBooth(v) : v.kind !== 'none';
+        return kind === 'plan' || kind === 'planFolder' ? mayBooth(v) : v.kind !== 'none';
       },
     };
   }
@@ -987,10 +987,10 @@ export class Library {
     switch (kind) {
       case 'presentation':
         return this.presentations.get(id);
-      case 'playlist':
-        return this.playlists.get(id);
-      case 'playlistFolder':
-        return this.playlistFolders.get(id);
+      case 'plan':
+        return this.plans.get(id);
+      case 'planFolder':
+        return this.planFolders.get(id);
       case 'media':
         return this.media.get(id);
       case 'theme':
@@ -1020,12 +1020,12 @@ export class Library {
     const all = {
       seq: this.seq(),
       presentations: this.presentations.list(),
-      playlists: this.playlists.list(),
+      plans: this.plans.list(),
       media: this.media.list(),
       fonts: this.fonts.listFonts(),
       themes: this.themes.list(),
       folders: this.folders.list(),
-      playlistFolders: this.playlistFolders.list(),
+      planFolders: this.planFolders.list(),
       settings,
     };
     const v = opts.viewer ?? { kind: 'all' };
@@ -1033,12 +1033,12 @@ export class Library {
     const folders = this.access.visible(v, 'folder', opts.app);
     const media = this.access.visible(v, 'media', opts.app);
     if (!decks || !folders || !media) return all;
-    const { playlistFolders, ...rest } = all;
+    const { planFolders, ...rest } = all;
     return {
       ...rest,
-      ...(mayBooth(v) ? { playlistFolders } : {}),
+      ...(mayBooth(v) ? { planFolders } : {}),
       presentations: all.presentations.filter((p) => decks.has(p.id)).map((p) => this.forReader(v, p)),
-      playlists: mayBooth(v) ? all.playlists : [],
+      plans: mayBooth(v) ? all.plans : [],
       media: all.media.filter((m) => media.has(m.id)),
       fonts: all.fonts.filter((f) => !f.scope || decks.has(f.scope)),
       themes: v.kind === 'none' ? [] : all.themes,
@@ -1099,12 +1099,12 @@ export class Library {
 /** The entity tables a library snapshot lists in full. */
 const SNAPSHOT_TABLES = [
   'presentations',
-  'playlists',
+  'plans',
   'media',
   'fonts',
   'themes',
   'folders',
-  'playlist_folders',
+  'plan_folders',
 ] as const;
 
 /** Changes of the library as `room` hears them: of the settings, its own and the church's. */

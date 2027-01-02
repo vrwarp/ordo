@@ -1,12 +1,12 @@
 import { isTemplate } from '@ordo/domain';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { folderPath } from '../lib/playlistFolders.ts';
+import { folderPath } from '../lib/planFolders.ts';
 import { confirmDialog } from './Confirm.tsx';
 import { commandRegistry } from '../commands/commandRegistry.ts';
 import { createPortal } from 'react-dom';
 import type { Profile } from '../lib/capabilities.ts';
 import { keyOf } from '../lib/keyLabel.ts';
-import { itemCountLabel, serviceDateLabel, sortPlaylistsUpcoming } from '../lib/playlists.ts';
+import { itemCountLabel, serviceDateLabel, sortPlansUpcoming } from '../lib/plans.ts';
 import { settingsPages } from '../lib/settingsPages.ts';
 import { dispatch } from '../services/controller.ts';
 import { useLibrary } from '../state/library.ts';
@@ -19,7 +19,7 @@ import { Icon, type IconName } from './Icons.tsx';
 
 type PaletteItem = {
   id: string;
-  group: 'Insert' | 'Navigate' | 'Playlists' | 'Library' | 'Settings' | 'Live';
+  group: 'Insert' | 'Navigate' | 'Plans' | 'Library' | 'Settings' | 'Live';
   title: string;
   subtitle?: string;
   icon: IconName;
@@ -34,8 +34,8 @@ type PaletteItem = {
 
 /**
  * Global desktop Command Palette (⌘K / Ctrl+K).
- * Searches routes, playlists, songs/presentations, settings pages and the live commands.
- * Safe while ON AIR: choosing a song or playlist opens it without touching the screens; only the Live group
+ * Searches routes, plans, songs/presentations, settings pages and the live commands.
+ * Safe while ON AIR: choosing a song or plan opens it without touching the screens; only the Live group
  * (offered during a service) acts on them.
  */
 export function CommandPalette({
@@ -53,8 +53,8 @@ export function CommandPalette({
   const listRef = useRef<HTMLDivElement>(null);
   useHistoryLayer(true, onClose);
 
-  const playlists = useLibrary((s) => s.data.playlists);
-  const playlistFolders = useLibrary((s) => s.data.playlistFolders);
+  const plans = useLibrary((s) => s.data.plans);
+  const planFolders = useLibrary((s) => s.data.planFolders);
   const presentations = useLibrary((s) => s.data.presentations);
   const keymap = useLibrary((s) => s.data.settings.keymap);
   const me = useSession((s) => s.me);
@@ -86,12 +86,12 @@ export function CommandPalette({
         }),
       ),
       {
-        id: 'nav-playlists',
+        id: 'nav-plans',
         group: 'Navigate',
-        title: 'Playlists',
+        title: 'Plans',
         subtitle: 'Build and plan services',
-        icon: 'playlists',
-        run: () => navigate({ name: 'playlists' }),
+        icon: 'plans',
+        run: () => navigate({ name: 'plans' }),
       },
       {
         id: 'nav-library',
@@ -169,16 +169,16 @@ export function CommandPalette({
       );
     }
 
-    for (const pl of sortPlaylistsUpcoming(playlists)) {
-      const path = folderPath(playlistFolders, pl.folderId);
+    for (const pl of sortPlansUpcoming(plans)) {
+      const path = folderPath(planFolders, pl.folderId);
       items.push({
         id: `pl-${pl.id}`,
-        group: 'Playlists',
+        group: 'Plans',
         title: pl.name,
         subtitle: `${path ? `${path} · ` : ''}${itemCountLabel(pl.items.length)}${pl.serviceDate ? ` · ${serviceDateLabel(pl.serviceDate)}` : ''}`,
-        icon: 'playlists',
+        icon: 'plans',
         keywords: `${pl.serviceDate ?? ''} ${path}`,
-        run: () => navigate({ name: 'playlists', id: pl.id }),
+        run: () => navigate({ name: 'plans', id: pl.id }),
       });
     }
 
@@ -284,7 +284,7 @@ export function CommandPalette({
     }
 
     return items;
-  }, [registered, playlists, playlistFolders, presentations, keymap, canOperate, role, profile, isLive, me]);
+  }, [registered, plans, planFolders, presentations, keymap, canOperate, role, profile, isLive, me]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -294,7 +294,7 @@ export function CommandPalette({
       return allItems.filter((it) => {
         const n = (shown.get(it.group) ?? 0) + 1;
         shown.set(it.group, n);
-        return n <= (it.group === 'Playlists' || it.group === 'Library' ? 5 : Number.POSITIVE_INFINITY);
+        return n <= (it.group === 'Plans' || it.group === 'Library' ? 5 : Number.POSITIVE_INFINITY);
       });
     }
     const terms = q.split(/\s+/);
@@ -362,7 +362,7 @@ export function CommandPalette({
               setQuery(e.target.value);
               setActiveIdx(0);
             }}
-            placeholder="Find a song, playlist, setting, or command…"
+            placeholder="Find a song, plan, setting, or command…"
           />
           <span className="kbd">Esc</span>
         </div>

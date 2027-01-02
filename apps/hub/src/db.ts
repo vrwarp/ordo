@@ -1,3 +1,4 @@
+import { keepBefore, moveLiveDb, playlistsToPlans } from './plansmove.ts';
 import { SERVICES_SQL } from './servicessql.ts';
 import Database from 'better-sqlite3';
 
@@ -12,11 +13,14 @@ export const ACCESS_UNTOLD_SQL = `CREATE TABLE IF NOT EXISTS access_untold (
   kind TEXT NOT NULL, id TEXT NOT NULL, was TEXT NOT NULL, PRIMARY KEY (kind, id)) WITHOUT ROWID;
 `;
 
+/** `after`: what SQL cannot do, in the same transaction. */
+type Migration = { version: number; name: string; sql: string; after?: (db: DB) => void };
+
 /**
  * Numbered migrations. Each is idempotent (IF NOT EXISTS everywhere) so re-running one after a crash
  * mid-migration is safe. `PRAGMA user_version` records the last applied number.
  */
-export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
+export const MIGRATIONS: Migration[] = [
   {
     version: 1,
     name: 'library',
@@ -694,6 +698,17 @@ CREATE TABLE IF NOT EXISTS band_devices (
   state TEXT NOT NULL DEFAULT '[]', gone INTEGER NOT NULL DEFAULT 0) STRICT;
 `,
   },
+  {
+    version: 35,
+    name: 'plans',
+    // A playlist is called a plan (plansmove.ts). A build from before must not open this library (`PLANS_FORMAT`).
+    sql: '',
+    after: (db) => {
+      playlistsToPlans(db);
+      if (db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).get())
+        markFormat(db, PLANS_FORMAT);
+    },
+  },
 ];
 
 /**
@@ -742,6 +757,7 @@ export function openLiveDb(file: string): DB {
   db.pragma('synchronous = NORMAL');
   db.pragma('busy_timeout = 1000');
   db.exec(LIVE_SCHEMA);
+  moveLiveDb(db);
   return db;
 }
 
@@ -771,13 +787,14 @@ export const writeTx = <T>(db: DB, fn: () => T): T => db.transaction(fn).immedia
 /** Apply `migrations` (an older build's list in tests) past the database's `user_version`. */
 export function migrate(
   db: DB,
-  migrations: readonly { version: number; sql: string }[] = MIGRATIONS,
+  migrations: readonly Pick<Migration, 'version' | 'sql' | 'after'>[] = MIGRATIONS,
 ): number {
   const current = db.pragma('user_version', { simple: true }) as number;
   for (const m of migrations) {
     if (m.version <= current) continue;
     db.transaction(() => {
       db.exec(m.sql);
+      m.after?.(db);
       db.pragma(`user_version = ${m.version}`);
     })();
   }
@@ -790,13 +807,15 @@ export const NEEDS_FORMAT = 'needs_format';
  * The library format this build knows. 1: private decks (design/34), which a build that does not know them would show to
  * everyone with the edit PIN. 2: decks of teams and the trash (design/35). Raise it only for the like: data an older build would give away or destroy.
  */
-export const LIBRARY_FORMAT = 3;
+export const LIBRARY_FORMAT = 4;
 /** Marks a library with private decks. */
 export const PRIVATE_FORMAT = 1;
 /** Marks one with decks that are a team's, or with something in the trash (design/35): an older build loses both. */
 export const PLACES_FORMAT = 2;
 /** Marks one with several rooms (design/39 §8): an older build would run them all as one. */
 export const ROOMS_FORMAT = 3;
+/** Marks one whose playlists are plans (plansmove.ts): an older build would find none, and make an empty list. */
+export const PLANS_FORMAT = 4;
 
 /**
  * Refuses a database that needs a newer ordo, before the migrations, so nothing is written to it. A mark that cannot be
@@ -809,19 +828,20 @@ export function refuseNewerDb(db: DB, format = LIBRARY_FORMAT): void {
     | undefined;
   if (r && !(Number(r.value) <= format))
     throw new Error(
-      'This library needs a newer ordo: it holds rooms, or private or team decks, which this version would mix up, show to everyone or lose. Start the newer version again.',
+      'This library needs a newer ordo: it holds plans, rooms, or private or team decks, which this version would not find, mix up, show to everyone or lose. Start the newer version again.',
     );
 }
 
 /** Set beside the mark of a library that has rooms and never had a private deck: for access it is not a marked one. */
 export const NOT_PRIVATE = 'needs_format_not_private';
-export function markRooms(db: DB): void {
+export const markRooms = (db: DB): void => markFormat(db, ROOMS_FORMAT);
+function markFormat(db: DB, format: number): void {
   const put = db.prepare(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`);
-  if (put.run(NEEDS_FORMAT, String(ROOMS_FORMAT)).changes) put.run(NOT_PRIVATE, '1');
+  if (put.run(NEEDS_FORMAT, String(format)).changes) put.run(NOT_PRIVATE, '1');
   db.prepare(`UPDATE meta SET value = ? WHERE key = ? AND CAST(value AS INTEGER) < ?`).run(
-    String(ROOMS_FORMAT),
+    String(format),
     NEEDS_FORMAT,
-    ROOMS_FORMAT,
+    format,
   );
 }
 
@@ -837,7 +857,13 @@ export function openDb(file: string): DB {
   db.pragma('synchronous = NORMAL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
-  migrate(db);
+  try {
+    keepBefore(db, file);
+    migrate(db);
+  } catch (e) {
+    db.close();
+    throw e;
+  }
   return db;
 }
 

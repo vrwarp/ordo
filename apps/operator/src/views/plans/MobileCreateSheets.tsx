@@ -1,12 +1,5 @@
 import { api } from '@ordo/client';
-import {
-  type LoopItem,
-  newId,
-  type Playlist,
-  type PlaylistOp,
-  type Presentation,
-  type Slide,
-} from '@ordo/domain';
+import { type LoopItem, newId, type Plan, type PlanOp, type Presentation, type Slide } from '@ordo/domain';
 import { useRef, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -24,7 +17,7 @@ import './plans.css';
  * Lives outside views/compact/ so compactImports.test.ts write-isolation stays clean.
  */
 export function NewPlanSheet({ onClose }: { onClose: () => void }) {
-  const folders = useLibrary((s) => s.data.playlistFolders);
+  const folders = useLibrary((s) => s.data.planFolders);
   const zone = useLibrary((s) => s.data.settings.general.timeZone);
   const [name, setName] = useState('');
   const [serviceDate, setServiceDate] = useState(() => venueToday(zone));
@@ -37,7 +30,7 @@ export function NewPlanSheet({ onClose }: { onClose: () => void }) {
     if (!trimmed) return;
     setBusy(true);
     try {
-      const created = await api<Playlist>('/playlists', {
+      const created = await api<Plan>('/plans', {
         method: 'POST',
         json: {
           name: trimmed,
@@ -49,7 +42,7 @@ export function NewPlanSheet({ onClose }: { onClose: () => void }) {
       });
       toast(`Created “${created.name}”.`, 'ok');
       onClose();
-      navigate({ name: 'playlists', id: created.id });
+      navigate({ name: 'plans', id: created.id });
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Could not create plan.', 'error');
     } finally {
@@ -263,7 +256,7 @@ export function LoopManagerSheet({
   onClose,
 }: {
   loop: LoopItem;
-  make: (op: PlaylistOp, text?: string) => void;
+  make: (op: PlanOp, text?: string) => void;
   onClose: () => void;
 }) {
   const presentations = useLibrary((s) => s.data.presentations);

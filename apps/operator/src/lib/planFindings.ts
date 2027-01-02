@@ -4,7 +4,7 @@ import {
   type Media,
   type MusicPlaylist,
   type PlanFinding,
-  type Playlist,
+  type Plan,
   planReadiness,
   type Presentation,
   type ServicePart,
@@ -18,7 +18,7 @@ import { missingLibraryFonts } from './missingFonts.ts';
  * judged as on the Fonts page: a family drawn with a match is settled. ordo's own font comes with the app.
  */
 export function planFindings(
-  plan: Pick<Playlist, 'items' | 'serviceTime'>,
+  plan: Pick<Plan, 'items' | 'serviceTime'>,
   from: {
     presentation: (id: string) => Presentation | undefined;
     media: (id: string) => Media | undefined;

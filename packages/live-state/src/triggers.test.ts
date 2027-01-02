@@ -9,9 +9,9 @@ import {
   type LiveState,
   type Media,
   type MidiPreset,
-  type PlaylistItem,
+  type PlanItem,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type ServicePart,
   type TriggerAction,
   withParts,
@@ -75,19 +75,19 @@ const PARTS: ServicePart[] = DEFAULT_SERVICE_PARTS.map((p) => ({
   ...(p.kind === 'worship' ? { minutes: 20, stageLookId: 'look-worship' } : {}),
   ...(p.kind === 'sermon' ? { minutes: 35, stageLookId: 'look-sermon', presetId: 'warm' } : {}),
 }));
-const H = (id: string, kind?: string, over: object = {}): PlaylistItem => ({
+const H = (id: string, kind?: string, over: object = {}): PlanItem => ({
   id,
   kind: 'header',
   title: id,
   ...(kind ? { part: { typeId: `part-${kind}`, ...over } } : {}),
 });
-const P = (id: string, over: object = {}): PlaylistItem => ({
+const P = (id: string, over: object = {}): PlanItem => ({
   id,
   kind: 'presentation',
   presentationId: 'plain',
   ...over,
 });
-const T = (id: string, ...actions: TriggerAction[]): PlaylistItem => ({
+const T = (id: string, ...actions: TriggerAction[]): PlanItem => ({
   id,
   kind: 'trigger',
   title: id,
@@ -95,8 +95,8 @@ const T = (id: string, ...actions: TriggerAction[]): PlaylistItem => ({
 });
 
 let manifest = 0;
-function resolved(items: PlaylistItem[], serviceTime?: string): ResolvedPlaylist {
-  const playlist = withParts(
+function resolved(items: PlanItem[], serviceTime?: string): ResolvedPlan {
+  const plan = withParts(
     {
       id: 'pl',
       rev: 1,
@@ -108,7 +108,7 @@ function resolved(items: PlaylistItem[], serviceTime?: string): ResolvedPlaylist
     PARTS,
   );
   return {
-    playlist,
+    plan,
     presentations: { plain: deck('plain', 2), lit: deck('lit', 2, 'bg') },
     media: {
       bg: media('bg', 'image'),
@@ -123,7 +123,7 @@ function resolved(items: PlaylistItem[], serviceTime?: string): ResolvedPlaylist
     manifestId: `m${++manifest}`,
   };
 }
-const start = (items: PlaylistItem[], serviceTime?: string) =>
+const start = (items: PlanItem[], serviceTime?: string) =>
   reduce(initialState(), { k: 'goLive', resolved: resolved(items, serviceTime) });
 /** Every preset sent on the way, in order, as the Booth window finds them: each run once, by its number. */
 function walk(s: LiveState, ...events: LiveEvent[]): { s: LiveState; sent: string[] } {
@@ -199,7 +199,7 @@ describe('a section begins', () => {
     expect(s.ran).toMatchObject({ n: 0, by: {} });
   });
 
-  it('what is different in this playlist counts, and null is none of it', () => {
+  it('what is different in this plan counts, and null is none of it', () => {
     const s0 = start([H('hw', 'worship', { minutes: 10, stageLookId: null, presetId: 'cool' }), P('a')]);
     const { s, sent } = walk(s0, next());
     expect(sent).toEqual(['cool']);
@@ -262,7 +262,7 @@ describe('what the kinds do by themselves', () => {
   });
 
   it('a loop with a countdown and music of its own keeps to them', () => {
-    const loop: PlaylistItem = {
+    const loop: PlanItem = {
       id: 'loop',
       kind: 'loop',
       defaultSlideMs: 5000,
@@ -271,11 +271,11 @@ describe('what the kinds do by themselves', () => {
       musicId: 'songs',
     };
     const s0 = start([H('hb', 'before'), loop], '10:00');
-    expect(actionsOf(s0.resolved!.playlist.items[0])).toEqual([]);
+    expect(actionsOf(s0.resolved!.plan.items[0])).toEqual([]);
   });
 
   it('a section countdown stays as a loop in it is left', () => {
-    const loop: PlaylistItem = {
+    const loop: PlanItem = {
       id: 'loop',
       kind: 'loop',
       defaultSlideMs: 5000,
@@ -374,7 +374,7 @@ describe('a trigger row and the trigger of an item', () => {
   });
 
   it('music that a loop carries on goes past it', () => {
-    const loop: PlaylistItem = {
+    const loop: PlanItem = {
       id: 'loop',
       kind: 'loop',
       defaultSlideMs: 5000,
@@ -509,7 +509,7 @@ describe('Update show', () => {
   });
 });
 
-/** Any playlist, and any way through it. */
+/** Any plan, and any way through it. */
 describe('whatever the way', () => {
   const action = fc.constantFrom<TriggerAction>(
     { do: 'lights', presetId: 'next' },
@@ -534,7 +534,7 @@ describe('whatever the way', () => {
           P(`i${i}`, { ...o, presentationId: lit ? 'lit' : 'plain' }),
     ),
     fc.array(action, { maxLength: 4 }).map((a) => (i: number) => T(`i${i}`, ...a)),
-    fc.constant((i: number): PlaylistItem => ({ id: `i${i}`, kind: 'media', mediaId: 'vid' })),
+    fc.constant((i: number): PlanItem => ({ id: `i${i}`, kind: 'media', mediaId: 'vid' })),
   );
   const step = fc.oneof(
     { weight: 6, arbitrary: fc.constantFrom('next', 'prev', 'nextItem', 'prevItem') },
@@ -567,10 +567,7 @@ describe('whatever the way', () => {
                 r.presets.map((presetId) => ({ do: 'lights', presetId })),
                 presets,
               );
-              const all = lightSteps(
-                actionsOf(now.resolved!.playlist.items.find((it) => it.id === id)),
-                presets,
-              );
+              const all = lightSteps(actionsOf(now.resolved!.plan.items.find((it) => it.id === id)), presets);
               moved.set(id, (moved.get(id) ?? 0) + steps);
               expect(moved.get(id)).toBe(all);
               due += steps;
@@ -593,7 +590,7 @@ describe('whatever the way', () => {
         let s = start(list);
         for (let i = 0; i < s.cues.length; i++) {
           s = reduce(s, { k: 'next', at: i + 1 });
-          const { items } = s.resolved!.playlist;
+          const { items } = s.resolved!.plan;
           const live = s.live === undefined ? -1 : s.cues[s.live]!.itemIndex;
           const empty = items.filter((it, k) => {
             if (it.kind !== 'header' || k > live) return false;

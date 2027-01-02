@@ -9,7 +9,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
-import { BandRecord, type ResolvedPlaylist } from '@ordo/domain';
+import { BandRecord, type ResolvedPlan, withPlanNames } from '@ordo/domain';
 import type Database from 'better-sqlite3';
 import type { Logger } from 'pino';
 import { z } from 'zod';
@@ -40,7 +40,7 @@ export const ServiceStart = z
     room: Id,
     at: z.number(),
     by: Text.optional(),
-    playlist: z.object({ id: z.string().max(200), rev: z.number().int(), name: z.string().max(500) }),
+    plan: z.object({ id: z.string().max(200), rev: z.number().int(), name: z.string().max(500) }),
     decks: z.array(z.object({ id: z.string().max(200), rev: z.number().int(), title: Text })).max(10_000),
     files: z.array(Hash).max(200_000),
   })
@@ -66,7 +66,7 @@ export type ServiceEnd = z.infer<typeof ServiceEnd>;
 export type ServiceRecord = {
   id: string;
   room: string;
-  playlistId: string;
+  planId: string;
   name: string;
   startedAt: number;
   startedBy?: string;
@@ -79,7 +79,7 @@ export type ServiceRecord = {
 type Row = {
   id: string;
   room: string;
-  playlist_id: string;
+  plan_id: string;
   name: string;
   started_at: number;
   started_by: string | null;
@@ -90,7 +90,7 @@ type Row = {
 };
 
 /** A condition for pruning: this version of `kind` is one a running service needs. */
-export const pinnedRevs = (kind: 'presentation' | 'playlist', id: string): string =>
+export const pinnedRevs = (kind: 'presentation' | 'plan', id: string): string =>
   `(SELECT rev FROM pinned_revisions WHERE kind = '${kind}' AND id = ${id})`;
 
 /** Where the copy of a service is, under the data folder. */
@@ -100,7 +100,7 @@ export const serviceCopyPath = (dataDir: string, id: string): string =>
 const toRecord = (r: Row): ServiceRecord => ({
   id: r.id,
   room: r.room,
-  playlistId: r.playlist_id,
+  planId: r.plan_id,
   name: r.name,
   startedAt: r.started_at,
   ...(r.started_by ? { startedBy: r.started_by } : {}),
@@ -142,8 +142,8 @@ export class Services {
   start(s: ServiceStart): void {
     writeTx(this.db, () => {
       const r = this.q(
-        `INSERT OR IGNORE INTO services (id, room, playlist_id, name, started_at, started_by, decks) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).run(s.id, s.room, s.playlist.id, s.playlist.name, s.at, s.by ?? null, JSON.stringify(s.decks));
+        `INSERT OR IGNORE INTO services (id, room, plan_id, name, started_at, started_by, decks) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(s.id, s.room, s.plan.id, s.plan.name, s.at, s.by ?? null, JSON.stringify(s.decks));
       if (!r.changes) return;
       // One whose end nobody told (its room's database was lost) is over: a room runs one service at a time.
       const lost = this.q(`SELECT id FROM services WHERE room = ? AND ended_at IS NULL AND id <> ?`).all(
@@ -156,7 +156,7 @@ export class Services {
       const rev = this.q(
         `INSERT OR IGNORE INTO pinned_revisions (kind, id, rev, service_id) VALUES (?, ?, ?, ?)`,
       );
-      rev.run('playlist', s.playlist.id, s.playlist.rev, s.id);
+      rev.run('plan', s.plan.id, s.plan.rev, s.id);
       for (const d of s.decks) rev.run('presentation', d.id, d.rev, s.id);
     });
   }
@@ -170,13 +170,13 @@ export class Services {
     if (was && was.endedAt === undefined) return;
     writeTx(this.db, () => {
       this.q(
-        `INSERT INTO services (id, room, playlist_id, name, started_at, started_by, decks, ended_at, ended_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO services (id, room, plan_id, name, started_at, started_by, decks, ended_at, ended_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET ended_at = excluded.ended_at, decks = excluded.decks`,
       ).run(
         s.id,
         s.room,
-        s.playlist.id,
-        s.playlist.name,
+        s.plan.id,
+        s.plan.name,
         s.at,
         s.by ?? null,
         JSON.stringify(s.decks),
@@ -297,7 +297,7 @@ export function filesIn(json: string): string[] {
 }
 export type Named = Pick<ServiceStart, 'files' | 'decks'>;
 /** What the record of a service keeps of its copy: every content file its JSON names, and the versions of its decks. */
-export function namedIn(r: ResolvedPlaylist, json: string): Named {
+export function namedIn(r: ResolvedPlan, json: string): Named {
   return {
     files: filesIn(json),
     decks: Object.values(r.presentations).map((p) => ({
@@ -325,11 +325,11 @@ export function keepServiceCopy(dataDir: string, id: string, json: Uint8Array, l
   );
 }
 
-export async function readServiceCopy(dataDir: string, id: string): Promise<ResolvedPlaylist | undefined> {
+export async function readServiceCopy(dataDir: string, id: string): Promise<ResolvedPlan | undefined> {
   try {
-    return JSON.parse(
-      (await unzip(await readFile(serviceCopyPath(dataDir, id)))).toString('utf8'),
-    ) as ResolvedPlaylist;
+    return withPlanNames(
+      JSON.parse((await unzip(await readFile(serviceCopyPath(dataDir, id)))).toString('utf8')),
+    ) as ResolvedPlan;
   } catch {
     return undefined;
   }

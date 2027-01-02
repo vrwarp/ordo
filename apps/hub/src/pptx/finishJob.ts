@@ -4,7 +4,7 @@
  * version 1 is saved as before; with the switch the import then queues a low-priority `pptx-finish` job, which,
  * only while no service is live (nor in its pacing grace after End service, `JobPacing.holding`, enabled for this job
  * whatever Phones says), re-imports exactly those slides in place (Re-import, `queueReimport`: the slide ids stay, so
- * playlists' hidden slides and arrangements keep pointing at them). Held while live: deferred; a presentation
+ * plans' hidden slides and arrangements keep pointing at them). Held while live: deferred; a presentation
  * re-imported from another deck meanwhile, or gone: stops; past its 2-hour budget: gives up (the text stays).
  */
 import type { Presentation } from '@ordo/domain';

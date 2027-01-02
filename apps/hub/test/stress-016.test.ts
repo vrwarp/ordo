@@ -30,11 +30,11 @@ async function liveHub() {
     method: 'POST',
     json: { text: 'Song\n\nVerse 1\na\nb\n\nChorus\nc\nd' },
   });
-  const pl = await op.json<{ id: string }>('/playlists', {
+  const pl = await op.json<{ id: string }>('/plans', {
     method: 'POST',
     json: { name: 'P', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
   });
-  ws.send({ t: 'live.event', id: 'gl', event: { k: 'goLive', playlistId: pl.id } });
+  ws.send({ t: 'live.event', id: 'gl', event: { k: 'goLive', planId: pl.id } });
   await ws.next((m) => m.t === 'live.ack' && m.id === 'gl');
   return { hub, op, ws };
 }

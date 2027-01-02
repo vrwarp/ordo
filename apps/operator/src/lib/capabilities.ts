@@ -4,7 +4,7 @@ import { create } from 'zustand';
  * What this browser can do, detected once (design/15 "iPad editing"). Running a live service needs the
  * venue PC's Chromium: the Window Management API (outputs on their screens), fullscreen popups, WebHID
  * (Stream Deck). A browser without all of those (iPadOS Safari, a phone) gets the edit profile: the
- * library, playlists, the editor and the look previews, never the live view, output windows or keys.
+ * library, plans, the editor and the look previews, never the live view, output windows or keys.
  * Gated by capability and input type, never by the user agent.
  */
 export type Capabilities = {

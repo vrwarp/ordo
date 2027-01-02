@@ -295,7 +295,7 @@ describe('proxy and routing between the processes', () => {
     }
   });
 
-  it('serves the live playlist media, fonts and logo from the live process', () => {
+  it('serves the live plan media, fonts and logo from the live process', () => {
     const f = (h: string) => ({ hash: h.repeat(64), bytes: 1, mime: 'video/mp4', path: `media/${h}.mp4` });
     const files = liveFiles(
       {
@@ -389,10 +389,10 @@ describe('two-process hub', () => {
       'library size in health',
     );
 
-    // Through the proxy: log in, create a playlist; then go live in the live process.
+    // Through the proxy: log in, create a plan; then go live in the live process.
     const op = await login(base, '111111');
     const p = await op.json<{ id: string }>('/presentations', { method: 'POST', json: song() });
-    const pl = await op.json<{ id: string }>('/playlists', {
+    const pl = await op.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
@@ -400,7 +400,7 @@ describe('two-process hub', () => {
       (
         await op.json<{ seq: number }>('/live/events', {
           method: 'POST',
-          json: { k: 'goLive', playlistId: pl.id },
+          json: { k: 'goLive', planId: pl.id },
         })
       ).seq,
     ).toBe(1);
@@ -408,10 +408,10 @@ describe('two-process hub', () => {
     const out = client(base, '', { 'x-ordo-token': settings.outputs[0]!.token });
     // The live process answers the edit role's summary itself.
     const ed = await login(base, '222222');
-    const sum = await ed.json<{ mode: string; playlistId?: string; lockedPresentationIds: string[] }>(
+    const sum = await ed.json<{ mode: string; planId?: string; lockedPresentationIds: string[] }>(
       '/live/summary',
     );
-    expect(sum).toMatchObject({ mode: 'live', playlistId: pl.id, lockedPresentationIds: [p.id] });
+    expect(sum).toMatchObject({ mode: 'live', planId: pl.id, lockedPresentationIds: [p.id] });
 
     // Kill the library: the live API, output config and manifest keep answering; the library returns.
     process.kill(pids().library, 'SIGKILL');
@@ -428,11 +428,11 @@ describe('two-process hub', () => {
     expect((await out.json<{ manifestId: string }>('/cache/manifest')).manifestId).toBeTruthy();
     const before = await op.json<{ state: { live?: number } }>('/live');
     expect(before.state.live).toBe(0);
-    await until(async () => (await op.fetch('/playlists')).status === 200, 20_000, 'library back');
+    await until(async () => (await op.fetch('/plans')).status === 200, 20_000, 'library back');
     // Under tsx and a loaded test machine startup is slow; the built image restarts in well under a second.
     expect(Date.now() - t0).toBeLessThan(20_000);
-    // The playlist can go, the service goes on with its copy (design/39 §6).
-    expect((await op.fetch(`/playlists/${pl.id}`, { method: 'DELETE' })).status).toBe(204);
+    // The plan can go, the service goes on with its copy (design/39 §6).
+    expect((await op.fetch(`/plans/${pl.id}`, { method: 'DELETE' })).status).toBe(204);
 
     // Kill the live process: it comes back with the same live cue from its snapshot and journal.
     process.kill(pids().live, 'SIGKILL');
@@ -525,13 +525,13 @@ describe('two-process hub with the disk floor above any volume', () => {
     expect((await health())?.diskFloorBytes).toBe(10_000 * 1024 ** 3);
     // The live process applies a GO and a save is not refused.
     const p = await op.json<{ id: string }>('/presentations', { method: 'POST', json: song() });
-    const pl = await op.json<{ id: string }>('/playlists', {
+    const pl = await op.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
     const go = await op.json<{ seq: number }>('/live/events', {
       method: 'POST',
-      json: { k: 'goLive', playlistId: pl.id },
+      json: { k: 'goLive', planId: pl.id },
     });
     expect(go.seq).toBe(1);
     expect(
@@ -607,11 +607,11 @@ describe('two-process hub serving the files of a pre-rendered slide', () => {
     });
     expect(put.status).toBe(201);
     const pic = ((await put.json()) as { hash: string }).hash;
-    const pl = await op.json<{ id: string }>('/playlists', {
+    const pl = await op.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     await until(async () => (await health())?.mode === 'live', 20_000, 'service live');
     // the head and the picture are listed by the service; a slide's PAGE only while a goLive lists pages
     // (GOLIVE_SLIDE_PAGES: no screen reads one), otherwise it is the library's like any file the service does not list
@@ -698,11 +698,11 @@ describe('two-process hub announcing a picture to the live loop', () => {
       method: 'POST',
       json: presentationOf([f.standIn]),
     });
-    const pl = await op.json<{ id: string }>('/playlists', {
+    const pl = await op.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     await until(async () => (await health())?.mode === 'live', 20_000, 'service live');
     const put = await op.fetch(`/presentations/${p.id}/prerenders/${f.key}?size=1920`, {
       method: 'PUT',

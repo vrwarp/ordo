@@ -29,7 +29,7 @@ describe('protocol', () => {
     );
     expect('error' in ok).toBe(false);
     const goLive = parseClientMessage(
-      JSON.stringify({ t: 'live.event', v: 1, id: 'a', event: { k: 'goLive', playlistId: 'p' } }),
+      JSON.stringify({ t: 'live.event', v: 1, id: 'a', event: { k: 'goLive', planId: 'p' } }),
     );
     expect('error' in goLive).toBe(false);
     const bad = parseClientMessage(JSON.stringify({ t: 'live.event', v: 1, id: 'a', event: { k: 'nope' } }));

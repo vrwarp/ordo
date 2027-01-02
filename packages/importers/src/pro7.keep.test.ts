@@ -114,7 +114,7 @@ const msgs = (r: ReturnType<typeof importPro7>) => r.log.map((l) => l.message);
 /** The result without ids (random per import) and without the new fields. */
 function shape(r: ReturnType<typeof importPro7>) {
   return JSON.parse(
-    JSON.stringify({ p: r.presentations, pl: r.playlists }, (k, v) =>
+    JSON.stringify({ p: r.presentations, pl: r.plans }, (k, v) =>
       k === 'id' || k.endsWith('Id') || k.endsWith('Ids') ? undefined : v,
     ),
   );
@@ -135,7 +135,7 @@ describe('ProPresenter keep (SO-3)', () => {
     ]);
     expect(msgs(r).join('\n')).toMatch(/skipped slide labels \(2\)/);
     expect(msgs(r)).toContain('playlist "Sunday": header "Worship" before item 1 not imported');
-    expect(r.playlists[0]!.items.map((i) => i.kind)).toEqual(['presentation']);
+    expect(r.plans[0]!.items.map((i) => i.kind)).toEqual(['presentation']);
   });
   it('on: labels, hot keys and colours kept; their log lines gone; everything else identical', () => {
     const off = importPro7(files(), { keep: false, headers: false });
@@ -171,7 +171,7 @@ describe('ProPresenter keep (SO-3)', () => {
   });
   it('on with headers: a playlist header becomes a header item, its line gone', () => {
     const r = importPro7(files(), { keep: true, headers: true });
-    const items = r.playlists[0]!.items;
+    const items = r.plans[0]!.items;
     expect(items.map((i) => i.kind)).toEqual(['header', 'presentation', 'header']);
     expect(items[0]).toMatchObject({ kind: 'header', title: 'Worship', color: { r: 0, g: 255, b: 0, a: 1 } });
     expect(items[2]).toMatchObject({ kind: 'header', title: 'Message' });

@@ -2,7 +2,7 @@
  * 0.16.0 HD-5 (review live-3): in the supervised hub (main.ts runSupervisor, the library process) the finish-later
  * job is held while a service is live, as in the single-process hub: libproc's ImportService gets its JobPacing's
  * `holding`, which the live process's locks drive. Before, it got none and the job ran at once during a service
- * whose playlist did not lock the presentation.
+ * whose plan did not lock the presentation.
  */
 import { join } from 'node:path';
 import type { Presentation } from '@ordo/domain';

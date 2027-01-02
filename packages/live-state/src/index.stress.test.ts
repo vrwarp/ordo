@@ -5,7 +5,7 @@ import {
   type LiveState,
   type Media,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type Slide,
   type TextObject,
   lyricSlide,
@@ -67,7 +67,7 @@ const RED = { r: 1, g: 0, b: 0, a: 1 };
  * Cues: 0-1 the welcome loop, 2-5 song 1 (verse, chorus, verse 2, chorus again), 6-7 song 2, 8 a video that ends
  * in black, 9 a picture, 10 a closing slide.
  */
-function fixture(): ResolvedPlaylist {
+function fixture(): ResolvedPlan {
   const welcome = pres('welcome', 'loop', [
     { id: 'w-s', label: 'Loop', slides: [textSlide('w1', 'Welcome'), textSlide('w2', 'Notices')] },
   ]);
@@ -98,7 +98,7 @@ function fixture(): ResolvedPlaylist {
     { id: 'c-s', label: 'End', slides: [textSlide('c1', 'Go in peace')] },
   ]);
   return {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'Sunday',

@@ -9,16 +9,16 @@ import {
   decksOf,
   isTemplate,
   type NewItemAccess,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   type Presentation,
 } from '@ordo/domain';
-import { ACCOUNT_CODES, type PlaylistCheckRes } from '@ordo/protocol';
+import { ACCOUNT_CODES, type PlanCheckRes } from '@ordo/protocol';
 import { isPersons, mayBooth, type OwnedKind, teamOf, type Viewer, worksInBooth } from './access.ts';
 import type { Drafts } from './drafts.ts';
 import { badRequest, conflict, HttpError } from './errors.ts';
 import { type Library, slideFilesMissing } from './library.ts';
-import { mediaIdsIn, playlistPresentationIds } from './liveview.ts';
+import { mediaIdsIn, planPresentationIds } from './liveview.ts';
 import { trashedDeck } from './places.ts';
 import { type Maker, makerScope } from './reqctx.ts';
 
@@ -146,18 +146,18 @@ export function checkSharedMedia(lib: Library, v: Viewer, next: unknown, before:
 }
 
 /**
- * A playlist is Booth's, and holds only what Booth has (§4.4). A deck that is not shared with Booth and one that is not
- * there are refused alike. What some playlist holds already stays, or a playlist could not be saved or copied after a deck
+ * A plan is Booth's, and holds only what Booth has (§4.4). A deck that is not shared with Booth and one that is not
+ * there are refused alike. What some plan holds already stays, or a plan could not be saved or copied after a deck
  * was taken out of Booth: Go live leaves it out.
  */
-export function checkPlaylist(lib: Library, v: Viewer, next: Playlist): void {
+export function checkPlan(lib: Library, v: Viewer, next: Plan): void {
   if (v.kind === 'all') return;
   const { access } = lib;
-  const decks = playlistPresentationIds(next).filter((d) => !access.inBooth(d));
+  const decks = planPresentationIds(next).filter((d) => !access.inBooth(d));
   const media = [...mediaIdsIn(next)].filter((m) => !access.level(BOOTH, 'media', m));
   if (!decks.length && !media.length) return;
-  const stored = lib.playlists.list();
-  const had = new Set(stored.flatMap(playlistPresentationIds));
+  const stored = lib.plans.list();
+  const had = new Set(stored.flatMap(planPresentationIds));
   const refused = decks.filter((d) => !had.has(d));
   if (refused.length) {
     const seen = refused.filter((d) => access.level(v, 'presentation', d));
@@ -165,32 +165,28 @@ export function checkPlaylist(lib: Library, v: Viewer, next: Playlist): void {
       409,
       ACCOUNT_CODES.notInBooth,
       refused.length === 1
-        ? 'This deck is not shared with Booth, so it cannot go into a playlist. Whoever can edit it can share it.'
-        : `${refused.length} decks are not shared with Booth, so they cannot go into a playlist. Whoever can edit them can share them.`,
+        ? 'This deck is not shared with Booth, so it cannot go into a plan. Whoever can edit it can share it.'
+        : `${refused.length} decks are not shared with Booth, so they cannot go into a plan. Whoever can edit them can share them.`,
       seen.length ? { presentations: seen } : undefined,
     );
   }
   const hadMedia = mediaIdsIn(stored);
   if (media.some((m) => !hadMedia.has(m)))
     throw notYours(
-      'This playlist uses an image or clip that Booth cannot open. Open it in Decks and choose "Add to shared media" first.',
+      'This plan uses an image or clip that Booth cannot open. Open it in Decks and choose "Add to shared media" first.',
     );
 }
 
 /**
- * An item of an older version with what can still be shown of it, for a playlist that is put back (undefined: nothing),
+ * An item of an older version with what can still be shown of it, for a plan that is put back (undefined: nothing),
  * and how many things are gone: itself, or entries of a loop.
  */
-export function itemStillThere(
-  lib: Library,
-  it: PlaylistItem,
-  now: Playlist,
-): { item?: PlaylistItem; gone: number } {
+export function itemStillThere(lib: Library, it: PlanItem, now: Plan): { item?: PlanItem; gone: number } {
   if (it.kind === 'media') return lib.media.has(it.mediaId) ? { item: it, gone: 0 } : { gone: 1 };
   const deckThere = (deck: string) =>
     lib.presentations.has(deck) &&
-    // One that the playlist has now stays, also when it was taken out of Booth: Go live says so.
-    (lib.access.inBooth(deck) || playlistPresentationIds(now).includes(deck));
+    // One that the plan has now stays, also when it was taken out of Booth: Go live says so.
+    (lib.access.inBooth(deck) || planPresentationIds(now).includes(deck));
   if (it.kind === 'presentation') return deckThere(it.presentationId) ? { item: it, gone: 0 } : { gone: 1 };
   if (it.kind !== 'loop') return { item: it, gone: 0 };
   const entries = it.entries.filter((e) =>
@@ -204,13 +200,13 @@ export function itemStillThere(
 const LATE_MS = 24 * 3600_000;
 
 /**
- * `GET /playlists/:id/check`: the items Go live will leave out, the decks somebody has changed on a phone without
+ * `GET /plans/:id/check`: the items Go live will leave out, the decks somebody has changed on a phone without
  * putting it in (design/28 §17.4), by their name, never which deck it is, and those a phone changed in the last day.
  */
-export function playlistCheck(lib: Library, v: Viewer, p: Playlist, waiting: Drafts): PlaylistCheckRes {
-  const missing = playlistMissing(lib, v, p);
+export function planCheck(lib: Library, v: Viewer, p: Plan, waiting: Drafts): PlanCheckRes {
+  const missing = planMissing(lib, v, p);
   const out = new Set(missing.map((m) => m.itemId));
-  const drafts: NonNullable<PlaylistCheckRes['drafts']> = [];
+  const drafts: NonNullable<PlanCheckRes['drafts']> = [];
   const asked = new Map<string, ReturnType<Drafts['waiting']>>();
   // `itemId`: the item, or the loop's entry, that shows the deck.
   for (const it of p.items.flatMap(decksOf)) {
@@ -233,8 +229,8 @@ export function playlistCheck(lib: Library, v: Viewer, p: Playlist, waiting: Dra
 }
 
 /** The items Go live will leave out, and why. */
-function playlistMissing(lib: Library, v: Viewer, p: Playlist): PlaylistCheckRes['missing'] {
-  const missing: PlaylistCheckRes['missing'] = [];
+function planMissing(lib: Library, v: Viewer, p: Plan): PlanCheckRes['missing'] {
+  const missing: PlanCheckRes['missing'] = [];
   for (const it of p.items.flatMap(decksOf)) {
     if (!lib.presentations.has(it.presentationId)) {
       const t = trashedDeck(lib, v, it.presentationId);
@@ -281,20 +277,20 @@ export function savedByName<T extends { savedBy?: string }>(v: Viewer, versions:
   );
 }
 
-/** Of the decks and playlists that use something, those the caller may know of; `more`: how many others there are. */
+/** Of the decks and plans that use something, those the caller may know of; `more`: how many others there are. */
 export function namedTo<D extends { id: string }, P extends { id: string }>(
   lib: Library,
   v: Viewer,
   decks: D[],
-  playlists: P[],
-): { decks: D[]; playlists: P[]; more: number } {
-  if (v.kind === 'all') return { decks, playlists, more: 0 };
+  plans: P[],
+): { decks: D[]; plans: P[]; more: number } {
+  if (v.kind === 'all') return { decks, plans, more: 0 };
   const seen = decks.filter((d) => lib.access.level(v, 'presentation', d.id));
-  const lists = mayBooth(v) ? playlists : [];
+  const lists = mayBooth(v) ? plans : [];
   return {
     decks: seen,
-    playlists: lists,
-    more: decks.length - seen.length + playlists.length - lists.length,
+    plans: lists,
+    more: decks.length - seen.length + plans.length - lists.length,
   };
 }
 

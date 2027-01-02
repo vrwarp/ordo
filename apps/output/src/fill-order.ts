@@ -37,7 +37,7 @@ export function fillOrder(files: readonly ManifestFile[], o: FillRanks): Manifes
 /**
  * The picture ranks from the service: each row no wider than `maxWidth` (the only ones a screen fetches) whose file
  * is not also a medium's or a font's (a shared hash ranks as media) gets the smallest forward distance, in cues,
- * from `live` to a cue showing its slide (a slide used twice takes the nearer). No live cue: playlist order.
+ * from `live` to a cue showing its slide (a slide used twice takes the nearer). No live cue: plan order.
  */
 export function pictureRanks(
   cues: readonly { presentationId?: string; slideId?: string }[],

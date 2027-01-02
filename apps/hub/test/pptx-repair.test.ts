@@ -5,7 +5,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { expandCues, type Media, newId, type Playlist, type Presentation, type Slide } from '@ordo/domain';
+import { expandCues, type Media, newId, type Plan, type Presentation, type Slide } from '@ordo/domain';
 import { body, buildDeck, para, run, sp } from '@ordo/pptx-scene/test-util.ts';
 import type { Job } from '@ordo/protocol';
 import JSZip from 'jszip';
@@ -86,13 +86,13 @@ function legacyDeck(title: string, fileId: string, texts: string[], renderer?: '
 
 /** What a reader shows for each slide: cue label, stage text; and the presentation's search haystack. */
 function readers(p: Presentation): { labels: string[]; stage: string[]; search: string } {
-  const playlist: Playlist = {
+  const plan: Plan = {
     id: newId(),
     rev: 1,
     name: 'Sunday',
     items: [{ id: newId(), kind: 'presentation', presentationId: p.id }],
   };
-  const cues = expandCues({ playlist, presentations: { [p.id]: p }, media: {} });
+  const cues = expandCues({ plan, presentations: { [p.id]: p }, media: {} });
   return {
     labels: cues.map((c) => c.label),
     stage: p.sections.flatMap((s) => s.slides.map((sl) => slideText(sl))),

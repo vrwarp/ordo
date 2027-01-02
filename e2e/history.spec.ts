@@ -12,7 +12,7 @@ import {
   launch,
   onAir,
   oneScreen,
-  playlist,
+  plan,
   shot,
   song,
   words,
@@ -22,7 +22,7 @@ import {
 
 closeContextsAfterEach(test);
 
-test('last week’s service is opened as it was after its song changed and its playlist was deleted, and the trash gives the playlist back', async ({
+test('last week’s service is opened as it was after its song changed and its plan was deleted, and the trash gives the plan back', async ({
   browser,
 }) => {
   test.setTimeout(240_000);
@@ -33,7 +33,7 @@ test('last week’s service is opened as it was after its song changed and its p
     const a = await apiIn(port);
     await oneScreen(a);
     const grace = await song(a, 'Amazing Grace', ['Amazing grace how sweet the sound', 'I once was lost']);
-    const list = await playlist(a, 'English 9:30', [grace]);
+    const list = await plan(a, 'English 9:30', [grace]);
     const { page, context } = await computer(browser, port);
     page.setDefaultTimeout(15_000);
     await goLive(page, list);
@@ -52,56 +52,53 @@ test('last week’s service is opened as it was after its song changed and its p
     // Deleted by mistake, and restored from where it was said, and from the trash.
     const del = async () => {
       await page.evaluate(() => {
-        location.hash = '#/playlists';
+        location.hash = '#/plans';
       });
-      await page
-        .locator('[data-playlist-card]', { hasText: 'English 9:30' })
-        .first()
-        .click({ button: 'right' });
+      await page.locator('[data-plan-card]', { hasText: 'English 9:30' }).first().click({ button: 'right' });
       await page.getByRole('menuitem', { name: 'Delete…' }).click();
-      const ask = page.getByRole('dialog', { name: 'Delete playlist' });
+      const ask = page.getByRole('dialog', { name: 'Delete plan' });
       await expect(ask).toContainText('stays in the trash for 30 days');
       await ask.getByRole('button', { name: 'Delete', exact: true }).click();
-      await expect(page.locator('[data-playlist-card]', { hasText: 'English 9:30' })).toHaveCount(0);
+      await expect(page.locator('[data-plan-card]', { hasText: 'English 9:30' })).toHaveCount(0);
     };
     await del();
     await page.locator('.toast-act', { hasText: 'Restore' }).click();
-    await expect(page.locator('[data-playlist-card]', { hasText: 'English 9:30' })).toHaveCount(1);
+    await expect(page.locator('[data-plan-card]', { hasText: 'English 9:30' })).toHaveCount(1);
     await del();
     await page.evaluate(() => {
       location.hash = '#/library/trash';
     });
     const row = page.locator('.trash-list li', { hasText: 'English 9:30' });
-    await expect(row).toContainText('Playlist');
+    await expect(row).toContainText('Plan');
     await shot(page, 'trash');
 
     // The service is there all the same, with the words it was sung with.
     await page.evaluate(() => {
-      location.hash = '#/playlists';
+      location.hash = '#/plans';
     });
     await page.getByRole('button', { name: 'Past services…' }).click();
     await page.locator('[data-past-service="English 9:30"]').click();
     const past = page.getByRole('dialog', { name: /English 9:30/ });
     await expect(past.locator('[data-past-item="Amazing Grace"] .thumb')).toHaveCount(2);
     await shot(page, 'past-service');
-    await past.getByRole('button', { name: 'New playlist with these slides' }).click();
+    await past.getByRole('button', { name: 'New plan with these slides' }).click();
     await expect(past).toHaveCount(0);
-    await expect(page).toHaveURL(/#\/playlists\/[^/]+$/);
+    await expect(page).toHaveURL(/#\/plans\/[^/]+$/);
     const made = await json<{ items: { presentationId: string }[] }>(
-      a.get(`playlists/${page.url().split('/').pop()}`),
+      a.get(`plans/${page.url().split('/').pop()}`),
     );
     expect(made.items).toHaveLength(1);
     expect(made.items[0]!.presentationId).not.toBe(grace);
     expect(await words(a, made.items[0]!.presentationId)).toContain('how sweet the sound');
     expect(await words(a, grace)).toContain('in new words');
 
-    // And the playlist itself, from the trash.
+    // And the plan itself, from the trash.
     await page.evaluate(() => {
       location.hash = '#/library/trash';
     });
     await row.getByRole('button', { name: 'Restore' }).click();
     await expect(row).toHaveCount(0);
-    expect((await a.get(`playlists/${list}`)).ok()).toBe(true);
+    expect((await a.get(`plans/${list}`)).ok()).toBe(true);
   } finally {
     hub.kill();
   }

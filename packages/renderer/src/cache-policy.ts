@@ -10,7 +10,7 @@
 export type CacheFile = { hash: string; bytes: number };
 
 export type RecentManifest = {
-  /** Manifest signature (sorted hashes), to recognise the same playlist again. */
+  /** Manifest signature (sorted hashes), to recognise the same plan again. */
   sig: string;
   /** When it was last filled (ms since epoch). */
   at: number;
@@ -28,7 +28,7 @@ export type KeepPolicy = {
 
 const DEFAULTS = { maxAgeMs: 14 * 86_400_000, budgetBytes: 6 * 1024 ** 3, maxEntries: 12 };
 
-/** Whether a fill result may prune: only while a playlist is live and every file arrived. */
+/** Whether a fill result may prune: only while a plan is live and every file arrived. */
 export function mayPrune(live: boolean, failed: number): boolean {
   return live && failed === 0;
 }

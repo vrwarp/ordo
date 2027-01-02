@@ -17,7 +17,7 @@ export {
   type Pro7FontUse,
   type Pro7ImportOptions,
   type Pro7ImportResult,
-  type Pro7PlaylistFolder,
+  type Pro7PlanFolder,
   type Pro7PresRef,
 } from './pro7.ts';
 export {
@@ -28,7 +28,7 @@ export {
   pro7Item,
   PRO7_EXISTING,
   samePro7Presentation,
-  updatedPro7Playlist,
+  updatedPro7Plan,
   type Pro7Brought,
   type Pro7Existing,
   type Pro7Outcome,

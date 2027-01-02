@@ -1,6 +1,6 @@
 import type { JsonStore } from '@ordo/cache';
-import type { ManifestFile, Playlist } from '@ordo/domain';
-import { isPastServiceDate, sortPlaylistsUpcoming } from '../lib/playlists.ts';
+import type { ManifestFile, Plan } from '@ordo/domain';
+import { isPastServiceDate, sortPlansUpcoming } from '../lib/plans.ts';
 
 /*
  * "Get ready to run without the hub" (design/42 step 3): one look at every session to come, and one download for all of
@@ -34,13 +34,13 @@ export type Ready = {
 };
 
 const DAY = 86_400_000;
-/** A playlist without a date is a session to come while somebody works on it. */
+/** A plan without a date is a session to come while somebody works on it. */
 const UNDATED_DAYS = 30;
 const MOST = 60;
 
 /** The sessions a computer that leaves has to have: those with a date from today on, and what was made lately without one. */
-export function sessionsToCome(playlists: readonly Playlist[], now: number, today?: string): Playlist[] {
-  return sortPlaylistsUpcoming([...playlists], today)
+export function sessionsToCome(plans: readonly Plan[], now: number, today?: string): Plan[] {
+  return sortPlansUpcoming([...plans], today)
     .filter((p) =>
       p.serviceDate
         ? !isPastServiceDate(p.serviceDate, today)
@@ -58,11 +58,11 @@ export const readyUntil = (r: Ready): SessionReady | undefined => {
 export type ReadyDeps = {
   store: JsonStore;
   key: string;
-  playlists(): readonly Playlist[];
+  plans(): readonly Plan[];
   /** Its files; throws when it cannot go live from here. */
-  files(playlistId: string): ManifestFile[];
+  files(planId: string): ManifestFile[];
   has(hash: string): Promise<boolean>;
-  download(playlistId: string): Promise<void>;
+  download(planId: string): Promise<void>;
   /** Downloads are possible, and nothing is live that they would disturb. */
   may(): boolean;
   keeps(): boolean;
@@ -113,7 +113,7 @@ export class Readiness {
     const here = new Map<string, boolean>();
     const todo = new Map<string, number>();
     const sessions: SessionReady[] = [];
-    for (const p of sessionsToCome(d.playlists(), d.now())) {
+    for (const p of sessionsToCome(d.plans(), d.now())) {
       const s: SessionReady = { id: p.id, name: p.name, state: 'ready', missing: 0 };
       try {
         const own = new Set<string>();

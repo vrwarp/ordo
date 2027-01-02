@@ -150,7 +150,7 @@ test('Phone Booth compact: native Back unwinds bottom sheets and nested detail r
       p.request.post(`${api}/import/songselect`, { data: { text: SONG } }),
     );
     const pl = await json<{ id: string }>(
-      p.request.post(`${api}/playlists`, {
+      p.request.post(`${api}/plans`, {
         data: {
           name: 'Sunday Morning',
           items: [{ id: 'it-1', kind: 'presentation', presentationId: song.id }],
@@ -158,7 +158,7 @@ test('Phone Booth compact: native Back unwinds bottom sheets and nested detail r
       }),
     );
 
-    await p.goto(`${op}/#/playlists`);
+    await p.goto(`${op}/#/plans`);
     await p.locator('input.pin').fill('246810');
     await p.getByRole('button', { name: 'OK' }).tap();
     await expect(p.getByText('Sunday Morning')).toBeVisible();
@@ -194,7 +194,7 @@ test('Phone Booth compact: native Back unwinds bottom sheets and nested detail r
 
     // Drill down: Plans -> Plan detail -> Song view -> Edit words -> Song settings sheet
     await p.getByText('Sunday Morning').tap();
-    await expect(p).toHaveURL(new RegExp(`#/playlists/${pl.id}`));
+    await expect(p).toHaveURL(new RegExp(`#/plans/${pl.id}`));
 
     await p.locator(`a[href*="#/view/${song.id}"]`).first().tap();
     await expect(p).toHaveURL(new RegExp(`#/view/${song.id}`));
@@ -217,8 +217,8 @@ test('Phone Booth compact: native Back unwinds bottom sheets and nested detail r
     await unwindWithBack(p, [
       { label: 'close Song settings sheet', expected: { dialogs: [], hash: `#/edit/${song.id}` } },
       { label: 'leave WordsPage -> ViewPage', expected: { dialogs: [] } },
-      { label: 'leave ViewPage -> Plan', expected: { dialogs: [], hash: `#/playlists/${pl.id}` } },
-      { label: 'leave Plan -> Plans', expected: { dialogs: [], hash: '#/playlists' } },
+      { label: 'leave ViewPage -> Plan', expected: { dialogs: [], hash: `#/plans/${pl.id}` } },
+      { label: 'leave Plan -> Plans', expected: { dialogs: [], hash: '#/plans' } },
     ]);
 
     // A song typed into New song is still there after Back, and after a touch beside the sheet.

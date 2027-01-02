@@ -1,17 +1,17 @@
 import { timerTitle } from './countdown.ts';
 import { buildOf, buildTimeline } from './build.ts';
-import type { Cue, ResolvedPlaylist } from './live.ts';
+import type { Cue, ResolvedPlan } from './live.ts';
 import { withSongTitleSlide } from './lyrics.ts';
 import { extraText } from './m9-readers.ts';
 import { withNextBackgrounds } from './nextBackground.ts';
-import { decksOf } from './playlistDecks.ts';
+import { decksOf } from './planDecks.ts';
 import { readableText } from './readable.ts';
 import { playingObject } from './resolve.ts';
 import type {
   Arrangement,
   LoopDeck,
   Media,
-  PlaylistItem,
+  PlanItem,
   Presentation,
   Section,
   Slide,
@@ -20,7 +20,7 @@ import type {
 } from './schemas.ts';
 import { isUnread, sameDeck } from './unreadDecks.ts';
 
-/** The arrangement used by a playlist item: the named one, else the first, else authoring order. */
+/** The arrangement used by a plan item: the named one, else the first, else authoring order. */
 export function arrangementFor(p: Presentation, arrangementId?: string): Arrangement {
   const found = arrangementId ? p.arrangements.find((a) => a.id === arrangementId) : undefined;
   if (found) return found;
@@ -45,14 +45,14 @@ export function arrangedSections(
 }
 
 /**
- * Flatten a resolved playlist into the operator's position space. `was`: the cues of the version this one was made from.
+ * Flatten a resolved plan into the operator's position space. `was`: the cues of the version this one was made from.
  * An item that is as it was, with decks nobody has read (unreadDecks.ts), keeps its cues, so they stay unread.
  */
 export function expandCues(resolved: Resolved, was?: { resolved: Resolved; cues: readonly Cue[] }): Cue[] {
   const cues: Cue[] = [];
   const kept = was && unreadCues(resolved, was);
-  resolved.playlist.items.forEach((item, itemIndex) => {
-    // 0.16.0 SO-1: a header is a divider, never a cue (schema-level safety, whatever PLAYLIST_HEADERS_ON).
+  resolved.plan.items.forEach((item, itemIndex) => {
+    // 0.16.0 SO-1: a header is a divider, never a cue (schema-level safety, whatever PLAN_HEADERS_ON).
     if (item.kind === 'header') return;
     const same = kept?.get(itemIndex);
     // A slide that shows the next one's background is worked out again: what follows it may have changed.
@@ -116,8 +116,8 @@ export function expandCues(resolved: Resolved, was?: { resolved: Resolved; cues:
   return withNextBackgrounds(cues, (id) => resolved.media[id]);
 }
 
-type Resolved = Pick<ResolvedPlaylist, 'playlist' | 'presentations' | 'media'>;
-type LoopItem = Extract<PlaylistItem, { kind: 'loop' }>;
+type Resolved = Pick<ResolvedPlan, 'plan' | 'presentations' | 'media'>;
+type LoopItem = Extract<PlanItem, { kind: 'loop' }>;
 
 /** Whether a video is heard. */
 const videoSounds = (m: Media | undefined, gainDb: number | undefined): boolean =>
@@ -130,10 +130,10 @@ function unreadCues(
 ): Map<number, Cue[]> | undefined {
   const old = was.resolved;
   if (now.media !== old.media) return undefined;
-  if (now.playlist.music !== old.playlist.music) return undefined;
+  if (now.plan.music !== old.plan.music) return undefined;
   const as = new Set<number>();
-  now.playlist.items.forEach((item, i) => {
-    const decks = item === old.playlist.items[i] ? decksOf(item) : [];
+  now.plan.items.forEach((item, i) => {
+    const decks = item === old.plan.items[i] ? decksOf(item) : [];
     const unread = (id: string) =>
       isUnread(now.presentations, id) && sameDeck(now.presentations, old.presentations, id);
     if (decks.length && decks.every((d) => unread(d.presentationId))) as.add(i);
@@ -179,7 +179,7 @@ function deckCues(
   cues: Cue[],
   resolved: Resolved,
   o: {
-    item: Extract<PlaylistItem, { kind: 'presentation' }> | LoopItem;
+    item: Extract<PlanItem, { kind: 'presentation' }> | LoopItem;
     itemIndex: number;
     use: Omit<LoopDeck, 'kind'>;
     clicks?: boolean;
@@ -342,7 +342,7 @@ function slideVideoSounds(c: Partial<Cue>, media: Resolved['media']): boolean {
  * A trigger row (design/47) is not one: it shows nothing.
  */
 function carryMusic(cues: Cue[], resolved: Resolved): void {
-  const { items } = resolved.playlist;
+  const { items } = resolved.plan;
   items.forEach((item, i) => {
     if (item.kind !== 'loop' || !item.musicCarries) return;
     const own = cues.filter((c) => c.itemIndex === i);
@@ -373,7 +373,7 @@ function slideSteps(slide: Slide): Pick<Cue, 'clicks' | 'stepMs' | 'advanceMs'> 
  * The slide's own background, unless it is a PowerPoint slide's that goLive left out (a motion background
  * still transcoding or failed, design/27 §8): then the item's or the presentation's shows.
  */
-function slideBackground(slide: Slide, media: ResolvedPlaylist['media']): string | undefined {
+function slideBackground(slide: Slide, media: ResolvedPlan['media']): string | undefined {
   const id = slide.backgroundMediaId;
   return id && slide.pptx && !media[id] ? undefined : id;
 }
@@ -395,7 +395,7 @@ const MUTED_DB = -100;
  */
 function slideCueMedia(
   slide: Slide,
-  media: ResolvedPlaylist['media'],
+  media: ResolvedPlan['media'],
   self: number,
   untilCue: number,
 ): Partial<Cue> {
@@ -440,7 +440,7 @@ function slideCueMedia(
 }
 
 /**
- * For each slide of a playlist item, the position of the last slide its sound plays on: the slide reached
+ * For each slide of a plan item, the position of the last slide its sound plays on: the slide reached
  * after `audio.slides` shown slides (the slide itself is the first; hidden slides do not count), else the
  * item's last slide. Without `slides`, a sound plays on its own slide only.
  */
@@ -532,7 +532,7 @@ function truncate(raw: string, n: number): string {
 
 /*
  * Hidden cues (design/27 §9) and skipped items (ADR 0015). A hidden slide keeps its cue, flagged `hidden`;
- * a skipped playlist item keeps its cues, flagged `skipped`. Sequential navigation skips both: Next, Prev,
+ * a skipped plan item keeps its cues, flagged `skipped`. Sequential navigation skips both: Next, Prev,
  * the cue a GO arms, a loop's auto-advance, onEnd 'advance', Next item and Previous item. A GO with its
  * index shows it (and auto-unskips the item if it was skipped).
  */
@@ -542,7 +542,7 @@ export function isHiddenCue(c: Pick<Cue, 'hidden'> | undefined): boolean {
   return c?.hidden === true;
 }
 
-/** Whether sequential navigation skips cue `c` because its playlist item is marked skipped (ADR 0015). */
+/** Whether sequential navigation skips cue `c` because its plan item is marked skipped (ADR 0015). */
 export function isSkippedCue(c: Pick<Cue, 'skipped'> | undefined): boolean {
   return c?.skipped === true;
 }
@@ -565,7 +565,7 @@ export function prevShownCue(cues: readonly Cue[], from: number): number | undef
 }
 
 /**
- * Where a jump to a named group of cues lands (the cues of one section occurrence or one playlist item, in
+ * Where a jump to a named group of cues lands (the cues of one section occurrence or one plan item, in
  * cue order): its first cue that is not hidden; for a group whose slides are all hidden, its first cue, since
  * the operator named the group.
  */
@@ -573,7 +573,7 @@ export function entryCue<C extends Pick<Cue, 'hidden'>>(group: readonly C[]): C 
   return group.find((c) => !isHiddenCue(c)) ?? group[0];
 }
 
-/** First cue index of each playlist item. */
+/** First cue index of each plan item. */
 export function itemStarts(cues: Cue[]): number[] {
   const starts: number[] = [];
   let last = -1;

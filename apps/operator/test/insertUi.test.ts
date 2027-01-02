@@ -312,7 +312,7 @@ describe("palette's Insert group", () => {
         html(createElement(CommandPalette, { role: 'edit', profile: 'edit', onClose: () => {} }));
       const m = render();
       expect(m).toContain('>Insert<');
-      expect(m.indexOf('Insert: Text')).toBeLessThan(m.indexOf('Playlists'));
+      expect(m.indexOf('Insert: Text')).toBeLessThan(m.indexOf('Plans'));
       locked = true;
       expect(render()).toMatch(/aria-disabled="true"[^>]*>.*Insert: Text.*Locked live/s);
     } finally {

@@ -170,10 +170,10 @@ test('dense decks import through the upload route, each as much of itself as ord
     expect(declared.log.join('\n')).not.toMatch(/inflate|invalid|zip entries/i);
 
     // The traced slide on an Audience screen: the first disc is black and covers pi/4 of its box.
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'Dense', items: [{ id: 'deck', kind: 'presentation', presentationId: tracedPres.id }] },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const hd = await roleWindow(
       context,

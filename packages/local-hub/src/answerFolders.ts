@@ -1,12 +1,12 @@
-/** Folders of decks, and of playlists. */
+/** Folders of decks, and of plans. */
 import { newId } from '@ordo/domain';
 import { withFolder, withoutFolder } from './pro7.ts';
 import { fail, json, noContent, save, type LibraryAsk, type Res, upsert } from './env.ts';
 
-/** Folders of playlists. */
-export async function answerPlaylistFolders({ m, seg, req, l }: LibraryAsk): Promise<Res | undefined> {
-  if (seg[0] === 'playlist-folders') {
-    const folders = l.playlistFolders ?? [];
+/** Folders of plans. */
+export async function answerPlanFolders({ m, seg, req, l }: LibraryAsk): Promise<Res | undefined> {
+  if (seg[0] === 'plan-folders') {
+    const folders = l.planFolders ?? [];
     if (m === 'GET') return json(folders);
     if (seg[1] && !folders.some((x) => x.id === seg[1])) return fail(404, 'not_found', 'No such folder');
     if (m === 'DELETE' && seg[1]) {
@@ -25,7 +25,7 @@ export async function answerPlaylistFolders({ m, seg, req, l }: LibraryAsk): Pro
     };
     const next = withFolder(folders, f);
     if (typeof next === 'string') return fail(409, 'conflict', next);
-    await save({ ...l, playlistFolders: next });
+    await save({ ...l, planFolders: next });
     return json(f, m === 'POST' ? 201 : 200);
   }
   return undefined;

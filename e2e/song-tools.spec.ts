@@ -125,7 +125,7 @@ test('Split reveal, Convert to song and the bilingual band, end to end', async (
   expect(chorus.slides.map(hiddenCount)).toEqual([3, 2, 1, 0]);
 
   // Live on the Lobby (lyric-only, lower third).
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: {
       name: `Song tools ${Date.now()}`,
       items: [{ id: 'song', kind: 'presentation', presentationId: id }],
@@ -133,7 +133,7 @@ test('Split reveal, Convert to song and the bilingual band, end to end', async (
   });
   const live = await apiJson<{ state: { mode: string } }>(a, 'live');
   if (live.state.mode === 'live') await liveEvent(a, { k: 'endService', at: Date.now() });
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
   const cues = (await apiJson<{ state: { cues: { slideId?: string }[] } }>(a, 'live')).state.cues;
   const cueOf = (slideId: string) => cues.findIndex((c) => c.slideId === slideId);
   const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');

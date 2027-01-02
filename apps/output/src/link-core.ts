@@ -214,7 +214,7 @@ export class LinkCore {
   private dropped = new DroppedFrames();
   private host?: HostStatus;
 
-  // Preview (shown only while no playlist is live)
+  // Preview (shown only while no plan is live)
   private preview?: PreviewRequest;
 
   private configReq = 0;
@@ -1028,12 +1028,12 @@ export class LinkCore {
   // ---------------------------------------------------------------- preview
 
   /**
-   * "Send to preview" (prd/03): while no playlist is live, show the given presentation's slide with this
-   * output's look; `clear` returns to idle. Ignored while live (the live playlist owns the screen).
+   * "Send to preview" (prd/03): while no plan is live, show the given presentation's slide with this
+   * output's look; `clear` returns to idle. Ignored while live (the live plan owns the screen).
    */
   onPreview(m: { presentation?: unknown; slideId?: string; clear?: boolean }): void {
     if (this.state().mode === 'live') {
-      this.diagLog('preview ignored: a playlist is live');
+      this.diagLog('preview ignored: a plan is live');
       return;
     }
     if (m.clear || !m.presentation) {

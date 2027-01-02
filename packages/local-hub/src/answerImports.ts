@@ -1,10 +1,5 @@
 /** Imports, and their jobs. */
-import {
-  type Font,
-  type Playlist,
-  type Presentation,
-  Presentation as PresentationSchema,
-} from '@ordo/domain';
+import { type Font, type Plan, type Presentation, Presentation as PresentationSchema } from '@ordo/domain';
 import {
   importPro7,
   parseSongFile,
@@ -86,16 +81,16 @@ async function importPro7Upload(file: File, existing: Pro7Existing): Promise<Job
           stripPlaceholders(p);
           return p;
         }),
-        playlists: r.playlists.map((raw) => {
-          const p = remapMediaIds(raw, map) as Playlist;
+        plans: r.plans.map((raw) => {
+          const p = remapMediaIds(raw, map) as Plan;
           return {
             ...p,
             ...(env.away ? { folderId: undefined } : {}),
             items: p.items.filter((it) => it.kind !== 'media' || !it.mediaId.startsWith(PRO7_MEDIA_PREFIX)),
           };
         }),
-        // Folders are made on the hub; without it the playlists come unfiled.
-        playlistFolders: env.away ? [] : r.playlistFolders,
+        // Folders are made on the hub; without it the plans come unfiled.
+        planFolders: env.away ? [] : r.planFolders,
       },
       existing,
       nowIso(),
@@ -106,18 +101,18 @@ async function importPro7Upload(file: File, existing: Pro7Existing): Promise<Job
       await keepRevision(was, now);
     }
     await putDoc('pro7', done.kept);
-    const { presentations, playlists, playlistFolders } = done;
-    l = { ...l, media, presentations, playlists, playlistFolders };
+    const { presentations, plans, planFolders } = done;
+    l = { ...l, media, presentations, plans, planFolders };
     await save(l);
     log.push(
-      `imported ${r.presentations.length} presentation(s), ${r.playlists.length} playlist(s), ${map.size} media file(s)`,
+      `imported ${r.presentations.length} presentation(s), ${r.plans.length} plan(s), ${map.size} media file(s)`,
     );
     return saveJob(
       job(
         'pro7-import',
         {
           presentations: r.presentations.length,
-          playlists: r.playlists.length,
+          plans: r.plans.length,
           media: map.size,
           presentationIds: done.ids,
           again: done.again,

@@ -453,7 +453,7 @@ describe('Home', () => {
     // A generous bound: about 10 ms on a laptop; quadratic work would take seconds.
     expect(performance.now() - t).toBeLessThan(500);
     expect(first!.decks).toHaveLength(3000);
-    // A picture, a playlist or a theme changes: the same lists.
+    // A picture, a plan or a theme changes: the same lists.
     load({ media: [], access: { ...a, media: {} } });
     expect(homeListsNow()).toBe(first);
     load({ presentations: decks.slice(1) });

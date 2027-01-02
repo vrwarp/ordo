@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { type KeyMap, newId, type Playlist, type Presentation, type TextObject } from '@ordo/domain';
+import { type KeyMap, newId, type Plan, type Presentation, type TextObject } from '@ordo/domain';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MIGRATIONS, migrate } from '../src/db.ts';
@@ -28,14 +28,17 @@ describe('migrations', () => {
     expect(migrate(db)).toBe(MIGRATIONS.at(-1)!.version);
     expect(migrate(db)).toBe(MIGRATIONS.at(-1)!.version);
     // Re-applying every migration's SQL on an up-to-date schema is a no-op.
-    for (const m of MIGRATIONS) db.exec(m.sql);
+    for (const m of MIGRATIONS) {
+      db.exec(m.sql);
+      m.after?.(db);
+    }
     const tables = (
       db.prepare(`SELECT name FROM sqlite_master WHERE type='table'`).all() as { name: string }[]
     ).map((r) => r.name);
     for (const t of [
       'presentations',
       'presentation_revisions',
-      'playlists',
+      'plans',
       'media',
       'files',
       'fonts',
@@ -112,7 +115,10 @@ describe('migration 14: the tables of the pre-render store (design/29 §1.3)', (
     // twice changes nothing; re-applying the SQL is a no-op
     const before = db.prepare(`SELECT name, sql FROM sqlite_master ORDER BY name`).all();
     expect(migrate(db)).toBe(MIGRATIONS.at(-1)!.version);
-    for (const m of MIGRATIONS) db.exec(m.sql);
+    for (const m of MIGRATIONS) {
+      db.exec(m.sql);
+      m.after?.(db);
+    }
     expect(db.prepare(`SELECT name, sql FROM sqlite_master ORDER BY name`).all()).toEqual(before);
     db.close();
   });
@@ -244,31 +250,31 @@ describe('library', () => {
     expect(of(await op.json<Presentation>(`/presentations/${made.id}`, put))).toEqual(stored);
     expect(of(await op.json<Presentation>(`/presentations/${made.id}/revisions/1`))).toEqual(stored);
 
-    const pl = await op.json<Playlist>('/playlists', {
+    const pl = await op.json<Plan>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: made.id }] },
     });
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     // What every screen is sent.
     expect(of(hub.live.state.resolved!.presentations[made.id]!)).toEqual(stored);
   });
 
-  it('CRUDs playlists, themes and folders and serves a snapshot', async () => {
+  it('CRUDs plans, themes and folders and serves a snapshot', async () => {
     hub = await startHub();
     const ed = await login(hub.url, EDIT_PIN);
     const p = await ed.json<Presentation>('/presentations', { method: 'POST', json: song() });
-    const pl = await ed.json<Playlist>('/playlists', {
+    const pl = await ed.json<Plan>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
-    const pl2 = await ed.json<Playlist>(`/playlists/${pl.id}`, {
+    const pl2 = await ed.json<Plan>(`/plans/${pl.id}`, {
       method: 'PUT',
       json: { ...pl, name: 'Sunday AM' },
     });
     expect(pl2.rev).toBe(2);
-    expect(
-      (await ed.fetch(`/playlists/${pl.id}`, { method: 'PUT', json: { ...pl, name: 'x' } })).status,
-    ).toBe(409);
+    expect((await ed.fetch(`/plans/${pl.id}`, { method: 'PUT', json: { ...pl, name: 'x' } })).status).toBe(
+      409,
+    );
     const folder = await ed.json<{ id: string }>('/folders', { method: 'POST', json: { name: 'Hymns' } });
     const theme = await ed.json<{ id: string; rev: number; name: string }>('/themes', {
       method: 'POST',
@@ -290,14 +296,14 @@ describe('library', () => {
     expect(restoredTheme.name).toBe('Big');
     const snap = await ed.json<{
       presentations: unknown[];
-      playlists: unknown[];
+      plans: unknown[];
       themes: unknown[];
       folders: unknown[];
       settings: { looks: unknown[] };
       seq: number;
     }>('/library/snapshot');
     expect(snap.presentations.length).toBe(1);
-    expect(snap.playlists.length).toBe(1);
+    expect(snap.plans.length).toBe(1);
     expect(snap.themes.length).toBe(2);
     expect(snap.folders.length).toBe(1);
     expect(snap.settings.looks.length).toBe(4);
@@ -307,23 +313,23 @@ describe('library', () => {
     expect((await ed.fetch(`/folders/${folder.id}`, { method: 'DELETE' })).status).toBe(204);
   });
 
-  it('the live playlist and its presentations can be edited and deleted, and the service keeps its versions', async () => {
+  it('the live plan and its presentations can be edited and deleted, and the service keeps its versions', async () => {
     hub = await startHub();
     const op = await login(hub.url, OPERATE_PIN);
     const ed = await login(hub.url, EDIT_PIN);
     const p = await ed.json<Presentation>('/presentations', { method: 'POST', json: song() });
-    const pl = await ed.json<Playlist>('/playlists', {
+    const pl = await ed.json<Plan>('/plans', {
       method: 'POST',
       json: { name: 'Live', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     const held = JSON.stringify(hub.live.state.resolved);
     const ok = async (path: string, json: unknown) =>
       expect((await ed.fetch(path, { method: 'PUT', json })).status).toBe(200);
     await ok(`/presentations/${p.id}`, { ...p, title: 'Next time' });
-    await ok(`/playlists/${pl.id}`, { ...pl, name: 'Next time' });
+    await ok(`/plans/${pl.id}`, { ...pl, name: 'Next time' });
     expect((await ed.fetch(`/presentations/${p.id}`, { method: 'DELETE' })).status).toBe(204);
-    expect((await ed.fetch(`/playlists/${pl.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await ed.fetch(`/plans/${pl.id}`, { method: 'DELETE' })).status).toBe(204);
     expect(JSON.stringify(hub.live.state.resolved)).toBe(held);
     await op.json('/live/events', { method: 'POST', json: { k: 'next', at: Date.now() } });
     expect(hub.live.state.live).toBe(0);

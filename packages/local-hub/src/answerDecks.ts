@@ -273,8 +273,8 @@ export async function answerDecks({ m, path, seg, req, url, l }: LibraryAsk): Pr
     if (m === 'DELETE' && seg[1]) {
       const id = seg[1];
       if (!l.presentations.some((x) => x.id === id)) return fail(404, 'not_found', 'No such presentation');
-      // Playlist items that showed it go with it.
-      const playlists = l.playlists.map((pl) =>
+      // Plan items that showed it go with it.
+      const plans = l.plans.map((pl) =>
         showsDeck(pl, id)
           ? {
               ...pl,
@@ -286,7 +286,7 @@ export async function answerDecks({ m, path, seg, req, url, l }: LibraryAsk): Pr
             }
           : pl,
       );
-      await save({ ...l, presentations: l.presentations.filter((x) => x.id !== id), playlists });
+      await save({ ...l, presentations: l.presentations.filter((x) => x.id !== id), plans });
       return noContent();
     }
     if (m === 'POST' && seg[2] === 'restore') {

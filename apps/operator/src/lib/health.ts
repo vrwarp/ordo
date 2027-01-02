@@ -40,7 +40,7 @@ const list = (xs: readonly string[], max = 6) =>
   xs.length > max ? `${xs.slice(0, max).join(', ')} and ${xs.length - max} more` : xs.join(', ');
 
 /**
- * d/svc 7 (W46): "Slide 12 of 'Easter'" for cue `cue` of the live state: its playlist item's name (a presentation's
+ * d/svc 7 (W46): "Slide 12 of 'Easter'" for cue `cue` of the live state: its plan item's name (a presentation's
  * title) and its place among that item's cues; never the slide's text. Undefined when the state does not have it.
  */
 export function cueWords(s: LiveState | undefined, cue: number): string | undefined {
@@ -52,7 +52,7 @@ export function cueWords(s: LiveState | undefined, cue: number): string | undefi
     n++;
     if (x === c) break;
   }
-  const item = s.resolved?.playlist.items[c.itemIndex];
+  const item = s.resolved?.plan.items[c.itemIndex];
   const title =
     item?.kind === 'loop'
       ? loopTitle(item, () => c.presentationId && s.resolved?.presentations[c.presentationId]?.title)

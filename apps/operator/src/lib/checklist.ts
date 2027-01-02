@@ -40,7 +40,7 @@ export function buildChecklist(s: Settings, opUrl: string, accounts = false): Ch
           ? `Open Chrome and go to ${opUrl}. Enter the booth PIN, or sign in with your account.`
           : `Open Chrome and go to ${opUrl}. Sign in with the operate PIN (check “Remember this device”).`,
         'Open Live. “Hub not reachable” at the top indicates a network issue: check the cables on this computer and the hub.',
-        'Choose today’s service at the top of the playlist on the left (check the date), then press Go live. Wait until “Media ready” disappears from the bottom of the page.',
+        'Choose today’s service at the top of the plan on the left (check the date), then press Go live. Wait until “Media ready” disappears from the bottom of the page.',
         ...(accounts
           ? [
               'If an item says “Not shared with Booth”, ask whoever created the deck to share it. Go live skips it and starts the rest.',
@@ -48,8 +48,8 @@ export function buildChecklist(s: Settings, opUrl: string, accounts = false): Ch
           : []),
         `Press ${launch}. Each screen opens on its display${screens.length ? `: ${screens.join('; ')}` : ''}.`,
         'Check that the Audience and Stage lamps at the top are green and that Program shows each screen.',
-        'Start the countdown to the service under Timers if it isn’t in the playlist.',
-        'Sound check: play the first video or sound in the playlist briefly and verify you hear it in the room.',
+        'Start the countdown to the service under Timers if it isn’t in the plan.',
+        'Sound check: play the first video or sound in the plan briefly and verify you hear it in the room.',
       ],
     },
     {
@@ -78,7 +78,7 @@ export function buildChecklist(s: Settings, opUrl: string, accounts = false): Ch
         'Lamps at the top: green is working, amber needs attention, and a red ring is not open. Click one to see which screen.',
         'Dots: green is ready, amber is waiting, and red is not connected or has an error.',
         'Amber “Hub not reachable: running from this computer”: keep going. Everything works from this computer; it reconnects automatically.',
-        'Hub not reachable before the service: press Go live anyway and choose “Go live from this computer”. This works best when the playlist was downloaded beforehand (“Download for offline use” on the playlist). The service stays on this computer until you press End service, even if the hub reconnects.',
+        'Hub not reachable before the service: press Go live anyway and choose “Go live from this computer”. This works best when the plan was downloaded beforehand (“Download for offline use” on the plan). The service stays on this computer until you press End service, even if the hub reconnects.',
       ],
     },
     {

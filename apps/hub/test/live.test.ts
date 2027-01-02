@@ -3,10 +3,10 @@ import {
   type LiveState,
   type Media,
   newId,
-  type Playlist,
+  type Plan,
   type Presentation,
   GOLIVE_ENDED_REASON,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
 } from '@ordo/domain';
 import { budgetMs } from '@ordo/domain/timing.test-util.ts';
 import { APP_VERSION, LiveSummaryRes } from '@ordo/protocol';
@@ -74,7 +74,7 @@ async function setup(h: TestHub) {
     kind: 'slides',
   };
   const lp = h.lib.savePresentation(loop, { create: true });
-  const pl = h.lib.playlists.insert({
+  const pl = h.lib.plans.insert({
     id: newId(),
     rev: 1,
     name: 'Sunday',
@@ -104,17 +104,17 @@ describe('GET /live/summary', () => {
     expect((await client(hub.url, '', { 'x-ordo-token': tok }).fetch('/live/summary')).status).toBe(403);
     expect((await client(hub.url).fetch('/live/summary')).status).toBe(401);
 
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     await op.json('/live/events', { method: 'POST', json: { k: 'next', at: Date.now() } });
     const sum = await ed.json<LiveSummaryRes>('/live/summary');
     expect(LiveSummaryRes.parse(sum)).toEqual(sum);
     expect(sum.mode).toBe('live');
-    expect(sum.playlistId).toBe(pl.id);
-    expect(sum.playlistName).toBe('Sunday');
+    expect(sum.planId).toBe(pl.id);
+    expect(sum.planName).toBe('Sunday');
     expect(sum.liveLabel).toBeTruthy();
     expect(sum.lockedPresentationIds.sort()).toEqual([p.id, lp.id].sort());
     expect(Object.keys(sum).sort()).toEqual(
-      ['seq', 'mode', 'playlistId', 'playlistName', 'liveLabel', 'lockedPresentationIds', 'started'].sort(),
+      ['seq', 'mode', 'planId', 'planName', 'liveLabel', 'lockedPresentationIds', 'started'].sort(),
     );
     // The same answer for an operate session. What it lists can be edited (design/39 §6).
     expect(await op.json('/live/summary')).toEqual({ ...sum, started: { ...sum.started, here: true } });
@@ -130,13 +130,13 @@ describe('GET /live/summary', () => {
       mode: 'live',
       live: 0,
       cues: [{ index: 0, itemId: 'i', itemIndex: 0, kind: 'slide', label: 'Verse 1' }],
-      resolved: { playlist: { id: 'pl', name: 'Sunday', items: [] } },
+      resolved: { plan: { id: 'pl', name: 'Sunday', items: [] } },
     } as unknown as LiveState;
     expect(liveSummary(state, new Set(['a', 'b']))).toEqual({
       seq: 3,
       mode: 'live',
-      playlistId: 'pl',
-      playlistName: 'Sunday',
+      planId: 'pl',
+      planName: 'Sunday',
       liveLabel: 'Verse 1',
       lockedPresentationIds: ['a', 'b'],
     });
@@ -158,7 +158,7 @@ describe('goLive resolution and manifest', () => {
     const op = await login(hub.url, OPERATE_PIN);
     const r = await op.json<{ seq: number }>('/live/events', {
       method: 'POST',
-      json: { id: 'c1', event: { k: 'goLive', playlistId: pl.id } },
+      json: { id: 'c1', event: { k: 'goLive', planId: pl.id } },
     });
     expect(r.seq).toBe(1);
     const live = await op.json<{ state: LiveState }>('/live');
@@ -171,7 +171,7 @@ describe('goLive resolution and manifest', () => {
     expect(res.files.map((f) => f.hash).sort()).toEqual(
       [bg.delivery!.hash, bg.poster!.hash, ...res.fonts.map((f) => f.file.hash)].sort(),
     );
-    const manifest = await op.json<{ manifestId: string; files: unknown[]; resolved: ResolvedPlaylist }>(
+    const manifest = await op.json<{ manifestId: string; files: unknown[]; resolved: ResolvedPlan }>(
       '/cache/manifest',
     );
     expect(manifest.manifestId).toBe(res.manifestId);
@@ -188,12 +188,12 @@ describe('goLive resolution and manifest', () => {
     hub = await startHub();
     const { pl } = await setup(hub);
     const pending = fakeMedia(hub, 'processing', 'Countdown');
-    const p2 = hub.lib.playlists.update(pl.id, {
+    const p2 = hub.lib.plans.update(pl.id, {
       ...pl,
       items: [...pl.items, { id: newId(), kind: 'media', mediaId: pending.id }],
     });
     const op = await login(hub.url, OPERATE_PIN);
-    const res = await op.fetch('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: p2.id } });
+    const res = await op.fetch('/live/events', { method: 'POST', json: { k: 'goLive', planId: p2.id } });
     expect(res.status).toBe(409);
     expect(((await res.json()) as { error: { message: string } }).error.message).toMatch(
       /"Countdown" is still processing/,
@@ -207,7 +207,7 @@ describe('goLive resolution and manifest', () => {
     hub = await startHub();
     const { pl } = await setup(hub);
     const op = await login(hub.url, OPERATE_PIN);
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     const before = Date.now();
     const r = await op.json<{ seq: number }>('/actions', { method: 'POST', json: { id: 'next' } });
     expect(r.seq).toBe(2);
@@ -224,7 +224,7 @@ describe('goLive resolution and manifest', () => {
   it('auto-advances a loop', async () => {
     hub = await startHub();
     const { pl } = await setup(hub);
-    hub.live.submit({ k: 'goLive', playlistId: pl.id }, { role: 'operate' });
+    hub.live.submit({ k: 'goLive', planId: pl.id }, { role: 'operate' });
     // The loop starts at cue 2 (after two song slides).
     hub.live.submit({ k: 'go', cueIndex: 2, at: Date.now() }, { role: 'operate' });
     expect(hub.live.state.live).toBe(2);
@@ -253,17 +253,17 @@ describe('WebSocket live flow', () => {
     expect((await o.next(byType('welcome'))).role).toBe('output');
     await o.next(byType('live.state'));
 
-    a.send({ t: 'live.event', id: 'e1', event: { k: 'goLive', playlistId: pl.id } });
+    a.send({ t: 'live.event', id: 'e1', event: { k: 'goLive', planId: pl.id } });
     const ack = await a.next(byType('live.ack'));
     expect(ack).toMatchObject({ id: 'e1', seq: 1 });
     const d = await o.next(byType('live.delta'));
     expect(d).toMatchObject({ seq: 1, fromSeq: 0, id: 'e1' });
-    expect((d.event as { k: string; resolved: ResolvedPlaylist }).resolved.playlist.id).toBe(pl.id);
+    expect((d.event as { k: string; resolved: ResolvedPlan }).resolved.plan.id).toBe(pl.id);
     a.send({ t: 'live.event', id: 'e2', event: { k: 'next', at: Date.now() + 33 } });
     expect(await o.next(byType('live.delta'))).toMatchObject({ seq: 2, fromSeq: 1, id: 'e2' });
     a.send({ t: 'live.event', id: 'bad', event: { k: 'nope' } });
-    // Invalid messages are dropped (schema), unknown playlists are rejected with a reason.
-    a.send({ t: 'live.event', id: 'e3', event: { k: 'goLive', playlistId: 'missing', replaces: pl.id } });
+    // Invalid messages are dropped (schema), unknown plans are rejected with a reason.
+    a.send({ t: 'live.event', id: 'e3', event: { k: 'goLive', planId: 'missing', replaces: pl.id } });
     expect((await a.next((m) => m.t === 'live.ack' && m.id === 'e3')).rejected).toMatch(/no longer exists/);
 
     o.send({ t: 'live.resync' });
@@ -344,7 +344,7 @@ describe('WebSocket live flow', () => {
     const { pl } = await setup(hub);
     const op = await login(hub.url, OPERATE_PIN);
     // Operator state from degraded mode: live on pl at seq 10.
-    hub.live.submit({ k: 'goLive', playlistId: pl.id }, { role: 'operate' });
+    hub.live.submit({ k: 'goLive', planId: pl.id }, { role: 'operate' });
     const opState: LiveState = { ...hub.live.state, seq: 10, live: 1 };
     // Hub restarted idle → accepts.
     hub.live.state = { ...hub.live.state, mode: 'idle', resolved: undefined, seq: 3 };
@@ -355,18 +355,18 @@ describe('WebSocket live flow', () => {
     const st = await a.next(byType('live.state'));
     expect(st.seq).toBe(10);
     expect(hub.live.state.live).toBe(1);
-    // Same playlist but hub newer → refused, operator gets the hub's state.
+    // Same plan but hub newer → refused, operator gets the hub's state.
     a.send({ t: 'live.adopt', state: { ...opState, seq: 5 } });
     expect((await a.next(byType('live.ack'))).rejected).toMatch(/newer/);
     await a.next(byType('live.state'));
-    // Different playlist → refused unless forced.
-    const other = hub.lib.playlists.insert({ ...pl, id: newId() } as Playlist);
-    const otherState = { ...opState, seq: 20, resolved: { ...opState.resolved!, playlist: other } };
+    // Different plan → refused unless forced.
+    const other = hub.lib.plans.insert({ ...pl, id: newId() } as Plan);
+    const otherState = { ...opState, seq: 20, resolved: { ...opState.resolved!, plan: other } };
     a.send({ t: 'live.adopt', state: otherState });
-    expect((await a.next(byType('live.ack'))).rejected).toMatch(/different playlist/);
+    expect((await a.next(byType('live.ack'))).rejected).toMatch(/different plan/);
     a.send({ t: 'live.adopt', state: otherState, force: true });
     expect(await a.next((m) => m.t === 'live.ack' && !m.rejected)).toMatchObject({ seq: 20 });
-    expect(hub.live.state.resolved?.playlist.id).toBe(other.id);
+    expect(hub.live.state.resolved?.plan.id).toBe(other.id);
     a.close();
   });
 
@@ -374,7 +374,7 @@ describe('WebSocket live flow', () => {
     const first = await startHub();
     const dir = first.dir;
     const { pl } = await setup(first);
-    first.live.submit({ k: 'goLive', playlistId: pl.id }, { role: 'operate' });
+    first.live.submit({ k: 'goLive', planId: pl.id }, { role: 'operate' });
     first.live.submit({ k: 'next', at: Date.now() }, { role: 'operate' });
     first.live.submit({ k: 'next', at: Date.now() }, { role: 'operate' });
     await first.close();
@@ -392,11 +392,11 @@ describe('WebSocket live flow', () => {
 
 // --- Going live beside the running service (design/29 §2.3 M8) -------------------------------------------
 
-/** A goLive bundle of one song for playlist `id`. */
+/** A goLive bundle of one song for plan `id`. */
 function bundleOf(id: string) {
   const p = song(`Song of ${id}`);
   return {
-    playlist: {
+    plan: {
       id,
       rev: 1,
       name: id,
@@ -458,13 +458,10 @@ describe('going live beside the running service (design/29 M8)', () => {
     const link = new LibraryLink(db, pino({ level: 'silent' }), 'secret', slowLibrary('later', 1200));
     link.setLibrary('http://library', 'up');
     const live = new LiveService(db, link, pino({ level: 'silent' }), { snapshotIntervalMs: 60_000 });
-    await live.submitQueued({ k: 'goLive', playlistId: 'now' }, { role: 'operate' });
-    expect(live.state.resolved?.playlist.id).toBe('now');
+    await live.submitQueued({ k: 'goLive', planId: 'now' }, { role: 'operate' });
+    expect(live.state.resolved?.plan.id).toBe('now');
     const t0 = Date.now();
-    const goLive = live.submitQueued(
-      { k: 'goLive', playlistId: 'later', replaces: 'now' },
-      { role: 'operate' },
-    );
+    const goLive = live.submitQueued({ k: 'goLive', planId: 'later', replaces: 'now' }, { role: 'operate' });
     await sleep(50);
     const waits: number[] = [];
     for (const cmd of [
@@ -476,7 +473,7 @@ describe('going live beside the running service (design/29 M8)', () => {
       await live.submitQueued(cmd, { role: 'operate' });
       waits.push(Date.now() - t);
       // Each applied to the running service, not to the one being prepared.
-      expect(live.state.resolved?.playlist.id).toBe('now');
+      expect(live.state.resolved?.plan.id).toBe('now');
     }
     expect(live.state.live).toBe(1);
     expect(live.state.layers.slide.content).toBeNull();
@@ -484,7 +481,7 @@ describe('going live beside the running service (design/29 M8)', () => {
     expect(Math.max(...waits)).toBeLessThan(budgetMs(150));
     await goLive;
     expect(Date.now() - t0).toBeGreaterThanOrEqual(1100);
-    expect(live.state.resolved?.playlist.id).toBe('later');
+    expect(live.state.resolved?.plan.id).toBe('later');
     expect(live.state.resolved?.degraded).toBeUndefined();
     db.close();
   });
@@ -494,8 +491,8 @@ describe('going live beside the running service (design/29 M8)', () => {
     const link = new LibraryLink(db, pino({ level: 'silent' }), 'secret', slowLibrary('later', 1500));
     link.setLibrary('http://library', 'up');
     const live = new LiveService(db, link, pino({ level: 'silent' }), { snapshotIntervalMs: 60_000 });
-    await live.submitQueued({ k: 'goLive', playlistId: 'now' }, { role: 'operate' });
-    const goLive = live.submitQueued({ k: 'goLive', playlistId: 'later' }, { role: 'operate' });
+    await live.submitQueued({ k: 'goLive', planId: 'now' }, { role: 'operate' });
+    const goLive = live.submitQueued({ k: 'goLive', planId: 'later' }, { role: 'operate' });
     const settled = goLive.then(
       () => 'applied',
       (e: unknown) => (e as Error).message,
@@ -513,8 +510,8 @@ describe('going live beside the running service (design/29 M8)', () => {
     expect(live.state.mode).toBe('idle');
     expect(live.state.resolved).toBeUndefined();
     // A goLive sent after End service still goes live.
-    await live.submitQueued({ k: 'goLive', playlistId: 'later' }, { role: 'operate' });
-    expect(live.state.resolved?.playlist.id).toBe('later');
+    await live.submitQueued({ k: 'goLive', planId: 'later' }, { role: 'operate' });
+    expect(live.state.resolved?.plan.id).toBe('later');
     live.stop();
     db.close();
   });
@@ -524,20 +521,20 @@ describe('going live beside the running service (design/29 M8)', () => {
     const link = new LibraryLink(db, pino({ level: 'silent' }), 'secret', slowLibrary('later', 600));
     link.setLibrary('http://library', 'up');
     const live = new LiveService(db, link, pino({ level: 'silent' }), { snapshotIntervalMs: 60_000 });
-    await live.submitQueued({ k: 'goLive', playlistId: 'now' }, { role: 'operate' });
-    const before = live.submitQueued({ k: 'goLive', playlistId: 'later' }, { role: 'operate' }).then(
+    await live.submitQueued({ k: 'goLive', planId: 'now' }, { role: 'operate' });
+    const before = live.submitQueued({ k: 'goLive', planId: 'later' }, { role: 'operate' }).then(
       () => 'applied',
       (e: unknown) => (e as Error).message,
     );
     await sleep(200);
     const end = live.submitQueued({ k: 'endService', at: Date.now() + 33 }, { role: 'operate' });
-    const after = live.submitQueued({ k: 'goLive', playlistId: 'later' }, { role: 'operate' });
+    const after = live.submitQueued({ k: 'goLive', planId: 'later' }, { role: 'operate' });
     await end;
     expect(live.state.mode).toBe('idle');
     await after;
     expect(await before).toBe(GOLIVE_ENDED_REASON);
     expect(live.state.mode).toBe('live');
-    expect(live.state.resolved?.playlist.id).toBe('later');
+    expect(live.state.resolved?.plan.id).toBe('later');
     expect(live.state.resolved?.degraded).toBeUndefined();
     live.stop();
     db.close();

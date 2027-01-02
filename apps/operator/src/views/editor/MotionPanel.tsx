@@ -74,7 +74,7 @@ export function MotionPanel({ slide, p, readOnly }: { slide: Slide; p: Presentat
   const t = slide.transition;
   const style = t?.kind === 'crossfade' ? t.style : undefined;
   const dirs = TRANSITIONS.find((x) => x.value === style?.name)?.dirs ?? [];
-  const inherited = p.transition ? 'As the deck' : decks ? 'As the deck' : 'As the playlist or look';
+  const inherited = p.transition ? 'As the deck' : decks ? 'As the deck' : 'As the plan or look';
   const can = picked.filter((id) => slide.objects.some((o) => o.id === id && o.origin?.role !== 'bg'));
   return (
     <div className="col ed-motion" style={{ gap: 10 }}>
@@ -161,7 +161,7 @@ export function MotionPanel({ slide, p, readOnly }: { slide: Slide; p: Presentat
       </button>
       {!decks && rows.length > 0 && (
         <span className="muted small">
-          A service plays these when “Play the clicks within its slides” is on for the item in the playlist.
+          A service plays these when “Play the clicks within its slides” is on for the item in the plan.
         </span>
       )}
     </div>

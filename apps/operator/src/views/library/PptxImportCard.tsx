@@ -19,7 +19,7 @@ import {
   splitLine,
   wholeLine,
 } from '../../lib/pptxImport.ts';
-import { itemTitle } from '../../lib/playlistItems.ts';
+import { itemTitle } from '../../lib/planItems.ts';
 import { rasterLines } from '../../lib/pptxRaster.ts';
 import { useDeviceCanBake } from '../../services/bakeGate.ts';
 import { jobResultPresentationId, useJob } from '../../services/jobs.ts';
@@ -74,7 +74,7 @@ function useOnAir(): { id: string; title: string } | undefined {
   );
   const title = useLive((s) => {
     const { resolved } = s.state;
-    const it = resolved?.playlist.items.find((x) => x.id === id);
+    const it = resolved?.plan.items.find((x) => x.id === id);
     return it && resolved
       ? itemTitle(it, { presentation: (p) => resolved.presentations[p], media: (m) => resolved.media[m] })
       : undefined;

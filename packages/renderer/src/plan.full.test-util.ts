@@ -1,7 +1,7 @@
 import {
   type LiveState,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type Slide,
   type SlideObject,
   expandCues,
@@ -53,9 +53,9 @@ export function stateOf(slide: Slide): LiveState {
     arrangements: [],
     archived: false,
   };
-  const r: ResolvedPlaylist = {
+  const r: ResolvedPlan = {
     ...resolved,
-    playlist: { ...resolved.playlist, items: [{ id: 'i1', kind: 'presentation', presentationId: 'crowd' }] },
+    plan: { ...resolved.plan, items: [{ id: 'i1', kind: 'presentation', presentationId: 'crowd' }] },
     presentations: { crowd: pres },
   };
   const cues = expandCues(r);

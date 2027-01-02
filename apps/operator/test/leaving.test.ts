@@ -354,8 +354,8 @@ describe('signing out of Booth on a computer that is not the booth computer', ()
     me = { role: 'operate' };
     const [one, two] = await booths(false);
     const draft = { id: 'p', name: 'Typed just now' } as never;
-    two.journal.journalPut('playlist:p', {
-      kind: 'playlist',
+    two.journal.journalPut('plan:p', {
+      kind: 'plan',
       id: 'p',
       baseRev: 1,
       draft,

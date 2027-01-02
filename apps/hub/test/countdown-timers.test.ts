@@ -1,9 +1,9 @@
 /**
  * Drawn countdowns in the hub (design/38, ADR 0033): an ordinary picture with a recipe and a second picture, the same
- * without numerals, which the screens get; and a playlist whose countdowns have no deck.
+ * without numerals, which the screens get; and a plan whose countdowns have no deck.
  */
 import { readFileSync } from 'node:fs';
-import { type CountdownSpec, type Media, type Playlist, playableFile, stillFile } from '@ordo/domain';
+import { type CountdownSpec, type Media, type Plan, playableFile, stillFile } from '@ordo/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ffmpeg } from './fixtures.ts';
 import { type Client, EDIT_PIN, login, OPERATE_PIN, startHub, type TestHub, tempDir } from './helpers.ts';
@@ -73,21 +73,21 @@ describe('a drawn countdown’s item', () => {
     expect(hub.lib.media.list()).toHaveLength(before);
   });
 
-  it('stands in a playlist without a deck, for a length of its own', async () => {
+  it('stands in a plan without a deck, for a length of its own', async () => {
     hub = await startHub();
     const ed = await login(hub.url, EDIT_PIN);
     const op = await login(hub.url, OPERATE_PIN);
     const made = (await (await upload(ed, spec, png('teal'))).json()) as Media;
     await hub.jobs.idle();
-    const pl = await op.json<Playlist>('/playlists', { method: 'POST', json: { name: 'Sunday' } });
+    const pl = await op.json<Plan>('/plans', { method: 'POST', json: { name: 'Sunday' } });
     const item = {
       id: 'count',
       kind: 'timer',
       timer: { kind: 'countdownFor', lengthMs: 300_000, label: 'Tide line, 5:00' },
       mediaId: made.id,
     };
-    const put = await op.fetch(`/playlists/${pl.id}`, { method: 'PUT', json: { ...pl, items: [item] } });
+    const put = await op.fetch(`/plans/${pl.id}`, { method: 'PUT', json: { ...pl, items: [item] } });
     expect(put.status, await put.clone().text()).toBe(200);
-    expect(((await put.json()) as Playlist).items[0]).toMatchObject(item);
+    expect(((await put.json()) as Plan).items[0]).toMatchObject(item);
   });
 });

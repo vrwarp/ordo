@@ -1,4 +1,4 @@
-import type { Playlist } from '@ordo/domain';
+import type { Plan } from '@ordo/domain';
 import { useMemo } from 'react';
 import { useVenueLive } from '../../lib/venueLive.ts';
 import {
@@ -16,7 +16,7 @@ import { useLive } from '../../state/live.ts';
 const mb = (b: number) => `${Math.max(0.1, b / 1024 ** 2).toFixed(1)} MB`;
 
 /** Whether this device shows the plan's slides without a network, and what it takes (design/28 §3.10). */
-export function KeepOffline({ plan }: { plan: Playlist }) {
+export function KeepOffline({ plan }: { plan: Plan }) {
   const kept = useKept();
   const presentations = useLibrary((s) => s.data.presentations);
   const media = useLibrary((s) => s.data.media);

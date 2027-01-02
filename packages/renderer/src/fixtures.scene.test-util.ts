@@ -4,14 +4,14 @@ import {
   type Media,
   type MediaContent,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type Slide,
   expandCues,
 } from '@ordo/domain';
 import { liveState, media, resolved } from './fixtures.test-util.ts';
 
 /**
- * Test fixtures for clips playing inside their slides (design/27 §7.2): the fixture playlist plus a
+ * Test fixtures for clips playing inside their slides (design/27 §7.2): the fixture plan plus a
  * 'clips' deck. c1 plays 'vid' in object v1, c2 plays 'vid2' in v2 (click start, hidden while not
  * playing), c3 has no clip, c4 plays 'vid' in v4. The media layer is filled by hand, as the reducer does
  * (apps/output/src/link-core.scene.test.ts checks that they agree).
@@ -73,11 +73,11 @@ const vid2: Media = {
   delivery: { hash: 'd3', bytes: 10, mime: 'video/mp4', path: 'files/d3' },
 };
 
-export const withClips: ResolvedPlaylist = {
+export const withClips: ResolvedPlan = {
   ...resolved,
-  playlist: {
-    ...resolved.playlist,
-    items: [...resolved.playlist.items, { id: 'i4', kind: 'presentation', presentationId: 'clips' }],
+  plan: {
+    ...resolved.plan,
+    items: [...resolved.plan.items, { id: 'i4', kind: 'presentation', presentationId: 'clips' }],
   },
   presentations: { ...resolved.presentations, clips },
   media: { ...media, vid2 },

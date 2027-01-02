@@ -95,7 +95,7 @@ test("the lobby and the stream show no band for a table's text; the editor draws
       ],
     },
   });
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: {
       name: `Strap ${Date.now()}`,
       items: [{ id: 'order', kind: 'presentation', presentationId: p.id }],
@@ -115,7 +115,7 @@ test("the lobby and the stream show no band for a table's text; the editor draws
   });
   const live = await apiJson<{ state: { mode: string } }>(a, 'live');
   if (live.state.mode === 'live') await liveEvent(a, { k: 'endService', at: Date.now() });
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
 
   const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
   const lobbyRec = outs.find((o) => o.lookId === 'look-lower-third');

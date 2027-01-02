@@ -5,7 +5,7 @@ import {
   type LiveEvent,
   type LiveState,
   manifestFiles,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
 } from '@ordo/domain';
 import { changedCues, defaultArmed, isItemActive, rearm, shownCues } from './cues.ts';
 
@@ -17,12 +17,12 @@ import { changedCues, defaultArmed, isItemActive, rearm, shownCues } from './cue
 export function applyItemBand(s: LiveState, itemId: string, band: ItemBand | null): LiveState {
   const r = s.resolved;
   if (s.mode !== 'live' || !r) return s;
-  const items = r.playlist.items.map((it) => {
+  const items = r.plan.items.map((it) => {
     if (it.id !== itemId || it.kind !== 'presentation') return it;
     const { band: _b, ...rest } = it;
     return band ? { ...rest, band } : rest;
   });
-  return { ...s, resolved: { ...r, playlist: { ...r.playlist, items } } };
+  return { ...s, resolved: { ...r, plan: { ...r.plan, items } } };
 }
 
 /** The running service takes newer looks; the slides and their cues stay as they are. */
@@ -50,7 +50,7 @@ export function showLooks(s: LiveState, e: Extract<LiveEvent, { k: 'looks.show' 
 
 export function applyItemSkip(s: LiveState, itemId: string, skipped: boolean): LiveState {
   if (s.mode !== 'live' || !s.resolved) return s;
-  const items = s.resolved.playlist.items;
+  const items = s.resolved.plan.items;
   const itemIndex = items.findIndex((it) => it.id === itemId);
   if (itemIndex < 0) return s;
   if (skipped && isItemActive(s, itemIndex)) return s;
@@ -60,10 +60,10 @@ export function applyItemSkip(s: LiveState, itemId: string, skipped: boolean): L
   if (Boolean(cur.skipped) === skipped) return s;
   const nextItem = skipped ? { ...cur, skipped: true } : { ...cur, skipped: undefined };
   if (!skipped) delete nextItem.skipped;
-  const nextResolved: ResolvedPlaylist = {
+  const nextResolved: ResolvedPlan = {
     ...s.resolved,
-    playlist: {
-      ...s.resolved.playlist,
+    plan: {
+      ...s.resolved.plan,
       items: items.map((it, i) => (i === itemIndex ? nextItem : it)),
     },
   };
@@ -73,15 +73,15 @@ export function applyItemSkip(s: LiveState, itemId: string, skipped: boolean): L
 
 export function applyItemArrange(s: LiveState, itemId: string, sections: string[] | null): LiveState {
   if (s.mode !== 'live' || !s.resolved) return s;
-  const items = s.resolved.playlist.items;
+  const items = s.resolved.plan.items;
   // The deck of an item, or by its entry's id one of a loop (design/37).
   const found = findDeck(items, itemId);
   if (!found || !s.resolved.presentations[found.deck.presentationId]) return s;
   const itemIndex = found.index;
-  const nextResolved: ResolvedPlaylist = {
+  const nextResolved: ResolvedPlan = {
     ...s.resolved,
-    playlist: {
-      ...s.resolved.playlist,
+    plan: {
+      ...s.resolved.plan,
       items: changeDeck(items, itemId, (d) => {
         const { sections: _s, ...rest } = d;
         return (sections === null ? rest : { ...rest, sections: [...sections] }) as typeof d;
@@ -151,17 +151,17 @@ export function applyItemArrange(s: LiveState, itemId: string, sections: string[
 
 export function applyItemHideSlides(s: LiveState, itemId: string, hiddenSlides: string[]): LiveState {
   if (s.mode !== 'live' || !s.resolved) return s;
-  const items = s.resolved.playlist.items;
+  const items = s.resolved.plan.items;
   const itemIndex = findDeck(items, itemId)?.index;
   if (itemIndex === undefined) return s;
   // Avoid shifting slide-owned audio untilCue while that item's slide sound is playing. A loop's music lasts to the end
   // of the loop whatever is hidden.
   const a = s.audio.content;
   if (a?.slideOwned && a.fromCue === undefined && s.cues[a.cueIndex]?.itemIndex === itemIndex) return s;
-  const nextResolved: ResolvedPlaylist = {
+  const nextResolved: ResolvedPlan = {
     ...s.resolved,
-    playlist: {
-      ...s.resolved.playlist,
+    plan: {
+      ...s.resolved.plan,
       items: changeDeck(items, itemId, (d) => {
         const { hiddenSlides: _h, ...rest } = d;
         return (hiddenSlides.length ? { ...rest, hiddenSlides: [...hiddenSlides] } : rest) as typeof d;

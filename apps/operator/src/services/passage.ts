@@ -127,10 +127,10 @@ export function partOfVerse(p: Pick<MadePassage, 'starts'>, at: VerseAt): number
 export type ShownPassage = { typed: string; made: MadePassage; at: number; service: string };
 
 const KEY = 'ordo.bible.last';
-/** Which service runs: the same playlist may go live again. */
+/** Which service runs: the same plan may go live again. */
 const service = (): string | undefined => {
   const { mode, resolved } = useLive.getState().state;
-  return mode === 'live' ? resolved?.playlist.id : undefined;
+  return mode === 'live' ? resolved?.plan.id : undefined;
 };
 
 export const useLastPassage = create<{ last?: ShownPassage }>(() => {

@@ -99,12 +99,12 @@ test('a ProPresenter group hot key jumps to its section during a service (when o
     );
     expect(p.sections.find((s) => s.label === 'Chorus')?.hotKey).toBe(PRO7_KEEP_ON ? 'C' : undefined);
     const pl = await json<{ id: string }>(
-      page.request.post(`${api}/playlists`, {
+      page.request.post(`${api}/plans`, {
         data: { name: 'Hot keys', items: [{ id: 'it', kind: 'presentation', presentationId: pid }] },
       }),
     );
     const live = await page.request.post(`${api}/live/events`, {
-      data: { id: `hk-golive-${Date.now()}`, event: { k: 'goLive', playlistId: pl.id } },
+      data: { id: `hk-golive-${Date.now()}`, event: { k: 'goLive', planId: pl.id } },
     });
     expect(live.ok(), await live.text()).toBe(true);
     const liveSection = async () => {
@@ -121,7 +121,7 @@ test('a ProPresenter group hot key jumps to its section during a service (when o
     await page.evaluate(() => {
       location.hash = '#/live';
     });
-    await expect(page.locator('[data-playlist-item-index="0"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-plan-item-index="0"]')).toBeVisible({ timeout: 15_000 });
     await page.keyboard.press('Space');
     await expect.poll(liveSection).toBe('Verse 1');
     await page.keyboard.press('KeyC');

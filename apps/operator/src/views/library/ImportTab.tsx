@@ -5,7 +5,7 @@ import { create } from 'zustand';
 import { JobProgress } from '../../components/JobProgress.tsx';
 import { DriveButton } from '../../components/DriveButton.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
-import { useLivePlaylistId } from '../../hooks.ts';
+import { useLivePlanId } from '../../hooks.ts';
 import { loadHubCaps, useHubCaps } from '../../lib/hubCaps.ts';
 import { IMPORT_STATE_LABEL } from '../../lib/jobText.ts';
 import {
@@ -269,7 +269,7 @@ function Pro7ExistingChoice(props: { value: Pro7Existing; onChange: (how: Pro7Ex
       {choice(
         'overwrite',
         'Overwrite',
-        'The imported version replaces it in every playlist. The version before stays in its history.',
+        'The imported version replaces it in every plan. The version before stays in its history.',
       )}
       <span className="muted small">
         What has not changed in ProPresenter since the last import is left alone either way.
@@ -366,7 +366,7 @@ export function ImportTab() {
   const [pasted, setPasted] = useState('');
   const progressOf = (key: number) => (frac: number) => patchUpload(key, { frac });
   const jobMap = useLibrary((s) => s.data.jobs);
-  const live = useLivePlaylistId() !== undefined;
+  const live = useLivePlanId() !== undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional dependency list
   useEffect(() => {
     void api<Job[] | { jobs: Job[] }>('/jobs')
@@ -457,7 +457,7 @@ export function ImportTab() {
                   <span className="muted small">
                     To bring in ProPresenter’s settings, first drop a .zip of its Configuration folder:
                     lighting macros, stage layouts, plain messages and the CCLI license number. Presentations
-                    and playlists imported after that use its macros.
+                    and plans imported after that use its macros.
                   </span>
                   <span className="muted small">
                     For its music playlists, put the file Audio from the Playlists folder in that .zip too.

@@ -3,7 +3,7 @@
 Status: built (2026-12-29). Not yet tried on a trip with a real projector.
 
 W8 of [design/31](31-decks-app.md), and J13 of [prd/11](../prd/11-presenting-decks.md). A speaker with Decks and without Booth takes a deck
-along to a place without the internet, and presents it there. Booth has had this for playlists since [design/42](42-running-without-the-hub.md);
+along to a place without the internet, and presents it there. Booth has had this for plans since [design/42](42-running-without-the-hub.md);
 this gives one deck the same, with fewer words.
 
 Packages and apps involved: `apps/operator` (the core worker, Decks), `apps/output` (its service worker).

@@ -51,7 +51,7 @@ test('leaving a loop fades its music, and going back brings it back', async ({ c
     );
   const [news, worship] = [await deck('News'), await deck('Worship')];
   const pl = await json<{ id: string }>(
-    api.post('playlists', {
+    api.post('plans', {
       data: {
         name: 'Music fades',
         items: [

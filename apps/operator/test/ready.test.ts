@@ -1,4 +1,4 @@
-import type { ManifestFile, Playlist } from '@ordo/domain';
+import type { ManifestFile, Plan } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { Readiness, type ReadyDeps, sessionsToCome } from '../src/core/ready.ts';
 import { readyLine, unsavedScreens } from '../src/lib/readyLine.ts';
@@ -7,7 +7,7 @@ import { readyLine, unsavedScreens } from '../src/lib/readyLine.ts';
 
 const DAY = '2026-12-28';
 const NOW = Date.parse(`${DAY}T12:00:00Z`);
-const pl = (id: string, serviceDate?: string, more: Partial<Playlist> = {}): Playlist =>
+const pl = (id: string, serviceDate?: string, more: Partial<Plan> = {}): Plan =>
   ({
     id,
     rev: 1,
@@ -33,7 +33,7 @@ function setup(o: Partial<ReadyDeps> & { files?: ReadyDeps['files'] } = {}) {
       set: async (k: string, v: unknown) => void disk.set(k, v),
     } as never,
     key: 'ready',
-    playlists: () => [pl('a', '2099-01-01'), pl('b', '2099-01-02'), pl('c', '2099-01-03')],
+    plans: () => [pl('a', '2099-01-01'), pl('b', '2099-01-02'), pl('c', '2099-01-03')],
     files: (id) => t.needs[id]!,
     has: async (h) => here.has(h),
     download: async (id) => {

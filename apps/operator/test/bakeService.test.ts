@@ -223,7 +223,7 @@ function world(
     goLivePrepare: undefined,
   });
   useLibrary.setState({
-    data: { ...emptyLibrary(), presentations, media: [PHOTO], fonts: FONTS, playlists: [] },
+    data: { ...emptyLibrary(), presentations, media: [PHOTO], fonts: FONTS, plans: [] },
     loaded: true,
     attempted: true,
     source: 'hub',
@@ -497,7 +497,7 @@ describe('the gate and the holds (B1-B5)', () => {
     ['a live service', { state: { ...initialState(), mode: 'live' as const } }, 'service'],
     ['a held service (no hub)', { held: true }, 'service'],
     ['the fallback authority', { authority: 'fallback' as const }, 'service'],
-    ['a Go live the hub is preparing', { goLivePrepare: { playlistId: 'x' } as never }, 'go-live'],
+    ['a Go live the hub is preparing', { goLivePrepare: { planId: 'x' } as never }, 'go-live'],
   ] as const)
     it(`B3 ${name}: hold "${hold}", no listing, no worker`, async () => {
       const w = world();
@@ -1374,7 +1374,7 @@ describe('the actions (B27, B28, B33)', () => {
     expect(await done.service.makeNow()).toEqual({ ok: false, why: 'nothing' });
   });
 
-  it("B33 focus makes the playlist's presentations first without a new listing; with no focus the presentation open in the route is first", async () => {
+  it("B33 focus makes the plan's presentations first without a new listing; with no focus the presentation open in the route is first", async () => {
     const a = heavy('a');
     const b = heavy('b');
     const w = world({
@@ -1388,7 +1388,7 @@ describe('the actions (B27, B28, B33)', () => {
     useLibrary.setState((s) => ({
       data: {
         ...s.data,
-        playlists: [
+        plans: [
           {
             id: 'pl',
             rev: 1,
@@ -1413,7 +1413,7 @@ describe('the actions (B27, B28, B33)', () => {
     useLibrary.setState((s) => ({
       data: {
         ...s.data,
-        playlists: [
+        plans: [
           {
             id: 'pl',
             rev: 1,
@@ -1426,7 +1426,7 @@ describe('the actions (B27, B28, B33)', () => {
     w2.service.start();
     await w2.advance(BAKE_START_DELAY_MS);
     const gets = w2.gets().length;
-    w2.service.focus({ playlistId: 'pl' });
+    w2.service.focus({ planId: 'pl' });
     await w2.flush();
     expect(w2.gets().length).toBe(gets);
     w2.releaseIdle();
@@ -1765,7 +1765,7 @@ describe('a key is worked out once, not at every check (B39, B40)', () => {
     for (let i = 0; i < 4; i++) {
       w.made();
       await w.flush();
-      w.library({ data: { ...useLibrary.getState().data, playlists: [] } });
+      w.library({ data: { ...useLibrary.getState().data, plans: [] } });
       await w.advance(BAKE_GAP_MS + 100);
     }
     await w.service.refresh('p1');
@@ -1869,7 +1869,7 @@ describe('a heavy slide is keyed away from the main thread (B41-B46)', () => {
     const kw = () => w.keyWorkers.flatMap((k) => k.posted);
     expect(kw()).toHaveLength(1);
     expect(kw()[0]?.slides.map((x) => x.slide.id)).toEqual(['a', 'c']);
-    w.library({ data: { ...useLibrary.getState().data, playlists: [] } });
+    w.library({ data: { ...useLibrary.getState().data, plans: [] } });
     await w.advance(BAKE_SETTLE_MS + 200);
     expect(kw()).toHaveLength(1);
     // an edit of c: a new presentation object; both slides are worked out again, once, by the worker

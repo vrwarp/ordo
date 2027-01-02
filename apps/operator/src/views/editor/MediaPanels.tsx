@@ -23,7 +23,7 @@ import {
 import { updateObject, updateSlide } from './ops.ts';
 
 /**
- * The volume field's range: the playlist item's gain field goes up to +20 dB too (the engine caps a source at
+ * The volume field's range: the plan item's gain field goes up to +20 dB too (the engine caps a source at
  * +24 dB with loudness normalisation), and −60 dB cannot be heard. A quieter one from PowerPoint stays as it is.
  */
 const GAIN_MIN = -60;
@@ -163,7 +163,7 @@ export function VideoPanel(props: {
 
 /**
  * The slide's own sound (design/27 §11 item 14): choose or replace it, start, loop, volume, mute and how many
- * shown slides it plays across. It replaces playlist audio that is playing when it starts (at once, or on F8).
+ * shown slides it plays across. It replaces plan audio that is playing when it starts (at once, or on F8).
  */
 export function SlideSoundPanel(props: {
   slide: Slide;
@@ -243,11 +243,11 @@ export function SlideSoundPanel(props: {
           />
           <span
             className="muted small"
-            title={`Returning to this slide while the sound is playing won’t restart it.${decks ? '' : ' Starting this sound stops any playing playlist audio.'}`}
+            title={`Returning to this slide while the sound is playing won’t restart it.${decks ? '' : ' Starting this sound stops any playing plan audio.'}`}
           >
             {decks
               ? 'Counts the slides shown, starting with this one.'
-              : 'Counts the shown slides in this presentation in the playlist, starting with this one.'}
+              : 'Counts the shown slides in this presentation in the plan, starting with this one.'}
           </span>
         </>
       )}

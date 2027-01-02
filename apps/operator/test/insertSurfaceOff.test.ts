@@ -72,7 +72,8 @@ async function editorMarkup(props: Record<string, unknown> = { tools: { insert: 
   return html(createElement(EditorView, { id: deck.id, ...props } as never));
 }
 
-const PALETTE_0140 = '4f26a5d86c74012e';
+/** As it was in 0.14.0, but that a playlist is a plan since 0.54.0. */
+const PALETTE_0140 = '7f721ad011deb91c';
 
 describe('track I off: the 0.14.0 insert controls (characterisation)', () => {
   it('the desktop island is the flat one', async () => {

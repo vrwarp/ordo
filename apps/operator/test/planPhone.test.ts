@@ -1,9 +1,9 @@
 /** What a phone says about a plan, and which files it keeps of one (design/28 §3.10, §17.8). */
-import type { Font, Media, Playlist, Presentation } from '@ordo/domain';
+import type { Font, Media, Plan, Presentation } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { beginsWithin, findingWords, LATE_MS, toCheck, venueToday } from '../src/lib/planWords.ts';
 import { planFindings } from '../src/lib/planFindings.ts';
-import { sortPlaylistsUpcoming } from '../src/lib/playlists.ts';
+import { sortPlansUpcoming } from '../src/lib/plans.ts';
 import { bytesOf, keptWhole, planFiles } from '../src/services/keepOffline.ts';
 
 const file = (hash: string, bytes: number) => ({ hash, bytes, mime: 'x/y' });
@@ -57,7 +57,7 @@ const plan = {
     { id: 'b', kind: 'media', mediaId: 'pic' },
     { id: 'c', kind: 'presentation', presentationId: 'gone' },
   ],
-} as unknown as Playlist;
+} as unknown as Plan;
 const lib = {
   presentations: [deck],
   media: [image('pic', 3), image('bg', 5), image('other', 99), video],
@@ -125,9 +125,9 @@ describe('the words about a plan', () => {
 
   it('two services on one day come by their time', () => {
     const p = (name: string, serviceTime?: string) =>
-      ({ name, serviceDate: '2026-12-27', serviceTime }) as Playlist;
+      ({ name, serviceDate: '2026-12-27', serviceTime }) as Plan;
     const list = [p('no time'), p('evening', '18:00'), p('morning', '09:30')];
-    expect(sortPlaylistsUpcoming(list, '2026-12-26').map((x) => x.name)).toEqual([
+    expect(sortPlansUpcoming(list, '2026-12-26').map((x) => x.name)).toEqual([
       'morning',
       'evening',
       'no time',

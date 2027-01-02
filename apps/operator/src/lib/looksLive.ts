@@ -5,7 +5,7 @@ import {
   type LiveEvent,
   realFonts,
   referencedFontFamilies,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
 } from '@ordo/domain';
 
 type Lib = { settings: { looks: readonly Look[] }; media: readonly Media[]; fonts: readonly Font[] };
@@ -15,7 +15,7 @@ type Lib = { settings: { looks: readonly Look[] }; media: readonly Media[]; font
  * them. Looks that were deleted stay in the service.
  */
 export function newerLooks(
-  service: Pick<ResolvedPlaylist, 'looks' | 'media' | 'fonts'>,
+  service: Pick<ResolvedPlan, 'looks' | 'media' | 'fonts'>,
   lib: Lib,
 ): Extract<LiveEvent, { k: 'looks.show' }> | undefined {
   const has = new Map(service.looks.map((l) => [l.id, JSON.stringify(l)]));

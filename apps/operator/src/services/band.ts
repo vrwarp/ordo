@@ -58,7 +58,7 @@ let taking: ((w: Extract<BandWord, { k: 'change' }>) => void) | undefined;
 export function changeForBand(item: string, change: BandSaid): void {
   const { talk } = useBand.getState();
   const { state } = useLive.getState();
-  const plan = state.mode === 'live' ? state.resolved?.playlist : undefined;
+  const plan = state.mode === 'live' ? state.resolved?.plan : undefined;
   const it = plan?.items.find((x) => x.id === item);
   if (!talk || !plan || it?.kind !== 'presentation') return;
   const w = talk.say({
@@ -173,7 +173,7 @@ export function startBand(): () => void {
   };
   const take = (w: Extract<BandWord, { k: 'change' }>) => {
     const { state } = useLive.getState();
-    const plan = state.mode === 'live' ? state.resolved?.playlist : undefined;
+    const plan = state.mode === 'live' ? state.resolved?.plan : undefined;
     if (!talk || !decides() || plan?.id !== w.run || talk.room.tookOf(w.id)) return;
     const it = plan.items.find((x) => x.id === w.item);
     const c = controller();
@@ -244,7 +244,7 @@ export function startBand(): () => void {
   const off = useLive.subscribe((s, was) => {
     // The hub writes down what was played once the service has ended.
     if (was.state.mode === 'live' && s.state.mode !== 'live') setTimeout(() => void refreshLeft(), 1500);
-    if (toRehearse && s.state.mode === 'live' && s.state.resolved?.playlist.id === toRehearse) {
+    if (toRehearse && s.state.mode === 'live' && s.state.resolved?.plan.id === toRehearse) {
       toRehearse = undefined;
       controller()?.rehearse(true);
     }

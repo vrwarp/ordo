@@ -3,12 +3,12 @@ import {
   type LiveState,
   type Media,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type Slide,
   expandCues,
 } from '@ordo/domain';
 
-/** Test fixtures: a small resolved playlist and a hand-built live state (no reducer dependency). */
+/** Test fixtures: a small resolved plan and a hand-built live state (no reducer dependency). */
 
 const text = (id: string, t: string): Slide => ({
   id,
@@ -110,8 +110,8 @@ const talk: Presentation = {
   archived: false,
 };
 
-export const resolved: ResolvedPlaylist = {
-  playlist: {
+export const resolved: ResolvedPlan = {
+  plan: {
     id: 'pl',
     rev: 1,
     name: 'Sunday',

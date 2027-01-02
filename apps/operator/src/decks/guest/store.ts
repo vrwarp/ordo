@@ -75,7 +75,7 @@ export function guestSnapshotFromDoc(doc: GuestLibraryDoc): LibrarySnapshot {
   return {
     seq: doc.seq,
     presentations: doc.presentations,
-    playlists: [],
+    plans: [],
     media: doc.media,
     fonts: doc.fonts,
     themes: [DEFAULT_THEME],

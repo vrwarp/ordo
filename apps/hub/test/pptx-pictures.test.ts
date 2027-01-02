@@ -933,7 +933,10 @@ describe('migration 8 (media-hashes)', () => {
     db.prepare(`DELETE FROM media WHERE id = ?`).run('d');
     expect(rows(db)).toEqual([{ hash: 'h-a2', role: 'content', media_id: 'a' }]);
     // Idempotent: running every migration again changes nothing.
-    for (const m of MIGRATIONS) db.exec(m.sql);
+    for (const m of MIGRATIONS) {
+      db.exec(m.sql);
+      m.after?.(db);
+    }
     expect(rows(db)).toEqual([{ hash: 'h-a2', role: 'content', media_id: 'a' }]);
     db.close();
   });

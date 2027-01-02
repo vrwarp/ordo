@@ -57,7 +57,7 @@ function PvLiveThumb({
   slide: Slide;
   next?: Slide;
   media: (id: string) => Media | undefined;
-  /** The background the service runs now, and whether it is the playlist item's own (`Cue.backgroundOverride`). */
+  /** The background the service runs now, and whether it is the plan item's own (`Cue.backgroundOverride`). */
   bgMediaId?: string;
   bgOverride?: boolean;
   /** It plays in a loop (design/37): the Stage and the lower thirds do not show its words. */
@@ -167,7 +167,7 @@ export function ProgramView() {
   const next = shown && slideOf(view.armed);
   const onAir = onAirBackground(state);
   // After a service the stage has no words of the loop, as the stage itself (design/41).
-  const item = state.resolved?.playlist.items[state.cues[state.live ?? -1]?.itemIndex ?? -1];
+  const item = state.resolved?.plan.items[state.cues[state.live ?? -1]?.itemIndex ?? -1];
   const quiet = !state.passage && item?.kind === 'loop' && item.part === 'after';
   const presentation = shown?.presentation;
   const slideId = shown?.slide.id;

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { portOf } from './ports.ts';
-import { onHub, pause, playlist, songs, Venue } from './venue.ts';
+import { onHub, pause, plan, songs, Venue } from './venue.ts';
 
 /** Go live pressed while the connection to the hub is lost for a moment: the service starts on the hub, nothing is asked. */
 
@@ -9,10 +9,10 @@ test.setTimeout(120_000);
 async function ready(k: number) {
   const v = await new Venue(portOf('venue-golive', 2 * k), portOf('venue-golive', 2 * k + 1)).open();
   const s = await songs(v.api, { Grace: ['Amazing grace', 'How sweet the sound'] });
-  const saturday = await playlist(v.api, 'Saturday', [s.Grace!]);
+  const saturday = await plan(v.api, 'Saturday', [s.Grace!]);
   const l = await v.laptop();
   await l.booth();
-  await l.openPlaylist(saturday);
+  await l.openPlan(saturday);
   return { v, l };
 }
 

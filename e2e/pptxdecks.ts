@@ -437,7 +437,7 @@ export const BOXED = { x: 2.25 * IN, y: 1.375 * IN, cx: 7.5 * IN, cy: 3.75 * IN 
 export const BOXED_ROT = 8;
 export const TITLE_BAND = { x: 1.25 * IN, y: 0.875 * IN, cx: 9.5 * IN, cy: IN };
 
-/** What the media deck's slides are (cue order when the deck is the playlist's first item). */
+/** What the media deck's slides are (cue order when the deck is the plan's first item). */
 export const MEDIA_SLIDES = [
   'boxed',
   'click',
@@ -592,7 +592,7 @@ export const LYRIC_LOOP = [
 
 /**
  * A worship lyric deck as some churches save it: a looping show (`p:showPr loop`) with every slide timed by
- * `advTm`. It comes in as a deck with its times (design/37); a playlist can play it as a loop.
+ * `advTm`. It comes in as a deck with its times (design/37); a plan can play it as a loop.
  */
 export function lyricLoopDeck(dir: string, advanceMs = 4000): string {
   mkdirSync(dir, { recursive: true });

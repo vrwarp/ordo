@@ -1,17 +1,17 @@
 # Design 17: Offline continuation and degraded mode
 
-Requirement: from the moment a playlist goes live, the service continues on the
+Requirement: from the moment a plan goes live, the service continues on the
 booth computer if the WAN drops and if the hub becomes unreachable.
 
 ## Service cache
 
 Filled on `goLive` from the manifest ([design/12](12-hub.md)).
 
-| Window   | Store                                                                           | Contents                                                                    |
-| -------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Outputs  | OPFS, keyed by hash                                                             | Every file in the manifest; fonts loaded into `FontFaceSet`                 |
-| Operator | IndexedDB (library snapshot, resolved playlist, manifest) and Cache API (files) | Everything needed to re-render thumbnails and to serve the outputs if asked |
-| Stage    | Cache API                                                                       | Fonts and look                                                              |
+| Window   | Store                                                                       | Contents                                                                    |
+| -------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Outputs  | OPFS, keyed by hash                                                         | Every file in the manifest; fonts loaded into `FontFaceSet`                 |
+| Operator | IndexedDB (library snapshot, resolved plan, manifest) and Cache API (files) | Everything needed to re-render thumbnails and to serve the outputs if asked |
+| Stage    | Cache API                                                                   | Fonts and look                                                              |
 
 Each window reports `cache.progress`. The page's foot shows the minimum across windows ("Media ready N%"). An output's
 fill never loops: files that fail back off between fills, a full disk is given up on after a few fills
@@ -152,7 +152,7 @@ record whole until the copy is saved.
 ### Hub returns
 
 1. The operator reconnects and receives `welcome { seq }`.
-2. If the hub's `mode` is `live` with the same playlist and its `seq` is lower than the
+2. If the hub's `mode` is `live` with the same plan and its `seq` is lower than the
    operator's, the operator sends `live.event { k: 'adopt', state }`; the hub replaces
    its state, journals the adoption, and broadcasts a full `live.state`. Outputs apply it
    (no visible change: it equals what they have) and switch back to the hub bus.
@@ -162,14 +162,14 @@ record whole until the copy is saved.
    The operator measures `adopt` first (design/27 §3.4). The hub closes a socket whose
    message is over 16 MB, so above 15 MB it is never sent: the operator keeps the service
    and holds it to End service, exactly like a service it started without the hub (below),
-   and says so. At End service it ends the hub's older copy of the same playlist by adopting
-   its own idle state (a few hundred bytes); a hub that went on to another playlist is
+   and says so. At End service it ends the hub's older copy of the same plan by adopting
+   its own idle state (a few hundred bytes); a hub that went on to another plan is
    followed. Since design/29 D13 no goLive carries a takeover warning anymore (A10): above
    32 MB it is refused (W58), and past the GO-lead size it carries W59's line ("Going live
    beside the running service" below); a service between 15 and 32 MB is held after an
    outage as described here until handback-ref (design/29 M3) removes the limit.
 
-4. If the hub has a different live playlist (another operator went live meanwhile), the
+4. If the hub has a different live plan (another operator went live meanwhile), the
    operator shows a conflict dialog: keep local (adopt with `force`) or take the hub's.
 
 ## Decks without live updates
@@ -190,21 +190,21 @@ screens have none of this: a service has the fallback bus.
 
 ## Going live beside the running service
 
-While a playlist is live the hub refuses Go live for another one, and names the running one, unless the request says that it takes
-its place (`goLive.replaces`, design/39 step 0). Going live again with the same playlist needs no such word. The pages offer Go live
-for another playlist only when none is live.
+While a plan is live the hub refuses Go live for another one, and names the running one, unless the request says that it takes
+its place (`goLive.replaces`, design/39 step 0). Going live again with the same plan needs no such word. The pages offer Go live
+for another plan only when none is live.
 
 The takeover's own apply holds the hub's live loop only for the parse of the prepared copy and two small writes (the
 copy is written by name, once: design/12 "The running service by reference").
 
 Design/29 §2.3 M8. Pressing Go live while a service runs (to pick up a fixed slide, or the next service)
-never holds the running one: the hub prepares the new playlist beside it (design/13 "Prepare before goLive",
+never holds the running one: the hub prepares the new plan beside it (design/13 "Prepare before goLive",
 design/12), and until it is ready the screens keep showing the current service and GO, Next and Clear keep
 applying to it on time. The operator's toast (W41, design/29 §3) shows the progress: "Getting 'Sunday
 service' ready to go live (40%). The screens keep showing the current service until then." (the second
 sentence only while a service is live). While a service is live and the prepare has taken 5 s, the toast
 offers the hub's saved copy, if it has one: "Go live from the copy saved 3 days ago". Pressing it goes live
-from that copy at once, and the goLive carries the existing note ("Went live from the copy of this playlist
+from that copy at once, and the goLive carries the existing note ("Went live from the copy of this plan
 saved 3 days ago …"). The library's copy may take up to 30 s while it keeps arriving (no bytes for 1.5 s ends
 it, and then the saved copy is used as before). End service pressed while a Go live is prepared cancels
 that Go live. With the hub unreachable, Go live is sent at once and follows "Going live without the hub".
@@ -218,27 +218,27 @@ defaults until a booth computer confirms them (design/29 D13, owner question 14)
 ## Going live without the hub
 
 The gap the fallback bus leaves: the hub is down **before** the service (the NAS failed overnight). The
-fallback bus carries a service that is already live; a goLive needs the playlist resolved into its frozen
+fallback bus carries a service that is already live; a goLive needs the plan resolved into its frozen
 copy, which only the hub did. Now the booth computer can do it too, when the operator asks.
 
 ### Preparing: Download for offline use
 
-The playlist editor on the booth computer (operate PIN, full profile) has **Download for offline use**. It
-resolves the playlist from the operator's copy of the library (the same `resolvePlaylist` the hub runs,
+The plan editor on the booth computer (operate PIN, full profile) has **Download for offline use**. It
+resolves the plan from the operator's copy of the library (the same `resolvePlan` the hub runs,
 `packages/domain/src/goLive.ts`) and fills the operator's file cache (Cache API; the operator app asks the
 browser for persistent storage on every profile, so the files are not evicted under pressure) with every
 media file and font the service uses, and the shape files and pre-rendered slides' files the slides draw (listed
 by name: the PC has no file index, design/29 §1.7). The operator chooses when: the evening before, a week before, or on
-arrival. The status line says whether every file is on this PC; it re-checks when the playlist changes.
-The library itself (playlists, presentations, settings) is already kept on the PC by the core worker.
+arrival. The status line says whether every file is on this PC; it re-checks when the plan changes.
+The library itself (plans, presentations, settings) is already kept on the PC by the core worker.
 
 ### Going live
 
 Every Go live button goes through `startService`. With the hub connected nothing changes. Without it the
-operator is asked (_Go live without the hub?_): the dialog resolves the playlist locally and lists files
+operator is asked (_Go live without the hub?_): the dialog resolves the plan locally and lists files
 that are not on this PC (text slides show regardless). On confirm the core:
 
-1. resolves the playlist with `localDigest` (a synchronous FNV-based id; the hub keeps SHA-256);
+1. resolves the plan with `localDigest` (a synchronous FNV-based id; the hub keeps SHA-256);
 2. becomes the authority (`activateFallback`) and **holds** the service;
 3. applies `goLive { resolved }` with the shared reducer and broadcasts it over the fallback bus.
 
@@ -290,7 +290,7 @@ soon as they are made (design/14 "Late units"). Nothing that can take more than 
   slide's arm or warm job is still preparing it hurries that job (it stops waiting at its next turn);
 - the late parts are made below the live and armed cues' work, and drawn again in place with a crossfade at
   most once per 0.3 s a slide, never ahead of a GO's raster; a GO during that fade ends it and flips at once;
-- the live playlist's slides are prepared ahead, in cue order, up to two thirds of the unit cache, and every GO
+- the live plan's slides are prepared ahead, in cue order, up to two thirds of the unit cache, and every GO
   pauses that work for its own.
 
 Health counts the slides shown with late parts (`unitsLate`; the operator's note W49 "Parts of 2 slides appeared
@@ -312,7 +312,7 @@ this computer: it does not count when it is decided who takes over.
 - Playwright: start a service, block the hub's WebSocket route, verify GO still flips
   every output within one frame, unblock, verify adoption with no visible change.
 - Playwright: reload the operator while degraded, Relaunch, verify continuity.
-- Playwright (`e2e/local-golive.spec.ts`): download a playlist, kill the hub, go live from the PC, verify
+- Playwright (`e2e/local-golive.spec.ts`): download a plan, kill the hub, go live from the PC, verify
   the background from the downloaded files; restart the hub mid-service and verify it is neither given
   the service nor followed; End service hands back. Second test: the PC starts with the hub already down
   (pages from service workers, library from cache), goes live and launches outputs from cache.

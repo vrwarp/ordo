@@ -1,4 +1,4 @@
-import { LOOK_MAIN, type LiveState, type ResolvedPlaylist } from '@ordo/domain';
+import { LOOK_MAIN, type LiveState, type ResolvedPlan } from '@ordo/domain';
 import { reduce } from '@ordo/live-state';
 import { planFrame } from '@ordo/renderer';
 import { expect, it } from 'vitest';
@@ -22,7 +22,7 @@ it('an update leaves every layer’s key as it is, and the slide after it is the
       })),
     ],
   }));
-  const newer: ResolvedPlaylist = {
+  const newer: ResolvedPlan = {
     ...s.resolved!,
     manifestId: 'newer',
     presentations: { ...s.resolved!.presentations, [p.id]: { ...p, sections } },

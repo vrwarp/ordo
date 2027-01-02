@@ -4,7 +4,7 @@ import {
   type LiveEvent,
   type LiveState,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   parseLyrics,
   songFromParsed,
 } from '@ordo/domain';
@@ -25,14 +25,14 @@ function song(text: string): Presentation {
   return songFromParsed(parseLyrics(text), { linesPerSlide: 2 });
 }
 
-function fixture(): ResolvedPlaylist {
+function fixture(): ResolvedPlan {
   const a = song('Verse 1\na\nb\nc\nd\n\nChorus\ne\nf');
   a.backgroundMediaId = 'bg1';
   const b = song('Verse 1\ng\nh');
   b.backgroundMediaId = 'bg2';
   const loop: Presentation = { ...song('Verse 1\nx\n\ny'), kind: 'loop', loop: { defaultSlideMs: 5000 } };
   return {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'Sunday',
@@ -151,7 +151,7 @@ describe('reduce', () => {
     expect(s.layers.media.content?.startedAt).toBe(8000);
   });
 
-  it('starts timers and audio from playlist items', () => {
+  it('starts timers and audio from plan items', () => {
     let s = reduceAll(initialState(), [
       { k: 'goLive', resolved: fixture() },
       { k: 'go', cueIndex: 5, at: 10 },
@@ -192,11 +192,11 @@ describe('reduce', () => {
   it('pins armed to the first shown cue after a loop and exits the loop on manual Next from any slide', () => {
     const f = fixture();
     // Put the loop item (i5) first, followed by song a (i0) and song b (i2)
-    const reordered: ResolvedPlaylist = {
+    const reordered: ResolvedPlan = {
       ...f,
-      playlist: {
-        ...f.playlist,
-        items: [f.playlist.items[5]!, f.playlist.items[0]!, f.playlist.items[2]!],
+      plan: {
+        ...f.plan,
+        items: [f.plan.items[5]!, f.plan.items[0]!, f.plan.items[2]!],
       },
     };
     let s = reduce(initialState(), { k: 'goLive', resolved: reordered });
@@ -256,7 +256,7 @@ describe('reduce', () => {
     const afterNext = reduce(s, { k: 'next', at: 200 });
     expect(afterNext.live).toBe(8);
     expect(afterNext.armed).toBeUndefined();
-    // Manual Prev from slide 2 of the trailing loop exits backward to the previous playlist item (cue 6)
+    // Manual Prev from slide 2 of the trailing loop exits backward to the previous plan item (cue 6)
     const afterPrev = reduce(s, { k: 'prev', at: 300 });
     expect(afterPrev.live).toBe(6);
   });
@@ -297,9 +297,7 @@ describe('a slide that clears the background', () => {
   it('stops the running background, and the next slide with one starts it again', () => {
     const r = fixture();
     const a =
-      r.presentations[
-        r.playlist.items[0]!.kind === 'presentation' ? r.playlist.items[0]!.presentationId : ''
-      ]!;
+      r.presentations[r.plan.items[0]!.kind === 'presentation' ? r.plan.items[0]!.presentationId : '']!;
     const slides = a.sections.flatMap((x) => x.slides);
     slides[1]!.clearBackground = true;
     let s = reduce(initialState(), { k: 'goLive', resolved: r });
@@ -347,11 +345,11 @@ describe('reducer properties', () => {
   });
 });
 
-describe('expandCues tolerates incomplete resolved playlists', () => {
+describe('expandCues tolerates incomplete resolved plans', () => {
   it('skips items whose presentation or media is missing and sections an arrangement cannot find', () => {
     const r = fixture();
-    const item0 = r.playlist.items[0] as { presentationId: string; arrangementId?: string };
-    const item2 = r.playlist.items[2] as { presentationId: string };
+    const item0 = r.plan.items[0] as { presentationId: string; arrangementId?: string };
+    const item2 = r.plan.items[2] as { presentationId: string };
     const a = r.presentations[item0.presentationId]!;
     delete r.presentations[item2.presentationId];
     delete r.media['aud'];
@@ -369,7 +367,7 @@ describe('expandCues tolerates incomplete resolved playlists', () => {
     expect(c2.filter((c) => c.presentationId === a.id)).toHaveLength(4);
     expect(c2.find((c) => c.slideId === 'blank')!.label).toBe('Verse 1 3');
     expect(
-      expandCues({ playlist: { id: 'p', rev: 1, name: '', items: [] }, presentations: {}, media: {} }),
+      expandCues({ plan: { id: 'p', rev: 1, name: '', items: [] }, presentations: {}, media: {} }),
     ).toEqual([]);
   });
 });
@@ -383,7 +381,7 @@ describe('guards', () => {
     { k: 'go' },
     { k: 'go', cueIndex: 'x', at: 1 },
     { k: 'goLive' },
-    { k: 'goLive', resolved: { playlist: {} } },
+    { k: 'goLive', resolved: { plan: {} } },
     { k: 'clear', at: 1 },
     { k: 'message.send', id: 'm', at: 1 },
     { k: 'nope', at: 1 },
@@ -409,7 +407,7 @@ describe('guards', () => {
     expect(isLiveStateShape({ ...initialState(), live: -1 })).toBe(false);
     expect(isLiveStateShape({ ...initialState(), live: 1.5 })).toBe(false);
     expect(isLiveStateShape({ ...initialState(), mode: 'x' })).toBe(false);
-    expect(isLiveStateShape({ ...initialState(), resolved: { playlist: {} } })).toBe(false);
+    expect(isLiveStateShape({ ...initialState(), resolved: { plan: {} } })).toBe(false);
     expect(isLiveStateShape({ ...initialState(), props: { logo: 'yes', at: 0, seq: 0 } })).toBe(false);
     expect(isLiveStateShape({ ...initialState(), messages: {} })).toBe(false);
   });
@@ -421,7 +419,7 @@ describe('guards', () => {
     expect(errors).toHaveLength(bad.length);
     // An event that passes the shape check but makes the reducer throw (a presentation without arrangements).
     const broken = fixture();
-    const first = broken.playlist.items[0] as { presentationId: string };
+    const first = broken.plan.items[0] as { presentationId: string };
     (broken.presentations[first.presentationId] as { arrangements?: unknown }).arrangements = undefined;
     expect(safeReduce(s, { k: 'goLive', resolved: broken }, (e) => errors.push(e))).toBe(s);
     expect(errors).toHaveLength(bad.length + 1);

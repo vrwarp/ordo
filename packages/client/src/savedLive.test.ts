@@ -1,4 +1,4 @@
-import type { Cue, LiveState, Presentation, ResolvedPlaylist } from '@ordo/domain';
+import type { Cue, LiveState, Presentation, ResolvedPlan } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import {
   type CopyKv,
@@ -52,14 +52,14 @@ function service(n = 20, kb = 1) {
   const presentations: Record<string, Presentation> = {};
   for (let i = 0; i < n; i++) presentations[`p${i}`] = presentation(i, kb);
   const resolved = {
-    playlist: { id: 'pl', name: 'Sunday' },
+    plan: { id: 'pl', name: 'Sunday' },
     presentations,
     media: { m1: { id: 'm1' } },
     files: { f1: 1 },
     fonts: [{ id: 'font1' }],
     geoms: { g: { x: 1 } },
     manifestId: 'abc',
-  } as unknown as ResolvedPlaylist;
+  } as unknown as ResolvedPlan;
   const cues = Array.from({ length: n }, (_, i) => ({ index: i, label: `c${i}` })) as unknown as Cue[];
   return { resolved, cues };
 }

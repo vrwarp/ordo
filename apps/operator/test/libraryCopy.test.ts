@@ -3,7 +3,7 @@
  * a service runs here, since after a reload without the hub the screens are known from it alone (design/34 §3.4).
  */
 import type { JsonStore } from '@ordo/cache';
-import { type LiveState, parseLyrics, type ResolvedPlaylist, songFromParsed } from '@ordo/domain';
+import { type LiveState, parseLyrics, type ResolvedPlan, songFromParsed } from '@ordo/domain';
 import { initialState, reduce } from '@ordo/live-state';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CoreEngine } from '../src/core/engine.ts';
@@ -12,8 +12,8 @@ import type { CoreToMain } from '../src/core/protocol.ts';
 import type { LiveCore } from '../src/lib/liveCore.ts';
 
 const song = songFromParsed(parseLyrics('Verse 1\na\nb'), { linesPerSlide: 1 });
-const resolved: ResolvedPlaylist = {
-  playlist: {
+const resolved: ResolvedPlan = {
+  plan: {
     id: 'pl',
     rev: 1,
     name: 'Sunday',

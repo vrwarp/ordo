@@ -34,7 +34,7 @@ export const VM_PEOPLE: readonly VmPerson[] = [
     id: 'ben',
     name: 'Ben',
     email: 'ben@example.org',
-    about: 'Manages the team Youth and prepares playlists',
+    about: 'Manages the team Youth and prepares plans',
     decks: true,
     booth: 'prepare',
     admin: false,

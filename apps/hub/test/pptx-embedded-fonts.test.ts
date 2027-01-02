@@ -235,7 +235,7 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
     const { result: a } = await imp(on, embeddedDeck(writeEot(mono())));
     const aFaces = on.lib.fonts.scopedFonts(a.presentationId);
     expect(aFaces).toHaveLength(1);
-    const pl = on.lib.playlists.insert({
+    const pl = on.lib.plans.insert({
       id: newId(),
       rev: 1,
       name: 'Sunday',
@@ -244,7 +244,7 @@ describe.skipIf(!existsSync(MONO))('embedded fonts at import (B3)', () => {
     const op = await login(on.url, OPERATE_PIN);
     await op.json('/live/events', {
       method: 'POST',
-      json: { id: 'go', event: { k: 'goLive', playlistId: pl.id } },
+      json: { id: 'go', event: { k: 'goLive', planId: pl.id } },
     });
     try {
       const live = async () => (await op.json<{ state: LiveState }>('/live')).state;

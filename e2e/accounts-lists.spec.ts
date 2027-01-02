@@ -135,7 +135,7 @@ test('a new link is in sight and ready to copy, a name is not cut beside a long 
   }
 });
 
-test('a playlist asks again why a deck is missing, and “Your decks” follows a deck that leaves Booth', async ({
+test('a plan asks again why a deck is missing, and “Your decks” follows a deck that leaves Booth', async ({
   browser,
 }) => {
   test.setTimeout(240_000);
@@ -160,22 +160,22 @@ test('a playlist asks again why a deck is missing, and “Your decks” follows 
     await booth.goto(BOOTH);
     await booth.locator('[data-google]').click();
     await expect(booth.locator('nav.nav')).toBeVisible();
-    const plan = await ask<{ id: string }>(booth, 'POST', 'playlists', {
+    const plan = await ask<{ id: string }>(booth, 'POST', 'plans', {
       name: 'Sunday',
       items: [{ id: 'i1', kind: 'presentation', presentationId: mine[0] }],
     });
     // The library process is away for the first question.
     let refused = 0;
-    await booth.route('**/playlists/*/check', (route) => {
+    await booth.route('**/plans/*/check', (route) => {
       if (refused++) return route.continue();
       return route.fulfill({
         status: 503,
         json: { error: { code: 'library_unavailable', message: 'The library is starting.' } },
       });
     });
-    await booth.goto(`${BOOTH}/#/playlists/${plan.id}`);
-    // “Your decks” is in what “Add to playlist” opens.
-    await booth.locator('[data-add-to-playlist]').click();
+    await booth.goto(`${BOOTH}/#/plans/${plan.id}`);
+    // “Your decks” is in what “Add to plan” opens.
+    await booth.locator('[data-add-to-plan]').click();
     const yours = booth.locator('[data-your-decks]');
     await expect(yours).toContainText('not in Booth yet · 1');
     await share(null);

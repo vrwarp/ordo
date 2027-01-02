@@ -41,7 +41,7 @@ export const shareable = (s: OwnDecks, id: string): OwnDeckRow | undefined =>
 
 let holders = 0;
 /**
- * For whatever shows them, while it is on the page: "Your decks", and what is said of a playlist's missing decks beside it.
+ * For whatever shows them, while it is on the page: "Your decks", and what is said of a plan's missing decks beside it.
  * Returns what lets go; the last to let go has them forgotten.
  */
 export function holdOwnDecks(): () => void {

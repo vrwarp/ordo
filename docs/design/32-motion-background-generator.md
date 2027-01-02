@@ -19,7 +19,7 @@ Packages and apps the proposal would touch:
 background picker has a tab _Generated_ with the 74 scenes of §12.2, by family, with a search over
 name and description. (The verses of §4.2 are not shown: the owner found them clutter.) A scene opens in **the
 mixer**, moving, where it can be used as it is or changed first; a mix can also be made from nothing, or by chance.
-What is used works like any background, for a song, a slide or a playlist item. It moves on the Audience screens. _Move them on the screens_ (`settings.motion.moving`) makes every
+What is used works like any background, for a song, a slide or a plan item. It moves on the Audience screens. _Move them on the screens_ (`settings.motion.moving`) makes every
 one of them a still, at once.
 
 **The item.** An ordinary picture (`kind: 'image'`) whose `original` is the recipe's first moment, 1920 x 1080
@@ -549,7 +549,7 @@ The same song on the same preset then has a slightly different sky each Sunday, 
 output, and every rehearsal of that service, sees the same one. An operator who likes a particular
 arrangement can pin it.
 
-`Playlist.serviceDate` is optional, and the copy of the playlist frozen into the live state does
+`Plan.serviceDate` is optional, and the copy of the plan frozen into the live state does
 not carry it today, so the seed would be resolved once at go-live and kept with the live state.
 
 ### 5.7 Playing along with the service
@@ -566,7 +566,7 @@ The Veil the bridge opens the seam. Sections with labels ordo does not recognize
 level, so an imported song never misbehaves; it only stays even.
 
 **One sun.** All the songs share one light. It rises low on the left in the first song and has
-crossed to the right by the last, following the position in the playlist. When two backgrounds
+crossed to the right by the last, following the position in the plan. When two backgrounds
 crossfade, the light stays in the same position in both, keeping lighting continuity across songs
 while gradually shifting the room's tone from the start of the service to the end.
 Cast shadows turn with it (§4.7).
@@ -589,7 +589,7 @@ picture does not freeze, because a stopped clock would be state.
 | Idea        | What it needs beyond §8                                                    | Cost   | Recommendation                        |
 | ----------- | -------------------------------------------------------------------------- | ------ | ------------------------------------- |
 | Swell       | The link worker sends a level with each flip; a label-to-level table       | Small  | First: it is the reason to build this |
-| One sun     | The playlist position, sent the same way                                   | Small  | With Swell                            |
+| One sun     | The plan position, sent the same way                                       | Small  | With Swell                            |
 | Panorama    | An offset and gap per output; the prd/04 change                            | Small  | Next, where a venue has two screens   |
 | Making room | The slide sprite's box passed to pass G; shader work in Flow and Particles | Medium | Try in the prototype first            |
 | Selah       | A new action, a live-state field, a reducer event, key and Stream Deck     | Medium | Last; ask the worship team            |
@@ -602,7 +602,7 @@ settled picture straight away; it differs from its neighbors for a few seconds a
 
 ### 6.1 A generated background is media
 
-Backgrounds are referenced by `backgroundMediaId` on the presentation, the slide and the playlist
+Backgrounds are referenced by `backgroundMediaId` on the presentation, the slide and the plan
 item, and the live state tracks the running background by that id (design/11). The least invasive
 change is a fourth media kind:
 
@@ -642,7 +642,7 @@ Symbol carry `inverted` (§4.5). Geometry carries `relief` from 0 to 1, and Symb
 `'none'`, `'ground'` or `'air'` (§4.7). A value outside the list falls back to the layer's first one.
 
 With this, every place that points at a background keeps working: the presentation default, the
-per-slide override, the playlist item override, `clearBackground`, and
+per-slide override, the plan item override, `clearBackground`, and
 "backgrounds crossfade only when the background asset changes".
 
 What has to be checked before committing to it: `Media.original` is a required file reference
@@ -884,7 +884,7 @@ generated backgrounds on every audience output.
 Generated backgrounds appear in the same background picker as video and image backgrounds, in
 their own group, each with a live thumbnail on the booth computer and a still elsewhere. ordo ships a
 set of built-in presets as read-only library entries. Choosing one for a presentation or a
-playlist item works exactly as choosing a video does today.
+plan item works exactly as choosing a video does today.
 
 ### 10.2 Adjusting
 

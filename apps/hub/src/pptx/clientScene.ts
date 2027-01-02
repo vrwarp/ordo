@@ -60,7 +60,7 @@ const MiB = 1024 * 1024;
  * 2.4 MB, 3.8 KB a slide at the median, so a 2,000-slide sermon series needs about 8 MB. The checked scene
  * comes back from the pool in one structured-clone message, deserialized on the library's event loop: about
  * 7 ms a MB (a 124 MB scene stalled the receiving thread 912 ms, the 2026-11-13 review), so at most about a
- * quarter of a second here, off-service only (imports are refused while a playlist is live, and GO runs in the
+ * quarter of a second here, off-service only (imports are refused while a plan is live, and GO runs in the
  * live process).
  */
 export const CLIENT_SCENE_LIMITS = { bytes: 32 * MiB };

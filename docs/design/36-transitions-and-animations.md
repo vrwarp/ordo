@@ -2,7 +2,7 @@
 
 Status: built (2026-12-26, version 0.30.0), except what §8 lists. §2 and §3 say what PowerPoint and Google Slides have
 and how often real decks use it; the rest is how ordo does it. The owner decided on 2026-12-26 that clicks play in
-Decks, and in Booth only where a playlist item turns them on.
+Decks, and in Booth only where a plan item turns them on.
 
 Two words, used as PowerPoint uses them. A **transition** is how one slide replaces another. An **animation** is
 how one thing on a slide appears, moves or leaves while the slide is up; most wait for a click.
@@ -145,7 +145,7 @@ them from the first step. Text by letter counts as right here, though it would c
 { kind: 'crossfade', ms: 700, style?: { name: 'push', dir?: 'l' | 'r' | 'u' | 'd' | 'in' | 'out' } }
 ```
 
-It is not a new `kind`, because an older build refuses a playlist or presentation with a kind it does not know. It drops
+It is not a new `kind`, because an older build refuses a plan or presentation with a kind it does not know. It drops
 `style` and crossfades. `dir` is the side the new slide comes **from** (for `uncover`, the side the old one leaves by);
 PowerPoint's `dir` says which way things move, so the importer and the export turn it round.
 
@@ -177,7 +177,7 @@ A slide has **steps**. Step 0 is what plays by itself once the slide has come in
   shows the slide before as it was left, finished. A jump starts a slide from the beginning. GO is the next click unless the
   operator has picked another cue.
 - The number of cues does not change, so the grid, Stream Deck and MIDI stay as they are.
-- `Cue.clicks`, `stepMs` and `advanceMs` are there only when the playlist item has `clicks: true`. A show in Decks sets it. In
+- `Cue.clicks`, `stepMs` and `advanceMs` are there only when the plan item has `clicks: true`. A show in Decks sets it. In
   Booth it is a switch in the item's settings, off at first, because a volunteer counts one GO for each slide. Off gives
   exactly the cues and pictures of before.
 - A slide with "after N seconds" moves on by itself outside a loop, under the same switch: N seconds after it came up, once

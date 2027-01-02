@@ -8,7 +8,7 @@ import {
   orderText,
   parseKey,
   planSong,
-  type PlaylistItem,
+  type PlanItem,
   type Presentation,
   readOrder,
   type SongItem,
@@ -19,7 +19,7 @@ import { useState } from 'react';
 import { NumberField, PropertyRow, Select, TextField } from '../../components/fields.tsx';
 import { lacksOfItem, lackText } from '../../lib/bandPlan.ts';
 import { useBand } from '../../state/band.ts';
-import { withSections } from '../playlists/itemActions.ts';
+import { withSections } from '../plans/itemActions.ts';
 import { PlanChart } from './PlanChart.tsx';
 import './band.css';
 
@@ -53,7 +53,7 @@ export function SongForBand({
   item: SongItem;
   p: Presentation;
   disabled: boolean;
-  onChange: (it: PlaylistItem) => void;
+  onChange: (it: PlanItem) => void;
 }) {
   const song = songOf(p);
   const s = planSong(item, song);
@@ -321,11 +321,7 @@ export function freeShort(label: string, has: readonly { short: string }[]): str
 }
 
 /** The item with another order of its own; where the song goes up goes along. */
-export function reordered(
-  it: PlaylistItem,
-  sections: string[] | null,
-  p: Presentation | undefined,
-): PlaylistItem {
+export function reordered(it: PlanItem, sections: string[] | null, p: Presentation | undefined): PlanItem {
   const next = withSections(it, sections);
   if (next.kind !== 'presentation' || it.kind !== 'presentation' || p?.kind !== 'song' || !it.band?.rises)
     return next;

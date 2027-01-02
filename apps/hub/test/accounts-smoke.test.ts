@@ -69,7 +69,7 @@ for (const mode of ['one process', 'two processes'] as const)
     });
 
     it('a person with Decks only has no way to Booth’s routes', async () => {
-      for (const p of ['/playlists', '/backup/list', '/diagnostics/export', '/themes/x/revisions'])
+      for (const p of ['/plans', '/backup/list', '/diagnostics/export', '/themes/x/revisions'])
         expect((await maria.fetch(p)).status, p).toBe(403);
       // the operate PIN is not an admin here
       expect((await pin.fetch('/backup/list')).status).toBe(403);

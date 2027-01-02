@@ -16,7 +16,7 @@ test('Back in the editor returns to the page it was opened from', async ({ page 
       page.request.post(`${api}/import/songselect`, { data: { text: SONG } }),
     );
     const pl = await json<{ id: string }>(
-      page.request.post(`${api}/playlists`, {
+      page.request.post(`${api}/plans`, {
         data: {
           name: 'Sunday',
           items: [
@@ -27,7 +27,7 @@ test('Back in the editor returns to the page it was opened from', async ({ page 
         },
       }),
     );
-    await page.goto(`${op}/#/playlists/${pl.id}`);
+    await page.goto(`${op}/#/plans/${pl.id}`);
     await page.locator('input.pin').fill('246810');
     await page.getByRole('button', { name: 'OK' }).click();
 
@@ -35,16 +35,16 @@ test('Back in the editor returns to the page it was opened from', async ({ page 
     await rows.nth(2).click();
     await page.getByRole('link', { name: 'Edit slides…' }).click();
     const toolbar = page.locator('.toolbar');
-    const back = toolbar.getByRole('link', { name: 'Playlist' });
+    const back = toolbar.getByRole('link', { name: 'Plan' });
     await back.click();
-    await expect(page).toHaveURL(new RegExp(`#/playlists/${pl.id}/it-3$`));
+    await expect(page).toHaveURL(new RegExp(`#/plans/${pl.id}/it-3$`));
     await expect(rows.nth(2)).toHaveClass(/\bsel\b/);
 
     // With unsaved changes it asks first, and still goes back there.
     await page.getByRole('link', { name: 'Edit slides…' }).click();
     await page.getByLabel('Presentation title').fill('Another title');
     await back.click();
-    await expect(page.getByRole('dialog')).toContainText('before returning to the playlist?');
+    await expect(page.getByRole('dialog')).toContainText('before returning to the plan?');
     await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
     await expect(rows.nth(2)).toHaveClass(/\bsel\b/);
 

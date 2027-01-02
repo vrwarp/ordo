@@ -1,4 +1,4 @@
-import { expandCues, isHiddenCue, type LiveState, nextShownCue, type ResolvedPlaylist } from '@ordo/domain';
+import { expandCues, isHiddenCue, type LiveState, nextShownCue, type ResolvedPlan } from '@ordo/domain';
 import { settleTextEdits } from './textEdits.ts';
 import { carry, follower } from './carry.ts';
 import { nextManualCue, onward } from './cues.ts';
@@ -6,11 +6,11 @@ import { retimed, stageTimersOf } from './stageTimers.ts';
 import { goTo } from './goTo.ts';
 
 /*
- * The running service takes a newer version of its playlist (part of the reducer, reduce.ts).
+ * The running service takes a newer version of its plan (part of the reducer, reduce.ts).
  */
 
 /** **Update show**: `resolved` is a newer version of what is live (carry.ts). */
-export function takeNewer(s: LiveState, resolved: ResolvedPlaylist, at: number, aside?: string): LiveState {
+export function takeNewer(s: LiveState, resolved: ResolvedPlan, at: number, aside?: string): LiveState {
   if (s.mode !== 'live' || s.resolved?.manifestId === resolved.manifestId) return s;
   // Whoever made `resolved` made the fixes that were waiting in it. A deck that is another version now has none.
   const { pendingTextEdits: _p, fixedTexts: _f, stalePictures: _s, ...rest } = s;
@@ -47,7 +47,7 @@ function shownForOnce(s: LiveState, aside: string, to: number | undefined, at: n
   const first = s.cues.find((c) => c.itemId === aside && !isHiddenCue(c));
   if (!first) return s;
   const shown = goTo(s, first.index, at);
-  const own = s.resolved?.playlist.items[first.itemIndex];
+  const own = s.resolved?.plan.items[first.itemIndex];
   // What is up for once leaves the speaker's timer as it is, unless it has one of its own.
   const out = own && 'stageTimer' in own && own.stageTimer ? shown : { ...shown, ...stageTimersOf(s) };
   if (to === undefined) return out;

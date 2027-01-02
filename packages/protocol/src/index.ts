@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { LiveCommand, LiveEvent, type LiveState, ResolvedPlaylist, type TextClash, Id } from '@ordo/domain';
+import { LiveCommand, LiveEvent, type LiveState, ResolvedPlan, type TextClash, Id } from '@ordo/domain';
 import { OrdoApp } from './account-names.ts';
 import type { ItemAccess } from './accounts.ts';
 
 export const PROTOCOL_VERSION = 1;
 
 /** Version of the hub and the browser apps, deployed together from one image. A mismatch on hello means a stale tab. */
-export const APP_VERSION = '0.53.0';
+export const APP_VERSION = '0.54.0';
 
 export const Role = z.enum(['operate', 'edit', 'output', 'stage']);
 export type Role = z.infer<typeof Role>;
@@ -224,7 +224,7 @@ export const EndTakenMsg = z.object({
 
 /**
  * Operator asks one idle output to show a slide (prd/03 "Send to preview"). Relayed by the hub to that
- * output like rtc.signal. The output honours it only while no playlist is live, and renders with its own look.
+ * output like rtc.signal. The output honours it only while no plan is live, and renders with its own look.
  */
 export const PreviewMsg = z.object({
   t: z.literal('preview'),
@@ -305,7 +305,7 @@ export const HeldService = z
     id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
     startedAt: z.number().int().positive(),
     endedAt: z.number().int().positive(),
-    copy: ResolvedPlaylist,
+    copy: ResolvedPlan,
   })
   .strict();
 export type HeldService = z.infer<typeof HeldService>;
@@ -327,14 +327,14 @@ export type LibraryDelta = {
 };
 export type LibraryKind =
   | 'presentation'
-  | 'playlist'
+  | 'plan'
   | 'media'
   | 'font'
   | 'theme'
   | 'settings'
   | 'job'
   | 'folder'
-  | 'playlistFolder';
+  | 'planFolder';
 export type HealthSummary = {
   t: 'health.summary';
   v: 1;
@@ -351,7 +351,7 @@ export type Bye = { t: 'bye'; v: 1; reason: string };
 export type RoomsMsg = { t: 'rooms'; v: 1; live: RoomLive[] };
 export type RoomLive = {
   room: string;
-  playlistId?: string;
+  planId?: string;
   name: string;
   at?: number;
   /** It runs on the room's computer only: the hub was told of it and has no part in it. */
@@ -377,13 +377,13 @@ export const LIVE_PREPARE_PATH = '/live/prepare';
 /** How long POST /live/prepare holds its answer for the prepare to end or its progress to move. */
 export const LIVE_PREPARE_WAIT_MS = 400;
 /**
- * POST /live/prepare: get a playlist ready to go live beside the running service. `saved`: go live from the
+ * POST /live/prepare: get a plan ready to go live beside the running service. `saved`: go live from the
  * hub's saved copy (W41's button). `seen`: the progress the caller last saw (the answer waits until it moves,
  * or until the prepare ends; without it, until the prepare ends), at most LIVE_PREPARE_WAIT_MS.
  */
 export const LivePrepareReq = z
   .object({
-    playlistId: Id,
+    planId: Id,
     saved: z.boolean().optional(),
     seen: z.number().int().min(0).max(100).optional(),
   })
@@ -391,13 +391,13 @@ export const LivePrepareReq = z
 export type LivePrepareReq = z.infer<typeof LivePrepareReq>;
 /** The prepare's progress: once `ready` (or `failed`), the operator sends goLive, which applies at once. */
 export type LivePrepareRes = {
-  playlistId: string;
+  planId: string;
   state: 'preparing' | 'ready' | 'failed';
   /** 0-90 while the copy arrives, 90 while it is checked, 100 when done. */
   pct: number;
   /** Why it failed (the goLive's refusal). */
   reason?: string;
-  /** When the hub's saved copy of the playlist was taken (ms since the epoch, hub clock), if it has one. */
+  /** When the hub's saved copy of the plan was taken (ms since the epoch, hub clock), if it has one. */
   savedAt?: number;
   /** The prepared copy's size in bytes. */
   bytes?: number;
@@ -492,7 +492,7 @@ export function estimateOffset(
   return { offset: best.s + rtt / 2 - best.r, rtt };
 }
 
-export type { LiveState, ResolvedPlaylist, LiveEvent };
+export type { LiveState, ResolvedPlan, LiveEvent };
 export { LiveEvent as LiveEventSchema, LiveCommand as LiveCommandSchema };
 
 /** Hostname helpers: role origins are <prefix>.<domain>. */

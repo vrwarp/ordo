@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_GENERAL, DEFAULT_LOOKS, DEFAULT_LYRIC_STYLE, LOOK_LOWER_THIRD } from './defaults.ts';
-import { type GoLiveInputs, localDigest, resolvePlaylist } from './goLive.ts';
+import { type GoLiveInputs, localDigest, resolvePlan } from './goLive.ts';
 import { referencedFontFamilies } from './resolve.ts';
 import { richSlide } from './rich.test-util.ts';
 import type { Font, Look, Presentation } from './schemas.ts';
@@ -55,13 +55,13 @@ describe('referencedFontFamilies', () => {
   });
 });
 
-describe('resolvePlaylist fonts', () => {
+describe('resolvePlan fonts', () => {
   it('ships run and fallback faces, matching family names case-insensitively', () => {
     const p = presentation();
     const slide = p.sections[0]!.slides[0]!;
     slide.objects = slide.objects.filter((o) => o.type !== 'image');
     const inputs: GoLiveInputs = {
-      playlist: {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'Sunday',
@@ -78,7 +78,7 @@ describe('resolvePlaylist fonts', () => {
       looks: DEFAULT_LOOKS,
       general: DEFAULT_GENERAL,
     } as unknown as GoLiveInputs;
-    const r = resolvePlaylist(inputs, 'pl', { digest: localDigest });
+    const r = resolvePlan(inputs, 'pl', { digest: localDigest });
     expect(r.fonts.map((f) => f.family).sort()).toEqual(['Carlito', 'Noto Sans Hebrew', 'calibri']);
     expect(r.files.map((f) => f.mime)).toEqual(['font/ttf', 'font/ttf', 'font/ttf']);
   });

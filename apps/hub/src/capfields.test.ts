@@ -1,10 +1,10 @@
-import { lyricSlide, type Media, type Playlist, type Presentation, type Slide } from '@ordo/domain';
+import { lyricSlide, type Media, type Plan, type Presentation, type Slide } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import {
   FIELD_MESSAGES,
   fieldRefusalError,
   mediaPatchRefusal,
-  playlistRefusal,
+  planRefusal,
   presentationRefusal,
 } from './capfields.ts';
 
@@ -123,15 +123,15 @@ describe('presentationRefusal (design/28 §3.2 per field)', () => {
       { kind: 'presentation', presentationId: 'p' },
       { kind: 'media', mediaId: 'm' },
     ]) {
-      const plan = (...items: object[]) => ({ id: 'pl', name: 'P', items }) as unknown as Playlist;
+      const plan = (...items: object[]) => ({ id: 'pl', name: 'P', items }) as unknown as Plan;
       const it0 = { id: 'i', ...more, trigger: light };
-      expect(playlistRefusal(plan(it0), plan(it0))).toBeUndefined();
+      expect(planRefusal(plan(it0), plan(it0))).toBeUndefined();
       for (const trigger of [undefined, lightB])
-        expect(playlistRefusal(plan(it0), plan({ ...it0, trigger }))).toEqual({
+        expect(planRefusal(plan(it0), plan({ ...it0, trigger }))).toEqual({
           field: 'trigger',
           itemId: 'i',
         });
-      expect(playlistRefusal(plan(), plan(it0))).toEqual({ field: 'trigger', itemId: 'i' });
+      expect(planRefusal(plan(), plan(it0))).toEqual({ field: 'trigger', itemId: 'i' });
     }
     expect(FIELD_MESSAGES.trigger).toMatch(/phone/);
   });
@@ -222,7 +222,7 @@ describe('a loop on a phone (design/37 §5)', () => {
       { id: 'e3', kind: 'presentation' as const, presentationId: 'p2' },
     ],
   };
-  const plan = (...items: Playlist['items']): Playlist => ({ id: 'pl', rev: 1, name: 'Sunday', items });
+  const plan = (...items: Plan['items']): Plan => ({ id: 'pl', rev: 1, name: 'Sunday', items });
   const [e1, e2, e3] = loop.entries as [never, never, never];
   const no = { field: 'item.loop', itemId: 'l' };
   it('may be named, skipped and ordered, and slides of its decks hidden', () => {
@@ -232,7 +232,7 @@ describe('a loop on a phone (design/37 §5)', () => {
       { ...loop, entries: [e3, e2, e1] },
       { ...loop, entries: [{ ...(e1 as object), hiddenSlides: ['s'], backgroundMediaId: 'b' }, e2, e3] },
     ])
-      expect(playlistRefusal(plan(loop), plan(next as never))).toBeUndefined();
+      expect(planRefusal(plan(loop), plan(next as never))).toBeUndefined();
   });
   it('plays what it played, as long as it did, with the same music', () => {
     for (const next of [
@@ -244,20 +244,20 @@ describe('a loop on a phone (design/37 §5)', () => {
       { ...loop, entries: [{ ...(e1 as object), presentationId: 'p9' }, e2, e3] },
       { ...loop, entries: [e1, { ...(e2 as object), audio: { gainDb: 3 } }, e3] },
     ])
-      expect(playlistRefusal(plan(loop), plan(next as never)), JSON.stringify(next)).toEqual(no);
+      expect(planRefusal(plan(loop), plan(next as never)), JSON.stringify(next)).toEqual(no);
   });
   it('is neither made nor taken out', () => {
-    expect(playlistRefusal(plan(), plan(loop))).toEqual(no);
-    expect(playlistRefusal(plan(loop), plan())).toEqual(no);
+    expect(planRefusal(plan(), plan(loop))).toEqual(no);
+    expect(planRefusal(plan(loop), plan())).toEqual(no);
     const deck = { id: 'l', kind: 'presentation' as const, presentationId: 'p1' };
-    expect(playlistRefusal(plan(deck), plan(loop))).toEqual(no);
-    expect(playlistRefusal(plan(loop), plan(deck))).toEqual(no);
+    expect(planRefusal(plan(deck), plan(loop))).toEqual(no);
+    expect(planRefusal(plan(loop), plan(deck))).toEqual(no);
   });
 });
 
-describe('playlistRefusal', () => {
+describe('planRefusal', () => {
   const timer = { kind: 'countdownTo' as const, timeOfDay: '10:00' };
-  const stored: Playlist = {
+  const stored: Plan = {
     id: 'pl',
     rev: 2,
     name: 'Sunday',
@@ -268,9 +268,9 @@ describe('playlistRefusal', () => {
       { id: 'i4', kind: 'timer', timer: { kind: 'elapsed' } },
     ],
   };
-  const with_ = (items: Playlist['items']): Playlist => ({ ...stored, items });
+  const with_ = (items: Plan['items']): Plan => ({ ...stored, items });
   const it1 = stored.items[0]!;
-  const rows: [string, Playlist, ReturnType<typeof playlistRefusal>][] = [
+  const rows: [string, Plan, ReturnType<typeof planRefusal>][] = [
     ['unchanged', with_(stored.items), undefined],
     ['reordered', with_([...stored.items].reverse()), undefined],
     [
@@ -280,7 +280,7 @@ describe('playlistRefusal', () => {
     ],
     [
       'the music changed',
-      with_([{ ...it1, audioMediaId: 'm2' } as Playlist['items'][0], ...stored.items.slice(1)]),
+      with_([{ ...it1, audioMediaId: 'm2' } as Plan['items'][0], ...stored.items.slice(1)]),
       { field: 'audioMediaId', itemId: 'i1' },
     ],
     [
@@ -327,7 +327,7 @@ describe('playlistRefusal', () => {
     ],
     [
       'a presentation item set to show its media on lower thirds (0.16.0 SO-2)',
-      with_([{ ...it1, showMedia: true } as Playlist['items'][0], ...stored.items.slice(1)]),
+      with_([{ ...it1, showMedia: true } as Plan['items'][0], ...stored.items.slice(1)]),
       { field: 'showMedia', itemId: 'i1' },
     ],
     [
@@ -337,7 +337,7 @@ describe('playlistRefusal', () => {
     ],
     [
       'a trigger set on a presentation item',
-      with_([{ ...it1, trigger: light } as Playlist['items'][0], ...stored.items.slice(1)]),
+      with_([{ ...it1, trigger: light } as Plan['items'][0], ...stored.items.slice(1)]),
       { field: 'trigger', itemId: 'i1' },
     ],
     [
@@ -365,7 +365,7 @@ describe('playlistRefusal', () => {
   ];
   for (const [what, next, want] of rows)
     it(what, () => {
-      expect(playlistRefusal(stored, next)).toEqual(want);
+      expect(planRefusal(stored, next)).toEqual(want);
     });
 });
 

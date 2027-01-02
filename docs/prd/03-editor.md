@@ -2,7 +2,7 @@
 
 A per-slide editor in the ProPresenter style, used in the venue or from home through the
 edit PIN. The editor is part of the operator app but is disabled for presentations that
-belong to the live playlist.
+belong to the live plan.
 
 ## Presentations
 
@@ -13,7 +13,7 @@ belong to the live playlist.
   by labels (`Verse 1`, `Chorus`, `Bridge`, `Tag`, `Pre-Chorus`, `Ending`) and into slides
   by blank lines or a lines-per-slide setting (default 2 to 4, per presentation).
 - Slides presentations (sermon, announcements) are free-form.
-- A loop belongs to a playlist (design/37). It holds decks, videos and pictures and starts over until
+- A loop belongs to a plan (design/37). It holds decks, videos and pictures and starts over until
   cleared or the next GO. A slide or picture has the loop's time (default 8 s) or its own; a video
   moves on when it ends. The same deck can be in a loop and be played by hand.
 
@@ -22,8 +22,8 @@ belong to the live playlist.
 - Sections are labeled groups. The lyric parser recognizes common labels and their short
   forms (V1, C, B, PC, T, E) in English.
 - An arrangement is an ordered list of section references (for example V1 C V2 C B C C).
-  The default arrangement is the authoring order. Playlists reference a presentation plus
-  an arrangement; adding a presentation to a playlist offers the saved arrangements or a
+  The default arrangement is the authoring order. Plans reference a presentation plus
+  an arrangement; adding a presentation to a plan offers the saved arrangements or a
   new one for this service only.
 - Editing a section's slides changes every arrangement that uses it.
 
@@ -100,7 +100,7 @@ handle, and a turn stored in an imported table is kept and drawn):
   - **Same as before**: the slide has no background of its own and shows the one that is running. Where the
     presentation has a background this reads **Default**, and that one shows.
   - **Same as next**: it shows the background of the slide after it, and after the last slide of the deck that
-    of the next item of the playlist.
+    of the next item of the plan.
   - **Its own**: a picture, a video, a colour or a countdown chosen for the slide.
 - Contrast choices on a song's lyrics (Clean, Soft shadow, Outline, Outline + shadow), from the bar over the
   text or the side panel, stay as chosen when the song's theme changes.
@@ -121,7 +121,7 @@ handle, and a turn stored in an imported table is kept and drawn):
 ## On an iPad
 
 The worship lead can do all of this from home on an iPad in Safari, with the edit or operate PIN:
-library and search, the editor, playlists and arrangements, imports, media and fonts, and a Previews
+library and search, the editor, plans and arrangements, imports, media and fonts, and a Previews
 page showing each slide on the main screen, the lobby lower third, the livestream key and the stage
 display. The iPad never runs a service: there is no live view, Go live or output launch on it ("Go live
 from the booth computer"); while a service runs, a "Live now" chip names it and its presentations are locked.
@@ -171,5 +171,5 @@ object. It fits the windows a church uses, down to a 1024x768 booth computer:
 
 - Reproduce the venue's current song look and sermon title slide look pixel-close to
   ProPresenter at 1080p.
-- A worship lead builds a full playlist from home in under 30 minutes using imports and
+- A worship lead builds a full plan from home in under 30 minutes using imports and
   arrangements, without the booth computer.

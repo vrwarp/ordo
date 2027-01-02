@@ -9,7 +9,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { type ImageObject, type Media, newId, type Playlist, Presentation, type Slide } from '@ordo/domain';
+import { type ImageObject, type Media, newId, type Plan, Presentation, type Slide } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import { convertDeck } from '@ordo/pptx-scene';
 import { digestOf } from '@ordo/pptx-scene/emit.ts';
@@ -365,12 +365,12 @@ describe.skipIf(!tools)('pptx-lo through LibreOffice', () => {
     const { saved, lo, hash } = await version1(hub, parts, {});
     const op = await login(hub.url, OPERATE_PIN);
     const ed = await login(hub.url, EDIT_PIN);
-    const pl = await ed.json<Playlist>('/playlists', {
+    const pl = await ed.json<Plan>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: saved.id }] },
     });
     Object.assign(hub.jobs.pacing!, { holdImports: true });
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
 
     const job = hub.jobs.enqueue(
       PPTX_JOBS.lo,

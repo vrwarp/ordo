@@ -227,10 +227,10 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
   await page.mouse.move(ab.x + ab.width * 0.3, ab.y + ab.height / 2, { steps: 4 });
   await expect.poll(async () => (await objects(page))[1]!.warp?.adj?.[0]?.[1] ?? 0).not.toBe(0);
   const a = await hubApi(PORT);
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: { name: 'Sunday', items: [{ id: 'it', kind: 'presentation', presentationId: p.id }] },
   });
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
   await expect(page.locator('[data-live-banner]').first()).toBeVisible({ timeout: 15_000 });
   const atLive = (await editorState(page)).draft;
   await page.mouse.move(ab.x + ab.width * 0.05, ab.y + ab.height / 2, { steps: 6 });

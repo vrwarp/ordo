@@ -258,13 +258,13 @@ test('a table cell typed in, Tab, a row below and a fill, saved, live on the Aud
 
     // 6. Go live: the Audience screen draws the green cell and the new row (the last row, 'Benediction', moves
     // down by a row: where the slide was black under the table, the table's white is drawn).
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: {
         name: `Table ${Date.now()}`,
         items: [{ id: 'order', kind: 'presentation', presentationId: p.id }],
       },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
     const w = await roleWindow(context, PORT, audience, { width: 960, height: 540 }, 'renderer=2d');

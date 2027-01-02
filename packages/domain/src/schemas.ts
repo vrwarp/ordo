@@ -117,7 +117,7 @@ export {
   SongVariant,
   ItemBand,
   ToldSong,
-  PlaylistBand,
+  PlanBand,
   Section,
   Arrangement,
 } from './schemas/songs.ts';
@@ -161,10 +161,10 @@ export {
   MUSIC_PLAYLISTS_MAX,
   MusicPlaylist,
   MusicPlaylists,
-  PlaylistItem,
-  Playlist,
+  PlanItem,
+  Plan,
   withoutActionRows,
-} from './schemas/playlists.ts';
+} from './schemas/plans.ts';
 export {
   LayerName,
   LAYER_ORDER,

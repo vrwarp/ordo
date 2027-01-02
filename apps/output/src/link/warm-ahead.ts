@@ -16,10 +16,10 @@ import type { WorkerPorts } from './worker-ports.ts';
 
 /**
  * Work done ahead (LinkCore's part): what the asset worker prepares into its caches while nothing more urgent runs, for
- * the cue after the armed one (design/27 §7.5) and for the live playlist's slides (design/14 "Late units").
+ * the cue after the armed one (design/27 §7.5) and for the live plan's slides (design/14 "Late units").
  */
 
-/** Slides of the live playlist a warm-up job carries at most (design/14 "Late units"). */
+/** Slides of the live plan a warm-up job carries at most (design/14 "Late units"). */
 const WARM_UNITS_MAX_SLIDES = 200;
 
 export type WarmAheadDeps = {
@@ -46,7 +46,7 @@ export class WarmAhead {
   private warmWanted = '';
   /** The slide key of the warm job running (a GO to it hurries it). */
   private warmRunningSlide = '';
-  /** The live playlist's warm-up last sent (`warmUnits`: its key), and the cues it made or found units for. */
+  /** The live plan's warm-up last sent (`warmUnits`: its key), and the cues it made or found units for. */
   private warmUnitsSent = '';
   private warmUnitsResolved?: LiveState['resolved'];
   private warmUnitsLook = '';
@@ -59,7 +59,7 @@ export class WarmAhead {
   }
 
   /**
-   * The live playlist's units made ahead (design/14 "Late units", warm-up): when the playlist changes, its slides
+   * The live plan's units made ahead (design/14 "Late units", warm-up): when the plan changes, its slides
    * this look draws as authored, in cue order from the live cue (the rest after it, then those before), each once,
    * go to the asset worker in one bulk job, which makes their units until two thirds of its unit cache. Sent again
    * after an asset worker restart; a live job pauses it there, never here.
@@ -67,7 +67,7 @@ export class WarmAhead {
   syncWarmUnits(state: LiveState): void {
     if (state.mode !== 'live' || !this.d.ports.asset) return;
     if (clampLook(this.d.look()).layers.slide.mode !== 'authored') return;
-    const pl = state.resolved?.playlist;
+    const pl = state.resolved?.plan;
     if (!pl) return;
     if (
       state.resolved === this.warmUnitsResolved &&
@@ -189,7 +189,7 @@ export class WarmAhead {
     }
   }
 
-  /** The asset worker's progress on the playlist's units. */
+  /** The asset worker's progress on the plan's units. */
   unitsWarmed(m: Extract<FromAsset, { t: 'unitsWarmed' }>): void {
     if (m.key !== this.warmUnitsSent) return;
     const { units } = this.d;

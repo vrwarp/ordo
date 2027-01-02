@@ -144,7 +144,7 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
     ).json();
 
     const plan = await (
-      await api.post('playlists', {
+      await api.post('plans', {
         data: {
           name: 'Sunday Morning 10:00',
           serviceDate: day(2),
@@ -169,7 +169,7 @@ test('Mobile UX Revamp CUJs: Plans, Rehearsal, Sermon Deck Editor, Loop Manager,
 
     // Sign in on phone
     await signInPhone(p, url);
-    await p.goto(`${url}#/playlists`);
+    await p.goto(`${url}#/plans`);
     await expect(p.locator('[data-compact-plans]')).toBeVisible();
 
     // --- CUJ M6: Plans search + layout checks ---

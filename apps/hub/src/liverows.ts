@@ -1,4 +1,4 @@
-import { type LiveState, type ResolvedPlaylist, type Cue, expandCues, type LiveEvent } from '@ordo/domain';
+import { type LiveState, type ResolvedPlan, type Cue, expandCues, type LiveEvent } from '@ordo/domain';
 import { ADVANCE_ID } from '@ordo/live-core';
 import { isLiveStateShape, checkInvariants, initialState, isLiveEventShape, reduce } from '@ordo/live-state';
 import { createHash } from 'node:crypto';
@@ -56,7 +56,7 @@ export class LiveRows {
    * it, or one serialisation of a copy that came without bytes (`resolvedCopy`). `object` is the copy they
    * were made from: they are used only while `state.resolved` is that object.
    */
-  copy?: { id: string; json: Uint8Array; object: ResolvedPlaylist };
+  copy?: { id: string; json: Uint8Array; object: ResolvedPlan };
   /**
    * The cue list's JSON and its row, kept while `state.cues` is the same array (the reducer builds it once, at the
    * goLive): the text and the bytes are each made when first asked for (a restore that read the row has the bytes and
@@ -107,7 +107,7 @@ export class LiveRows {
     }
     let s: LiveState | undefined;
     let from = 'empty';
-    let restoredCopy: { id: string; json: Uint8Array; object: ResolvedPlaylist } | undefined;
+    let restoredCopy: { id: string; json: Uint8Array; object: ResolvedPlan } | undefined;
     let restoredCues: { id: string; json: Buffer; object: Cue[] } | undefined;
     for (const c of candidates) {
       let parsed: unknown;
@@ -118,7 +118,7 @@ export class LiveRows {
         continue;
       }
       // A snapshot written by name holds the copy's id, not the copy: join it from the rows (both forms are read).
-      let named: { id: string; json: Uint8Array; object: ResolvedPlaylist } | undefined;
+      let named: { id: string; json: Uint8Array; object: ResolvedPlan } | undefined;
       let cuesRow: { id: string; json: Buffer; object: Cue[] } | undefined;
       if (isRecord(parsed) && typeof parsed.resolvedId === 'string' && !('resolved' in parsed)) {
         const id = parsed.resolvedId;
@@ -179,7 +179,7 @@ export class LiveRows {
           warnings.push(`journal row ${r.seq} is not valid JSON; replay stopped`);
           break;
         }
-        let rowCopy: { id: string; json: Uint8Array; object: ResolvedPlaylist } | undefined;
+        let rowCopy: { id: string; json: Uint8Array; object: ResolvedPlan } | undefined;
         const kept =
           isRecord(ev) && ev.keep === true && typeof ev.at === 'number'
             ? { at: ev.at, ...(typeof ev.aside === 'string' ? { aside: ev.aside } : {}) }
@@ -412,7 +412,7 @@ export class LiveRows {
   private readCopy(
     id: string,
     warnings: string[],
-  ): { id: string; json: Uint8Array; object: ResolvedPlaylist } | undefined {
+  ): { id: string; json: Uint8Array; object: ResolvedPlan } | undefined {
     if (!RESOLVED_ID.test(id)) {
       warnings.push(`a copy is named by something that is not an id`);
       return undefined;
@@ -436,7 +436,7 @@ export class LiveRows {
         continue;
       }
       try {
-        return { id, json: row.json, object: JSON.parse(row.json.toString('utf8')) as ResolvedPlaylist };
+        return { id, json: row.json, object: JSON.parse(row.json.toString('utf8')) as ResolvedPlan };
       } catch {
         warnings.push(`copy ${copy} of ${id.slice(0, 12)} is not valid JSON`);
       }
@@ -646,12 +646,12 @@ export class LiveRows {
         // The goLive payload is large; keep only its identity in exports (a row by name has the id and no payload).
         if (ev.k === 'goLive' && ev.resolved)
           ev.resolved = {
-            manifestId: (ev.resolved as ResolvedPlaylist).manifestId,
-            playlistId: (ev.resolved as ResolvedPlaylist).playlist?.id,
+            manifestId: (ev.resolved as ResolvedPlan).manifestId,
+            planId: (ev.resolved as ResolvedPlan).plan?.id,
           };
         else if (ev.k === 'goLive' && typeof ev.resolvedId === 'string') {
           const r = this.copy?.id === ev.resolvedId ? this.state().resolved : undefined;
-          ev.resolved = { resolvedId: ev.resolvedId, manifestId: r?.manifestId, playlistId: r?.playlist?.id };
+          ev.resolved = { resolvedId: ev.resolvedId, manifestId: r?.manifestId, planId: r?.plan?.id };
         }
         return { seq: r.seq, at: r.at, id: r.cmd_id ?? undefined, kind: r.kind, event: ev };
       });

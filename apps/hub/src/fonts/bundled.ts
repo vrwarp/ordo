@@ -1,6 +1,6 @@
 /**
  * The fonts ordo bundles (design/27 §10): metric-compatible substitutes for the common Office families, the
- * script fallback faces every output receives whatever the playlist, and Inter, ordo's default font.
+ * script fallback faces every output receives whatever the plan, and Inter, ordo's default font.
  *
  * - The faces come from Debian packages the image installs (Dockerfile): fonts-crosextra-carlito,
  *   fonts-crosextra-caladea, fonts-liberation2, fonts-noto-core and fonts-inter, all under the SIL Open
@@ -181,7 +181,7 @@ export function bundledSubstitute(family: string): string | undefined {
 }
 
 /**
- * The fonts an output receives through its config, whatever the playlist (design/27 §10): every library
+ * The fonts an output receives through its config, whatever the plan (design/27 §10): every library
  * face (so Inter, the substitutes and the script fallbacks are cached on every output, which never falls back
  * to its operating system's fonts glyph by glyph) except the CJK fallback families, which goLive ships only
  * with text that needs them, unless something names them: a look's text style, or (`namedElsewhere`, the

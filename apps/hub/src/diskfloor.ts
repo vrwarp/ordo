@@ -1,7 +1,7 @@
 /**
  * The hub disk's free-space floor (design/29 §1.3 "Free-space floor", A25, W44; design/28 P2 reuses it): while the
  * data volume has less free space than the floor, every route that stores a user's file answers 507 and
- * `GET /health` says how much room is left. Saving a presentation or a playlist, settings, deleting, GO and
+ * `GET /health` says how much room is left. Saving a presentation or a plan, settings, deleting, GO and
  * everything on the live process go on: only what adds files to the folder is paused.
  *
  * The floor is 5 % of the volume, never less than 5 GiB and never more than 25 GiB (owner question OQ-PS1: design

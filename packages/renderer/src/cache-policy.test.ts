@@ -25,7 +25,7 @@ describe('service cache keep policy (review item 8)', () => {
     const idle = [f('font'), f('logo')];
     expect(mayPrune(false, 0)).toBe(false);
     expect(keepSet(idle, recent).has('c')).toBe(true);
-    // Next Go live with the same playlist: remembered once, newest time.
+    // Next Go live with the same plan: remembered once, newest time.
     recent = rememberManifest(recent, 'a,b,c', [f('a'), f('b'), f('c')], 5000);
     expect(recent).toHaveLength(1);
     expect(recent[0]!.at).toBe(5000);

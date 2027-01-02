@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { bandRecordOf, skipsOf, withSkip } from './bandLive.ts';
 import type { LiveState } from './live.ts';
-import type { Playlist, PlaylistItem } from './schemas.ts';
+import type { Plan, PlanItem } from './schemas.ts';
 
 const deck = (id: string, more: object = {}) =>
-  ({ id, kind: 'presentation', presentationId: `p-${id}`, ...more }) as PlaylistItem;
-const plan = (...items: PlaylistItem[]) => ({ id: 'plan', rev: 3, name: 'Sunday', items }) as Playlist;
+  ({ id, kind: 'presentation', presentationId: `p-${id}`, ...more }) as PlanItem;
+const plan = (...items: PlanItem[]) => ({ id: 'plan', rev: 3, name: 'Sunday', items }) as Plan;
 const loop = (more: object = {}) =>
   ({
     id: 'loop',
     kind: 'loop',
     entries: [{ id: 'e1', kind: 'presentation', presentationId: 'p-e1', ...more }],
-  }) as unknown as PlaylistItem;
+  }) as unknown as PlanItem;
 
 describe('what a rehearsal skipped', () => {
   const was = plan(deck('a'), deck('b', { hiddenSlides: ['s1'] }), deck('c', { skipped: true }), loop());
@@ -40,21 +40,21 @@ describe('what a rehearsal skipped', () => {
     const state = (rehearsal: boolean) =>
       ({
         mode: 'live',
-        resolved: { playlist: now, presentations: {} },
+        resolved: { plan: now, presentations: {} },
         ...(rehearsal ? { rehearsal: {} } : {}),
       }) as unknown as LiveState;
     expect(bandRecordOf(state(true), was).skips).toEqual(skips);
     expect(bandRecordOf(state(false), was)).not.toHaveProperty('skips');
   });
   it('is kept beside what somebody else has changed since', () => {
-    const kept = (p: Playlist) => skips.reduce(withSkip, p);
+    const kept = (p: Plan) => skips.reduce(withSkip, p);
     expect(kept(was).items).toEqual(now.items);
     const since = plan(deck('new'), deck('b', { hiddenSlides: ['s1', 's9'], stageNote: 'Placeholder' }));
     expect(kept(since).items).toEqual([
       deck('new'),
       deck('b', { hiddenSlides: ['s9', 's2', 's3'], stageNote: 'Placeholder' }),
     ]);
-    // Nothing left to keep: the same playlist.
+    // Nothing left to keep: the same plan.
     expect(kept(now)).toBe(now);
     expect(kept(plan(deck('new'))).items).toEqual([deck('new')]);
   });

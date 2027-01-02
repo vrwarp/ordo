@@ -6,15 +6,15 @@ import { mediaTimes } from '../../lib/mediaTimes.ts';
 import { controller } from '../../services/controller.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
-import type { OperatorPlaylist } from './useOperatorPlaylist.ts';
+import type { OperatorPlan } from './useOperatorPlan.ts';
 
 /** The music of the loop that is on (design/41): the song, its time left, what comes next, and the two buttons for it. */
-export function MusicStrip({ op }: { op: OperatorPlaylist }) {
+export function MusicStrip({ op }: { op: OperatorPlan }) {
   const music = useLive((s) => !!musicNow(s.state));
   return music ? <Strip op={op} /> : null;
 }
 
-function Strip({ op }: { op: OperatorPlaylist }) {
+function Strip({ op }: { op: OperatorPlan }) {
   const now = useHubNow(250);
   const s = useLive((x) => x.state);
   const health = useLive((x) => x.health);

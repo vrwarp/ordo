@@ -501,7 +501,7 @@ export class AccessStore {
     ).all() as { id: string; files: number; media: number }[];
     return new Map(rows.map(({ id, files, media }) => [id, { files, media }]));
   }
-  /** Is the deck shared with Booth (itself or by its folder)? What a playlist may hold and Go live may take. */
+  /** Is the deck shared with Booth (itself or by its folder)? What a plan may hold and Go live may take. */
   inBooth(deck: string): boolean {
     return !this.on || !!this.grants('presentation', deck)?.booth;
   }

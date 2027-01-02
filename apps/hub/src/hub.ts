@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAIN_ROOM, type ResolvedPlaylist } from '@ordo/domain';
+import { MAIN_ROOM, type ResolvedPlan } from '@ordo/domain';
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import { Auth } from './auth.ts';
@@ -23,6 +23,7 @@ import { JobPacing } from './pacing.ts';
 import { cpuPool } from './pool.ts';
 import { PrerenderKeys } from './prerenderkeys.ts';
 import { PrerenderStore } from './prerenders.ts';
+import { ThumbStore } from './thumbs.ts';
 import { SlideFiles } from './slidefiles.ts';
 import { changesIn, Library } from './library.ts';
 import { phonesSwitch } from './librarysettings.ts';
@@ -77,6 +78,7 @@ export type Hub = {
   prerenderKeys: PrerenderKeys;
   /** The pictures of pre-rendered slides. */
   prerenders: PrerenderStore;
+  thumbs: ThumbStore;
   /** The collection of content files nothing names (design/29: mark and sweep, 31 days, report mode by default). */
   collector: Collector;
   /** The one-off scan of revisions saved before the references index (two minutes after the start). */
@@ -110,7 +112,7 @@ export function liveDiagOf(live: LiveService, sockets: SocketHub): LiveDiag {
     sockets: sockets.size,
     seq: live.state.seq,
     mode: live.state.mode,
-    playlist: live.state.resolved?.playlist.name,
+    plan: live.state.resolved?.plan.name,
     extra: {
       restoreWarnings: live.restoreWarnings,
       degraded: live.state.resolved?.degraded,
@@ -149,6 +151,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   });
   void disk.state();
   let stopTrash: (() => void) | undefined;
+  let stopThumbs: (() => void) | undefined;
   const diskTimer = setInterval(() => void disk.state(), DISK_MEASURE_MS);
   diskTimer.unref();
   const auth = new Auth(db, lib, log, {
@@ -247,7 +250,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   });
   keysJob = prerenderKeys;
   // One process: the service's state is always known.
-  let served: { of?: ResolvedPlaylist; files: ReadonlyMap<string, unknown> } = { files: new Map() };
+  let served: { of?: ResolvedPlan; files: ReadonlyMap<string, unknown> } = { files: new Map() };
   const liveView: LiveView = {
     locks: () => live.locks(),
     mode: () => live.state.mode,
@@ -259,6 +262,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     },
   };
   const prerenders = new PrerenderStore(lib, store, liveView, { log, open: () => cfg.prerender.store });
+  const thumbs = new ThumbStore(cfg.dataDir, liveView, log);
   // A picture accepted for a key of the running service goes straight to the live loop (one process).
   prerenders.onAccepted((e) =>
     applyHubEvent(
@@ -287,6 +291,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     app,
     prerenderKeys,
     prerenders,
+    thumbs,
     collector,
     backfill,
     routes: http.routes,
@@ -328,6 +333,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
       backfill.stop();
       collector.stop();
       stopTrash?.();
+      stopThumbs?.();
       fonts.stop();
       clearInterval(diskTimer);
       await withTimeout(jobs.stop(), 1500, () => log.warn('jobs did not stop in time'));
@@ -357,6 +363,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
     slideFiles: new SlideFiles(lib, store, cpuPool),
     prerenderKeys,
     prerenders,
+    thumbs,
     live: liveView,
     disconnectOutput: (id, reason) => sockets.disconnectOutput(id, reason),
     liveDiag: async () => liveDiagOf(live, sockets),
@@ -376,6 +383,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
         ...disk.healthFields(),
         ...collector.healthFields(),
         ...prerenders.healthFields(),
+        ...thumbs.healthFields(),
       };
       return lib.access.on ? roughSizes(sizes) : sizes;
     },
@@ -459,5 +467,6 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   revisionTitles.start();
   loops.start();
   stopTrash = startTrash(libCtx);
+  stopThumbs = thumbs.start();
   return hub;
 }

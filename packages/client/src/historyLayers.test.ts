@@ -231,7 +231,7 @@ describe('historyLayers', () => {
 
   it('does not clobber a forward navigation triggered while closing a sheet, and avoids double-back later', () => {
     installHistoryTracker();
-    browser.locationObj.hash = '#/playlists';
+    browser.locationObj.hash = '#/plans';
     expect(browser.cursor).toBe(1);
 
     const release = pushHistoryLayer(() => {});
@@ -245,9 +245,9 @@ describe('historyLayers', () => {
     // Navigation to #/settings was NOT undone
     expect(browser.locationObj.hash).toBe('#/settings');
 
-    // Back #1 returns to #/playlists
+    // Back #1 returns to #/plans
     browser.historyObj.back();
-    expect(browser.locationObj.hash).toBe('#/playlists');
+    expect(browser.locationObj.hash).toBe('#/plans');
 
     // Back #2 skips the orphaned sheet entry and returns to #/ in ONE press!
     browser.historyObj.back();

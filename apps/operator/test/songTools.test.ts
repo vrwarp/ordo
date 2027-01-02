@@ -3,7 +3,7 @@ import {
   firstText,
   Slide as SlideSchema,
   hiddenParas,
-  type Playlist,
+  type Plan,
   type Presentation,
   type Slide,
   type TextObject,
@@ -347,11 +347,11 @@ describe('Re-flow lyrics', () => {
       presentationId,
       ...(hiddenSlides ? { hiddenSlides } : {}),
     });
-    const playlists = [
+    const plans = [
       { id: 'l1', name: 'A', items: [item('p', ['b']), item('q', ['c'])] },
       { id: 'l2', name: 'B', items: [item('p', ['d', 'b']), item('p'), { id: 'x', kind: 'blank' }] },
-    ] as unknown as Playlist[];
-    expect([...serviceHiddenSlides(playlists, 'p')].sort()).toEqual(['b', 'd']);
+    ] as unknown as Plan[];
+    expect([...serviceHiddenSlides(plans, 'p')].sort()).toEqual(['b', 'd']);
     expect(serviceHiddenSlides([], 'p').size).toBe(0);
   });
 });

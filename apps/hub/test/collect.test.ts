@@ -948,7 +948,7 @@ describe('collection: gates, modes and the report (CO5, CO12)', () => {
       lp.setLocks({ t: 'locks', mode: 'idle', presentations: [], media: [], fonts: [] });
       // known now: the next gate is the backfill, which this fresh database has not run
       expect(await lp.collector.run()).toEqual({ ran: false, reason: 'backfill' });
-      lp.setLocks({ t: 'locks', mode: 'live', playlistId: 'x', presentations: [], media: [], fonts: [] });
+      lp.setLocks({ t: 'locks', mode: 'live', planId: 'x', presentations: [], media: [], fonts: [] });
       lp.lib.refs.setBackfillDone(true);
       expect(await lp.collector.run()).toEqual({ ran: false, reason: 'live' });
     } finally {

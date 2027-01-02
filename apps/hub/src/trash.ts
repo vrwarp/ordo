@@ -1,9 +1,9 @@
 /**
  * The trash (design/35 §5): what is deleted goes whole into tables of its own for 30 days, so that every list, search, link
- * and playlist finds it gone, and restoring brings back what was there. What hangs on a deck by its id (versions, comments,
+ * and plan finds it gone, and restoring brings back what was there. What hangs on a deck by its id (versions, comments,
  * links, fonts, pictures) stays where it is until the deck is deleted for good.
  *
- * Playlists and media go there too (design/39 step 3), and a hub without accounts has a trash as well: Booth's.
+ * Plans and media go there too (design/39 step 3), and a hub without accounts has a trash as well: Booth's.
  */
 import { randomUUID } from 'node:crypto';
 import type { Media, Presentation } from '@ordo/domain';
@@ -17,12 +17,12 @@ import type { Change, Library } from './library.ts';
 import { rowUnlooped } from './loopsmove.ts';
 import { mayInPlace, placeId } from './places.ts';
 import type { LibraryApiCtx } from './routeKit.ts';
-import { playlistsUsingMedia, presentationsUsingMedia } from './mediaUsers.ts';
+import { plansUsingMedia, presentationsUsingMedia } from './mediaUsers.ts';
 import type { Asker, Shared } from './shares.ts';
 import { Sharing } from './sharing.ts';
 
-/** What can be in it. A playlist is Booth's; media is somebody's or Booth's, and has no shares. */
-type Kind = Shared | 'playlist' | 'media';
+/** What can be in it. A plan is Booth's; media is somebody's or Booth's, and has no shares. */
+type Kind = Shared | 'plan' | 'media';
 type Item = { kind: Kind; id: string };
 type Entry = {
   id: string;
@@ -46,22 +46,22 @@ const EXPIRE_EVERY_MS = 3600_000;
 const TABLE = {
   presentation: 'presentations',
   folder: 'folders',
-  playlist: 'playlists',
+  plan: 'plans',
   media: 'media',
 } as const;
 const NAMES: Record<TrashRow['kind'], string> = {
   presentation: 'deck',
   folder: 'folder',
   team: 'team',
-  playlist: 'playlist',
+  plan: 'plan',
   media: 'media item',
 };
 /** What a table keeps of an item under its id and drops with it: kept in the row, back with it. */
 const BESIDE = {
-  playlist: [
-    ['playlist_revisions', 'playlist_id'],
-    ['playlist_times', 'playlist_id'],
-    ['playlist_places', 'playlist_id'],
+  plan: [
+    ['plan_revisions', 'plan_id'],
+    ['plan_times', 'plan_id'],
+    ['plan_places', 'plan_id'],
   ],
   media: [['media_revisions', 'media_id']],
 } as const;
@@ -121,7 +121,7 @@ export class Trash {
     const depth = (i: Item) => (i.kind === 'folder' ? 0 : 1);
     const order = [...items].reverse().sort((a, b) => depth(b) - depth(a));
     for (const { kind, id } of order) {
-      const r = kind === 'playlist' ? undefined : access.record(kind, id);
+      const r = kind === 'plan' ? undefined : access.record(kind, id);
       const row = db.prepare(`SELECT * FROM ${TABLE[kind]} WHERE id = ?`).get(id) as Record<string, unknown>;
       if (!isShared(kind))
         row.beside = BESIDE[kind].map(([t, by]) => this.q(`SELECT * FROM ${t} WHERE ${by} = ?`, id));
@@ -135,7 +135,7 @@ export class Trash {
       });
     }
     for (const { kind, id } of order) {
-      if (kind === 'playlist') lib.playlists.delete(id);
+      if (kind === 'plan') lib.plans.delete(id);
       else if (kind === 'media') {
         for (const f of filesOf(lib.media.must(id)))
           db.prepare(`INSERT OR IGNORE INTO pinned_files (hash, service_id) VALUES (?, ?)`).run(
@@ -167,14 +167,14 @@ export class Trash {
   put(by: Asker, kind: Kind, id: string): string {
     const { lib } = this;
     const items = this.within({ kind, id });
-    const place = (kind === 'playlist' ? undefined : lib.access.ownerOf(kind, id)) ?? null;
+    const place = (kind === 'plan' ? undefined : lib.access.ownerOf(kind, id)) ?? null;
     const name =
       kind === 'presentation'
         ? lib.presentations.must(id).title
-        : { folder: lib.folders, playlist: lib.playlists, media: lib.media }[kind].must(id).name;
+        : { folder: lib.folders, plan: lib.plans, media: lib.media }[kind].must(id).name;
     const entry = this.entry(by, { kind, item: id, name, place });
     const changes = writeTx(lib.db, () => {
-      // Playlists and media were never in the history of access.
+      // Plans and media were never in the history of access.
       if (lib.access.on && isShared(kind) && !isPersons(place))
         logAccess(lib.db, {
           by: by.principal,
@@ -404,7 +404,7 @@ export class Trash {
     }
   }
 
-  /** A playlist or a media item, with what was kept beside it. */
+  /** A plan or a media item, with what was kept beside it. */
   private itemBack(it: Kept, row: Record<string, unknown>): void {
     const { lib } = this;
     const kind = it.kind as keyof typeof BESIDE;
@@ -413,10 +413,10 @@ export class Trash {
     for (const [i, [table]] of BESIDE[kind].entries())
       for (const r of (row.beside as Record<string, unknown>[][])[i] ?? []) insert(lib.db, table, r);
     // At the top, when its folder is gone.
-    if (kind === 'playlist')
+    if (kind === 'plan')
       lib.db
         .prepare(
-          `DELETE FROM playlist_places WHERE playlist_id = ? AND folder_id NOT IN (SELECT id FROM playlist_folders)`,
+          `DELETE FROM plan_places WHERE plan_id = ? AND folder_id NOT IN (SELECT id FROM plan_folders)`,
         )
         .run(it.id);
     if (kind === 'media') lib.access.mediaBack(it.id, it.owner);
@@ -427,7 +427,7 @@ export class Trash {
   }
 
   private isLogged(e: Entry): boolean {
-    return this.lib.access.on && e.kind !== 'playlist' && e.kind !== 'media' && !isPersons(e.place);
+    return this.lib.access.on && e.kind !== 'plan' && e.kind !== 'media' && !isPersons(e.place);
   }
 
   /** Is the folder still there for it, and in the same place? */
@@ -511,7 +511,7 @@ export class Trash {
       ).length
     )
       return;
-    if (presentationsUsingMedia(lib, id, 1).length || playlistsUsingMedia(lib, id, 1).length) return;
+    if (presentationsUsingMedia(lib, id, 1).length || plansUsingMedia(lib, id, 1).length) return;
     lib.media.delete(id);
     lib.emit([{ kind: 'media', id, deleted: true }]);
     for (const h of [m.original.hash, m.delivery?.hash, m.poster?.hash]) await store.release(h);
@@ -534,6 +534,7 @@ export async function dropDeck(ctx: LibraryApiCtx, sharing: Sharing, id: string)
   const { lib } = ctx;
   lib.db.prepare(`DELETE FROM presentation_revisions WHERE presentation_id = ?`).run(id);
   await ctx.prerenders.forget(id);
+  await ctx.thumbs.forget(id);
   lib.forgetDeck(id);
   await ctx.fonts.dropScoped(id);
   sharing.dropDeck(id);

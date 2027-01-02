@@ -4,7 +4,7 @@ import {
   isTitleSlideId,
   type LiveState,
   PENDING_TEXT_EDITS_MAX,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   STALE_PICTURES_MAX,
   withDeck,
   withoutFitHold,
@@ -129,7 +129,7 @@ function editTextNow(s: LiveState, e: TextEdit): LiveState {
     if (r.presentationId === presentationId && r.slideId === slideId && !isStale({ stalePictures: stale }, r))
       stale.push({ presentationId, slideId, key: r.key });
   if (stale.length > STALE_PICTURES_MAX) return s;
-  const nextResolved: ResolvedPlaylist = {
+  const nextResolved: ResolvedPlan = {
     ...s.resolved,
     presentations: withDeck(s.resolved.presentations, presentationId, { ...pres, sections }),
   };

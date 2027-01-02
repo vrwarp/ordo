@@ -106,7 +106,7 @@ export function PhonesSection() {
 const PIN_IS_FOR = {
   operatePin: 'Opens Booth to run services, without an account.',
   editPin:
-    'Still lets someone without an account prepare songs, media and playlists, from anywhere. When everyone who helps has an account, change it and tell nobody.',
+    'Still lets someone without an account prepare songs, media and plans, from anywhere. When everyone who helps has an account, change it and tell nobody.',
 };
 
 const lowerFirst = (s: string) => s[0]!.toLowerCase() + s.slice(1);

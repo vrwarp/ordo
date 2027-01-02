@@ -137,7 +137,7 @@ export function slideSectionLabel(
  * The sections Convert to song makes (pure, no id made): slides in authoring order, a new section at each slide
  * that starts a label (`slideSectionLabel`) other than the one of the slide before it, unlabelled slides (and
  * slides repeating the label before them) continuing the section before them. Each original
- * section's first part keeps its id (`keepId`: playlist arrangements, per-service section overrides and hidden
+ * section's first part keeps its id (`keepId`: plan arrangements, per-service section overrides and hidden
  * slides keep resolving) and takes the label of its first slide when that has one. Repeated sections stay sections
  * of their own (no slide is ever dropped). Past `MAX_SECTIONS` the slides stay in the section before.
  */
@@ -221,7 +221,7 @@ export function canConvertToSong(p: Pick<Presentation, 'kind' | 'sections'>): bo
   return p.kind === 'slides' && p.sections.some((s) => s.slides.length > 0);
 }
 
-/** Section ids a playlist item's per-service order holds at most (the schema's `PlaylistItem.sections`). */
+/** Section ids a plan item's per-service order holds at most (the schema's `PlanItem.sections`). */
 const MAX_SERVICE_SECTIONS = 500;
 
 /**
@@ -258,7 +258,7 @@ export function sectionSplits(
 }
 
 /**
- * A per-service section order (`PlaylistItem.sections`) with every split section (`sectionSplits`) expanded to its
+ * A per-service section order (`PlanItem.sections`) with every split section (`sectionSplits`) expanded to its
  * parts, so the service shows the same slides in the same order; at most `MAX_SERVICE_SECTIONS` ids. The same array
  * when it names no split section.
  */

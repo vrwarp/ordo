@@ -2,7 +2,7 @@
  * The live process (design/25 "Hub"): everything the service depends on at 10:00 on Sunday.
  *
  * - The front door on ORDO_PORT: WebSocket (/ws), the live API (live state, events, actions, manifest,
- *   output config, auth/me, health), files that outputs cache (the live playlist's media and fonts, the
+ *   output config, auth/me, health), files that outputs cache (the live plan's media and fonts, the
  *   logo) straight from the content store, and the built apps (an output or the operator can reload while
  *   the library is down).
  * - Every other request is passed through to the library process (proxy.ts); while it is down they get a
@@ -57,6 +57,7 @@ import { sendStored } from './send.ts';
 import { registerBandLive } from './bandlive.ts';
 import { BENCH_PAGE_ON, registerBenchPage } from './benchPage.ts';
 import { StaticApps } from './static.ts';
+import { renameLive } from './plansmove.ts';
 import { parseCookies, SocketHub } from './ws.ts';
 
 /** Library changes waiting to be told are told for so long before the loop turns: a GO comes in between. */
@@ -91,6 +92,8 @@ function importLegacyLiveState(liveDb: DB, ordoDb: string, log: Logger): void {
           `INSERT OR IGNORE INTO live_journal (seq, at, cmd_id, kind, event_json) VALUES (?, ?, ?, ?, ?)`,
         );
         for (const r of rows) ins.run(r.seq, r.at, r.cmd_id, r.kind, r.event_json);
+        // The library process may not have given them the names of today yet.
+        renameLive(liveDb);
       })();
       if (snap || rows.length)
         log.info({ seq: snap?.seq, journal: rows.length }, 'live state imported from ordo.db');
@@ -179,9 +182,9 @@ export async function createLiveProcess(
    * which waits for no writer): the library process need not answer, or run. Made anew for each Go live, so that nothing
    * of an earlier database is kept. A deck without a record in a library that never had a private one is what the start
    * of the library gives Booth (`AccessStore.adopt`): it may not have come to that yet. Throws when ordo.db has never heard
-   * of the playlist nor of any of the decks: it is a new one, made because the old was lost, and cannot tell.
+   * of the plan nor of any of the decks: it is a new one, made because the old was lost, and cannot tell.
    */
-  const askBooth = (decks: readonly string[], playlistId?: string) => {
+  const askBooth = (decks: readonly string[], planId?: string) => {
     const db = sharedDb();
     return db.transaction(() => {
       const access = new AccessStore(db, cfg.accounts.on);
@@ -189,10 +192,10 @@ export async function createLiveProcess(
       if (!access.on) return out;
       const row = db.prepare(`SELECT 1 FROM presentations WHERE id = ?`);
       if (
-        !db.prepare(`SELECT 1 FROM playlists WHERE id = ?`).get(playlistId ?? '') &&
+        !db.prepare(`SELECT 1 FROM plans WHERE id = ?`).get(planId ?? '') &&
         !decks.some((id) => row.get(id) || access.goneGrants('presentation', id))
       )
-        throw new Error('ordo.db is a new one: it knows neither this playlist nor any of its decks');
+        throw new Error('ordo.db is a new one: it knows neither this plan nor any of its decks');
       const strict = access.marked();
       for (const id of decks) {
         const why = whyLeftOut(access, (deck) => !!row.get(deck), id);
@@ -252,7 +255,7 @@ export async function createLiveProcess(
   let status: ProcessStatus[] = [];
   let libraryStats: LibraryStats | undefined;
 
-  // Files the live process serves itself, recomputed when the live playlist or the context changes.
+  // Files the live process serves itself, recomputed when the live plan or the context changes.
   let filesKey: [unknown, unknown] = [undefined, undefined];
   let files = new Map<string, FileEntry>();
   const fileIndex = () => {
@@ -435,8 +438,8 @@ export async function createLiveProcess(
     return {
       t: 'locks',
       mode: live.state.mode,
-      playlistId: l.playlistId,
-      name: live.state.resolved?.playlist.name.slice(0, 500),
+      planId: l.planId,
+      name: live.state.resolved?.plan.name.slice(0, 500),
       at: live.aside.started?.at,
       presentations: [...l.presentations],
       media: [...l.media],
@@ -487,6 +490,7 @@ export async function createLiveProcess(
       lastCollectAt: libraryStats?.lastCollectAt,
       budgetLimitBytes: libraryStats?.budgetLimitBytes,
       budgetUsedBytes: libraryStats?.budgetUsedBytes,
+      thumbBytes: libraryStats?.thumbBytes,
     }),
   };
   registerLiveApi(app, liveCtx);
@@ -534,7 +538,7 @@ export async function createLiveProcess(
       if (req.headers[HEADER_INTERNAL] !== opts.secret) throw forbidden();
       const id = z.string().max(200);
       await live.saveNow(
-        validate(z.object({ playlistId: id, decks: z.array(id).max(10_000) }).strict(), req.body),
+        validate(z.object({ planId: id, decks: z.array(id).max(10_000) }).strict(), req.body),
       );
       return { ok: true };
     },

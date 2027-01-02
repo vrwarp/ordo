@@ -148,10 +148,10 @@ async function audienceDraws(
   cue: number,
   name: string,
 ): Promise<{ degraded: string[]; drawn: number }> {
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: { name: 'Whole slides', items: [{ id: 'deck', kind: 'presentation', presentationId }] },
   });
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
   // What the go-live check lists for the deck (design/29 1.7, W33): read from the live state the hub resolved.
   let degraded: string[] = [];
   await expect

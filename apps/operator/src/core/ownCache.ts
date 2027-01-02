@@ -1,6 +1,6 @@
 import { fillCache, type FileStore } from '@ordo/cache';
 import { type ErrorBudget, fileUrl } from '@ordo/client';
-import type { ResolvedPlaylist } from '@ordo/domain';
+import type { ResolvedPlan } from '@ordo/domain';
 import type { SharedDownloads } from '../lib/downloads.ts';
 import { ownCacheFiles } from './localResolve.ts';
 import type { Log } from './parts.ts';
@@ -41,7 +41,7 @@ export class OwnCache {
   }
 
   /** The service that is live now, if one is. */
-  follow(resolved: ResolvedPlaylist | undefined): void {
+  follow(resolved: ResolvedPlan | undefined): void {
     // A locally resolved service has no hub to fetch from: the fill waits for the next welcome (and
     // does not spend the fill budget on a dead origin).
     if (resolved && resolved.manifestId !== this.fillingManifest && this.d.connected()) {
@@ -51,7 +51,7 @@ export class OwnCache {
   }
 
   /** The operator asks for it once more: the budget starts anew. */
-  retry(resolved: ResolvedPlaylist | undefined): void {
+  retry(resolved: ResolvedPlan | undefined): void {
     this.d.budgets.reset('cacheFill');
     if (!resolved) return;
     this.fillingManifest = resolved.manifestId;

@@ -136,11 +136,11 @@ describe('a picture stored under PRERENDER_VERSION 1 is stale under the raised v
     });
     expect(put.status).toBe(201);
     const op = await login(hub!.url, OPERATE_PIN);
-    const pl = await ed.json<{ id: string }>('/playlists', {
+    const pl = await ed.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     const st = await op.json<{
       state: { resolved: { prerenderKeys?: string[]; prerenders?: { key: string; standby?: boolean }[] } };
     }>('/live');

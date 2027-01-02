@@ -137,7 +137,7 @@ test('W18 Practise with the slides; W15 try it lower; W16 another order', async 
     await expect(order(vic)).toHaveText(['I', 'V1', 'C', 'V2']);
   });
   await step('W16.b', 'the booth changes it too, and Grace reads who it was', async () => {
-    const row = vic.locator('.playlist-item-section').first();
+    const row = vic.locator('.plan-item-section').first();
     if (!(await row.locator('[data-arrangement-strip]').isVisible()))
       await row.getByRole('button', { name: 'Arrange' }).click();
     await row.getByRole('button', { name: '+C', exact: true }).click();
@@ -197,7 +197,7 @@ test('W18 Practise with the slides; W15 try it lower; W16 another order', async 
     const list = vic.getByRole('dialog', { name: 'What was different' });
     await list.getByRole('button', { name: 'Close' }).first().click();
     await vic.evaluate(() => {
-      location.hash = '#/playlists';
+      location.hash = '#/plans';
     });
     await vic.locator('[data-to-settle]').click();
     await list
@@ -210,7 +210,7 @@ test('W18 Practise with the slides; W15 try it lower; W16 another order', async 
         const all = await w.ask<{ name: string; items: { band?: { key?: string } }[] }[]>(
           vic,
           'GET',
-          'playlists',
+          'plans',
         );
         return all.find((p) => p.name === 'Sunday')?.items[0]?.band?.key;
       })
@@ -243,11 +243,7 @@ test('W15 tried in a practice, and let go', async ({ browser }) => {
       .getByRole('button', { name: 'Let go' })
       .click();
     await expect(list.locator('[data-after] [data-left="Amazing Grace"]')).toHaveCount(0);
-    const all = await w.ask<{ name: string; items: { band?: { key?: string } }[] }[]>(
-      vic,
-      'GET',
-      'playlists',
-    );
+    const all = await w.ask<{ name: string; items: { band?: { key?: string } }[] }[]>(vic, 'GET', 'plans');
     expect(all.find((p) => p.name === 'Tuesday')?.items[0]?.band?.key).toBeUndefined();
   });
 });
@@ -263,14 +259,14 @@ test('W22 A change before the doors open; W25 the band leaves the plan', async (
       p.items[0]!.sections = well.filter(
         (id) => id !== w.songs.well.sections.find((s) => s.label === 'Verse 2')!.id,
       );
-      await w.ask(vic, 'PUT', `playlists/${p.id}`, p);
+      await w.ask(vic, 'PUT', `plans/${p.id}`, p);
     });
   const grace = await w.ipad(browser, 'Grace', 'Keys');
   const leah = await w.ipad(browser, 'Leah');
   const sam = await w.ipad(browser, 'Sam', 'Keys', IPAD, false);
   for (const p of [grace, leah, sam]) await openSet(p, 'Service');
   await live(vic, 'Service');
-  await button(vic, 'Go live with this playlist').click();
+  await button(vic, 'Go live with this plan').click();
   await expect(strip(vic)).toBeVisible();
   await openSong(grace, 'Come, Thou Fount');
   await openSong(leah, 'It Is Well');

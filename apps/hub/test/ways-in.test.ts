@@ -259,12 +259,12 @@ for (const mode of ['one process', 'two processes'] as const)
     /** A service that somebody runs with the PIN. */
     const service = async (run: () => Promise<void>) => {
       const op = await pinIn(h, 'booth');
-      const { id } = await op.json<{ id: string }>('/playlists', {
+      const { id } = await op.json<{ id: string }>('/plans', {
         method: 'POST',
         json: { id: newId(), rev: 1, name: 'Sunday', items: [] },
       });
       const event = (json: object) => op.json('/live/events', { method: 'POST', json });
-      await event({ k: 'goLive', playlistId: id });
+      await event({ k: 'goLive', planId: id });
       // The library process hears of it a moment later.
       await sleep(100);
       try {

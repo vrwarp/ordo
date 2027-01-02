@@ -6,7 +6,7 @@ import {
   type Presentation,
   parseLyrics,
   referencedMediaIds,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   songFromParsed,
 } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
@@ -55,11 +55,11 @@ function deck(id: string, ...bgs: (string | undefined)[]): Presentation {
 }
 
 /** Cues: 0–4 the deck (five, five, none, hill, five), 5 the picture, 6 the countdown item, 7–8 the second deck. */
-function service(): ResolvedPlaylist {
+function service(): ResolvedPlan {
   const a = deck('a', 'five', 'five', undefined, 'hill', 'five');
   const b = deck('b', undefined, 'five');
   return {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'Sunday',
@@ -135,7 +135,7 @@ describe('the drawing of a countdown', () => {
   });
 });
 
-describe('a drawn countdown as an item of the playlist', () => {
+describe('a drawn countdown as an item of the plan', () => {
   it('takes the screens, without the look’s small countdown, and starts anew with each GO', () => {
     const s = go(go(live(), 3, 1000), 6, 2000);
     expect(shown(s)).toEqual(['ten', 2000]);
@@ -152,7 +152,7 @@ describe('a drawn countdown as an item of the playlist', () => {
 
   it('is among the media a service takes, and the screens keep its picture without numerals', () => {
     const r = service();
-    expect(referencedMediaIds(r.playlist, r.presentations)).toContain('ten');
+    expect(referencedMediaIds(r.plan, r.presentations)).toContain('ten');
     expect(manifestFiles([r.media.ten!], []).map((f) => f.hash)).toEqual(['base-ten']);
   });
 });

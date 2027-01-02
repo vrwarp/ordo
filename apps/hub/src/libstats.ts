@@ -35,10 +35,18 @@ export type LibraryStats = {
    */
   budgetLimitBytes?: number;
   budgetUsedBytes?: number;
+  /** The thumbnails of slides (thumbs.ts), in all. Absent until they were counted, some minutes after a start. */
+  thumbBytes?: number;
 };
 
 /** The sizes in hub health that move with every save. */
-const MOVING_SIZES = ['snapshotBytes', 'librarySnapshotBytes', 'diskFreeBytes', 'budgetUsedBytes'] as const;
+const MOVING_SIZES = [
+  'snapshotBytes',
+  'librarySnapshotBytes',
+  'diskFreeBytes',
+  'budgetUsedBytes',
+  'thumbBytes',
+] as const;
 const MIB = 1024 * 1024;
 
 /**

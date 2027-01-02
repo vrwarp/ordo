@@ -358,12 +358,12 @@ async function pictureService(a: APIRequestContext, maxHost: number): Promise<vo
   const settings = outs.map((o) => ({ ...o, enabled: o.kind !== 'stage' && o.hostIndex <= maxHost }));
   expect((await a.put('settings/outputs', { data: settings })).ok()).toBe(true);
   const pl = await (
-    await a.post('playlists', {
+    await a.post('plans', {
       data: { name: 'Chaos', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
     })
   ).json();
   expect(
-    (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: pl.id } } })).ok(),
+    (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', planId: pl.id } } })).ok(),
   ).toBe(true);
 }
 

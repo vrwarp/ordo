@@ -7,9 +7,9 @@ import {
   type LiveState,
   lyricSlide,
   type Media,
-  type Playlist,
+  type Plan,
   type Presentation,
-  resolvePlaylist,
+  resolvePlan,
   type TextObject,
 } from '@ordo/domain';
 import { checkInvariants } from '@ordo/live-state';
@@ -75,7 +75,7 @@ const DECKS = [
 ];
 const song = (id: string, ms: number) => ({ ...clip(id, ms), kind: 'audio' }) as Media;
 const MEDIA = [clip('film', 5000), clip('ad', 700), song('carol', 900), song('hymn', 1500)];
-const PLAYLIST = {
+const PLAN = {
   id: 'pl',
   rev: 1,
   name: 'Sunday',
@@ -102,10 +102,10 @@ const PLAYLIST = {
     { id: 'i-film', kind: 'media', mediaId: 'film' },
     { id: 'i-last', kind: 'presentation', presentationId: 'last' },
   ],
-} as unknown as Playlist;
+} as unknown as Plan;
 const inputs = (): GoLiveInputs =>
   ({
-    playlist: PLAYLIST,
+    plan: PLAN,
     presentation: (id: string) => DECKS.find((d) => d.id === id),
     media: (id: string) => MEDIA.find((m) => m.id === id),
     file: () => undefined,
@@ -161,7 +161,7 @@ function booth(): Runner {
     clearTimer: (t) => clearTimeout(t as NodeJS.Timeout),
     onChange: nothing,
     onNotice: nothing,
-    resolveLocal: (id) => resolvePlaylist(inputs(), id, { digest: () => 'x', warn: nothing }),
+    resolveLocal: (id) => resolvePlan(inputs(), id, { digest: () => 'x', warn: nothing }),
     audioMaster: () => 'sound',
   });
   return {
@@ -179,7 +179,7 @@ const shown = (s: LiveState) => {
   const { resolved, ...rest } = s;
   return {
     ...rest,
-    playlist: resolved?.playlist,
+    plan: resolved?.plan,
     decks: resolved?.presentations,
     media: resolved && Object.keys(resolved.media),
   };
@@ -210,7 +210,7 @@ function play(steps: readonly Step[], settleMs = 0): void {
 
 let n = 0;
 const op = (after: number, event: LiveCommand, id = `c${++n}`): Step => ({ after, by: 'operate', event, id });
-const GO_LIVE: LiveCommand = { k: 'goLive', playlistId: 'pl' };
+const GO_LIVE: LiveCommand = { k: 'goLive', planId: 'pl' };
 const at = (off = 33) => Date.now() + off;
 /** The command with its time taken when it is sent. */
 const timed = (after: number, make: (now: number) => LiveCommand, base: { t: number }, off = 33): Step => {

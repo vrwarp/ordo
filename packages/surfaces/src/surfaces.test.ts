@@ -648,7 +648,7 @@ describe('keyFace', () => {
 });
 
 describe('dialActions', () => {
-  it('maps Plus dials to master gain, playlist scroll and slides', () => {
+  it('maps Plus dials to master gain, plan scroll and slides', () => {
     expect(dialActions(0, 2)).toEqual([{ id: 'audioMasterUp' }, { id: 'audioMasterUp' }]);
     expect(dialActions(0, -1)).toEqual([{ id: 'audioMasterDown' }]);
     expect(dialActions(1, 1)).toEqual([{ id: 'nextItem' }]);

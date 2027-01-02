@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as schemas from './schemas.ts';
-import { MidiPreset, Playlist, PlaylistItem, type ServicePart, Slide } from './schemas.ts';
-import { validatePlaylist } from './goLive.ts';
-import { planReadiness } from './playlistOps.ts';
+import { MidiPreset, Plan, PlanItem, type ServicePart, Slide } from './schemas.ts';
+import { validatePlan } from './goLive.ts';
+import { planReadiness } from './planOps.ts';
 import { DEFAULT_SERVICE_PARTS, lightSteps, partActions, SERVICE_PART_KINDS, withParts } from './triggers.ts';
 
 const part = (kind: ServicePart['kind'], over: Partial<ServicePart> = {}): ServicePart => ({
@@ -14,7 +14,7 @@ const part = (kind: ServicePart['kind'], over: Partial<ServicePart> = {}): Servi
 const all = { presetId: 'p', stageLookId: 'l', minutes: 20, musicId: 'm' };
 const doing = (kind: ServicePart['kind'], own: object = {}, more: object = {}, items: object[] = []) =>
   partActions(
-    Playlist.parse({
+    Plan.parse({
       id: 'x',
       name: 'X',
       items: [{ id: 'h', kind: 'header', title: 'H', part: { typeId: kind, ...own } }, ...items],
@@ -49,7 +49,7 @@ describe('what a section does', () => {
     expect(doing('before').some((a) => a.do === 'countdown')).toBe(false);
   });
   it('is nothing for a section that is gone', () => {
-    const p = Playlist.parse({
+    const p = Plan.parse({
       id: 'x',
       name: 'X',
       items: [{ id: 'h', kind: 'header', title: 'H', part: { typeId: 'gone' } }],
@@ -73,7 +73,7 @@ describe('what a section does', () => {
     expect(plays([next, loop])).toBe(true);
   });
   it('is put in the copy a service runs from, over what a stored one says', () => {
-    const p = Playlist.parse({
+    const p = Plan.parse({
       id: 'x',
       name: 'X',
       items: [{ id: 'h', kind: 'header', title: 'H', actions: [{ do: 'music' }] }],
@@ -100,7 +100,7 @@ describe('a deck says nothing of the room', () => {
   });
 });
 
-describe('a playlist from before', () => {
+describe('a plan from before', () => {
   const song = { id: 'a', kind: 'presentation', presentationId: 'P' };
   const raw = {
     id: 'x',
@@ -113,16 +113,16 @@ describe('a playlist from before', () => {
   };
   it('opens, saves and goes live, without what was dropped', () => {
     const items = [song, { ...song, id: 'c', stageTimer: { lengthMs: 60_000 } }];
-    expect(Playlist.parse(raw).items).toEqual(items);
-    expect(validatePlaylist(raw)).toMatchObject({ playlist: { items }, problems: [] });
+    expect(Plan.parse(raw).items).toEqual(items);
+    expect(validatePlan(raw)).toMatchObject({ plan: { items }, problems: [] });
   });
   it('one row that does not read does not take the others along', () => {
     const bad = { id: 't', kind: 'trigger', title: 'T', actions: [{ do: 'explode' }] };
-    const { playlist, problems } = validatePlaylist({ ...raw, items: [...raw.items, bad] });
-    expect(playlist.items).toHaveLength(2);
+    const { plan, problems } = validatePlan({ ...raw, items: [...raw.items, bad] });
+    expect(plan.items).toHaveLength(2);
     expect(problems).toHaveLength(1);
     // The trigger of an item is dropped, and the item stays.
-    expect(PlaylistItem.parse({ ...song, trigger: [{ do: 'screen', what: 'black' }] })).toEqual(song);
+    expect(PlanItem.parse({ ...song, trigger: [{ do: 'screen', what: 'black' }] })).toEqual(song);
   });
 });
 
@@ -136,7 +136,7 @@ it('counts scenes on and back', () => {
 });
 
 it('Ready? says what a section lacks', () => {
-  const playlist = {
+  const plan = {
     items: [
       { id: 'h', kind: 'header' as const, title: 'H', part: { typeId: 'before' } },
       {
@@ -154,14 +154,14 @@ it('Ready? says what a section lacks', () => {
     presets: [],
     looks: [],
   };
-  expect(planReadiness(playlist, from).map((f) => [f.itemId, f.what])).toEqual([
+  expect(planReadiness(plan, from).map((f) => [f.itemId, f.what])).toEqual([
     ['h', 'stage_look_gone'],
     ['h', 'no_service_time'],
     ['t', 'preset_gone'],
   ]);
   expect(
     planReadiness(
-      { ...playlist, serviceTime: '10:00' },
+      { ...plan, serviceTime: '10:00' },
       { ...from, looks: [{ id: 'gone' }], presets: [{ id: 'gone' }] },
     ),
   ).toEqual([]);

@@ -714,7 +714,9 @@ const RECORDED = {
   // so its stored pictures are keyed anew; every other chart draws the same pixels.
   // Deck templates (design/50; same pixels, PRERENDER_VERSION unchanged): defaults.ts has the default of a setting,
   // `DEFAULT_NEW_ITEMS`, which no drawing reads.
-  digest: '54067a6f038e93e85a497bc5943879d2553b2d9a67cfb62c99f3daac3da39372',
+  // Faces are read a few at a time (`FACES_AT_ONCE`), and families one by one (`add`, `missed`; same pixels, PRERENDER_VERSION
+  // unchanged): when a face loads, not what is drawn.
+  digest: '31dd738f653328e061aee400a04791a807a2463702f48ba64a82ad97c14319bf',
 };
 
 /** The source without comments and layout. */

@@ -49,7 +49,7 @@ POST /import/document  (423 while live, ≤ 1 GiB, zip + .pptx sniff, stored by 
  light job 'pptx-reimport' ('Re-import from PowerPoint', reimport.ts): steps 1-5 again (buildNative), merged
      into the stored presentation, one revision, then 'pptx-lo' as above; 'Make editable' on a legacy page  [M4 F]
      or a native import's LibreOffice page (`pageBoxes`: a page again gets its text boxes)                    [1b]
- goLive ─► resolvePlaylist: bundled and script-fallback fonts, CJK faces by text scan [E]; > 12 MiB warning [F];
+ goLive ─► resolvePlan: bundled and script-fallback fonts, CJK faces by text scan [E]; > 12 MiB warning [F];
            the geometry files the slides draw in the manifest and `geoms` (the bundle's `files`)             [M6 r2]
  operator: ImportTab and import card [H]; previewSlice and the adopt check [F]; MediaTab and gated text [G]
 ```
@@ -109,7 +109,7 @@ Contracts already in place (the scaffold):
   `clampPptx` keeps what drawers read, `clampTransition`). `size.ts`: `SIZE_BUDGETS`, `jsonBytes`,
   `slideBytes`, `presentationBytes`, `resolvedBytes`, `planImportSizes`. `PptxRenderer` is not widened:
   "native" exists only as a route field and in the payload; native imports set `source.native`.
-  `Font.scope`/`embed` are M8 (they need `resolvePlaylist` and the resolver to honour the scope in the same
+  `Font.scope`/`embed` are M8 (they need `resolvePlan` and the resolver to honour the scope in the same
   change).
 - `@ordo/pptx-scene`: `convertDeck(src, { range, pictureSize, newId, mediaId, extendBackgrounds, crop })`
   → `ConvertResult` (`EmitResult` + `frame`, `sections` by `SlideRef.index`, `listed`: every slide of the deck);
@@ -337,7 +337,7 @@ scan, additive).
   so LibreOffice's art uses the same metrics. (Since sub-wave 1c it also installs `fonts-noto-cjk`'s Sans
   collections, for LibreOffice and rule H's measuring only: never registered, see "Korean and other scripts' cells".)
 - Inter and the script fallbacks go to every output through the output-config fonts (`outputConfig` in
-  `hub.ts`/`libproc.ts`), whatever the playlist; CJK faces only when `textScripts` finds Han, Kana or Hangul.
+  `hub.ts`/`libproc.ts`), whatever the plan; CJK faces only when `textScripts` finds Han, Kana or Hangul.
 - Google Fonts: `parseFontCss` keeps every `unicode-range` subset; each subset is a Font row with
   `unicodeRange` (one family, weight and style no longer collide). The drawers pass it to `FontFace`
   (M2's resolver: a one-line additive change where faces are registered).
@@ -366,7 +366,7 @@ library snapshot size in hub health.
 - The importer's checks: B calls `planImportSizes` and `slideBytes`; F owns their definitions, any change
   to the compact-slide estimate, and the tests below.
 - Tests: a 4,000-slide synthetic deck stays within 8 MiB (the tail minimal, logged); preview of the largest
-  slide's section < 1 MiB; a 13 MiB resolved playlist gets the warning and the operator refuses adopt; a year
+  slide's section < 1 MiB; a 13 MiB resolved plan gets the warning and the operator refuses adopt; a year
   of weekly 17-slide decks keeps the library snapshot under 6 MB.
 - Built: `planImportSizes(sizes, compact, reserve = IMPORT_RESERVE_BYTES)` (256 KiB kept for the presentation's
   own fields and `source.log`; returns `reasons`, `tail`, `tailFrom`, `oversized`, `fits` besides `compact` and
@@ -649,8 +649,8 @@ slide as this job stores it. The job (`geoms.ts`):
   The store keeps a file while a stored presentation names it (`fileReferenced` scans presentations' JSON),
   and backups list it with every file row.
 - **goLive**: the library's bundle carries the files the presentations name (`libproc.ts` `geomRefsIn`,
-  `GoLiveBundle.files`, `GoLiveInputs.file`); `resolvePlaylist` puts them in the manifest (outputs cache them
-  with the pictures) and in `ResolvedPlaylist.geoms` (the live process serves them while the library is down,
+  `GoLiveBundle.files`, `GoLiveInputs.file`); `resolvePlan` puts them in the manifest (outputs cache them
+  with the pictures) and in `ResolvedPlan.geoms` (the live process serves them while the library is down,
   `liveFiles`), and notes a slide whose file the library lacks (`degraded`: drawn as plain shapes).
 - Tests: `apps/hub/test/pptx-geoms.test.ts` (naming, renaming, storing once, a deck with three outlines on two
   slides through the real job: one file each, the slides native and under 16 KB, the manifest and the live

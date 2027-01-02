@@ -12,13 +12,13 @@ can open what.
 
 ## The people in these journeys
 
-| Who                   | Who they are                                                       |
-| --------------------- | ------------------------------------------------------------------ |
-| **Maria**, speaker    | Has Decks. Starts something new now and then                       |
-| **Ben**, team manager | Has Decks, prepares playlists in Booth, looks after the team Youth |
-| **Omar**, helper      | Has Decks. Helps for a season                                      |
-| **Cleo**, new         | Not in Ordo yet                                                    |
-| **Ruth**, admin       | Invites people and decides what they may open. Not in most teams   |
+| Who                   | Who they are                                                     |
+| --------------------- | ---------------------------------------------------------------- |
+| **Maria**, speaker    | Has Decks. Starts something new now and then                     |
+| **Ben**, team manager | Has Decks, prepares plans in Booth, looks after the team Youth   |
+| **Omar**, helper      | Has Decks. Helps for a season                                    |
+| **Cleo**, new         | Not in Ordo yet                                                  |
+| **Ruth**, admin       | Invites people and decides what they may open. Not in most teams |
 
 ## The journeys
 
@@ -105,7 +105,7 @@ team without knowing.
 
 ### T11. The deck I need is only with the team
 
-Ben prepares Sunday's playlist in Booth. "Your decks" lists Omar's deck, which the team can view and Booth does not have: "Ask
+Ben prepares Sunday's plan in Booth. "Your decks" lists Omar's deck, which the team can view and Booth does not have: "Ask
 Omar to share it with Booth". **Done when** he knows why it is missing and whom to ask. If the team can edit the deck, he shares
 it himself ([prd/13](13-sharing.md), S2); that comes from the deck's share and not from managing the team.
 

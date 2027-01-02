@@ -12,10 +12,10 @@ test.describe('iPad presentation support for Booth and Decks', () => {
     const port = portOf('ipad-present', tabletSlot());
     const { hub, api, url } = await startHub(port);
     try {
-      // Seed a song, a playlist containing it, and ensure both an audience output and a stage monitor are enabled.
+      // Seed a song, a plan containing it, and ensure both an audience output and a stage monitor are enabled.
       const song = await json<{ id: string }>(api.post('import/songselect', { data: { text: SONG } }));
-      const playlist = await json<{ id: string }>(
-        api.post('playlists', {
+      const plan = await json<{ id: string }>(
+        api.post('plans', {
           data: {
             name: 'Sunday Morning',
             items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }],
@@ -36,11 +36,11 @@ test.describe('iPad presentation support for Booth and Decks', () => {
       await signInByTapping(page, url, PIN);
       await expect(page.getByRole('link', { name: 'Live' })).toHaveCount(0);
 
-      // 2. Open the playlist: verify "Go live from the booth computer" + "Use this device as a booth" button.
-      await page.goto(`${url}#/playlists/${playlist.id}`);
+      // 2. Open the plan: verify "Go live from the booth computer" + "Use this device as a booth" button.
+      await page.goto(`${url}#/plans/${plan.id}`);
       await expect(page.locator('[data-go-live-note]')).toBeVisible({ timeout: 15_000 });
       await expect(page.locator('[data-opt-in-booth]')).toBeVisible();
-      await shot(page, 'booth-playlist-optin');
+      await shot(page, 'booth-plan-optin');
 
       // 3. Go to Settings -> General: verify "This device" section and toggle "Use this device as a booth" ON.
       await page.goto(`${url}#/settings/general`);

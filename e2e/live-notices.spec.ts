@@ -34,7 +34,7 @@ test('a notice on the Live page covers no button, slide or field, with a mouse a
     const api = await hubApi(PORT);
     const song = await apiJson<{ id: string }>(api, 'import/songselect', { post: { text: WORDS } });
     const items = [{ id: 'i1', kind: 'presentation', presentationId: song.id }];
-    await apiJson(api, 'playlists', { post: { name: 'Placeholder', items } });
+    await apiJson(api, 'plans', { post: { name: 'Placeholder', items } });
     let first = true;
     for (const [hasTouch, width, height] of [
       [false, 1440, 900],
@@ -49,8 +49,8 @@ test('a notice on the Live page covers no button, slide or field, with a mouse a
         location.hash = '#/live';
       });
       if (first) {
-        await page.getByRole('button', { name: 'Go live with this playlist' }).click();
-        await expect(page.getByText('This playlist is live')).toBeVisible();
+        await page.getByRole('button', { name: 'Go live with this plan' }).click();
+        await expect(page.getByText('This plan is live')).toBeVisible();
         await page.locator('.op .thumb').first().dblclick();
         await expect(page.locator('.op .thumb.live')).toHaveCount(1);
       }

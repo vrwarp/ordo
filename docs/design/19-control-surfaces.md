@@ -53,10 +53,10 @@ are not blocked.
 
 0.16.0 (`HOTKEYS_ON`, off in 0.16.0): a ProPresenter slide or section hotkey kept by the import (`Slide.hotKey`,
 `Section.hotKey`) acts during a service through the driver's fallback hook: a combo the key map has wins; a key inside an
-input or a dialog never reaches it; a combo the editor uses is not a usable hotkey (`usableHotKey`). Playlist headers
-(0.16.0 `PLAYLIST_HEADERS_ON`) are not items for any surface: "skip next item" passes over them and "go to item n"
+input or a dialog never reaches it; a combo the editor uses is not a usable hotkey (`usableHotKey`). Plan headers
+(0.16.0 `PLAN_HEADERS_ON`) are not items for any surface: "skip next item" passes over them and "go to item n"
 counts only items that are not headers, so a key, a Stream Deck button or a MIDI note bound to item 3 shows the same item
-with or without headers in the playlist.
+with or without headers in the plan.
 
 ## Stream Deck driver (WebHID)
 
@@ -65,11 +65,11 @@ with or without headers in the playlist.
   granted devices are reopened automatically on later loads via `navigator.hid.getDevices()`.
 - Pages: `{ name, keys: { [index]: { action, label, color } } }` in settings, with
   built-in defaults per model (key count differs) until one is changed; "Use the built-in pages" goes back. Dials on the Plus map to master gain
-  and playlist scroll; its touch strip shows the live cue label.
+  and plan scroll; its touch strip shows the live cue label.
 - Rendering: key images are drawn in a worker with `OffscreenCanvas` (label text, icon,
   state color) and sent as JPEG; redrawn on live state changes affecting that key.
   Section keys show the live section highlighted; next-items keys show the upcoming
-  playlist items.
+  plan items.
 - Disconnection: `navigator.hid.ondisconnect`; reconnect on `onconnect`, redraw.
 
 ## MIDI driver (Web MIDI)
@@ -91,8 +91,8 @@ with or without headers in the playlist.
 - Ready-made mappings ("Replace mappings with…", asks first when there are mappings): foot pedal (notes 60/62 for `next`/`prev`), ProPresenter 7 standard layout, and ChamSys QuickQ 20 playback 1 (`QUICKQ_MIDI_MAPPINGS`, Channel 1: Go `72`, Pause `84`, Release `noteOff` `60`, Go to Cue `48` with velocity as slide arg).
 - Default output (`SurfaceSettings.midiDefaultOutput`): optional output device name used by `MidiDriver.send` and slide cues when a cue leaves `deviceName` empty (falls back to all connected outputs when unset).
 - ChamSys QuickQ 20 codec (`packages/surfaces/src/quickq.ts`): lossless encoder/decoder/formatter/validator for QuickQ 20 Channel 1 MIDI notes (Playbacks 1–10: `48–57` Go to Cue with velocity 1–127, `60–69` Note On Activate with velocity 1–127 / Note Off Release, `72–81` Go, `84–93` Pause/Back). Surfaced in the MIDI cue editor (QuickQ 20 / Any MIDI + `delayMs`), live/editor thumbnail tooltips, and the closed section "ChamSys QuickQ 20" of Settings → MIDI (its notes, test buttons and two lighting presets to start with).
-- Lighting presets (`SurfaceSettings.midiPresets`): up to 64 venue-level presets (`{ id, name, color?, cues: MidiCue[] }`, 1–8 cues per preset, so the last one cannot be removed, optional swatch color; deleting one that sections, playlists or keys use names them first, plus `QUICKQ_STARTER_MIDI_PRESETS`). Snapshotted onto `ResolvedPlaylist.midiPresets` at `goLive` so live playback stays consistent with the prepared service; live manual overrides read the current `settings.surfaces.midiPresets`.
-- **When lights are sent** is said by the playlist alone (design/47): by a section, a custom trigger or an item as it starts. No slide, song or
+- Lighting presets (`SurfaceSettings.midiPresets`): up to 64 venue-level presets (`{ id, name, color?, cues: MidiCue[] }`, 1–8 cues per preset, so the last one cannot be removed, optional swatch color; deleting one that sections, plans or keys use names them first, plus `QUICKQ_STARTER_MIDI_PRESETS`). Snapshotted onto `ResolvedPlan.midiPresets` at `goLive` so live playback stays consistent with the prepared service; live manual overrides read the current `settings.surfaces.midiPresets`.
+- **When lights are sent** is said by the plan alone (design/47): by a section, a custom trigger or an item as it starts. No slide, song or
   file has lights. The live state counts what ran (`LiveState.ran`), and `TriggerLights` (`apps/operator/src/lib/midiOut.ts`) sends each run once:
   - A preset with `step` ("It calls: the next scene") is sent once for each section and not again on the way back. **Lights** in Live says when that
     leaves the desk ahead of or behind what is live, with a button for each way.

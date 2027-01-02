@@ -128,10 +128,10 @@ test('shadows past the effect budget and the soft edge are drawn on the Audience
         sections: [{ id: 'sec', label: 'Effects', short: 'E', slides: [effectsSlide()] }],
       },
     });
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'Effects', items: [{ id: 'deck', kind: 'presentation', presentationId: p.id }] },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const byHost = (n: number) => outs.find((o) => o.hostIndex === n && o.kind !== 'stage')!;
     const hd = await roleWindow(context, port, byHost(1), { width: 1920, height: 1080 }, 'renderer=webgpu');
@@ -197,10 +197,10 @@ test('hostile lone line art is drawn on the Audience screens, as the harness dra
     type Presentation = { id: string; sections: { slides: { pptx?: { class: string } }[] }[] };
     const p = await apiJson<Presentation>(a, `presentations/${job.result!.presentationId}`);
     expect(p.sections.flatMap((s) => s.slides).map((s) => s.pptx?.class)).toEqual(['native']);
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'Chain', items: [{ id: 'deck', kind: 'presentation', presentationId: p.id }] },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const byHost = (n: number) => outs.find((o) => o.hostIndex === n && o.kind !== 'stage')!;
     const hd = await roleWindow(context, port, byHost(1), { width: 1920, height: 1080 }, 'renderer=webgpu');
@@ -273,10 +273,10 @@ test('a picture reflection and inner shadow from PowerPoint are drawn on the Aud
     // Stored as the converter writes it (PICTURE_FX_ON): the reflection and the inner shadow.
     expect(img.reflection?.endPos).toBeCloseTo(0.35, 3);
     expect(img.innerShadow?.dy).toBeGreaterThan(0);
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'Picture fx', items: [{ id: 'deck', kind: 'presentation', presentationId: p.id }] },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
     const w = await roleWindow(context, port, audience, { width: 1920, height: 1080 }, 'renderer=2d');
@@ -343,10 +343,10 @@ test('a picture outer shadow and soft edge from PowerPoint are drawn on the Audi
     expect(img.shadow?.dx).toBeCloseTo(24 * Math.SQRT1_2, 1);
     expect(img.shadow?.dy).toBeCloseTo(24 * Math.SQRT1_2, 1);
     expect(img.softEdge).toBeCloseTo(24, 1);
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'Picture shadow', items: [{ id: 'deck', kind: 'presentation', presentationId: p.id }] },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
     const w = await roleWindow(context, port, audience, { width: 1920, height: 1080 }, 'renderer=2d');

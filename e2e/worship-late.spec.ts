@@ -70,7 +70,7 @@ const anon = async (browser: Browser, size = IPAD) => {
 const goLive = async (page: Page, plan: string, title: string) => {
   await live(page, plan);
   // With several rooms it says in which.
-  await page.getByRole('button', { name: /^Go live (with this playlist|in )/ }).click();
+  await page.getByRole('button', { name: /^Go live (with this plan|in )/ }).click();
   await expect(strip(page)).toBeVisible({ timeout: 30_000 });
   await first(page, title);
 };
@@ -196,7 +196,7 @@ test('A PIN sign-in ends while ordo stays open: it says so, and one button leads
       ['Sunday', 0],
       ['Next week', 7],
     ] as const)
-      await w.ask(p, 'POST', 'playlists', {
+      await w.ask(p, 'POST', 'plans', {
         name,
         serviceDate: dayOf(days),
         items: songs.map((id) => ({ id: someId(), kind: 'presentation', presentationId: id })),

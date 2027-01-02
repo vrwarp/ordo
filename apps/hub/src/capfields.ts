@@ -1,6 +1,6 @@
 /**
  * Per-field caps on whole-document saves (design/28 §3.2 "Refused for `light`, per field"; §10 items 6 and 11).
- * A presentation or playlist save sends the whole document, so the hub compares a capped session's body with
+ * A presentation or plan save sends the whole document, so the hub compares a capped session's body with
  * the stored one, by slide id and by item id, and refuses (403 `cap` naming the field) a change to what a phone
  * may never change: a slide's sound and its auto-advance time (playback, as a plan
  * item's), its PowerPoint data and the presentation's source (a phone can never set `pptx.pending` and queue a
@@ -8,7 +8,7 @@
  * Pure; O(size of the body), which the schemas already bound.
  */
 import { isDeepStrictEqual } from 'node:util';
-import type { Media, Playlist, PlaylistItem, Presentation, Slide } from '@ordo/domain';
+import type { Media, Plan, PlanItem, Presentation, Slide } from '@ordo/domain';
 import { pictureCount } from '@ordo/domain/manyPictures.ts';
 import { PICTURE_COUNTS } from '@ordo/domain/prerender.ts';
 import { HttpError } from './errors.ts';
@@ -132,7 +132,7 @@ function picturesRecord(old: Slide | undefined, s: Slide): boolean {
   return plain(old?.prerender) && plain(s.prerender) && (many(old) || many(s));
 }
 
-type Item = PlaylistItem;
+type Item = PlanItem;
 
 /**
  * What of a loop a phone leaves as it is (design/37 §5): all but its name, whether it is skipped, the order of its
@@ -189,11 +189,11 @@ function itemRefusal(old: Item | undefined, it: Item): FieldRefusal | undefined 
 }
 
 /**
- * Why a capped save of a playlist is refused, or undefined: per item id, a presentation item keeps its
+ * Why a capped save of a plan is refused, or undefined: per item id, a presentation item keeps its
  * `audioMediaId`, `countdownTimer`, `stageTimer` and `trigger` (a new one has none), a media item its `loop`,
  * `onEnd`, `audio` and `trigger`; trigger, timer and loop items are not added or removed, and of a loop only what `loopKept` lets change.
  */
-export function playlistRefusal(stored: Playlist | undefined, next: Playlist): FieldRefusal | undefined {
+export function planRefusal(stored: Plan | undefined, next: Plan): FieldRefusal | undefined {
   const before = new Map<string, Item>();
   for (const it of stored?.items ?? []) if (!before.has(it.id)) before.set(it.id, it);
   const ids = new Set<string>();

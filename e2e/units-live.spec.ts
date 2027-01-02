@@ -208,7 +208,7 @@ test('a GO to a slide not prepared, or 50 ms after its arm, flips at once and it
     const artB = await lineArt(a, 2);
     // Cues: 0 words, 1 line art 0, 2 words, 3 line art A, 4-5 words, 6 line art B.
     const more = await textDeck(a, ['Offering', 'Blessing']);
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: {
         name: 'Units live',
         items: [
@@ -221,7 +221,7 @@ test('a GO to a slide not prepared, or 50 ms after its arm, flips at once and it
         ],
       },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
     const w = await roleWindow(
@@ -294,8 +294,8 @@ test('after Go live the units of the next three cues are made before they are ar
     ];
     for (let v = 3; v <= 6; v++)
       items.push({ id: `a${v}`, kind: 'presentation', presentationId: await lineArt(a, v) });
-    const pl = await apiJson<{ id: string }>(a, 'playlists', { post: { name: 'Warm', items } });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    const pl = await apiJson<{ id: string }>(a, 'plans', { post: { name: 'Warm', items } });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
     const w = await roleWindow(

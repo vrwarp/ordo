@@ -3,8 +3,8 @@ import {
   MUSIC_PLAYLISTS_MAX,
   MUSIC_SONGS_MAX,
   type MusicPlaylist,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   type Presentation,
   same,
   type Slide,
@@ -117,23 +117,23 @@ export const showsNothing = (p: Presentation | undefined): boolean => {
 };
 
 /**
- * What of an imported playlist would be the Pre-service and the Post-service loop. ProPresenter starts music from a slide
+ * What of an imported plan would be the Pre-service and the Post-service loop. ProPresenter starts music from a slide
  * and lets it run until another slide clears the audio; the loop is the decks, videos and pictures that follow the start, up
  * to the first song, header or empty slide.
  */
 export function loopOffers(
-  pl: Playlist,
+  pl: Plan,
   presentation: (id: string) => Presentation | undefined,
   use: MusicSlides,
-): Omit<Pro7LoopOffer, 'playlistId'>[] {
-  const idOf = (it: PlaylistItem | undefined) => (it?.kind === 'presentation' ? it.presentationId : '');
-  const isSong = (it: PlaylistItem) => presentation(idOf(it))?.kind === 'song';
-  const out: Omit<Pro7LoopOffer, 'playlistId'>[] = [];
+): Omit<Pro7LoopOffer, 'planId'>[] {
+  const idOf = (it: PlanItem | undefined) => (it?.kind === 'presentation' ? it.presentationId : '');
+  const isSong = (it: PlanItem) => presentation(idOf(it))?.kind === 'song';
+  const out: Omit<Pro7LoopOffer, 'planId'>[] = [];
   pl.items.forEach((first, start) => {
     const music = use.plays.get(idOf(first));
     if (!music || isSong(first)) return;
     let end = start + 1;
-    const stops = (it: PlaylistItem) => use.clears.has(idOf(it)) || use.plays.has(idOf(it));
+    const stops = (it: PlanItem) => use.clears.has(idOf(it)) || use.plays.has(idOf(it));
     while (end < pl.items.length && !stops(pl.items[end]!)) end++;
     const countdownTo = use.countdowns.get(idOf(first));
     const [songBefore, songAfter] = [
@@ -145,7 +145,7 @@ export function loopOffers(
     const part =
       songAfter || (!songBefore && (end < pl.items.length || countdownTo !== undefined)) ? 'before' : 'after';
     const trigger = showsNothing(presentation(idOf(first)));
-    const take: PlaylistItem[] = trigger ? [] : [first];
+    const take: PlanItem[] = trigger ? [] : [first];
     let i = start + 1;
     for (; i < end; i++) {
       const it = pl.items[i]!;
@@ -161,7 +161,7 @@ export function loopOffers(
       drop: trigger ? [first.id] : [],
       music: { ...(music.uuid ? { id: musicIdOf(music.uuid) } : {}), name: music.name },
       ...(countdownTo && part === 'before' ? { countdownTo } : {}),
-      // Something is between the loop and what stops the music. The end of the playlist stops nothing.
+      // Something is between the loop and what stops the music. The end of the plan stops nothing.
       ...(end < pl.items.length && pl.items.slice(i, end).some((it) => it.kind !== 'header')
         ? { carries: true as const }
         : {}),

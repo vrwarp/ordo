@@ -1,16 +1,16 @@
 import { decodeAs, type Msg, PRO7_PROTO_VERSION } from '../proto.ts';
 import { basename, dirname, MEDIA_EXT, pro7UrlPaths } from './paths.ts';
 import { isPro7AudioFile, type Pro7Music, type Pro7MusicUse, readPro7Music } from '../pro7-music.ts';
-import type { Pro7ImportOptions, Pro7ImportResult, Pro7PlaylistFolder } from './types.ts';
+import type { Pro7ImportOptions, Pro7ImportResult, Pro7PlanFolder } from './types.ts';
 import type { ImportLogEntry } from '../pro7-context.ts';
 import { MediaResolver } from './media.ts';
-import type { Playlist, Presentation } from '@ordo/domain';
+import type { Plan, Presentation } from '@ordo/domain';
 import { collectPlaylists, type PresRef } from './playlists.ts';
 import { FontUsage } from '../font-usage.ts';
 import { type Pro7MacroUse, type Pro7MidiUse, type Pro7TimerUse, readPro7Config } from '../pro7-config.ts';
 import { pro7PresentationId, uuidOf } from './ids.ts';
 import { mapPresentation } from './presentation.ts';
-import { PLAYLIST_HEADERS_ON, PRO7_KEEP_ON } from '@ordo/domain/serviceOrder.ts';
+import { PLAN_HEADERS_ON, PRO7_KEEP_ON } from '@ordo/domain/serviceOrder.ts';
 
 function looksLikePresentation(doc: Msg): boolean {
   return Array.isArray(doc.cues) || Array.isArray(doc.cueGroups) || typeof doc.name === 'string';
@@ -47,7 +47,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
   const paths = [...files.keys()].sort();
 
   for (const path of paths) {
-    if (phase === 'playlists' || !/\.pro$/i.test(path)) continue;
+    if (phase === 'plans' || !/\.pro$/i.test(path)) continue;
     const item = basename(path);
     try {
       const doc = decodeAs('rv.data.Presentation', files.get(path)!);
@@ -115,9 +115,9 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
     }
   }
 
-  const playlists: Playlist[] = [];
+  const plans: Plan[] = [];
   const playlistIds = new Map<string, number>();
-  const folders = new Map<string, Pro7PlaylistFolder>();
+  const folders = new Map<string, Pro7PlanFolder>();
   for (const path of paths) {
     if (phase === 'documents' || !isPlaylistCandidate(path)) continue;
     const item = basename(path) === 'data' ? basename(path.replace(/\/data$/, '')) : basename(path);
@@ -148,7 +148,7 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
       log.push({ level: 'info', item, message: 'skipped media bin document' });
       continue;
     }
-    const before = playlists.length;
+    const before = plans.length;
     const named = new Set<string>();
     try {
       collectPlaylists(doc.rootNode as Msg, [], {
@@ -158,16 +158,16 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
         log,
         media,
         refs,
-        out: playlists,
+        out: plans,
         folders,
         ids: playlistIds,
-        headers: (opts.keep ?? PRO7_KEEP_ON) && (opts.headers ?? PLAYLIST_HEADERS_ON),
+        headers: (opts.keep ?? PRO7_KEEP_ON) && (opts.headers ?? PLAN_HEADERS_ON),
       });
     } catch (e) {
       log.push({ level: 'error', item, message: `playlist could not be read: ${(e as Error).message}` });
     }
     logUnplaced(path, item, refs, named, log);
-    log.push({ level: 'info', item, message: `imported ${playlists.length - before} playlist(s)` });
+    log.push({ level: 'info', item, message: `imported ${plans.length - before} playlist(s)` });
   }
 
   const config = phase !== 'documents' ? readPro7Config(files, log) : undefined;
@@ -182,8 +182,8 @@ export function importPro7(files: Map<string, Uint8Array>, opts: Pro7ImportOptio
   }
   return {
     presentations,
-    playlists,
-    playlistFolders: [...folders.values()],
+    plans,
+    planFolders: [...folders.values()],
     media: [...usedMedia].map(([key, path]) => ({ key, path, background: backgrounds.has(key) })),
     log,
     protoVersion: PRO7_PROTO_VERSION,

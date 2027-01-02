@@ -48,7 +48,7 @@ By the owner, 2027-01-01:
   - A copy of the deck keeps it. A template made from the deck, and a deck file, do not have it.
   - The template may be gone. Then the record means nothing, and the deck is as it was.
 - **A template is in no deck list**: not in My decks, Everyone, a team's page or the search for decks, and not in what Booth offers for a
-  playlist. It is in the trash like any deck.
+  plan. It is in the trash like any deck.
 
 ## 4. What people see
 

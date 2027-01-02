@@ -1,5 +1,5 @@
 import { api, ApiFailure, appHeaders } from '@ordo/client';
-import type { Font, Media, Playlist, PlaylistItem, Presentation } from '@ordo/domain';
+import type { Font, Media, Plan, PlanItem, Presentation } from '@ordo/domain';
 import { API_PREFIX, HEADER_CHANGE, HEADER_ROOM, type ServiceFixesRes } from '@ordo/protocol';
 import { same } from '../lib/jsonEqual.ts';
 import type { Clash } from './clash.ts';
@@ -16,7 +16,7 @@ import {
 
 /*
  * What waits goes to the hub (design/42 §5) while no service runs here: media with their files, then decks and songs with
- * theirs, playlists, and what was fixed in a service, so that nothing names what the hub does not have yet. Each keeps its
+ * theirs, plans, and what was fixed in a service, so that nothing names what the hub does not have yet. Each keeps its
  * place in the list until the hub has said that it has it, so what is cut off is sent again, and the hub takes it once.
  */
 
@@ -29,8 +29,8 @@ export type SendDeps = {
   toast(text: string, kind: 'warn' | 'error'): void;
   /** A file of this computer. */
   file(hash: string): Promise<Blob | undefined>;
-  /** What people call an item of a playlist. */
-  row(it: PlaylistItem): string;
+  /** What people call an item of a plan. */
+  row(it: PlanItem): string;
   /** The hub has it now, as this: the copy here is told before the change leaves the top of it. */
   took(s: SavedHere): void;
 };
@@ -44,7 +44,7 @@ const never = (e: unknown): boolean => [400, 403, 413, 415, 422].includes(status
 /** Not sent now: no answer, or a service began. It keeps its place. */
 class Stopped extends Error {}
 
-const ORDER = { media: 0, font: 0, presentation: 1, playlist: 2 } as const;
+const ORDER = { media: 0, font: 0, presentation: 1, plan: 2 } as const;
 const rank = (w: Waiting): number =>
   isSave(w) ? (w.what === 'font' && w.entity.scope ? 5 : ORDER[w.what]) : w.kind === 'record' ? 3 : 4;
 
@@ -120,7 +120,7 @@ const settle = (
 ): Promise<void> =>
   d.list.update((l) => l.map((w) => (w.id === id ? ({ ...w, ...done, at: d.now() } as Waiting) : w)));
 
-// ---- one deck, playlist or media item
+// ---- one deck, plan or media item
 
 async function sendSave(d: SendDeps, w: SaveChange): Promise<void> {
   if (isFont(w)) return sendFont(d, w);
@@ -163,8 +163,8 @@ async function sendSave(d: SendDeps, w: SaveChange): Promise<void> {
   );
 }
 
-type Any = Presentation | Playlist | Media;
-type Doc = Extract<SaveChange, { what: 'presentation' | 'playlist' | 'media' }>;
+type Any = Presentation | Plan | Media;
+type Doc = Extract<SaveChange, { what: 'presentation' | 'plan' | 'media' }>;
 type OwnFont = Extract<SaveChange, { what: 'font' }>;
 const isFont = (w: SaveChange): w is OwnFont => w.what === 'font';
 const isDoc = (w: SaveChange): w is Doc => !isFont(w);
@@ -221,7 +221,7 @@ async function sendAfterGiven(d: SendDeps, w: Doc): Promise<Sent> {
 const MAX_MERGES = 5;
 
 async function sendEntity(d: SendDeps, w: Doc): Promise<Sent> {
-  const at = w.what === 'presentation' ? '/presentations' : '/playlists';
+  const at = w.what === 'presentation' ? '/presentations' : '/plans';
   const { id } = w.entity;
   if (w.what === 'presentation') await sendFiles(d, w);
   const headers = { [HEADER_CHANGE]: w.id };

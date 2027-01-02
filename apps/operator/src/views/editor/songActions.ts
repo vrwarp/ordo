@@ -19,7 +19,7 @@ import { reflowSong, serviceHiddenSlides, setTranslationBox, showAllLines, split
  */
 export function splitRevealAction(slideId: string, objectId?: string): boolean {
   const q = useEditor.getState().draft;
-  if (q && serviceHiddenSlides(useLibrary.getState().data.playlists, q.id).has(slideId)) {
+  if (q && serviceHiddenSlides(useLibrary.getState().data.plans, q.id).has(slideId)) {
     toast(
       'Not split: a service hides this slide, and its new steps would show there. Show it in that service first.',
       'warn',
@@ -55,7 +55,7 @@ export function reflowAction(n: number): number {
   let skipped = 0;
   change((q) => {
     // The sections whose slides a service hides stay as they are (their per-service hiddenSlides keep naming them).
-    const r = reflowSong(q, n, { kept: serviceHiddenSlides(useLibrary.getState().data.playlists, q.id) });
+    const r = reflowSong(q, n, { kept: serviceHiddenSlides(useLibrary.getState().data.plans, q.id) });
     skipped = r.skipped;
     return r.p;
   });

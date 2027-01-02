@@ -14,7 +14,7 @@ import {
   localDigest,
   type Media,
   type Presentation,
-  resolvePlaylist,
+  resolvePlan,
   type Slide,
   slideContent,
 } from '@ordo/domain';
@@ -393,9 +393,9 @@ describe('pptx-native: clips play in place', () => {
     expect(t!.durationMs).toBeLessThan(1700);
     expect(b!.state).toBe('failed');
     expect(bgm!.state).toBe('ready');
-    const r = resolvePlaylist(
+    const r = resolvePlan(
       {
-        playlist: {
+        plan: {
           id: 'pl',
           rev: 1,
           name: 'Sunday',
@@ -647,9 +647,9 @@ describe('pptx-native: clips the bytes or the deck could mislead (review)', () =
     expect(a1).toMatchObject({ kind: 'audio', state: 'ready' });
     expect(a2).toMatchObject({ state: 'ready' });
     // The cue plays them as the slide's sound.
-    const resolved = resolvePlaylist(
+    const resolved = resolvePlan(
       {
-        playlist: {
+        plan: {
           id: 'pl',
           rev: 1,
           name: 'Sunday',

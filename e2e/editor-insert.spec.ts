@@ -262,10 +262,10 @@ test('the island inserts from its galleries, the palette inserts text, and the l
   const at = ((await objects(page))[1] as { radius?: number }).radius ?? 0;
   // Go live with this presentation while the pointer is still down.
   const a = await hubApi(PORT);
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: { name: 'Sunday', items: [{ id: 'it', kind: 'presentation', presentationId: p.id }] },
   });
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
   await expect(page.locator('[data-live-banner]').first()).toBeVisible({ timeout: 15_000 });
   await page.mouse.move(sb.x + sb.width * 0.9, sb.y + sb.height / 2, { steps: 6 });
   await page.mouse.up();
@@ -353,7 +353,7 @@ test('a QR code: what it says of a link, another link later, and read off the li
 
   // On air.
   await save(page);
-  const list = await apiJson<{ id: string }>(a, 'playlists', {
+  const list = await apiJson<{ id: string }>(a, 'plans', {
     post: { name: 'Sunday', items: [{ id: 'i', kind: 'presentation', presentationId: p.id }] },
   });
   const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
@@ -370,7 +370,7 @@ test('a QR code: what it says of a link, another link later, and read off the li
   // The test before this one leaves its service on.
   const { state } = await apiJson<{ state: { mode: string } }>(a, 'live');
   if (state.mode === 'live') await liveEvent(a, { k: 'endService', at: Date.now() });
-  await liveEvent(a, { k: 'goLive', playlistId: list.id });
+  await liveEvent(a, { k: 'goLive', planId: list.id });
   await liveEvent(a, { k: 'go', cueIndex: 0, at: Date.now() });
   await expect.poll(onScreen, { timeout: 30_000 }).toBe('https://church.example.org/give');
   await liveEvent(a, { k: 'endService', at: Date.now() });
@@ -391,7 +391,7 @@ test('a QR code: what it says of a link, another link later, and read off the li
   await page.keyboard.press('Control+y');
   await expect.poll(async () => (await code())!.qr).toBe(LONGEST);
   await save(page);
-  await liveEvent(a, { k: 'goLive', playlistId: list.id });
+  await liveEvent(a, { k: 'goLive', planId: list.id });
   await liveEvent(a, { k: 'go', cueIndex: 0, at: Date.now() });
   await expect.poll(onScreen, { timeout: 30_000 }).toBe(LONGEST);
   await liveEvent(a, { k: 'endService', at: Date.now() });

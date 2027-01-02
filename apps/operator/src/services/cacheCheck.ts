@@ -10,7 +10,7 @@ const POLL_MS = 500;
 /**
  * Cache integrity check at Launch (prd/08): once a launch finishes, watch the health of every
  * window that opened until each holds the whole live manifest, or its fill stops moving, or the check
- * times out; then report what is missing. Nothing to check while no playlist is live (an idle manifest is
+ * times out; then report what is missing. Nothing to check while no plan is live (an idle manifest is
  * fonts only) or when nothing opened.
  */
 export function runCacheCheck(now = () => Date.now()): Promise<void> {

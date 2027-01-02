@@ -67,7 +67,7 @@ function record(outcome: 'parsed' | HubReason, name: string, ms?: number, detail
 
 /** Each reason in the volunteer's words (the Diagnostics page, the operator log). */
 export const HUB_REASON_TEXT: Record<HubReason, string> = {
-  live: 'a playlist was live',
+  live: 'a plan was live',
   timeout: 'the browser took too long',
   failed: 'the browser could not read it',
   unavailable: 'this browser cannot parse in the background',
@@ -106,7 +106,7 @@ export type ParseRequest = {
    * ORDO_BROWSER_FONTS under ORDO_EMBEDDED_FONTS); absent: no.
    */
   embeddedFonts?: boolean;
-  /** A playlist is live: the deck goes to the hub without a parse here. */
+  /** A plan is live: the deck goes to the hub without a parse here. */
   live: boolean;
   onProgress?: (pct: number) => void;
   /** Try the clips here too (`ImportIn.clips`); the parse then has no deadline of its own. */

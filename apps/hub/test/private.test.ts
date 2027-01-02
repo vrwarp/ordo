@@ -32,7 +32,7 @@ type Ask = { path?: string; json?: unknown; body?: () => BodyInit; type?: string
 /** What is on the hub besides, for the requests that need something to work on. */
 type Common = {
   song: string;
-  playlist: string;
+  plan: string;
   sunday: string;
   theme: string;
   person: string;
@@ -75,15 +75,15 @@ const ASKS: Record<string, Asks> = {
   'GET /live/summary': nothing,
   'GET /cache/manifest': nothing,
   'POST /live/events': (t, c) => [
-    event({ k: 'goLive', playlistId: c.sunday }),
-    event({ k: 'goLive', playlistId: t.deck }),
+    event({ k: 'goLive', planId: c.sunday }),
+    event({ k: 'goLive', planId: t.deck }),
     event({ k: 'prerender.use', presentationId: t.deck, slideId: 'x' }),
     event({ k: 'slide.editText', presentationId: t.deck, slideId: 'x', objectId: 'x', text: 'x' }),
     event({ k: 'endService', at: Date.now() }),
   ],
   'POST /live/prepare': (t, c) => [
-    { json: { playlistId: c.sunday, saved: Date.now(), seen: 0 } },
-    { json: { playlistId: t.deck } },
+    { json: { planId: c.sunday, saved: Date.now(), seen: 0 } },
+    { json: { planId: t.deck } },
   ],
   'POST /actions': () => [{ json: { id: 'next' } }],
   'GET /health': nothing,
@@ -95,7 +95,7 @@ const ASKS: Record<string, Asks> = {
   'POST /band/files': () => [{ body: file('file', 'x.png', () => Buffer.from('x')) }],
   'POST /band/plan': (t, c) => [
     { json: { plan: t.deck, changes: [] } },
-    { json: { plan: c.playlist, changes: [{ item: t.deck, key: 'A' }] } },
+    { json: { plan: c.plan, changes: [{ item: t.deck, key: 'A' }] } },
   ],
   'GET /band/records': nothing,
   'POST /band/records': (t) => [{ json: { plan: t.deck, record: { played: [], tried: [] } } }],
@@ -280,6 +280,11 @@ const ASKS: Record<string, Asks> = {
   'POST /presentations/:id/prerenders/:key/failed': on((t) => deck(`/prerenders/${t.key}/failed`)(t), {
     json: { reason: 'x' },
   }),
+  'GET /presentations/:id/thumbs/:key': on((t) => deck(`/thumbs/${t.key}`)(t)),
+  'PUT /presentations/:id/thumbs/:key': on((t) => deck(`/thumbs/${t.key}`)(t), {
+    body: () => new Uint8Array(4),
+    type: 'image/jpeg',
+  }),
   'GET /presentations/:id/shares': on(deck('/shares')),
   'PUT /presentations/:id/shares': on(deck('/shares'), { json: { with: { kind: 'booth' }, can: 'edit' } }),
   'PUT /presentations/:id/owner': on(deck('/owner'), { json: { to: null } }),
@@ -302,40 +307,35 @@ const ASKS: Record<string, Asks> = {
     { json: { kind: 'presentation', id: t.deck, about: 'booth', at: '2026-12-25T10:00:00.000Z' } },
     { json: { kind: 'folder', id: t.folder, about: 'folder', at: '2026-12-25T10:00:00.000Z' } },
   ],
-  // ---- playlists and themes ----
-  'GET /playlists': nothing,
-  'GET /playlists/:id': on((t) => `/playlists/${t.deck}`),
-  'GET /playlists/:id/check': (t, c) => [
-    { path: `/playlists/${c.playlist}/check` },
-    { path: `/playlists/${t.deck}/check` },
-  ],
-  'POST /playlists': (t) => [
+  // ---- plans and themes ----
+  'GET /plans': nothing,
+  'GET /plans/:id': on((t) => `/plans/${t.deck}`),
+  'GET /plans/:id/check': (t, c) => [{ path: `/plans/${c.plan}/check` }, { path: `/plans/${t.deck}/check` }],
+  'POST /plans': (t) => [
     { json: { name: 'Empty', items: [] } },
     { json: { name: 'With theirs', items: [item(t.deck)] } },
     { json: { name: 'With a picture', items: [{ id: newId(), kind: 'media', mediaId: t.media }] } },
   ],
-  'PUT /playlists/:id': (t, c) => [
-    { path: `/playlists/${c.playlist}`, json: { id: c.playlist, name: 'x', rev: 1, items: [item(t.deck)] } },
+  'PUT /plans/:id': (t, c) => [
+    { path: `/plans/${c.plan}`, json: { id: c.plan, name: 'x', rev: 1, items: [item(t.deck)] } },
   ],
   'GET /services/:id/left-out': on((t) => `/services/${t.deck}/left-out`),
   // A service that was run before the deck was its owner's alone (pastservices.ts: `seen`).
   'GET /services': nothing,
-  'GET /services/:id': (_, c) => [{ path: `/services/${c.playlist}` }],
-  'POST /services/:id/playlist': (_, c) => [
-    { path: `/services/${c.playlist}/playlist`, json: { asItWas: true } },
-  ],
-  'GET /playlists/:id/revisions': (_, c) => [{ path: `/playlists/${c.playlist}/revisions` }],
-  'GET /playlists/:id/revisions/:rev': (_, c) => [{ path: `/playlists/${c.playlist}/revisions/1` }],
-  'POST /playlists/:id/restore/:rev': (_, c) => [{ path: `/playlists/${c.playlist}/restore/1` }],
-  'POST /playlists/:id/copy': (_, c) => [{ path: `/playlists/${c.playlist}/copy`, json: { name: 'Next' } }],
-  'DELETE /playlists/:id': on((t) => `/playlists/${t.deck}`),
-  'GET /playlist-folders': nothing,
-  'POST /playlist-folders': (t) => [{ json: { name: 'x', parentId: t.folder } }],
-  'PUT /playlist-folders/:id': on((t) => `/playlist-folders/${t.folder}`, { json: { name: 'x' } }),
-  'DELETE /playlist-folders/:id': on((t) => `/playlist-folders/${t.folder}`),
-  'PUT /playlists/:id/folder': (t, c) => [
-    { path: `/playlists/${c.playlist}/folder`, json: { folderId: t.folder } },
-    { path: `/playlists/${t.deck}/folder`, json: { folderId: null } },
+  'GET /services/:id': (_, c) => [{ path: `/services/${c.plan}` }],
+  'POST /services/:id/plan': (_, c) => [{ path: `/services/${c.plan}/plan`, json: { asItWas: true } }],
+  'GET /plans/:id/revisions': (_, c) => [{ path: `/plans/${c.plan}/revisions` }],
+  'GET /plans/:id/revisions/:rev': (_, c) => [{ path: `/plans/${c.plan}/revisions/1` }],
+  'POST /plans/:id/restore/:rev': (_, c) => [{ path: `/plans/${c.plan}/restore/1` }],
+  'POST /plans/:id/copy': (_, c) => [{ path: `/plans/${c.plan}/copy`, json: { name: 'Next' } }],
+  'DELETE /plans/:id': on((t) => `/plans/${t.deck}`),
+  'GET /plan-folders': nothing,
+  'POST /plan-folders': (t) => [{ json: { name: 'x', parentId: t.folder } }],
+  'PUT /plan-folders/:id': on((t) => `/plan-folders/${t.folder}`, { json: { name: 'x' } }),
+  'DELETE /plan-folders/:id': on((t) => `/plan-folders/${t.folder}`),
+  'PUT /plans/:id/folder': (t, c) => [
+    { path: `/plans/${c.plan}/folder`, json: { folderId: t.folder } },
+    { path: `/plans/${t.deck}/folder`, json: { folderId: null } },
   ],
   'GET /themes': nothing,
   'GET /themes/:id': on((t) => `/themes/${t.deck}`),
@@ -431,7 +431,7 @@ const ASKS: Record<string, Asks> = {
         id: 'held-1',
         startedAt: 1,
         endedAt: 2,
-        copy: { playlist: { id: t.deck, name: 'x', items: [] } },
+        copy: { plan: { id: t.deck, name: 'x', items: [] } },
       },
     },
   ],
@@ -445,6 +445,7 @@ const ASKS: Record<string, Asks> = {
   'POST /outputs/:id/token/rotate': on((t) => `/outputs/${t.deck}/token/rotate`),
   'GET /files/:hash': (t) => [t.picture, t.fontFile, t.head, t.page].map((h) => ({ path: `/files/${h}` })),
   'POST /files/kept': () => [{ body: file('file', 'x', () => Buffer.from('not a PowerPoint')) }],
+  'POST /thumbs/missing': (t) => [{ json: { of: [{ id: t.deck, keys: [t.key] }] } }],
   'POST /files/have': (t) => [{ json: { hashes: [t.picture, t.fontFile, t.head, t.page] } }],
   'PUT /files/slide/:hash': (t, c) => [
     { path: `/files/slide/${c.slides.pages.pages[0]!.name}`, json: c.slides.pages.pages[0]!.page },
@@ -466,7 +467,7 @@ const ASKS: Record<string, Asks> = {
   'GET /bench/font/:face': on((t) => `/bench/font/${t.fontFile}`),
   'GET /internal/diag': nothing,
   'GET /internal/context': nothing,
-  'GET /internal/golive/:playlistId': (t, c) => [
+  'GET /internal/golive/:planId': (t, c) => [
     { path: `/internal/golive/${c.sunday}` },
     { path: `/internal/golive/${t.deck}` },
   ],
@@ -493,7 +494,7 @@ const ASKS: Record<string, Asks> = {
     },
   ],
   // Asked of a room's process, with the hub's own secret (liveproc.ts).
-  'POST /internal/save-fixes': (t) => [{ json: { playlistId: t.deck, decks: [t.deck] } }],
+  'POST /internal/save-fixes': (t) => [{ json: { planId: t.deck, decks: [t.deck] } }],
   'POST /internal/seen': (t) => [
     {
       json: {
@@ -533,12 +534,12 @@ for (const [mode, start] of MODES)
       const admin = addPerson(h, { name: 'Dora', booth: 'run', admin: true });
       const grace = await booth.json<{ id: string }>('/presentations', { method: 'POST', json: song() });
       const list = (name: string, items: unknown[]) =>
-        booth.json<{ id: string }>('/playlists', { method: 'POST', json: { name, items } });
+        booth.json<{ id: string }>('/plans', { method: 'POST', json: { name, items } });
       themeJson = { ...lib.themes.list()[0] } as never;
       delete themeJson.rev;
       common = {
         song: grace.id,
-        playlist: (await list('Plan', [item(grace.id)])).id,
+        plan: (await list('Plan', [item(grace.id)])).id,
         sunday: (await list('Sunday', [item(grace.id)])).id,
         theme: lib.themes.list()[0]!.id,
         person: addPerson(h, { name: 'Gustav' }).id,
@@ -776,21 +777,21 @@ for (const [mode, start] of MODES)
       expect((await stored(w.maria)).folderId).toBe(t.folder);
     });
 
-    it('Booth: lists it and takes it into a playlist once it is shared with Booth, and is told when it is no longer', async () => {
+    it('Booth: lists it and takes it into a plan once it is shared with Booth, and is told when it is no longer', async () => {
       const t = w.things;
       const pin = await pinIn(h, 'booth');
       const plan = (id = newId()) => ({ id, name: 'Sunday', items: [item(t.deck)] });
-      expect(await status(pin, '/playlists', 'POST', plan())).toBe(409);
+      expect(await status(pin, '/plans', 'POST', plan())).toBe(409);
       const loop = { id: newId(), kind: 'loop', defaultSlideMs: 8000, entries: [item(t.deck)] };
-      expect(await status(pin, '/playlists', 'POST', { ...plan(), items: [loop] })).toBe(409);
+      expect(await status(pin, '/plans', 'POST', { ...plan(), items: [loop] })).toBe(409);
       await share({ kind: 'booth' }, 'view');
       expect(JSON.stringify(await pin.json('/presentations'))).toContain(t.title);
       expect(await status(pin, `/files/${t.picture}`)).toBe(200);
-      const made = await pin.json<{ id: string; rev: number; items: { id: string }[] }>('/playlists', {
+      const made = await pin.json<{ id: string; rev: number; items: { id: string }[] }>('/plans', {
         method: 'POST',
         json: plan(),
       });
-      const check = `/playlists/${made.id}/check`;
+      const check = `/plans/${made.id}/check`;
       expect(await pin.json(check)).toEqual({ missing: [] });
       await share({ kind: 'booth' }, null);
       expect(await status(pin, `/presentations/${t.deck}`)).toBe(404);
@@ -798,9 +799,7 @@ for (const [mode, start] of MODES)
         missing: [{ itemId: made.items[0]!.id, why: 'not_shared', owner: 'Maria' }],
       });
       // Go live leaves it out, so the plan can still be changed
-      expect(await status(pin, `/playlists/${made.id}`, 'PUT', { ...made, name: 'Sunday morning' })).toBe(
-        200,
-      );
+      expect(await status(pin, `/plans/${made.id}`, 'PUT', { ...made, name: 'Sunday morning' })).toBe(200);
       const file = JSON.stringify(await pin.json('/library/snapshot'));
       expect(file).not.toContain(t.title);
       expect(file).not.toContain(t.picture);
@@ -821,14 +820,14 @@ for (const [mode, start] of MODES)
       };
       const plan = () => ({ id: newId(), name: 'Sunday', items: [loop] });
       await share({ kind: 'booth' }, 'view');
-      const made = await pin.json<{ id: string }>('/playlists', { method: 'POST', json: plan() });
+      const made = await pin.json<{ id: string }>('/plans', { method: 'POST', json: plan() });
       await share({ kind: 'booth' }, null);
-      expect(await pin.json(`/playlists/${made.id}/check`)).toEqual({
+      expect(await pin.json(`/plans/${made.id}/check`)).toEqual({
         missing: [{ itemId: 'e-deck', why: 'not_shared', owner: 'Maria' }],
       });
       const event = (e: object) =>
         pin.fetch('/live/events', { method: 'POST', json: { id: newId(), event: e } });
-      const went = await event({ k: 'goLive', playlistId: made.id });
+      const went = await event({ k: 'goLive', planId: made.id });
       expect(went.status, await went.text()).toBe(200);
       const live = JSON.stringify(await pin.json('/live'));
       expect(live).toContain('e-song');
