@@ -41,7 +41,8 @@ import {
 } from './editorStore.ts';
 import { isTypingTarget, releaseBackingField } from './editorKeys.ts';
 import { TEXT_FIELD_ID } from './fieldSelection.ts';
-import { dragSelection, transformSelection } from './actions.ts';
+import { isMac } from '../../components/ContextMenu.tsx';
+import { dragSelection, duplicateSelection, transformSelection } from './actions.ts';
 import { updateObject, updateSlide } from './ops.ts';
 import { isQrPlace } from './ops/qrPlace.ts';
 import { fillableFrame, heldIds, lockBadges, userLockOf } from './ops/userLock.ts';
@@ -468,6 +469,11 @@ export function SlideCanvas(props: {
   );
   // The group box when a transform of a multi-object selection started (Konva's own measure of it).
   const transformFrom = useRef<Box | undefined>(undefined);
+  /** Decks: Alt (⌥), or Ctrl but on a Mac, held at the end of a drag leaves the things where they were and puts copies. */
+  const copies = (e: Event) => {
+    const m = e as MouseEvent;
+    return decks && !props.readOnly && !props.frames && (!!m.altKey || (!!m.ctrlKey && !isMac));
+  };
   const inGroup = (id: string) => {
     const st = useEditor.getState();
     return st.objectIds.length > 1 && st.objectIds.includes(id);
@@ -612,7 +618,13 @@ export function SlideCanvas(props: {
       endPress();
       // A drag starts within a few pixels, before the finger has moved off by `checkPicked`'s measure.
       checkPicked(e.evt);
-      if (release.current) release.current.moved = true;
+      const r = release.current;
+      if (r) r.moved = true;
+      // Alt is a copy here (`copies`), not one thing out of its group: what a plain press would have selected goes.
+      if (r?.alt && copies(e.evt)) {
+        const sel = clickSelection({ objects: drawn.objects }, { ids: r.before }, o.id);
+        if (sel) selectObjects(sel.ids, sel.primary);
+      }
       if (!inGroup(o.id)) return;
       const d = drag.current;
       if (d && nodes.current.get(d.leader)?.isDragging()) return;
@@ -643,7 +655,10 @@ export function SlideCanvas(props: {
           const m = nodes.current.get(id);
           // The others follow once they drag (the Transformer starts them on the first move, by this delta).
           // The words of a shape are not the Transformer's: they go along by themselves.
-          if (m && (id === o.id || id === pair?.text.id || id === pair?.shape.id || m.isDragging()))
+          if (
+            m &&
+            (id === o.id || id === pair?.text.id || id === pair?.shape.id || m.isDragging() || copies(e.evt))
+          )
             m.position({ x: q.x + dx, y: q.y + dy });
         }
         useEditor.setState({ guides: snapped.guides });
@@ -672,8 +687,10 @@ export function SlideCanvas(props: {
         const p0 = d.from.get(o.id)!;
         const dx = Math.round(n.x() - p0.x);
         const dy = Math.round(n.y() - p0.y);
-        if (dx || dy) dragSelection(dx, dy);
+        const copy = (dx || dy) && copies(e.evt);
+        if (!copy && (dx || dy)) dragSelection(dx, dy);
         else for (const [id, q] of d.from) nodes.current.get(id)?.position(q);
+        if (copy) duplicateSelection({ dx, dy });
         return;
       }
       const b = o.box;
@@ -681,6 +698,11 @@ export function SlideCanvas(props: {
       const x = Math.round(n.x() - b.w / 2);
       const y = Math.round(n.y() - b.h / 2);
       if (x === b.x && y === b.y) return;
+      if (copies(e.evt) && useEditor.getState().objectId === o.id) {
+        n.position({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+        duplicateSelection({ dx: x - b.x, dy: y - b.y });
+        return;
+      }
       change((p) => updateObject(p, slide.id, o.id, (ob) => ({ ...ob, box: { ...ob.box, x, y } })));
     },
     transformEnd(o, e) {

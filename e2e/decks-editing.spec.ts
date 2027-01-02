@@ -2276,3 +2276,77 @@ test('one click types in an empty box; the toolbar keeps to one row on a laptop,
     hub.kill();
   }
 });
+
+test('hands and keys: a copy is dragged out, Ctrl and the arrows are the order, a letter types in what is selected', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Lesson/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    const objects = async () => (await openSlide(page)).objects;
+    const bar = page.getByRole('group', { name: 'Insert onto slide' });
+    const go = async (a: [number, number], b: [number, number], key?: string) => {
+      const [p, q] = [await canvasPoint(page, ...a), await canvasPoint(page, ...b)];
+      await page.mouse.move(p.x, p.y);
+      if (key) await page.keyboard.down(key);
+      await page.mouse.down();
+      await page.mouse.move(q.x, q.y, { steps: 6 });
+      await page.mouse.up();
+      if (key) await page.keyboard.up(key);
+    };
+    const n = (await objects()).length;
+    await bar.getByRole('button', { name: 'Shape', exact: true }).click();
+    await page.getByRole('gridcell', { name: 'Rectangle', exact: true }).click();
+    await go([300, 200], [600, 400]);
+    await expect.poll(async () => (await objects()).length).toBe(n + 1);
+    const first = (await objects()).at(-1)!;
+    // A letter with the shape selected goes in it, the first one too.
+    await page.keyboard.type('Hello');
+    await expect.poll(async () => (await objects()).at(-1)!.text).toBe('Hello');
+    await expect.poll(async () => (await objects()).length).toBe(n + 2);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
+    // Dragged with Alt, then with Ctrl: the shape and its words both go, the first ones stay, one Undo each.
+    for (const [i, key] of (['Alt', 'Control'] as const).entries()) {
+      await go([330, 230], [330 + 500 * (i + 1), 530], key);
+      await expect.poll(async () => (await objects()).length, key).toBe(n + 4 + 2 * i);
+      const now = await objects();
+      expect(now.find((o) => o.id === first.id)!.box).toMatchObject({ x: first.box.x, y: first.box.y });
+      const copies = now.filter((o) => Math.abs(o.box.x - first.box.x - 500 * (i + 1)) < 12);
+      expect(copies.map((o) => o.type).sort(), key).toEqual(['shape', 'text']);
+      for (const c of copies) expect(Math.abs(c.box.y - first.box.y - 300)).toBeLessThan(12);
+    }
+    await page.screenshot({ path: 'test-results/decks-copies.png' });
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => (await objects()).length).toBe(n + 4);
+
+    // The order of the first shape and its words, which are under the copy.
+    const start = await canvasPoint(page, 330, 230);
+    await page.mouse.click(start.x, start.y);
+    const place = async () => (await objects()).findIndex((o) => o.id === first.id);
+    const under = await place();
+    await page.keyboard.press('Control+Shift+ArrowUp');
+    await expect.poll(place).toBe(n + 2);
+    await page.keyboard.press('Control+Shift+ArrowDown');
+    await expect.poll(place).toBeLessThanOrEqual(under);
+    const box = (await objects()).find((o) => o.id === first.id)!.box;
+    expect(box).toMatchObject({ x: first.box.x, y: first.box.y });
+
+    // In a table's selected cell too.
+    await page.keyboard.press('Escape');
+    await menu(page, 'Insert', 'Table');
+    await page.locator('[data-ctx-flyout]').getByRole('gridcell', { name: '3 by 2 table' }).click();
+    await expect.poll(async () => (await objects()).length).toBe(n + 5);
+    const t = (await objects()).at(-1)!.box;
+    const cell = await canvasPoint(page, t.x + 40, t.y + 40);
+    await page.mouse.click(cell.x, cell.y);
+    await page.keyboard.type('Cell');
+    await expect.poll(async () => JSON.stringify((await objects()).at(-1))).toContain('"Cell"');
+  } finally {
+    hub.kill();
+  }
+});

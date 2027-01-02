@@ -11,6 +11,14 @@ export const ORDERS = [
   ['back', 'Send to back'],
 ] as const;
 
+/** Their keys in Decks (`useEditorKeys.ts`). */
+export const ORDER_KEY = {
+  front: fmtShortcut('↑', { shift: true }),
+  forward: fmtShortcut('↑'),
+  backward: fmtShortcut('↓'),
+  back: fmtShortcut('↓', { shift: true }),
+} as const;
+
 /** Their pictures in the menus. */
 export const ORDER_ICON = {
   front: 'toFront',
