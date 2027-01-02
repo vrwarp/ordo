@@ -85,6 +85,11 @@ import { WarmAhead } from './link/warm-ahead.ts';
 import { WorkerPorts } from './link/worker-ports.ts';
 
 const STATE_CACHE_MAX_AGE_MS = 12 * 3600_000;
+/** Waits between tries to open a store that does not open; the last one repeats. */
+const STORE_RETRY_MS = [250, 750, 2000, 5000, 30_000];
+const isQuota = (err: unknown) => (err as { name?: string } | null)?.name === 'QuotaExceededError';
+const errText = (err: unknown) => (err as Error)?.message ?? String(err);
+
 /** A persisted operator hold is honoured after a reload for at most this long (one long service day). */
 const HELD_MAX_AGE_MS = 8 * 60 * 60 * 1000;
 /** Cached files are checked against the manifest this often while live. */
@@ -235,6 +240,8 @@ export class LinkCore {
   private coverSince = 0;
   private viewQueued = false;
   private started = false;
+  /** The store has opened in this run (`probeStore`). */
+  private storeOpened = false;
   /** The persisted state has been read (or timed out): planning may start. */
   private persistedRead = false;
 
@@ -536,24 +543,54 @@ export class LinkCore {
     }, 10_000);
   }
 
+  /**
+   * Opens the store. One that cannot be opened is tried again here, not by a reload (design/14 "Crash-only restart"):
+   * a reload asks the browser the same thing, and is seen. Until it opens, the window reads its files from the hub.
+   */
   private async probeStore(): Promise<void> {
-    try {
-      await this.store.probe();
-    } catch (err) {
-      this.storeError(err, 'OPFS unavailable');
+    for (let n = 0; ; n++) {
+      try {
+        await this.store.probe();
+        if (n) this.diagLog('OPFS opened: filling the service cache');
+        break;
+      } catch (err) {
+        if (isQuota(err)) {
+          this.storeError(err);
+          break;
+        }
+        if (!n) {
+          this.diagLog(`OPFS unavailable: ${errText(err)}; files are read from the hub`);
+          this.cache.setStore(false);
+        } else this.readAgain();
+      }
+      const wait = STORE_RETRY_MS[Math.min(n, STORE_RETRY_MS.length - 1)];
+      await new Promise((r) => setTimeout(r, wait));
+    }
+    this.storeOpened = true;
+    this.cache.setStore(true);
+  }
+
+  /** Without a store no fill ends, which is what fonts and images that could not be read wait for: they are read again. */
+  private readAgain(): void {
+    void this.images.rearmMissing(true);
+    if (this.fonts.fontsFailed) {
+      this.fonts.resend();
+      this.ensureFiles();
     }
   }
 
-  /** A storage failure that is not a full disk. Too many in a minute: the window reloads (crash-only). */
-  private storeError(err: unknown, what = 'OPFS error'): void {
-    const name = (err as { name?: string } | null)?.name;
-    if (name === 'QuotaExceededError') {
-      this.diagLog(`${what}: storage full`);
+  /**
+   * A storage failure that is not a full disk. Too many in a minute of a store that did open: the window reloads
+   * (crash-only).
+   */
+  private storeError(err: unknown): void {
+    if (isQuota(err)) {
+      this.diagLog('OPFS error: storage full');
       return;
     }
-    this.diagLog(`${what}: ${(err as Error)?.message ?? String(err)}`);
-    if (this.budget.record('opfs', (err as Error)?.message).exceeded || what === 'OPFS unavailable')
-      this.post({ t: 'reload', reason: `${what}: the service cache is unusable` });
+    this.diagLog(`OPFS error: ${errText(err)}`);
+    if (this.budget.record('opfs', (err as Error)?.message).exceeded && this.storeOpened)
+      this.post({ t: 'reload', reason: 'OPFS error: the service cache is unusable' });
   }
 
   // ---------------------------------------------------------------- B1 pictures

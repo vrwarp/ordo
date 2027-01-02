@@ -4156,3 +4156,100 @@ describe('font matches on an output', () => {
     t.close();
   });
 });
+
+/** A store that `opens()` or not, and is an ordinary one once it does. */
+function doorStore(opens: () => boolean): MemoryStreamStore & { tries: number } {
+  const s = Object.assign(new MemoryStreamStore(), { tries: 0 });
+  const put = s.putStream.bind(s);
+  const check = () => {
+    if (!opens()) throw new Error('no storage');
+  };
+  s.probe = async () => {
+    s.tries++;
+    check();
+  };
+  s.putStream = async (...a) => {
+    check();
+    return put(...a);
+  };
+  return s;
+}
+
+describe('a store that does not open', () => {
+  const files = ['a', 'b', 'c'].map((hash) => ({ hash, bytes: 3, mime: 'image/png' }));
+  const service = (seq: number) => liveState({ seq, resolved: { ...liveState().resolved!, files } });
+  const part = (t: ReturnType<typeof setup>) =>
+    t.core as unknown as {
+      storeError(e: unknown): void;
+      fonts: { fontsFailed: boolean; resend(): void };
+      images: { missingImages: Map<string, string[]>; refreshKeys: ReadonlySet<string> };
+    };
+
+  it('never reloads the window: nothing is downloaded for it, health says so, and the files are read from the hub', async () => {
+    let fetches = 0;
+    const store = doorStore(() => false);
+    const t = setup({
+      store,
+      fetchNetwork: async () => {
+        fetches++;
+        return new Blob(['abc']);
+      },
+    });
+    await t.core.start();
+    await tick(20);
+    t.hub.emit('state', stateMsg(service(3)));
+    await tick(1300);
+    expect(store.tries).toBe(3);
+    // However often it fails: a store that never opened gives a reload nothing to mend.
+    for (let i = 0; i < 10; i++) part(t).storeError(new Error('no storage'));
+    expect(t.posts.filter((p) => p.t === 'reload')).toEqual([]);
+    expect(fetches).toBe(0);
+    const h = t.core.buildHealth();
+    expect(h.cache.ready).toBe(0);
+    expect(h.cache.total).toBeGreaterThanOrEqual(3);
+    expect(h.error).toContain('no files can be saved on this computer');
+    expect(h.recentLog?.join()).toContain('OPFS unavailable: no storage');
+    t.close();
+  });
+
+  it('a slide drawn without its image, and fonts that did not load, are read again all the same', async () => {
+    const t = setup({ store: doorStore(() => false) });
+    await t.core.start();
+    part(t).images.missingImages.set('sl|x', ['a']);
+    part(t).fonts.fontsFailed = true;
+    const resend = vi.spyOn(part(t).fonts, 'resend');
+    await tick(300);
+    expect(part(t).images.refreshKeys.has('sl|x')).toBe(true);
+    expect(resend).toHaveBeenCalled();
+    t.close();
+  });
+
+  it('one that opens a moment later is filled, without a reload', async () => {
+    let open = false;
+    const store = doorStore(() => open);
+    const t = setup({ store, fetchNetwork: async () => new Blob(['abc']) });
+    await t.core.start();
+    t.hub.emit('state', stateMsg(service(3)));
+    await tick(50);
+    expect(t.core.buildHealth().error).toContain('no files can be saved');
+    open = true;
+    await tick(400);
+    expect([...store.map.keys()]).toEqual(expect.arrayContaining(['a', 'b', 'c']));
+    expect(t.core.buildHealth().error).toBeUndefined();
+    expect(t.posts.filter((p) => p.t === 'reload')).toEqual([]);
+    t.close();
+  });
+
+  it('one that opened and fails again and again later still reloads the window', async () => {
+    const t = setup();
+    await t.core.start();
+    await tick(10);
+    for (let i = 0; i < 5; i++) part(t).storeError(new Error('broken'));
+    expect(t.posts.filter((p) => p.t === 'reload')).toEqual([]);
+    part(t).storeError(new Error('broken'));
+    expect(t.posts.find((p) => p.t === 'reload')).toMatchObject({
+      reason: 'OPFS error: the service cache is unusable',
+    });
+    t.close();
+  });
+});

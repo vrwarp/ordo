@@ -38,8 +38,9 @@ export class LateImages {
    * every fill (a hub fill or a fallback-bus file lands in the same store) and when the asset worker
    * reports the gap, since the file may have arrived while the job ran. A key is re-drawn at most once per
    * REFRESH_MIN_MS, so a cached file the asset worker still cannot read never becomes a tight loop.
+   * `noStore`: nothing is ever cached, so the key is drawn again to read them from the hub.
    */
-  async rearmMissing(): Promise<void> {
+  async rearmMissing(noStore = false): Promise<void> {
     let changed = false;
     let later = false;
     const now = Date.now();
@@ -49,7 +50,7 @@ export class LateImages {
         later = true;
         continue;
       }
-      let arrived = false;
+      let arrived = noStore;
       for (const h of hashes) {
         const size = await this.d.store.size(h).catch(() => undefined);
         if (size !== undefined && size > 0) arrived = true;

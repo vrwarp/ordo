@@ -107,9 +107,9 @@ export const PORT_TABLE = {
   },
   'chaos-output': {
     offset: 50,
-    count: 9,
+    count: 10,
     spec: 'chaos-output.spec.ts',
-    what: '0 hub, 1 hub, 2 hub, 3 file-outage proxy of 2, 4 hub, 5 file-outage proxy of 4, 6 hub (quota), 7 hub (GPU loss), 8 hub (stand-in 3b)',
+    what: '0 hub, 1 hub, 2 hub, 3 file-outage proxy of 2 and 9, 4 hub, 5 file-outage proxy of 4, 6 hub (quota), 7 hub (GPU loss), 8 hub (stand-in 3b), 9 hub (no storage)',
   },
   'chaos-operator': { offset: 60, count: 9, spec: 'chaos-operator.spec.ts', what: 'one hub per test' },
   'chaos-stage': { offset: 70, count: 2, spec: 'chaos-stage.spec.ts', what: '0 hub, 1 hub (fallback bus)' },
