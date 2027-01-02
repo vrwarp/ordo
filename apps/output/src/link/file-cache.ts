@@ -282,6 +282,10 @@ export class FileCache {
         this.d.diagLog(`cache: pruned ${n} files unused by the last ${this.recentManifests.length} services`);
       // Another fill began meanwhile: whether the cache is complete is for that one to say.
       if (ac.signal.aborted) return;
+    } else if (!live) {
+      // The service is over: its files stay on disk, but the asset worker lets go of its decoded pictures (up to
+      // 256 MB a screen), all but those of what an idle screen shows.
+      this.d.ports.postAsset({ t: 'prune', keep: files.map((f) => f.hash) });
     }
     // Keys that failed for want of a file get a fresh chance at once (quarantined ones stay quarantined):
     // all of them when the fill completed, else those whose file is now cached (review item 3).

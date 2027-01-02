@@ -6,7 +6,18 @@ import { useEffect, useState } from 'react';
 import { onFontsChanged, onOutlinesRead } from '../../../services/fonts.ts';
 
 // ---- image cache (HTMLImageElement per file hash) ----
+/** Least recently asked for first. */
 const images = new Map<string, HTMLImageElement>();
+/** How many stay when the canvas closes: the next deck often shows some of them. */
+export const IMAGES_KEPT = 24;
+/** Let the oldest go. Only with no canvas open: a picture on one that went would be read again, and blink. */
+function trimImages(): void {
+  for (const hash of images.keys()) {
+    if (images.size <= IMAGES_KEPT) return;
+    images.delete(hash);
+    settled.delete(hash);
+  }
+}
 /** The files that have arrived, or that cannot be read: nothing more to wait for. */
 const settled = new Set<string>();
 export const pictureSettled = (hash: string): boolean => settled.has(hash);
@@ -24,8 +35,9 @@ export function imageFor(hash: string | undefined): HTMLImageElement | undefined
     img.onload = done;
     img.onerror = done;
     img.src = fileUrl(hash);
-    images.set(hash, img);
   }
+  images.delete(hash);
+  images.set(hash, img);
   return img.complete && img.naturalWidth > 0 ? img : undefined;
 }
 /**
@@ -86,6 +98,7 @@ export function useImageTick(): number {
       fonts?.removeEventListener?.('loadingdone', fn);
       offFonts();
       offOutlines();
+      if (!imageListeners.size) trimImages();
     };
   }, []);
   return n;
