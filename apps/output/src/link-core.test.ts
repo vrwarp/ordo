@@ -2133,6 +2133,28 @@ describe('link worker core: a GO never waits for drawing (r2b units-live, design
     t.close();
   });
 
+  it('End service: the asset worker lets go of the decoded pictures of the service, not during it', async () => {
+    const t = setup({ fetchNetwork: async () => new Blob([new Uint8Array(10)]) });
+    await t.core.start();
+    const font = {
+      id: 'f1',
+      family: 'Open Sans',
+      weight: 400,
+      style: 'normal' as const,
+      file: { hash: 'font1', bytes: 10, mime: 'font/ttf', path: 'fonts/font1.ttf' },
+      source: 'upload' as const,
+    };
+    const pruned = () => t.toAsset.flatMap((m) => (m.t === 'prune' ? [m.keep] : []));
+    t.hub.emit('state', stateMsg({ ...slideLive(0), resolved: { ...liveState().resolved!, fonts: [font] } }));
+    await vi.waitFor(() => expect(pruned()).toHaveLength(1));
+    const during = pruned()[0]!;
+    expect(during).toContain('font1');
+    t.hub.emit('state', stateMsg(liveState({ mode: 'idle', cues: [], resolved: undefined, seq: 4 })));
+    await vi.waitFor(() => expect(pruned()).toHaveLength(2));
+    expect(pruned()[1]).toEqual([]);
+    t.close();
+  });
+
   it('warms the live plan’s authored slides in cue order from the live cue, once per plan', async () => {
     const t = setup();
     await t.core.start();
