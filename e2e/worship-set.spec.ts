@@ -583,6 +583,9 @@ test('W10 Somebody stands in; W23 an iPad is flat; W35 somebody leaves', async (
     await expect(row).toHaveCount(0);
     await reload(nia);
     await expect(nia.locator('body')).toContainText('Your access has ended');
+    // Opened again, with the copy and who it was for gone, it says so still.
+    await reload(nia);
+    await expect(nia.locator('body')).toContainText('Your access has ended');
     await shot(nia, 'W35.0-guest');
   });
   await step('W10.g', 'nobody stands in: anyone reads what the bass would play', async () => {
@@ -646,6 +649,9 @@ test('W10 Somebody stands in; W23 an iPad is flat; W35 somebody leaves', async (
       const list = Array.isArray(people) ? people : (people.people ?? []);
       const id = list.find((p) => p.name === 'Dan')!.id;
       await w.ask(w.admin, 'PUT', `people/${id}`, { booth: 'none' });
+      await reload(dan);
+      await expect(dan.locator('body')).toContainText('Your access has ended');
+      // Opened again, with the copy and who it was for gone, it says so still.
       await reload(dan);
       await expect(dan.locator('body')).toContainText('Your access has ended');
       await expect(dan.locator('body')).not.toContainText('It Is Well');
