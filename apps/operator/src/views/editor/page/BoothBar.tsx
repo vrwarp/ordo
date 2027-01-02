@@ -13,7 +13,7 @@ import { TableInsertPicker } from '../TableInsertPicker.tsx';
 import type { EditorTools } from '../editorTools.ts';
 import { InsertIsland } from '../InsertIsland.tsx';
 import type { InsertKindId } from '../insertKinds.ts';
-import { insertBackground, insertColours } from '../shapeInsert.ts';
+import { insertColours, insertGround } from '../shapeInsert.ts';
 import { setDrawerOpen, setStageLens, setTab, setZoom, type PanelTab } from './editorUi.ts';
 
 /** Booth's top bar with a mouse. */
@@ -152,7 +152,7 @@ export function BoothBar({
           onAction={insertAction}
           colours={() =>
             (tools.shapes || tools.charts) && slide
-              ? insertColours(deckColorCounts(p), insertBackground(p, slide))
+              ? insertColours(deckColorCounts(p), insertGround(p, slide))
               : undefined
           }
           onInsert={(objs, _kind, opts) => insertObjects(objs, opts)}
