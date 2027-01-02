@@ -147,7 +147,7 @@ function clearBitmaps(map: Map<string, Decoded>): void {
   map.clear();
 }
 
-/** How long the decoded files stay after the last slide was drawn: together they can be some 175 MB. */
+/** How long the decoded files stay after the last slide was drawn: together they can be some 100 MB. */
 export const BITMAPS_IDLE_MS = 30_000;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 /** A slide is drawn: the decoded files go once none has been for a while (one still drawn with them keeps its own). */
@@ -188,6 +188,9 @@ const fileBlob = readThumbBlob;
 /** The width a file is decoded at: a grid's thumbnail, or a slide drawn big (a presenter's view, an export). */
 const SMALL = 640;
 const BIG = 1920;
+/** How many of each stay decoded: 0.9 MB each for a wide picture, and 8 MB. The thumbnails drawn with them are kept apart. */
+export const SMALL_KEPT = 40;
+const BIG_KEPT = 8;
 
 /** The file decoded, held for the caller until it says `done`. */
 function bitmap(
@@ -228,13 +231,17 @@ function bitmap(
     });
     d = { got, users: 0 };
     bitmaps.set(key, d);
-    if (bitmaps.size > (big ? 8 : 120)) {
+    if (bitmaps.size > (big ? BIG_KEPT : SMALL_KEPT)) {
       const first = bitmaps.entries().next().value;
       if (first) {
         bitmaps.delete(first[0]);
         letGo(first[1]);
       }
     }
+  } else {
+    // The last one asked for goes last: a background that many slides share stays.
+    bitmaps.delete(key);
+    bitmaps.set(key, d);
   }
   d.users++;
   return d;
