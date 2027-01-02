@@ -1343,7 +1343,13 @@ export function SlideCanvas(props: {
           )}
         </Stage>
         {props.onDraw && !props.readOnly && (
-          <DrawLayer size={size} around={around} scale={scale} onDraw={props.onDraw} />
+          <DrawLayer
+            size={size}
+            around={around}
+            scale={scale}
+            objects={drawn.objects}
+            onDraw={props.onDraw}
+          />
         )}
         <canvas
           ref={hold}

@@ -1,7 +1,8 @@
 import type { SlideObject } from '@ordo/domain';
 import { drawObject } from '@ordo/renderer';
 import { type PointerEvent, useEffect, useRef } from 'react';
-import { DRAW_MIN_PX, drawn, stopDraw, useDraw } from '../drawTool.ts';
+import { snapPoints, snapTo } from '../lineSnap.ts';
+import { DRAW_MIN_PX, drawn, drawsLine, stopDraw, useDraw } from '../drawTool.ts';
 import type { Pt } from '../lineCurve.ts';
 import { onLockEngage } from '../lockedWrite.ts';
 
@@ -15,6 +16,8 @@ export function DrawLayer(props: {
   size: { w: number; h: number };
   around: { x: number; y: number };
   scale: number;
+  /** What is on the slide: a line's ends take hold of it. */
+  objects: readonly SlideObject[];
   /** The objects drawn, or where a click wants them (`at`), and whether their words are typed into at once. */
   onDraw: (objects: SlideObject[], edit: boolean, at?: Pt | 'middle') => void;
 }) {
@@ -54,8 +57,11 @@ export function DrawLayer(props: {
     const r = e.currentTarget.getBoundingClientRect();
     return { x: (e.clientX - r.left - around.x) / scale, y: (e.clientY - r.top - around.y) / scale };
   };
+  const points = drawsLine(tool) ? snapPoints(props.objects) : [];
+  /** Where an end goes: to what it is near, unless Shift keeps its direction. */
+  const hold = (p: Pt, free = false): Pt => (!free && snapTo(points, p, scale)) || p;
   const far = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) * scale >= DRAW_MIN_PX;
-  const paint = (objects: readonly SlideObject[]) => {
+  const paint = (objects: readonly SlideObject[], held: readonly Pt[] = []) => {
     const c = canvas.current;
     const ctx = c?.getContext('2d');
     if (!c || !ctx) return;
@@ -76,6 +82,13 @@ export function DrawLayer(props: {
         ctx.strokeRect(o.box.x * scale, o.box.y * scale, o.box.w * scale, o.box.h * scale);
       }
     }
+    for (const q of held) {
+      ctx.beginPath();
+      ctx.arc(q.x * scale, q.y * scale, 7, 0, Math.PI * 2);
+      ctx.strokeStyle = '#2563eb';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
   };
   return (
     <div
@@ -95,19 +108,24 @@ export function DrawLayer(props: {
         if (e.button !== 0) return stopDraw();
         if (from.current) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        from.current = { id: e.pointerId, p: at(e) };
+        from.current = { id: e.pointerId, p: hold(at(e)) };
       }}
       onPointerMove={(e) => {
         const f = from.current;
-        if (f?.id !== e.pointerId) return;
-        const p = at(e);
-        paint(far(f.p, p) ? drawn(tool, f.p, p, e.shiftKey) : []);
+        if (f?.id !== e.pointerId) {
+          // Before the press: where the line would begin.
+          const s = points.length ? snapTo(points, at(e), scale) : undefined;
+          if (points.length) paint([], s && [s]);
+          return;
+        }
+        const p = hold(at(e), e.shiftKey);
+        paint(far(f.p, p) ? drawn(tool, f.p, p, e.shiftKey) : [], points.includes(p) ? [p] : []);
       }}
       onPointerUp={(e) => {
         const f = from.current;
         if (f?.id !== e.pointerId) return;
         from.current = undefined;
-        const p = at(e);
+        const p = hold(at(e), e.shiftKey);
         stopDraw();
         if (far(f.p, p)) props.onDraw(drawn(tool, f.p, p, e.shiftKey), tool.edit);
         else props.onDraw([...tool.objects], tool.edit, f.p);

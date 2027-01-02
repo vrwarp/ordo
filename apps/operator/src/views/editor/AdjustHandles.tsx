@@ -7,6 +7,8 @@ import { change, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
 import {
   addCurvePoint,
+  fromSlide,
+  toSlide,
   curvePoints,
   lineEnds,
   MAX_PIECES,
@@ -17,6 +19,7 @@ import {
   removeCurvePoint,
   withCurve,
 } from './lineCurve.ts';
+import { snapPoints, snapTo } from './lineSnap.ts';
 import { dragLineHandle, LINE_HANDLE_TITLE, type LineHandle, lineHandles } from './lineHandles.ts';
 import { createFrameWriter, onLockEngage } from './lockedWrite.ts';
 import { hasOpenOutline } from './ObjectShapeFields.tsx';
@@ -68,10 +71,18 @@ export function AdjustHandles(props: { objects: readonly SlideObject[]; scale: n
     !o.decor &&
     !isLocked(o);
   if (!on || !o) return null;
-  return <HandleFrame o={o} scale={props.scale} />;
+  return <HandleFrame o={o} scale={props.scale} objects={props.objects} />;
 }
 
-function HandleFrame({ o, scale }: { o: ShapeObject; scale: number }) {
+function HandleFrame({
+  o,
+  scale,
+  objects,
+}: {
+  o: ShapeObject;
+  scale: number;
+  objects: readonly SlideObject[];
+}) {
   const coarse = useCoarsePointer();
   const slideId = useEditor((s) => s.slideId) ?? '';
   const group = useRef<Konva.Group>(null);
@@ -84,6 +95,13 @@ function HandleFrame({ o, scale }: { o: ShapeObject; scale: number }) {
   const curve = curvePoints(o);
   const ends = lineEnds(o);
   const own = curve ?? ends;
+  /** Where the ends of a line take hold (`lineSnap.ts`). */
+  const isLine = !!own;
+  const points = useMemo(() => (isLine ? snapPoints(objects, o.id) : []), [isLine, objects, o.id]);
+  const hold = (p: Pt): Pt | undefined => {
+    const q = snapTo(points, toSlide(o, p), scale);
+    return q && fromSlide(o, q);
+  };
   const shown = curve ? [] : canvasHandles(o, scale, coarse, !own);
   const lines = lineHandles(o, scale, sizes, own ? [...own, ...shown] : shown, !own);
   // The pairs a drag starts from (a drag's writes do not move its start).
@@ -159,9 +177,17 @@ function HandleFrame({ o, scale }: { o: ShapeObject; scale: number }) {
             onEnd={() => writer.flush()}
           />
         ))}
-      {ends && <EndHandles o={o} ends={ends} scale={scale} coarse={coarse} setTitle={setTitle} />}
+      {ends && <EndHandles o={o} ends={ends} scale={scale} coarse={coarse} setTitle={setTitle} hold={hold} />}
       {curve && (
-        <CurveHandles o={o} pts={curve} scale={scale} coarse={coarse} others={lines} setTitle={setTitle} />
+        <CurveHandles
+          hold={hold}
+          o={o}
+          pts={curve}
+          scale={scale}
+          coarse={coarse}
+          others={lines}
+          setTitle={setTitle}
+        />
       )}
       {lines.map((hd) => (
         <Diamond
@@ -324,8 +350,10 @@ function EndHandles(props: {
   scale: number;
   coarse: boolean;
   setTitle: (t: string) => void;
+  /** Where an end near `p` takes hold of something. */
+  hold: (p: Pt) => Pt | undefined;
 }) {
-  const { o, scale } = props;
+  const { o, scale, hold } = props;
   const d = usePointDrag(o);
   return (
     <>
@@ -340,7 +368,12 @@ function EndHandles(props: {
           scale={scale}
           title="Drag to move this end"
           setTitle={props.setTitle}
-          onStart={(n) => d.start(n, (to, shift) => moveLineEnd(o, i, to, scale, shift))}
+          onStart={(n) =>
+            d.start(n, (to, shift) => {
+              const at = shift ? undefined : hold(to);
+              return moveLineEnd(o, i, at ?? to, scale, shift ? 'steps' : at && 'exact');
+            })
+          }
           onMove={d.move}
           onEnd={d.end}
         />
@@ -362,13 +395,17 @@ function CurveHandles(props: {
   /** The line's other handles: no faint point under them. */
   others: readonly Pt[];
   setTitle: (t: string) => void;
+  /** Where an end near a place takes hold of something. */
+  hold: (p: Pt) => Pt | undefined;
 }) {
-  const { o, pts, scale, coarse } = props;
+  const { o, pts, scale, coarse, hold } = props;
   const d = usePointDrag(o);
   // The faint point being dragged: its node goes on as the new point until the drag ends.
   const [adding, setAdding] = useState<{ piece: number; count: number }>();
   const start = (n: Konva.Node, from: readonly Pt[], i: number) =>
-    d.start(n, (to) => withCurve(o, moveCurvePoint(from, i, to)));
+    d.start(n, (to) =>
+      withCurve(o, moveCurvePoint(from, i, ((i === 0 || i === from.length - 1) && hold(to)) || to)),
+    );
   const end = () => {
     d.end();
     setAdding(undefined);

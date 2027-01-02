@@ -203,7 +203,7 @@ export function held(from: Pt, to: Pt): Pt {
 }
 
 /** A box-local point of `o` on the slide. */
-function toSlide(o: ShapeObject, p: Pt): Pt {
+export function toSlide(o: Pick<ShapeObject, 'box' | 'flipH' | 'flipV'>, p: Pt): Pt {
   const r = ((o.box.rotation ?? 0) * Math.PI) / 180;
   const x = (p.x - o.box.w / 2) * (o.flipH ? -1 : 1);
   const y = (p.y - o.box.h / 2) * (o.flipV ? -1 : 1);
@@ -211,6 +211,16 @@ function toSlide(o: ShapeObject, p: Pt): Pt {
     x: o.box.x + o.box.w / 2 + x * Math.cos(r) - y * Math.sin(r),
     y: o.box.y + o.box.h / 2 + x * Math.sin(r) + y * Math.cos(r),
   };
+}
+
+/** A place on the slide in `o`'s box (`toSlide` the other way). */
+export function fromSlide(o: Pick<ShapeObject, 'box' | 'flipH' | 'flipV'>, p: Pt): Pt {
+  const r = ((o.box.rotation ?? 0) * Math.PI) / 180;
+  const dx = p.x - o.box.x - o.box.w / 2;
+  const dy = p.y - o.box.y - o.box.h / 2;
+  const x = dx * Math.cos(r) + dy * Math.sin(r);
+  const y = -dx * Math.sin(r) + dy * Math.cos(r);
+  return { x: (o.flipH ? -x : x) + o.box.w / 2, y: (o.flipV ? -y : y) + o.box.h / 2 };
 }
 
 /**
@@ -223,15 +233,15 @@ export function moveLineEnd(
   i: 0 | 1,
   to: Pt,
   scale: number,
-  /** Shift: the line stays at a multiple of 45 degrees. */
-  steps = false,
+  /** `steps` (Shift): the line stays at a multiple of 45 degrees. `exact`: it goes just there (`lineSnap.ts`). */
+  how?: 'steps' | 'exact',
 ): ShapeObject {
   const ends = lineEnds(o);
   if (!ends || o.locked || !Number.isFinite(to.x + to.y)) return o;
   const fixed = toSlide(o, ends[1 - i]!);
   let moved = toSlide(o, to);
-  if (steps) moved = held(fixed, moved);
-  else if (!o.geom?.preset?.startsWith('bent')) {
+  if (how === 'steps') moved = held(fixed, moved);
+  else if (how !== 'exact' && !o.geom?.preset?.startsWith('bent')) {
     if (Math.abs(moved.y - fixed.y) * scale < LEVEL_PX) moved = { x: moved.x, y: fixed.y };
     else if (Math.abs(moved.x - fixed.x) * scale < LEVEL_PX) moved = { x: fixed.x, y: moved.y };
   }

@@ -3,6 +3,8 @@ import { geomBounds, shapeGeometry } from '@ordo/renderer';
 import { describe, expect, it } from 'vitest';
 import {
   addCurvePoint,
+  fromSlide,
+  toSlide,
   curvePoints,
   hasOwnPoints,
   lineEnds,
@@ -16,6 +18,7 @@ import {
 } from '../src/views/editor/lineCurve.ts';
 import { dragLineHandle, type LineHandle, lineHandles } from '../src/views/editor/lineHandles.ts';
 import { drawn } from '../src/views/editor/drawTool.ts';
+import { snapPoints, snapTo } from '../src/views/editor/lineSnap.ts';
 import { newArrow, newPresetShape, tileOf, withPreset } from '../src/views/editor/ops/shapes.ts';
 import { anchorPoints, canvasHandles, handleSizes } from '../src/views/editor/shapeHandles.ts';
 
@@ -233,7 +236,7 @@ describe('a line by its two ends (lineCurve.ts)', () => {
     expect(moveLineEnd(o, 1, { x: 4, y: 500 }, 0.5).box.rotation).toBe(90);
     expect(moveLineEnd(o, 1, { x: 0, y: 10 }, 0.5).box.w).toBe(1);
     // Shift: a multiple of 45 degrees, as long as it was dragged.
-    const at45 = moveLineEnd(o, 1, { x: 500, y: 410 }, 0.5, true).box;
+    const at45 = moveLineEnd(o, 1, { x: 500, y: 410 }, 0.5, 'steps').box;
     expect(at45.rotation).toBe(45);
     expect(at45.w).toBeCloseTo(Math.hypot(500, 400), 0);
     expect(moveLineEnd({ ...o, locked: true }, 1, { x: 9, y: 9 }, 1).box).toEqual(o.box);
@@ -272,5 +275,37 @@ describe('drawing a shape or a line (drawTool.ts)', () => {
     const [s, t] = drawn(tool(shape, words), A, { x: A.x + shape.box.w * 2, y: 500 });
     expect(t!.box.x - s!.box.x).toBeCloseTo(120);
     expect(t!.box.w).toBeCloseTo(shape.box.w);
+  });
+});
+
+describe('where a line’s end takes hold (lineSnap.ts)', () => {
+  const at = (x: number, y: number, rotation = 0, over = {}) =>
+    ({
+      ...newPresetShape('star5', AT, INK),
+      id: `${x}`,
+      box: { x, y, w: 200, h: 100, rotation },
+      ...over,
+    }) as SlideObject;
+  it('the sides’ middles and the corners of each thing, turned ones too; not lines, backgrounds or itself', () => {
+    const own = snapPoints([at(100, 100)]);
+    expect(own).toHaveLength(8);
+    expect(own).toContainEqual({ x: 300, y: 150 });
+    const turned = snapPoints([at(100, 100, 90)]);
+    expect(turned.some((p) => Math.hypot(p.x - 200, p.y - 250) < 1e-6)).toBe(true);
+    const full = { ...at(0, 0), box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 } } as SlideObject;
+    expect(snapPoints([full, newPresetShape('arrow', AT, INK), at(5, 5)], '5')).toEqual([]);
+  });
+  it('the nearest within reach on screen; a place on the slide there and back', () => {
+    const pts = snapPoints([at(100, 100)]);
+    expect(snapTo(pts, { x: 312, y: 158 }, 0.5)).toEqual({ x: 300, y: 150 });
+    expect(snapTo(pts, { x: 312, y: 158 }, 1)).toBeUndefined();
+    const o = { ...newPresetShape('arrow', AT, INK), flipH: true };
+    const turned = { ...o, box: { ...o.box, rotation: 33 } };
+    const back = fromSlide(turned, toSlide(turned, { x: 70, y: -4 }));
+    expect(back.x).toBeCloseTo(70);
+    expect(back.y).toBeCloseTo(-4);
+    // Exactly there, where a line nearly level would have been put level.
+    const end = moveLineEnd(newPresetShape('arrow', AT, INK), 1, { x: 1300, y: 13 }, 0.5, 'exact').box;
+    expect(end.rotation).not.toBe(0);
   });
 });
