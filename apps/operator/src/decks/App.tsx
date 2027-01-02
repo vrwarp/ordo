@@ -393,7 +393,7 @@ function Shell({
   // The phone's editor fills the screen, over what the page says: it takes the line about the hub in.
   const waiting = !attempted && !timedOut;
   const phoneEditor = !waiting && route.name === 'edit' && phone;
-  const hubAway = !signedOut && !guest && <PhoneHubAway />;
+  const hubAway = !signedOut && !guest && <PhoneHubAway id={route.name === 'edit' ? route.id : undefined} />;
   let body: ReactNode;
   if (waiting)
     body = (

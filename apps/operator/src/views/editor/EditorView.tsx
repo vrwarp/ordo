@@ -603,12 +603,18 @@ export function EditorView({
     );
   if (!p) return <div className="center muted">Loading…</div>;
   const theme = app.decks ? deckTheme(themeOf(p, themes, general), p, slide) : themeOf(p, themes, general);
+  /** A deck to look at only, with nothing typed in it before it was closed. */
+  const viewing = app.decks && closed === 'view' && !ed.dirty;
   const saveWord = closed
     ? ed.dirty
       ? 'Not saved'
       : closed === 'gone'
         ? 'Not available'
-        : 'View only'
+        : viewing && said
+          ? said === 'offline'
+            ? 'View only · Offline'
+            : 'View only · Updates paused'
+          : 'View only'
     : app.decks && ed.dirty && !role && !isLocalTransport()
       ? 'Signed out: not saved yet'
       : said === 'offline'
@@ -626,7 +632,7 @@ export function EditorView({
               : said === 'paused'
                 ? 'Saved · Updates paused'
                 : 'Saved';
-  const saidOff = !!closed || (ed.dirty && !role);
+  const saidOff = (!!closed && !viewing) || (ed.dirty && !role);
   // A song in the Lyric Script or a deck in the Speaker Notes view has no stage pane.
   const song = p.kind === 'song';
   const deckNotesStudio = !song && deckMode === 'notes';
@@ -976,6 +982,7 @@ export function EditorView({
           remove={remove}
           saveWord={saveWord}
           saidOff={saidOff}
+          viewing={viewing}
           scriptStudio={scriptStudio}
           setComments={setComments}
           setFinding={setFinding}
@@ -998,6 +1005,7 @@ export function EditorView({
           readOnly={readOnly}
           saveWord={saveWord}
           saidOff={saidOff}
+          viewing={viewing}
           canSave={!deckLocked && ed.dirty && !ed.saving}
           onSave={() => void save()}
           onBack={onBackClick}

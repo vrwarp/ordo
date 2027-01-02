@@ -173,6 +173,8 @@ export type DecksHeaderProps = {
   saveWord: string;
   /** What it says is not about the connection (`HubSaidAround`). */
   saidOff: boolean;
+  /** The deck is open to look at only. */
+  viewing?: boolean;
   canSave: boolean;
   onSave: () => void;
   onBack: (e: React.MouseEvent<HTMLAnchorElement>) => void;
@@ -587,7 +589,7 @@ export function DecksHeader(h: DecksHeaderProps) {
                 if (e.key === 'Enter' && !composing(e)) e.currentTarget.blur();
               }}
             />
-            <HubSaidAround word={h.saveWord} off={h.saidOff}>
+            <HubSaidAround word={h.saveWord} off={h.saidOff} view={h.viewing}>
               <button
                 type="button"
                 className="gs-saved"

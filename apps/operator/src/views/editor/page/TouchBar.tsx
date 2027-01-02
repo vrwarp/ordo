@@ -52,6 +52,7 @@ export function TouchBar({
   remove,
   saveWord,
   saidOff,
+  viewing,
   scriptStudio,
   setComments,
   setFinding,
@@ -88,6 +89,8 @@ export function TouchBar({
   saveWord: string;
   /** What it says is not about the connection (`HubSaidAround`). */
   saidOff: boolean;
+  /** The deck is open to look at only. */
+  viewing: boolean;
   scriptStudio: boolean;
   setComments: Dispatch<SetStateAction<boolean>>;
   setFinding: Dispatch<SetStateAction<boolean>>;
@@ -105,13 +108,15 @@ export function TouchBar({
   const now = useHubSaid();
   const said = saidOff ? undefined : now;
   // As wide as ever, so nothing in the row moves.
-  const pill = !said
-    ? saveWord
-    : said === 'offline'
-      ? ed.dirty
-        ? 'Not saved'
-        : 'Saved'
-      : saveWord.replace(/ · .*/, '');
+  const pill = viewing
+    ? 'View only'
+    : !said
+      ? saveWord
+      : said === 'offline'
+        ? ed.dirty
+          ? 'Not saved'
+          : 'Saved'
+        : saveWord.replace(/ · .*/, '');
   const saveButton = (
     <button
       type="button"
@@ -146,7 +151,11 @@ export function TouchBar({
         <span className="ed-touch-said">
           {saveButton}
           {/* The row is full on an upright tablet: what is said of the connection hangs under it. */}
-          <HubSaidAround word={said ? barWord(said, ed.dirty ? 'some' : 'none') : ''} off={saidOff}>
+          <HubSaidAround
+            word={said ? barWord(said, ed.dirty ? 'some' : 'none') : ''}
+            off={saidOff}
+            view={viewing}
+          >
             {said && <span className="hub-word">{barWord(said, 'none')}</span>}
           </HubSaidAround>
         </span>

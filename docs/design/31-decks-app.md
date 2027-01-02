@@ -517,7 +517,8 @@ What differs from §3, and why:
   restarts says nothing. "Saved · Updates paused": no live updates, while the hub answers and decks are saved (design/17 "Decks
   without live updates"). "Offline" and "Offline · Not saved yet": no hub. A (?) beside the words opens a dialog on whether the
   work is safe, what still works and what to do, with "Try again now". While updates are paused the (?) stays through "Saving…". What is
-  said when signed out and of a deck that is closed has no (?). Home and the other pages say it in the top bar, in room that is always
+  said when signed out and of a deck that is gone has no (?). One to look at only says "View only · Offline" or
+  "View only · Updates paused", and its dialog how old what it shows may be. Home and the other pages say it in the top bar, in room that is always
   there; a tablet's editor hangs it under its full row. Nothing moves. Practice and the presenter view say nothing. A
   save that goes otherwise than the last answer of the hub has the hub asked at once. The phone's editor keeps its line (design/28 §17.8).
 - **A page that could not be downloaded.** Decks' pages and windows come from the page registry's `chunk` (`decks/pages.tsx`, design/24), so

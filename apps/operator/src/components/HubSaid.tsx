@@ -29,11 +29,14 @@ export function HubSaidAround({
   word,
   phone,
   off = false,
+  view = false,
   children,
 }: {
   word: string;
   phone?: boolean;
   off?: boolean;
+  /** The deck is open to look at only: nothing of this person's is at stake. */
+  view?: boolean;
   children?: ReactNode;
 }) {
   const now = useHubSaid();
@@ -69,7 +72,8 @@ export function HubSaidAround({
       <span className="sr-only" role="status" data-hub-aloud>
         {aloud}
       </span>
-      {open && createPortal(<HubSaidDialog said={now} phone={phone} onClose={shut} />, document.body)}
+      {open &&
+        createPortal(<HubSaidDialog said={now} phone={phone} view={view} onClose={shut} />, document.body)}
     </>
   );
 }
@@ -91,13 +95,23 @@ export function workWords(said: HubSaid | undefined, unsaved: Unsaved): string {
     : 'Everything you did is saved, and new changes are saved as usual.';
 }
 
+/** What is said of a deck that somebody can only look at. */
+export const viewWords = (said: HubSaid | undefined): string =>
+  said === 'offline'
+    ? 'You see it as it was when you were last connected. What others change shows when you’re back online.'
+    : said === 'paused'
+      ? 'What others change takes up to 15 seconds to show up.'
+      : 'What others change shows at once again.';
+
 function HubSaidDialog({
   said,
   phone,
+  view,
   onClose,
 }: {
   said: HubSaid | undefined;
   phone?: boolean;
+  view?: boolean;
   onClose: () => void;
 }) {
   const unsaved = useUnsavedDeck(phone);
@@ -141,15 +155,19 @@ function HubSaidDialog({
         {said === 'offline' && (
           <p>Decks can’t reach ordo. The network may be down, or ordo may be restarting.</p>
         )}
-        <h4>Your work</h4>
-        <p>{workWords(said, unsaved)}</p>
+        <h4>{view ? 'This deck' : 'Your work'}</h4>
+        <p>{view ? viewWords(said) : workWords(said, unsaved)}</p>
         {said && (
           <>
             <h4>What still works</h4>
             <p>
-              {said === 'paused'
-                ? 'Editing and presenting work as usual. Changes from other people take up to 15 seconds to show up.'
-                : 'You can keep editing. Decks marked “On this computer” can be presented as usual.'}
+              {view
+                ? said === 'paused'
+                  ? 'Looking at decks and presenting them work as usual.'
+                  : 'You can keep looking at it. Decks marked “On this computer” can be presented as usual.'
+                : said === 'paused'
+                  ? 'Editing and presenting work as usual. Changes from other people take up to 15 seconds to show up.'
+                  : 'You can keep editing. Decks marked “On this computer” can be presented as usual.'}
             </p>
             <h4>What to do</h4>
             <p>

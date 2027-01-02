@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { barWord, workWords } from '../src/components/HubSaid.tsx';
+import { barWord, viewWords, workWords } from '../src/components/HubSaid.tsx';
 import { askWhenSavesDiffer, hubSaid, SAID_AFTER_MS } from '../src/state/hubSaid.ts';
 import { useLive } from '../src/state/live.ts';
 import { removeUnsaved, type UnsavedItem, upsertUnsaved } from '../src/state/unsaved.ts';
@@ -51,6 +51,11 @@ describe('what Decks says of its connection', () => {
         expect(workWords(said, unsaved)).not.toMatch(/Everything/);
     expect(barWord('offline', 'some')).toBe('Offline · Not saved yet');
     expect(barWord('offline', 'phone')).toBe('Offline');
+  });
+
+  it('says nothing of saving or editing to somebody who can only look', () => {
+    for (const said of ['paused', 'offline', undefined] as const)
+      expect(viewWords(said)).not.toMatch(/sav|your (work|changes)|edit/i);
   });
 
   it('has the hub asked when a save went otherwise than the last answer says', () => {
