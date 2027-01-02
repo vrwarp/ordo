@@ -150,6 +150,7 @@ test('Decks: slides of a file in Google Drive go into the open deck', async ({ b
     const g = await pretendDrive(page, [{ id: 'slides1', name: 'Winter camp', mimeType: SLIDES, data }]);
     await openDecks(page);
     await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     await expect(page.getByLabel('Deck title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     const count = async () =>
@@ -185,6 +186,7 @@ test('Decks: Import a deck in the editor takes files from Google Drive', async (
     ]);
     await openDecks(page);
     await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     await expect(page.getByLabel('Deck title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     const count = async () =>

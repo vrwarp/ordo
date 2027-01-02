@@ -399,6 +399,21 @@ export async function createGuestTransport(): Promise<{
       if (revMatch && method === 'GET') {
         return [] as T;
       }
+      // Left as it was made (design/50 §4.1); there is no trash in a browser.
+      const discardMatch = /^\/presentations\/([^/]+)\/discard$/.exec(clean);
+      if (discardMatch && method === 'POST') {
+        const id = decodeURIComponent(discardMatch[1]!);
+        const doc = await loadGuestDoc();
+        const found = doc.presentations.find((p) => p.id === id);
+        if (!found) throw new ApiFailure(404, 'not_found', 'Deck not found.');
+        if (found.rev !== 1) return { kept: true } as T;
+        const next = await saveGuestDoc({
+          ...doc,
+          presentations: doc.presentations.filter((p) => p.id !== id),
+        });
+        controller()?.core.seedLibrary(guestSnapshotFromDoc(next));
+        return { kept: false } as T;
+      }
       const presMatch = /^\/presentations\/([^/]+)$/.exec(clean);
       if (presMatch) {
         const id = decodeURIComponent(presMatch[1]!);

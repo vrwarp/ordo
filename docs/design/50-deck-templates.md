@@ -57,7 +57,15 @@ By the owner, 2027-01-01:
 "Start a new deck" on Home shows Blank, then templates, then ordo's own starters, in one row. **All templates** opens a page with a search and
 the templates in groups: Everyone, each team, Only me, and ordo's.
 
-- A click makes a deck in the folder that is open, and opens it. It never opens the template.
+- A click on a template shows its slides, with **Create deck** (since 2027-01-02, by the owner; before, a click made the deck). That makes a
+  deck in the folder that is open, and opens it. It never opens the template. Blank deck makes one at once.
+- The row has seven cards. **Show more templates** opens it downward, to four rows at most; what is over that is on the page of all templates.
+- **What was used last comes first**, in the row and in each group of the page. Of the church's templates the decks somebody made from them
+  tell it, on every device; for ordo's own, which leave no origin in a deck, the browser keeps it.
+- **A deck that is left as it was made goes to the trash by itself**, with a message and **Keep it**. So does one whose tab was closed, when Decks
+  is opened again in that browser. It stays when anything in it was saved, when it was shared, moved, shown, practiced, printed, commented on
+  or put in a playlist, or while it is open elsewhere. This is not for copies, imports or new templates. In a folder whose owner is
+  somebody else it stays too, since only who may delete a deck can throw it away.
 - The deck has the template's name and the coming Sunday, "Romans (Jan 10)", as "Make a copy" names one (`nameForNextUse`). Whoever starts
   from it every week can tell the decks apart. ordo's own starters keep the names they give today.
 - Searching the decks also says how many templates match, with a link to them.
@@ -242,7 +250,9 @@ The mark, what a template leaves out (`templateFrom`) and the origin are in `pac
   prompts. So nothing is downloaded, no picture or font has a license to ask about, and a test holds each to what this design asks of a template.
   There are ten. A deck made from one records no origin.
 - **Under ordo's own** the page lists the simple starting decks too (`starters.ts`), which Home leaves out when the church's templates need the room:
-  the strip has seven cards, the blank one, at most three of the church's, and ordo's first.
+  the strip has seven cards, the blank one, what was used last, then at most three of the church's, and ordo's first. Opened, it has the others.
+- **A started deck** (`decks/untouched.ts`) is noted in the browser until it is changed. `POST /presentations/:id/discard` puts it in the trash, and
+  the hub keeps it if it is not version 1 any more or somebody has to do with it. A tab that has it open holds a Web Lock against the others.
 - **On the cards** an empty box shows what it asks for, or a template of prompts would look empty.
 - **"Put it back"** saves what this page had when the template was opened, as a new version. After a reload of the page there is nothing to put back.
 - **"Make a copy" is not offered for a template**: Use template makes a deck of it, and Save as new template another template.

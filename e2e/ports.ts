@@ -181,6 +181,7 @@ export const PORT_TABLE = {
     spec: 'decks-templates.spec.ts',
     what: '0 hub with accounts, 1 the pretend Google, 2 the hub of another church',
   },
+  'decks-starting': { offset: 1, count: 1, spec: 'decks-starting.spec.ts', what: 'hub' },
   'decks-songs': { offset: 717, count: 1, spec: 'decks-songs.spec.ts', what: 'hub' },
   'pages-demo': {
     offset: 85,

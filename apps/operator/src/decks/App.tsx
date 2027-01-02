@@ -67,6 +67,7 @@ import { openPractice, restorePractice } from './practice.ts';
 import { phonePresentItems, presentItems, startPresenting, stillItem } from './present.ts';
 import { type DecksRoute, practiceHash, presentHash, useDecksRoute } from './route.ts';
 import { noteOpened, opensOnLayouts, startFrom, whoUses } from './templates.ts';
+import { dropUntouched, holdStarted, keepStarted } from './untouched.ts';
 import { saveAllNow, useUnsavedDecks } from './unsavedDecks.ts';
 
 function Centre(props: { children: ReactNode }) {
@@ -260,7 +261,8 @@ function Shell({
   const here = useShow((s) => s.where === 'here');
   const practicing = useShow((s) => s.where === 'practice');
   const importing = useImporting((s) => s.on);
-  const asking = useAsk((s) => !!s.ask);
+  // A guest has ordo's own templates to look at, and no other window.
+  const asking = useAsk((s) => !!s.ask && (!guest || s.ask.do === 'look'));
   const [timedOut, setTimedOut] = useState(false);
   const [q, setQ] = useState('');
   const [dropoffOpen, setDropoffOpen] = useState(false);
@@ -304,6 +306,7 @@ function Shell({
     if (!signedOut && !guest) void requestPersistentStorage();
   }, [signedOut, guest]);
   useUnsavedDecks(route.name === 'edit' ? route.id : undefined, signedOut || phone);
+  useUntouched(route, signedOut);
   // What is searched for among the decks is not what is searched for among the templates.
   const searched = route.name === 'templates' ? 'templates' : 'decks';
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page
@@ -334,7 +337,12 @@ function Shell({
   useShowPageKept(!guest && !signedOut && !!kept);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `still`, `moves` and `kept` are read inside `stillItem` and `keepItems`, `cast` inside `presentItems`
   const mode = useMemo<AppMode>(() => {
-    const openPair = guest ? undefined : (id: string, slideId?: string) => setPairTarget({ id, slideId });
+    const openPair = guest
+      ? undefined
+      : (id: string, slideId?: string) => {
+          keepStarted(id);
+          setPairTarget({ id, slideId });
+        };
     return {
       decks: true,
       present: startPresenting,
@@ -474,7 +482,7 @@ function Shell({
         </div>
         <Toasts all />
         {/* Before the questions: one that the Share window asks lies over it. */}
-        {asking && !guest && (
+        {asking && (
           <ErrorBoundary name="decks dialogs" fallback={() => null}>
             <Suspense fallback={null}>
               <Dialogs />
@@ -521,6 +529,23 @@ function Shell({
       </div>
     </AppModeContext.Provider>
   );
+}
+
+/** A deck that was started and left as it was is not kept (design/50 §4.1); one that was shown, practiced or printed is. */
+function useUntouched(route: DecksRoute, signedOut: boolean): void {
+  const open = 'id' in route ? route.id : undefined;
+  const used = open !== undefined && route.name !== 'edit';
+  const ready = useLibrary((s) => s.loaded) && !signedOut;
+  const connected = useLive((s) => s.hubConnected);
+  useEffect(() => {
+    if (open === undefined) return;
+    if (used) keepStarted(open);
+    return holdStarted(open);
+  }, [open, used]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a hub that is back is asked again
+  useEffect(() => {
+    if (ready) dropUntouched(open);
+  }, [open, ready, connected]);
 }
 
 /**

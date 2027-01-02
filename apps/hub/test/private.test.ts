@@ -190,6 +190,7 @@ const ASKS: Record<string, Asks> = {
   }),
   'DELETE /presentations/:id/draft': on(deck('/draft')),
   'POST /presentations/:id/editing': on(deck('/editing'), { json: { client: 'c1', name: 'x', holds: null } }),
+  'POST /presentations/:id/discard': on(deck('/discard'), { json: { client: 'c1' } }),
   'GET /presentations/:id/comments': on(deck('/comments')),
   'POST /presentations/:id/comments': (t) => [
     { path: `/presentations/${t.deck}/comments`, json: { slideId: t.slide, text: 'x' } },

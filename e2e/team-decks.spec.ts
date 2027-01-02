@@ -205,6 +205,9 @@ test('team decks: they live with a team or with Booth, are moved, shared, delete
       await shot(omar, 'd03-a', omar.getByText('New decks belong to Youth'));
       await omar.locator('.decks-start button').first().click();
       await expect(omar).toHaveURL(/#\/edit/);
+      // One left as it was made would not be kept.
+      await omar.getByLabel('Deck title').fill('Draft for Youth');
+      await expect(omar.getByRole('button', { name: 'Saved' })).toBeVisible();
       await omar.goto(`${DECKS}/#/`);
       await place(ben, 'Youth').click();
       await expect(ben.locator('[data-deck]')).toHaveCount(4);
