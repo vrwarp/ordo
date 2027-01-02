@@ -64,6 +64,7 @@ async function deck(browser: Browser, starter: RegExp): Promise<Page> {
   await page.locator('input.pin').fill('018642');
   await page.getByRole('button', { name: 'OK' }).click();
   await page.getByRole('button', { name: starter }).click();
+  if (!starter.source.includes('Blank')) await page.getByRole('button', { name: 'Create deck' }).click();
   await expect(page.getByLabel('Deck title')).toBeVisible();
   return page;
 }

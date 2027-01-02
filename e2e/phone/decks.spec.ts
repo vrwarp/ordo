@@ -366,6 +366,10 @@ test('a new deck gets slides, another layout and moved boxes, and goes back to a
     await shot(p, 'home');
     expect(await layoutChecks(p, 'the decks')).toEqual([]);
     await tap(p, 'Sermon');
+    await expect(p.getByRole('dialog').locator('.slide-pic img').first()).toBeVisible();
+    expect(await layoutChecks(p, 'a template to look at')).toEqual([]);
+    await shot(p, 'template-look');
+    await tap(p, 'Create deck');
     await expect(p.locator('[data-slide-position]')).toContainText('of 6');
     const id = decodeURIComponent(new URL(p.url()).hash.split('/').pop()!);
     // The strip of slides is longer than the screen, and scrolls.
@@ -756,7 +760,8 @@ test('a template on a phone: it starts a deck, and one slide of it joins another
     await expect(p.locator('.template-card')).toHaveCount(17);
     expect(await layoutChecks(p, 'the templates')).toEqual([]);
     await shot(p, 'templates');
-    await p.getByRole('button', { name: 'Start a deck from Picnic' }).tap();
+    await p.getByRole('button', { name: 'Look at Picnic' }).tap();
+    await tap(p, 'Create deck');
     await expect(p.locator('[data-slide-position]')).toContainText('of 2');
   } finally {
     hub.kill();
