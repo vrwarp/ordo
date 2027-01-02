@@ -1,11 +1,5 @@
-import {
-  dressing,
-  EVERY_LAYOUT,
-  type DeckLayout,
-  type Presentation,
-  PROMPT_MAX,
-  type Slide,
-} from '@ordo/domain';
+import { EVERY_LAYOUT, type DeckLayout, type Presentation, PROMPT_MAX, type Slide } from '@ordo/domain';
+import { layoutArtOf } from './ops/insertBackground.ts';
 import { useMemo, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { toast } from '../../state/toasts.ts';
@@ -42,14 +36,6 @@ export function editLayouts(at?: string): void {
   const layouts = useEditor.getState().draft?.meta.layouts;
   const open = layouts?.find((l) => l.id === of) ?? layouts?.[0];
   if (open) selectSlide(open.slide.id);
-}
-
-/** A layout as its slides show it: with what is on every slide. */
-export function layoutArtOf(p: Presentation, l: DeckLayout): ReturnType<typeof dressing> {
-  const every = p.meta.layouts?.find((x) => x.id === EVERY_LAYOUT);
-  if (!every || l.id === EVERY_LAYOUT || l.plain) return { art: [], at: 0 };
-  const { layout: _own, ...bare } = l.slide;
-  return dressing({ meta: { ...p.meta, layouts: [every] } }, bare, 1);
 }
 
 /** The deck's layouts in place of its slides (design/31 W13): one opens on the canvas and is edited there. */

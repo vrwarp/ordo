@@ -98,7 +98,8 @@ import { deckTheme } from './deckTheme.ts';
 import { themeColors } from './ops/deckLook.ts';
 import { ThemeDialog } from './ThemeDialog.tsx';
 import type { DeckTool } from './DecksHeader.tsx';
-import { editLayouts, layoutArtOf, LayoutsPanel } from './LayoutsPanel.tsx';
+import { editLayouts, LayoutsPanel } from './LayoutsPanel.tsx';
+import { insertGround, layoutArtOf } from './ops/insertBackground.ts';
 import { openLayout } from './ops/layouts.ts';
 import { TemplateBar } from './TemplateBar.tsx';
 import { useSlidePicks } from './slidePicks.ts';
@@ -127,7 +128,7 @@ import {
 } from './insertKinds.ts';
 import { ChartDataDockHost, ChartDataHost, openChartGrid } from './chartGrid.tsx';
 import { placeAtCentre } from './insertPlace.ts';
-import { insertBackground, insertColours } from './shapeInsert.ts';
+import { colouredHere, insertColoursOn } from './shapeInsert.ts';
 import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
 import { setEditorFontScope } from '../../services/fonts.ts';
 import './groupSelectionAction.tsx';
@@ -717,9 +718,11 @@ export function EditorView({
     const placed0 = at ? placeAtCentre(first, at, sl.objects) : first;
     const dx = placed0.box.x - first.box.x;
     const dy = placed0.box.y - first.box.y;
-    const placed = objs.map((o, i) =>
+    const there = objs.map((o, i) =>
       i === 0 ? placed0 : { ...o, box: { ...o.box, x: o.box.x + dx, y: o.box.y + dy } },
     );
+    // One shape or text box; the parts of several (a progress bar) lie on each other.
+    const placed = there.length === 1 && app.decks ? [colouredHere(p, sl, placed0)] : there;
     const done = insertOnSlide(sl.id, placed);
     if (!done) return;
     if (done.stageChanged) setStageNote(Date.now());
@@ -742,7 +745,7 @@ export function EditorView({
       theme={theme}
       initial={id}
       named
-      colours={slide ? insertColours(deckColorCounts(p), insertBackground(p, slide)) : undefined}
+      colours={slide ? insertColoursOn(p, slide) : undefined}
       onAction={insertAction}
       onInsert={(objs, _kind, opts) => {
         close();
@@ -792,7 +795,7 @@ export function EditorView({
   const insertTextEffects = () => {
     if (insertWhyNow()) return;
     const bg = slide
-      ? insertBackground(p, slide)
+      ? insertGround(p, slide)
       : ({ kind: 'solid', color: { r: 0, g: 0, b: 0, a: 1 } } as const);
     const t = newWordArt(theme, DEFAULT_LOOK, { cx: 960, cy: 540 }, bg, deckColorCounts(p));
     insertObjects([t]);
@@ -977,9 +980,7 @@ export function EditorView({
               insertAction(k);
             }}
             colours={
-              (tools.shapes || tools.charts) && insertPanel && slide
-                ? insertColours(deckColorCounts(p), insertBackground(p, slide))
-                : undefined
+              (tools.shapes || tools.charts) && insertPanel && slide ? insertColoursOn(p, slide) : undefined
             }
             onInsert={(objs, _kind, opts) => {
               setInsertPanel(undefined);
@@ -1091,9 +1092,7 @@ export function EditorView({
               blocked={insertWhy}
               onAction={insertAction}
               colours={() =>
-                (tools.shapes || tools.charts) && slide
-                  ? insertColours(deckColorCounts(p), insertBackground(p, slide))
-                  : undefined
+                (tools.shapes || tools.charts) && slide ? insertColoursOn(p, slide) : undefined
               }
               onInsert={(objs, _kind, opts) => insertObjects(objs, opts)}
             />

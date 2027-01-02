@@ -1,4 +1,5 @@
 import {
+  dressing,
   isLayoutPart,
   type Presentation,
   type Rgba,
@@ -9,7 +10,8 @@ import {
 import { CARD_OUTLINE, CARD_SHADOW } from '../../../lib/textValues.ts';
 import { textContrast } from '../../../lib/contrast.ts';
 import { type EditorTools018, tools018Of } from '../editorTools018.ts';
-import { insertBackground } from './insertBackground.ts';
+import { contrastRatio } from '../../../components/colorMath.ts';
+import { insertBackground, insertGround } from './insertBackground.ts';
 import { autoInk, autoRole, type InkRole } from '../../../lib/autoInk.ts';
 import {
   accentOf,
@@ -18,8 +20,10 @@ import {
   isAccentBox,
   isTitleBox,
   lookOf,
+  newSlideLook,
   themeLook,
 } from './deckLook.ts';
+import { inkRole } from './themeLinks.ts';
 import { userLockOf } from './userLock.ts';
 
 /*
@@ -56,10 +60,33 @@ export function onSomething(s: Slide, o: SlideObject): boolean {
   return false;
 }
 
+/** The text colours of the theme of slide `s`, by their names in its file: what its body colour may be swapped for. */
+const standIns = (p: Presentation, s: Slide): Rgba[] => {
+  const c = p.meta.look ? undefined : deckThemeOf(p, s)?.colors;
+  return c ? [c.dk1, c.dk2, c.lt1, c.lt2] : [];
+};
+
+/**
+ * The colour of new words at `spot` of slide `s` (its middle): the theme's for body text; where that could not be read on what is
+ * there, the theme's dark or light text colour that can; else near white or near black. Linked to the body colour either
+ * way, for that again on another background (`readableSlide`) or in another theme (`followTheme`).
+ */
+export function newInk(p: Presentation, s: Slide, spot?: { x: number; y: number }): Rgba {
+  const { body } = newSlideLook(p, s);
+  const bg = insertGround(p, s, spot);
+  if (bg.kind === 'media') return { r: 255, g: 255, b: 255, a: 1 };
+  const on = bg.kind === 'solid' ? [bg.color] : bg.stops;
+  const reads = (c: Rgba) => on.every((x) => contrastRatio(c, x) >= 4.5);
+  const { r, g, b, a } = [body, ...standIns(p, s)].find(reads) ?? autoInk('body', on);
+  return { r, g, b, a, theme: 'body' };
+}
+
 /** Which theme colour `c` is in box `o`. */
 function roleOf(o: SlideObject, c: Rgba, inks: Inks): InkRole | undefined {
-  const auto = autoRole(c);
+  const auto = inkRole(c);
   if (auto) return auto;
+  // Another colour of the theme was chosen.
+  if (c.theme) return undefined;
   const order: InkRole[] = isTitleBox(o) ? ['title', 'body'] : ['body', 'title'];
   if (isAccentBox(o) || isLayoutPart(o)) order.unshift('accent');
   return order.find((r) => same(inks[r], c));
@@ -89,6 +116,8 @@ function themed(
   inks: Inks = inksOf(p, s),
   tools: LockTools = tools018Of(),
 ): TextObject[] {
+  // What its layout draws may lie under the words as well (a light panel on a dark background).
+  const { art } = dressing(p, s);
   return s.objects.filter(
     (o): o is TextObject =>
       o.type === 'text' &&
@@ -98,7 +127,8 @@ function themed(
       !o.style.paint &&
       !o.style.fill &&
       !!roleOf(o, o.style.color, inks) &&
-      !onSomething(s, o),
+      !onSomething(s, o) &&
+      !onSomething({ ...s, objects: [...art, o] }, o),
   );
 }
 
@@ -110,6 +140,7 @@ export function readableSlide(p: Presentation, s: Slide, tools: LockTools = tool
   if (!on.length) return s;
   const inks = inksOf(p, s);
   const home = bg.kind === 'solid' && !!inks.background && same(bg.color, inks.background);
+  const stand = standIns(p, s);
   const words = new Set<SlideObject>(themed(p, s, inks, tools));
   let changed = false;
   const objects = s.objects.map((o): SlideObject => {
@@ -117,8 +148,10 @@ export function readableSlide(p: Presentation, s: Slide, tools: LockTools = tool
     const next = (c: Rgba, reads: (own: Rgba) => boolean): Rgba => {
       const role = roleOf(o, c, inks);
       if (!role) return c;
-      const to = home || reads(inks[role]) ? inks[role] : autoInk(role, on);
-      return same(to, c) ? c : { ...to, a: c.a };
+      const own = home || reads(inks[role]) ? inks[role] : undefined;
+      const to = own ?? (c.theme ? stand.find(reads) : undefined) ?? autoInk(role, on);
+      if (same(to, c)) return c;
+      return { r: to.r, g: to.g, b: to.b, a: c.a, ...(c.theme ? { theme: c.theme } : {}) };
     };
     if (
       o.type === 'shape' &&
@@ -136,7 +169,8 @@ export function readableSlide(p: Presentation, s: Slide, tools: LockTools = tool
     if (o.type !== 'text' || !words.has(o)) return o;
     const was = o.style.color;
     const style = plain(o.style);
-    const color = next(was, (c) => textContrast({ ...style, color: c }, bg).ok);
+    const reads = (c: Rgba) => textContrast({ ...style, color: c }, bg).ok;
+    const color = next(was, reads);
     if (color === was && style === o.style) return o;
     changed = true;
     const runs = o.runs?.map((r) => (r.color && same(r.color, was) ? { ...r, color } : r));

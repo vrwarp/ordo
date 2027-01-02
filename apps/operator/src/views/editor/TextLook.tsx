@@ -49,7 +49,7 @@ import { type InsertBackground, newWordArt, withWarp } from './ops/insert.ts';
 import { openPanelSection } from './panelFolds.ts';
 import { PanelHint } from './PanelHint.tsx';
 import { samplesUnder } from './mediaSamples.ts';
-import { insertBackground } from './shapeInsert.ts';
+import { insertGround } from './shapeInsert.ts';
 import { ShadowAngleControls } from './ShadowAngle.tsx';
 import { HOVER_PREVIEW_MS, PresetTiles } from './PresetTiles.tsx';
 import { contrastBackground, type MediaUnder, readableOutline, textContrast } from './textContrast.ts';
@@ -256,7 +256,7 @@ export function TextLookTiles({
 
 /**
  * The WordArt a tap on look `lookId` inserts on `slide` of `p`: the slide's background as the shape inserts read it
- * (`insertBackground`: background media, an imported picture, a covering picture or background shape) and the
+ * (`insertGround`: a panel its layout draws, background media, an imported picture, a covering picture or background shape) and the
  * colours the deck paints with, counted (`deckColorCounts`).
  */
 export function wordArtFor(
@@ -266,7 +266,7 @@ export function wordArtFor(
   slide: Slide | undefined,
 ): TextObject {
   const bg: InsertBackground =
-    p && slide ? insertBackground(p, slide) : { kind: 'solid', color: { r: 0, g: 0, b: 0, a: 1 } };
+    p && slide ? insertGround(p, slide) : { kind: 'solid', color: { r: 0, g: 0, b: 0, a: 1 } };
   return newWordArt(theme, lookId, { cx: 960, cy: 540 }, bg, deckColorCounts(p));
 }
 

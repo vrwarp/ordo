@@ -67,7 +67,37 @@ export const SlideSound = z.object({
 export type SlideSound = z.infer<typeof SlideSound>;
 
 const channel = z.number().min(0).max(255);
-export const Rgba = z.object({ r: channel, g: channel, b: channel, a: z.number().min(0).max(1) });
+/** The colours of a deck's theme by what they are for (`DeckLook`), then by the names PowerPoint has for them. */
+export const ThemeColor = z.enum([
+  'title',
+  'body',
+  'background',
+  'lt1',
+  'dk1',
+  'lt2',
+  'dk2',
+  'accent1',
+  'accent2',
+  'accent3',
+  'accent4',
+  'accent5',
+  'accent6',
+  'hlink',
+]);
+export type ThemeColor = z.infer<typeof ThemeColor>;
+
+/**
+ * A colour as it is drawn. `theme`: the theme colour it was taken as, or stands in for, so that it goes along when the
+ * deck gets another theme (design/31 §4.8d). Only the editor reads it: what is drawn is always the value beside it, and
+ * a build that does not know it drops it.
+ */
+export const Rgba = z.object({
+  r: channel,
+  g: channel,
+  b: channel,
+  a: z.number().min(0).max(1),
+  theme: ThemeColor.optional().catch(undefined),
+});
 export type Rgba = z.infer<typeof Rgba>;
 
 export const coord = z.number().min(-MAX.coord).max(MAX.coord);

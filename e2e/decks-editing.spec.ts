@@ -1809,6 +1809,52 @@ test('a color under Background keeps the words readable, and Undo brings both ba
   }
 });
 
+test('what has the colors of the theme goes along to another one, and back', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    await menu(page, 'Insert', 'Text box');
+    await placeDrawn(page);
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('Welcome');
+    await page.keyboard.press('Escape');
+    type Color = { r: number; g: number; b: number; theme?: string };
+    const words = async () =>
+      (await openSlide(page)).objects.find((o) => o.type === 'text')!.style!.color as Color;
+    await expect.poll(async () => (await words()).theme).toBe('body');
+    const paper = await words();
+
+    /** A theme for every slide, from the menu. */
+    const theme = async (name: string) => {
+      await menu(page, 'Slide', 'Change theme…');
+      await page.getByRole('button', { name }).click();
+      await page.getByRole('button', { name: 'Use on every slide' }).click();
+    };
+    await theme('Night');
+    await expect.poll(words).toMatchObject({ r: 214, g: 221, b: 232, theme: 'body' });
+    await shot(page, 'theme-links');
+    await theme('Paper');
+    await expect.poll(words).toEqual(paper);
+
+    // A color from the theme's row goes along; any other one is the person's own.
+    const pick = async (name: string) => {
+      await page.getByRole('button', { name: 'Text color' }).first().click();
+      await page.getByRole('button', { name, exact: true }).first().click();
+      await page.keyboard.press('Escape');
+    };
+    await pick('Theme accent 2');
+    await expect.poll(words).toMatchObject({ r: 194, g: 65, b: 12, theme: 'accent2' });
+    await theme('Night');
+    await expect.poll(words).toMatchObject({ r: 251, g: 191, b: 36, theme: 'accent2' });
+  } finally {
+    hub.kill();
+  }
+});
+
 test('the colors of a chart: one for a slice, back to automatic, and kept when the theme changes', async ({
   browser,
 }) => {

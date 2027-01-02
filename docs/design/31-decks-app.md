@@ -792,12 +792,31 @@ the network or loads the page again in the middle of a talk. None of that ends t
   could not be read, and the theme's again where it can (`ops/readableText.ts`, `readably` around the background's changes in
   `actions/slides.ts`). The two are colors that no palette offers (`lib/autoInk.ts`), and their last digits say which theme color they stand
   for: a white that a person chose is never taken for one, and nothing new is stored.
+- **A new object** (text, WordArt, a shape, a line, a layout's placeholder) takes its color from what the design has where it is put, or in the
+  middle of the slide before it is (`insertGround`, `colouredHere`): a light panel that a layout draws over a dark background counts, what someone put on the slide does not. New words
+  have the theme's body color; where that could not be read, the theme's own dark or light text color that can; else the near white or near
+  black (`newInk`). Words in such a theme text color are turned by a later background only where they could not be read on it.
 - **Never touched**: a color someone chose, words of an imported slide, with a box of their own, or on a shape or picture.
 - **Behind a picture, a video or a countdown** no color is guessed. Where the words are hard to read on what lies under them (the samples of the
   "Hard to read" hint) a message offers "Make it readable": dark or light where one of them reads on nearly all of it, else light with the
   outline and shadow. They go again with the picture.
 - **A new background on "Every slide"** takes the words of the layouts and slides it reaches along (`followLayouts`, `painted`).
 - Booth shares it, for slides in the deck's colors; songs are left alone.
+
+### 4.8d Colors linked to the theme, as built (2027-01-02)
+
+- **A color may name the theme color it is** (`Rgba.theme`: title, body, background, or a PowerPoint name such as `dk1` or `accent2`). Its value
+  stays beside it and is all that is drawn, so screens, exports and older builds need to know nothing; one that does not know the name drops
+  it. Nothing is rewritten in decks that are there: what has no link behaves as before.
+- **What is linked**: new words and placeholders (to the body color, also where another stands in for it, §4.8c), new shapes and lines, and what is
+  painted from the "Theme" row of the color picker. Any other color someone picks is its own; so are recent colors and the deck's.
+- **Another theme** ("Use on every slide", `ops/themeLinks.ts` `followTheme`) gives each the new theme's color of that name, as see-through as it was:
+  words and runs, fills, lines, gradients, tables, on slides and layouts. A ready-made theme has no light and dark colors of its own: its
+  background and words are those. A look with colors of someone's own has no accents: linked accents then stay as they are.
+- **What could be read stays readable**: words, lines and shapes that stood out and no longer would on what lies under them take another color of the
+  theme that does, and keep their link. Words over a picture stay as they are. Words in a color of their own change only where a shape or
+  background under them took a color that hides them.
+- **Not linked yet**: colors of an imported file that were its theme's. Charts have rules of their own (`chartsInTheme`).
 
 ### 4.9 What is left, and in which order (2026-12-29)
 

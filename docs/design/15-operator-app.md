@@ -469,6 +469,10 @@ cells in place of the shape fields).
   192-247 ms of main-thread time per 6 s before (about 20 ms a blink: SlideCanvas re-rendered and the
   objects layer was redrawn) and 32-59 ms after (CDP Performance TaskDuration, headless Chromium, two runs
   of three rounds each).
+- A text box being resized (`resizedText`, canvas/text.ts): the Transformer scales its node, and the words are laid
+  out again each frame in the box at that size with the scale taken off, so they wrap as they will once it is let
+  go and are never stretched. The caret and selection follow; spelling marks wait, as in a drag. A whole group
+  resized from a corner scales its words with it, as it is stored.
 - Objects past the slide's drawing budget, drawn whole (SlideCanvas.tsx, `wholeDraw.ts`, `wholeState.ts`; leaf-editor).
   The slide's budget (`slideBudget`, design/27 §12-13) draws an object past it as a lighter copy: a stored
   geometry without its geometry, gradient or dash, a shape or picture without its shadow, glow or soft edge. The

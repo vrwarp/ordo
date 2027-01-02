@@ -810,13 +810,14 @@ export type TableData = z.infer<typeof TableData>;
 
 /* A chart drawn by ordo (design/27 M9, `ShapeObject.chart`, origin.role 'chart'): `chart.ts`. */
 const charts = chartSchemas({
-  Rgba,
+  // Typed as the current one, which has grown the optional `theme` this one strips (design/31 §4.8d); so below.
+  Rgba: Rgba as unknown as ChartParts['Rgba'],
   length,
-  Gradient,
+  Gradient: Gradient as unknown as ChartParts['Gradient'],
   LineDash,
   // Typed as the current run schema, which has grown optional fields this one strips (main's Decks #78: TextRun.link).
   TextRun: TextRun as unknown as ChartParts['TextRun'],
-  TextPara,
+  TextPara: TextPara as unknown as ChartParts['TextPara'],
 });
 export const ChartFill = charts.ChartFill;
 export type ChartFill = z.infer<typeof ChartFill>;
