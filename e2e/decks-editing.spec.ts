@@ -2040,3 +2040,79 @@ test('the menus reach what the toolbar does: right-click Insert and Change shape
     hub.kill();
   }
 });
+
+test('zoom: in past Fit, the pane scrolls, what is under the pointer stays, and drawing lands where it is pressed', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Lesson/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    const box = page.locator('.canvasbox').first();
+    const width = async () =>
+      (await page.locator('.canvasbox [data-stage-box]').first().boundingBox())!.width;
+    const fit = await width();
+    // The wheel with Ctrl: a step, the place under the pointer kept.
+    const spot = await canvasPoint(page, 1500, 800);
+    await page.mouse.move(spot.x, spot.y);
+    await page.keyboard.down('Control');
+    for (const w of [1.25, 1.5, 2]) {
+      await page.mouse.wheel(0, -100);
+      await expect.poll(width).toBeCloseTo(fit * w, -1);
+      const now = await canvasPoint(page, 1500, 800);
+      expect(Math.hypot(now.x - spot.x, now.y - spot.y)).toBeLessThan(4);
+    }
+    await page.keyboard.up('Control');
+    await expect(page.getByLabel('Canvas zoom')).toHaveValue('2');
+    // Every corner can be scrolled to.
+    for (const [x, y] of [
+      [0, 0],
+      [1920, 1080],
+    ] as const) {
+      await box.evaluate((el, end) => el.scrollTo(end ? 1e5 : 0, end ? 1e5 : 0), x > 0);
+      const c = await canvasPoint(page, x, y);
+      const b = (await box.boundingBox())!;
+      expect(c.x).toBeGreaterThan(b.x);
+      expect(c.x).toBeLessThan(b.x + b.width);
+      expect(c.y).toBeGreaterThan(b.y);
+      expect(c.y).toBeLessThan(b.y + b.height);
+    }
+    // A shape drawn here, then moved: both in the slide's own units.
+    const objects = async () => (await openSlide(page)).objects;
+    const own = (await objects()).length;
+    await page
+      .getByRole('group', { name: 'Insert onto slide' })
+      .getByRole('button', { name: 'Shape', exact: true })
+      .click();
+    await page.getByRole('gridcell', { name: 'Rectangle', exact: true }).click();
+    await page.locator('[data-draw-layer]').waitFor();
+    const drag = async (a: [number, number], b: [number, number]) => {
+      const [p, q] = [await canvasPoint(page, ...a), await canvasPoint(page, ...b)];
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(q.x, q.y, { steps: 6 });
+      await page.mouse.up();
+    };
+    await drag([1300, 700], [1500, 850]);
+    await expect.poll(async () => (await objects()).length).toBe(own + 1);
+    const drawn = (await objects()).at(-1)!.box;
+    for (const [got, want] of [
+      [drawn.x, 1300],
+      [drawn.y, 700],
+      [drawn.w, 200],
+      [drawn.h, 150],
+    ] as const)
+      expect(Math.abs(got - want)).toBeLessThan(4);
+    await page.screenshot({ path: 'test-results/decks-zoom.png' });
+    await drag([1400, 775], [1440, 735]);
+    await expect.poll(async () => Math.abs((await objects()).at(-1)!.box.x - 1340)).toBeLessThan(12);
+    await menu(page, 'View', 'Zoom', 'Fit');
+    await expect.poll(width).toBeCloseTo(fit, 0);
+    await page.keyboard.press('Control+Alt+Equal');
+    await expect.poll(width).toBeCloseTo(fit * 1.25, -1);
+  } finally {
+    hub.kill();
+  }
+});

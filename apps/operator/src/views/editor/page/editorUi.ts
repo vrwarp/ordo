@@ -1,4 +1,5 @@
 /** The editor's own state (what is open, and which view), as its page's parts set it. */
+import type { Zoom } from '../zoom.ts';
 import { type EditorUiState, setEditorUi } from '../editorStore.ts';
 import type { InsertKindId } from '../insertKinds.ts';
 
@@ -58,4 +59,4 @@ export const setNotesDockOpen = (next: boolean | null | ((prev: boolean | null) 
   setEditorUi((prev) => ({
     notesDockOpen: typeof next === 'function' ? next(prev.notesDockOpen) : next,
   }));
-export const setZoom = (next: 'fit' | 0.5 | 0.75 | 1) => setEditorUi({ zoom: next });
+export const setZoom = (next: Zoom) => setEditorUi({ zoom: next });

@@ -1,5 +1,6 @@
 import { isLocalTransport } from '@ordo/client';
 import { goBackOr, previousAppHash } from '@ordo/client/historyLayers.ts';
+import { zoomBy } from './zoom.ts';
 import { startDraw, stopDraw } from './drawTool.ts';
 import {
   arrangedSections,
@@ -1261,6 +1262,7 @@ export function EditorView({
                     media={media}
                     readOnly={readOnly || !!draftSlide}
                     zoom={zoom}
+                    onZoomStep={(by) => setZoom(zoomBy(useEditor.getState().ui.zoom, by))}
                     avoidTopRight={finding ? { w: 344, h: 430 } : undefined}
                     onEditText={editText}
                     onTypeIn={typeIn}

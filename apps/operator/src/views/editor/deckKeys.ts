@@ -3,6 +3,8 @@ import { newSlideOf } from './DeckTools.tsx';
 import { keyLetter } from './editorKeys.ts';
 import { currentObject, currentObjects, useEditor } from './editorStore.ts';
 import { userLockOf } from './ops/userLock.ts';
+import { setZoom } from './page/editorUi.ts';
+import { zoomBy } from './zoom.ts';
 import { nextMistake } from './spellingMenu.ts';
 import { copyLook, paragraphOf, pasteLook, setList, stopPaint, usePaint } from './textCommands.ts';
 
@@ -31,6 +33,10 @@ export function deckKey(
   // A letter by the layout, a digit by the key's place: Shift changes what that writes.
   const code = `${e.altKey ? 'Alt+' : ''}${e.shiftKey ? 'Shift+' : ''}${keyLetter(e) ?? e.code}`;
   const o = currentObject();
+  if (code === 'Alt+Equal' || code === 'Alt+Shift+Equal' || code === 'Alt+Minus') {
+    setZoom(zoomBy(useEditor.getState().ui.zoom, code === 'Alt+Minus' ? -1 : 1));
+    return 'done';
+  }
   if (code === 'Alt+c') {
     copyLook();
     return 'done';

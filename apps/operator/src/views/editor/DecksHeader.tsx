@@ -1,3 +1,4 @@
+import { type Zoom, ZOOMS, zoomBy, zoomOf, zoomValue } from './zoom.ts';
 import { isTemplate, type Presentation, type Slide, type SlideObject } from '@ordo/domain';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { accessTo, mayManage, useHasOwners } from '../../lib/access.ts';
@@ -198,8 +199,8 @@ export type DecksHeaderProps = {
   onBack: (e: React.MouseEvent<HTMLAnchorElement>) => void;
   canUndo: boolean;
   canRedo: boolean;
-  zoom: 'fit' | 0.5 | 0.75 | 1;
-  onZoom: (z: 'fit' | 0.5 | 0.75 | 1) => void;
+  zoom: Zoom;
+  onZoom: (z: Zoom) => void;
   comments: boolean;
   onComments: () => void;
   onHistory: () => void;
@@ -421,14 +422,26 @@ export function DecksHeader(h: DecksHeaderProps) {
           kind: 'submenu',
           label: 'Zoom',
           icon: 'search',
-          items: (
-            [
-              ['fit', 'Fit'],
-              [0.5, '50%'],
-              [0.75, '75%'],
-              [1, '100%'],
-            ] as const
-          ).map(([z, label]) => ({ label, checked: h.zoom === z, onSelect: () => h.onZoom(z) })),
+          items: [
+            {
+              label: 'Zoom in',
+              icon: 'plus',
+              shortcut: fmtShortcut('+', { alt: true }),
+              onSelect: () => h.onZoom(zoomBy(h.zoom, 1)),
+            },
+            {
+              label: 'Zoom out',
+              icon: 'minus',
+              shortcut: fmtShortcut('−', { alt: true }),
+              onSelect: () => h.onZoom(zoomBy(h.zoom, -1)),
+            },
+            { kind: 'separator' },
+            ...ZOOMS.map(([z, label]) => ({
+              label,
+              checked: zoomValue(h.zoom) === zoomValue(z),
+              onSelect: () => h.onZoom(z),
+            })),
+          ],
         },
         { label: 'Grid of slides', icon: 'grid', checked: h.grid, disabled: h.layouts, onSelect: h.onGrid },
         {
@@ -840,16 +853,16 @@ export function DecksHeader(h: DecksHeaderProps) {
           <select
             aria-label="Canvas zoom"
             title="Zoom"
-            value={String(h.zoom)}
+            value={zoomValue(h.zoom)}
             onChange={(e) => {
-              const v = e.target.value;
-              h.onZoom(v === 'fit' ? 'fit' : (Number(v) as 0.5 | 0.75 | 1));
+              h.onZoom(zoomOf(e.target.value));
             }}
           >
-            <option value="fit">Fit</option>
-            <option value="0.5">50%</option>
-            <option value="0.75">75%</option>
-            <option value="1">100%</option>
+            {ZOOMS.map(([z, label]) => (
+              <option key={label} value={zoomValue(z)}>
+                {label}
+              </option>
+            ))}
           </select>
           <span className="gs-sep" />
           {h.island}

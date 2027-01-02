@@ -42,6 +42,10 @@ export const shortcutList = (): { name: string; keys: readonly (readonly [string
         [`${k('')}click`, 'Add or remove slide from selection'],
         ['Shift+click', 'Select a range of slides'],
         ['Alt+N', 'Speaker notes'],
+        [
+          `${k('+', { alt: true })}, ${k('−', { alt: true })}`,
+          'Zoom in or out; also Ctrl or ⌘ with the mouse wheel',
+        ],
       ],
     },
     {
