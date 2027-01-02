@@ -1158,7 +1158,10 @@ with the words of shapes; `useLineFollow.tsx` draws it during a drag). Nothing i
 imported file follow as well. A line goes its own way once its end is moved off, and an end that is also on something
 that stays does too. None of these has a resize box
 or a rotation marker (Position and size has its two ends and, when straight, its length, in Decks: `LinePlace.tsx`); several selected objects do. Change shape to Line, Arrow or Double arrow gives
-the line that tile's heads, whatever it had. In Decks a drag let go with Alt (or Ctrl, but on a
+the line that tile's heads, whatever it had. What is moved, resized (unturned) or drawn
+goes to the edges and middles of the slide, of what is on it and of the deck's guides within 10 px, and what is moved
+also to where it stands as far from its neighbors as they do from each other, each equal space shown as a bar
+(`snapping.ts`). In Decks a drag let go with Alt (or Ctrl, but on a
 Mac) puts a copy there and leaves the thing where it was; Ctrl or Cmd with Up or Down is the order, all the way with
 Shift; a letter typed with a text box, a shape or a cell selected goes in after its words. Slider and handle drags are one undo step (`geom:<id>:adj`) and one write per frame, read
 against the live lock. Arrange (Position and size) gains Flip horizontal and vertical for shapes and pictures; a

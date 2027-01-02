@@ -2541,3 +2541,62 @@ test('the toolbar is one row whatever is selected and however narrow; what does 
     hub.kill();
   }
 });
+
+test('what is drawn, resized or moved goes in line with what is there, and as far apart', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Lesson/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    const objects = async () => (await openSlide(page)).objects;
+    const insert = page.getByRole('group', { name: 'Insert onto slide' });
+    const go = async (a: [number, number], b: [number, number], hold?: () => Promise<void>) => {
+      const [p, q] = [await canvasPoint(page, ...a), await canvasPoint(page, ...b)];
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(q.x, q.y, { steps: 8 });
+      await hold?.();
+      await page.mouse.up();
+    };
+    const n = (await objects()).length;
+    const draw = async (a: [number, number], b: [number, number]) => {
+      const had = (await objects()).length;
+      await insert.getByRole('button', { name: 'Shape', exact: true }).click();
+      await page.getByRole('gridcell', { name: 'Rectangle', exact: true }).click();
+      await go(a, b);
+      await expect.poll(async () => (await objects()).length).toBe(had + 1);
+      return (await objects()).at(-1)!.box;
+    };
+    const a = await draw([203, 233], [503, 413]);
+    // Drawn a little off the first: its top and its bottom are the first's.
+    const b = await draw([703, a.y + 5], [953, a.y + a.h - 6]);
+    expect([b.y, b.y + b.h]).toEqual([a.y, a.y + a.h]);
+    // A third moved near where it is as far from the second as that is from the first.
+    const c = await draw([1303, 700], [1453, 850]);
+    const gap = b.x - a.x - a.w;
+    const to = b.x + b.w + gap + c.w / 2;
+    await go([c.x + c.w / 2, c.y + c.h / 2], [to + 6, a.y + a.h / 2 + 11], async () => {
+      await page.screenshot({ path: 'test-results/decks-equal.png' });
+    });
+    await expect.poll(async () => (await objects()).at(-1)!.box.x).toBe(b.x + b.w + gap);
+    // Its lower corner dragged near the line the first two stand on.
+    const now = (await objects()).at(-1)!.box;
+    await go([now.x + now.w, now.y + now.h], [now.x + now.w + 60, a.y + a.h + 6], async () => {
+      await page.screenshot({ path: 'test-results/decks-resize-line.png' });
+    });
+    await expect
+      .poll(async () => {
+        const k = (await objects()).at(-1)!.box;
+        return Math.abs(k.y + k.h - a.y - a.h);
+      })
+      .toBeLessThanOrEqual(1);
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: 'test-results/decks-line-gone.png' });
+    expect((await objects()).length).toBe(n + 3);
+  } finally {
+    hub.kill();
+  }
+});

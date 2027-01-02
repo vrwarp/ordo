@@ -1,6 +1,9 @@
 import type { SlideObject } from '@ordo/domain';
 import { drawObject } from '@ordo/renderer';
 import { type PointerEvent, useEffect, useRef } from 'react';
+import { useEditor } from '../editorStore.ts';
+import { type Guides, snapPoint } from '../snapping.ts';
+import { guideBoxes } from './overlays.tsx';
 import { snapPoints, snapTo } from '../lineSnap.ts';
 import { DRAW_MIN_PX, drawn, drawsLine, stopDraw, useDraw } from '../drawTool.ts';
 import type { Pt } from '../lineCurve.ts';
@@ -18,6 +21,8 @@ export function DrawLayer(props: {
   scale: number;
   /** What is on the slide: a line's ends take hold of it. */
   objects: readonly SlideObject[];
+  /** The deck's own guide lines. */
+  guides?: Guides;
   /** The objects drawn, or where a click wants them (`at`), and whether their words are typed into at once. */
   onDraw: (objects: SlideObject[], edit: boolean, at?: Pt | 'middle') => void;
 }) {
@@ -46,6 +51,7 @@ export function DrawLayer(props: {
     return () => {
       window.removeEventListener('keydown', onKey, true);
       off();
+      if (from.current) useEditor.setState({ guides: { x: [], y: [] } });
       from.current = undefined;
     };
   }, [tool]);
@@ -59,7 +65,19 @@ export function DrawLayer(props: {
   };
   const points = drawsLine(tool) ? snapPoints(props.objects) : [];
   /** Where an end goes: to what it is near, unless Shift keeps its direction. */
-  const hold = (p: Pt, free = false): Pt => (!free && snapTo(points, p, scale)) || p;
+  const hold = (p: Pt, free = false): Pt => {
+    if (free) {
+      if (!drawsLine(tool)) unguide();
+      return p;
+    }
+    if (drawsLine(tool)) return snapTo(points, p, scale) ?? p;
+    // A corner of a box: in line with the edges and middles around it.
+    const rest = [...props.objects.map((o) => o.box), ...guideBoxes(props.guides)];
+    const { guides, ...at } = snapPoint(p, rest, { x: true, y: true }, 10);
+    useEditor.setState({ guides });
+    return at;
+  };
+  const unguide = () => useEditor.setState({ guides: { x: [], y: [] } });
   const far = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) * scale >= DRAW_MIN_PX;
   const paint = (objects: readonly SlideObject[], held: readonly Pt[] = []) => {
     const c = canvas.current;
@@ -127,11 +145,13 @@ export function DrawLayer(props: {
         from.current = undefined;
         const p = hold(at(e), e.shiftKey);
         stopDraw();
+        unguide();
         if (far(f.p, p)) props.onDraw(drawn(tool, f.p, p, e.shiftKey), tool.edit);
         else props.onDraw([...tool.objects], tool.edit, f.p);
       }}
       onPointerCancel={() => {
         from.current = undefined;
+        unguide();
         paint([]);
       }}
     >
