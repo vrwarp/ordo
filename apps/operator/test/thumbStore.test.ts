@@ -136,10 +136,10 @@ describe('the page’s thumbnails', () => {
 });
 
 describe('Booth’s making of what is missing', () => {
-  const lib = (presentations: Presentation[], playlists: never[] = []) => ({
+  const lib = (presentations: Presentation[], plans: never[] = []) => ({
     ...emptyLibrary(),
     presentations,
-    playlists,
+    plans,
   });
   function rig(l: ReturnType<typeof lib>, o: Partial<FillDeps> = {}) {
     const hub = new Set<string>();
