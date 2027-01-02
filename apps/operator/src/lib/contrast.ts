@@ -1,6 +1,11 @@
 import type { Rgba, TextStyle } from '@ordo/domain';
 import { contrastRatio } from '../components/colorMath.ts';
-import type { InsertBackground } from '../views/editor/ops/insert.ts';
+
+/** The slide's background as the insert defaults see it (`pickDeckColour`). */
+export type InsertBackground =
+  | { kind: 'solid'; color: Rgba }
+  | { kind: 'gradient'; stops: readonly Rgba[] }
+  | { kind: 'media' };
 
 /*
  * The contrast hint of the Text look section (design-editor-tools §3.1, Q6; one line, never blocking). WCAG 1.4.3:

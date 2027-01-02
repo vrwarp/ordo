@@ -198,9 +198,11 @@ export const readably =
     return p.kind === 'song' ? next : changedSlides(p, next, (s) => readableSlide(next, s));
   };
 
-/** The words of slide `s` that a picture behind them may hide: those in the deck's own colours with nothing to hold them. */
+/** The words of slide `s`, and the boxes still to be filled in, that a picture behind them may hide: those in the deck's own colours with nothing to hold them. */
 export const atRisk = (p: Presentation, s: Slide): TextObject[] =>
   p.kind === 'song'
     ? []
-    : themed(p, s).filter((o) => !!o.text.trim() && textContrast(o.style, MEDIA).ratio === undefined);
+    : themed(p, s).filter(
+        (o) => (!!o.text.trim() || !!o.origin?.ph) && textContrast(o.style, MEDIA).ratio === undefined,
+      );
 const MEDIA = { kind: 'media' } as const;

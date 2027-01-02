@@ -58,7 +58,7 @@ export async function offerReadable(was: Presentation | undefined): Promise<void
     });
   };
   if (!found.length || !found.every(same)) return;
-  toast('The text may be hard to read on this background.', 'info', 12_000, {
+  toast('Text may be hard to read on this background.', 'info', 12_000, {
     label: 'Make it readable',
     run: () =>
       change((p) =>

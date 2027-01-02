@@ -101,7 +101,6 @@ const beside = (x: number): NonNullable<Recipe['on']> => {
       },
     },
     picture: { put: { 'body:caption': { box: [x, 860, w, 130], style: left } } },
-    photo: { put: { title: { box: [x, 660, w, 230] }, subTitle: { box: [x, 890, w, 110] } } },
     photoText: {
       put: { title: { box: [x, 110, 1200 - x, 340] }, 'body:text': { box: [x, 500, 1200 - x, 450] } },
       picture: [1250, 0, 670, 1080],
@@ -309,7 +308,6 @@ const RECIPES: readonly Recipe[] = [
         put: { title: { box: [140, 110, 800, 340] }, 'body:text': { box: [140, 500, 800, 440] } },
         picture: [1010, 64, 846, 952],
       },
-      photo: { put: { title: { box: [140, 640, 1640, 220] }, subTitle: { box: [140, 870, 1640, 110] } } },
       points: { put: { title: { box: [140, 100, 1640, 160] }, body: { box: [140, 290, 1640, 670] } } },
       picture: { put: { 'body:caption': { box: [260, 850, 1400, 120] } } },
     },

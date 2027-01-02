@@ -6,7 +6,7 @@ import {
   type Slide,
   type SlideObject,
 } from '@ordo/domain';
-import type { InsertBackground } from './insert.ts';
+import type { InsertBackground } from '../../../lib/contrast.ts';
 import { slideBackground } from './slides.ts';
 
 const BLACK: Rgba = { r: 0, g: 0, b: 0, a: 1 };
