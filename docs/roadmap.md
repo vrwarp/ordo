@@ -24,7 +24,7 @@ entry price, then leave the category.
 - 59 days old (first commit 2026-11-03), 255 pull requests, about 747,000 lines of TypeScript
   with tests, 1,227 unit test files, 177 Playwright specs, 41 ADRs. `APP_VERSION` is 0.48.0.
 - Built: Booth, the WebGPU outputs, the stage display, Decks, the band's page with charts, a
-  Cast receiver, Google accounts, teams and sharing, rooms (step 0), Booth without the hub,
+  Cast receiver, Google accounts, teams and sharing, rooms, Booth without the hub,
   sections and triggers, and importers for ProPresenter 7, SongSelect files and PowerPoint.
 - Not yet true anywhere but CI: the venue tasks of every milestone (1.1, 1.25, 2.13, 3.12) are
   open. WebGPU has run on SwiftShader only. No real iPad, Chromecast, audio interface or Google
