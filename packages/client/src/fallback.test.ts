@@ -183,6 +183,19 @@ describe('FallbackHost', () => {
     op.deliver(out, { t: 'live.event', v: 1, id: 'e5', event: ev }, 'http://evil.test');
     expect(events).toHaveLength(2);
   });
+
+  it('takes a report it could not take while the hub was the authority, when it is sent again', () => {
+    host.register('o1', out as unknown as Window, OUT);
+    const ids: (string | undefined)[] = [];
+    host.on('event', ({ id }) => ids.push(id));
+    const m = { t: 'live.event', v: 1, id: 'e1', event: { k: 'media.ended', cueIndex: 0, at: 1 } };
+    op.deliver(out, m);
+    expect(ids).toEqual([]);
+    host.activate(state(1));
+    op.deliver(out, m);
+    op.deliver(out, m);
+    expect(ids).toEqual(['e1']);
+  });
 });
 
 describe('FallbackClient', () => {

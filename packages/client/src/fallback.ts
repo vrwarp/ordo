@@ -375,11 +375,12 @@ export class FallbackHost extends Emitter<{
       const le = m as unknown as { id?: string; event?: LiveEvent };
       const e = le.event;
       if (!e || (e.k !== 'media.ended' && e.k !== 'audio.ended')) return;
-      if (this.seenEvent(le.id)) return;
       if (!this.active) {
         this.postTo(w, { t: 'fallback.hub', v: 1, hubUp: true });
         return;
       }
+      // Only what is taken counts as seen: the window sends the rest again once this is the authority.
+      if (this.seenEvent(le.id)) return;
       this.emit('event', { outputId, event: e, ...(le.id ? { id: le.id } : {}) });
     } else if (m.t === 'fallback.file') {
       void (async () => {
