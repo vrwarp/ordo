@@ -53,11 +53,15 @@ export const FILL = {
 type Wanted = { of: string; job: ThumbJob; here?: true };
 type Lib = Pick<
   ReturnType<typeof useLibrary.getState>['data'],
-  'presentations' | 'playlists' | 'media' | 'fonts' | 'settings'
+  'presentations' | 'playlists' | 'media' | 'fonts' | 'settings' | 'access'
 >;
 
 /** What is wanted, the most useful first: the next plan, a cover for each deck, then the rest, the newest deck first. */
-export function* wantedThumbs(lib: Lib, next: Playlist | undefined): Generator<Wanted> {
+export function* wantedThumbs(
+  lib: Lib,
+  next: Playlist | undefined,
+  skip: (p: Presentation) => boolean = () => false,
+): Generator<Wanted> {
   const media = new Map(lib.media.map((m) => [m.id, m]));
   const job = (p: Presentation, slide: Slide, bg: string | undefined): ThumbJob => ({
     slide,
@@ -73,7 +77,9 @@ export function* wantedThumbs(lib: Lib, next: Playlist | undefined): Generator<W
     job: job(p, dressedSlide(p, s), shownBackground(p, s)),
   });
   if (next) for (const w of planThumbs(lib, next, media, job)) yield w;
-  const decks = [...lib.presentations].sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+  const decks = lib.presentations
+    .filter((p) => !skip(p))
+    .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
   for (const p of decks) {
     const all = p.sections.flatMap((s) => s.slides);
     const cover = all.find((s) => !s.hidden) ?? all[0];
@@ -128,6 +134,8 @@ export function createFill(d: FillDeps) {
   /** Known to be on the hub, or not to be had: not asked about again while this page is open. */
   const done = new Set<string>();
   const failed = new Map<string, number>();
+  /** The decks that were gone through, with what else they were drawn from: a save of one costs no look at the others. */
+  const through = new WeakMap<Presentation, Pick<Lib, 'media' | 'fonts' | 'access'>>();
 
   async function make(w: Wanted, key: string): Promise<boolean> {
     const blob = await d.draw(w.job);
@@ -135,10 +143,18 @@ export function createFill(d: FillDeps) {
     if (!blob) {
       const n = (failed.get(key) ?? 0) + 1;
       failed.set(key, n);
-      if (n >= FILL.tries) done.add(key);
+      if (n >= FILL.tries) {
+        done.add(key);
+        failed.delete(key);
+      }
       return true;
     }
-    await d.give(w.of, key, blob);
+    try {
+      await d.give(w.of, key, blob);
+    } catch (e) {
+      // The deck went meanwhile, or is not theirs to change any more.
+      if (!(e instanceof ApiFailure) || (e.status !== 404 && e.status !== 403)) throw e;
+    }
     done.add(key);
     if (w.here) await d.keepHere(key, blob);
     return true;
@@ -175,7 +191,13 @@ export function createFill(d: FillDeps) {
     let part = new Map<string, Wanted>();
     let made = 0;
     let since = d.now();
-    for (const w of wantedThumbs(d.lib(), d.next())) {
+    const lib = d.lib();
+    const { media, fonts, access } = lib;
+    const skip = (p: Presentation) => {
+      const t = through.get(p);
+      return !!t && t.media === media && t.fonts === fonts && t.access === access;
+    };
+    for (const w of wantedThumbs(lib, d.next(), skip)) {
       if (d.now() - since > FILL.sliceMs) {
         await d.sleep(0);
         since = d.now();
@@ -193,6 +215,7 @@ export function createFill(d: FillDeps) {
       since = d.now();
     }
     const r = part.size ? await batch(part) : { held: false, made: 0 };
+    if (!r.held && !failed.size) for (const p of lib.presentations) through.set(p, { media, fonts, access });
     return { held: r.held, made: made + r.made };
   };
 }
@@ -228,8 +251,7 @@ export function startThumbFill(): () => void {
     }
     if (Date.now() - Math.max(serviceAt, goLivePressedAt()) < resumeMs) return 'resume';
     // The pictures the screens use come first (services/bake.ts).
-    const bake = useBake.getState();
-    if (bake.running || bake.totals.queued > 0) return 'bake';
+    if (useBake.getState().running) return 'bake';
     return undefined;
   };
   const pass = createFill({

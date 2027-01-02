@@ -299,6 +299,9 @@ _Pre-rendered slides (r2b sub-wave 2, design/29 §1.3), all edit role, `full` ca
 | `DELETE /presentations/:id/prerenders/:key[?size=]` | "Make picture again": the key's pictures and its failure go, and so do their files when no other row and no service names them; 204                                                                                                                                                                                                                                                                                                                                                                      |
 | `POST /presentations/:id/prerenders/:key/failed`    | `{ reason, madeBy? }`: a baker's remembered failure of a key (listed, not retried until deleted); 409 `unknown_key`                                                                                                                                                                                                                                                                                                                                                                                      |
 
+The thumbnails of slides (`thumbs/`, `GET` and `PUT /presentations/:id/thumbs/:key`, `POST /thumbs/missing`) are in
+[design/52](52-slide-thumbnails.md) §6.
+
 A presentation save names a pre-rendered slide's head (`prerender.file.ref`) only when the hub has it (409 `slide_files_missing`
 otherwise, naming the missing hashes) and computes the keys of the saved revision in the pool before it is
 written (`prerender_keys`, with the signature that lets a font or media change recompute only what it affects). The

@@ -185,6 +185,24 @@ describe('Booth’s making of what is missing', () => {
     expect(r.drawn).toHaveLength(4);
   });
 
+  it('looks again only at the deck that changed', async () => {
+    let asked = 0;
+    const r = rig(two, {
+      keyOf: (j) => {
+        asked++;
+        return `${j.of}/${j.slide.id}`;
+      },
+    });
+    await r.pass();
+    asked = 0;
+    await r.pass();
+    expect(asked).toBe(0);
+    two.presentations[0] = deck('old', [slide('o1'), slide('o3')]);
+    await r.pass();
+    expect(r.given.at(-1)).toBe('old/o3');
+    two.presentations[0] = deck('old', [slide('o1'), slide('o2')], '2026-01-01');
+  });
+
   it('leaves what the hub has, and decks it may not change', async () => {
     const r = rig(two, { may: (of) => of === 'new' });
     r.hub.add('new/n1');
