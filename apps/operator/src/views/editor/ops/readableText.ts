@@ -8,6 +8,7 @@ import {
 } from '@ordo/domain';
 import { CARD_OUTLINE, CARD_SHADOW } from '../../../lib/textValues.ts';
 import { textContrast } from '../../../lib/contrast.ts';
+import { type EditorTools018, tools018Of } from '../editorTools018.ts';
 import { insertBackground } from './insertBackground.ts';
 import { autoInk, autoRole, type InkRole } from '../../../lib/autoInk.ts';
 import {
@@ -29,6 +30,7 @@ import { userLockOf } from './userLock.ts';
  */
 
 type Inks = Record<InkRole, Rgba>;
+type LockTools = Pick<EditorTools018, 'objectLock'>;
 const same = (a: Rgba, b: Rgba) => a.r === b.r && a.g === b.g && a.b === b.b;
 
 /** What was brought along from a file and is not in a layout of this deck. */
@@ -81,12 +83,17 @@ const inksOf = (p: Presentation, s: Slide): Inks & { background?: Rgba } => {
 };
 
 /** The words of `s` in the deck's own colours, which a background may hide; the rest is someone's choice. */
-function themed(p: Presentation, s: Slide, inks: Inks = inksOf(p, s)): TextObject[] {
+function themed(
+  p: Presentation,
+  s: Slide,
+  inks: Inks = inksOf(p, s),
+  tools: LockTools = tools018Of(),
+): TextObject[] {
   return s.objects.filter(
     (o): o is TextObject =>
       o.type === 'text' &&
       !o.locked &&
-      userLockOf(o) !== 'all' &&
+      userLockOf(o, tools) !== 'all' &&
       !imported(s, o) &&
       !o.style.paint &&
       !o.style.fill &&
@@ -96,14 +103,14 @@ function themed(p: Presentation, s: Slide, inks: Inks = inksOf(p, s)): TextObjec
 }
 
 /** Slide `s` with its words in the deck's own colours read on its background; `s` itself over a picture. */
-export function readableSlide(p: Presentation, s: Slide): Slide {
+export function readableSlide(p: Presentation, s: Slide, tools: LockTools = tools018Of()): Slide {
   const bg = insertBackground(p, s);
   if (bg.kind === 'media') return s;
   const on = bg.kind === 'solid' ? [bg.color] : bg.stops;
   if (!on.length) return s;
   const inks = inksOf(p, s);
   const home = bg.kind === 'solid' && !!inks.background && same(bg.color, inks.background);
-  const words = new Set<SlideObject>(themed(p, s, inks));
+  const words = new Set<SlideObject>(themed(p, s, inks, tools));
   let changed = false;
   const objects = s.objects.map((o): SlideObject => {
     /** `c` as it is now to be; `reads`: whether the theme's own can be read here. */
@@ -119,7 +126,7 @@ export function readableSlide(p: Presentation, s: Slide): Slide {
       o.fill &&
       !o.gradient &&
       !o.locked &&
-      userLockOf(o) !== 'all'
+      userLockOf(o, tools) !== 'all'
     ) {
       const fill = next(o.fill, (c) => textContrast(PLAIN(c), bg).ok);
       if (fill === o.fill) return o;

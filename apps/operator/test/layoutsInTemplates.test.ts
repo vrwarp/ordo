@@ -106,6 +106,25 @@ describe('a new color on "Every slide"', () => {
     for (const o of words(s)) expect(contrastRatio(o.style.color, NAVY)).toBeGreaterThanOrEqual(3);
   });
 
+  it('leaves the words of a slide on a background of its own, and a layout painted alone takes only its slides', () => {
+    const RED: Rgba = { r: 200, g: 40, b: 40, a: 1 };
+    const own = setSlideColor(
+      deck([layoutSlide('steps', DEFAULT_LOOK, STEPS), layoutSlide('steps', DEFAULT_LOOK, STEPS)]),
+      'x',
+      RED,
+      'slide',
+    );
+    const red = withLayouts(setSlideColor(own, of(own)[0]!.id, RED, 'slide'));
+    const steps = red.meta.layouts!.find((l) => l.id === 'steps')!.slide.id;
+    const alone = followLayouts(red, readably((q) => setSlideColor(q, steps, NAVY, 'slide'))(red));
+    for (const q of [paintEvery(red, NAVY), alone]) {
+      expect(of(q)[0]).toBe(of(red)[0]);
+      const s = of(q)[1]!;
+      expect(plainBackdrop(s)!.fill).toEqual(NAVY);
+      for (const o of words(s)) expect(contrastRatio(o.style.color, NAVY)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('leaves a full-screen image its dark ground', () => {
     const p = withLayouts(deck([layoutSlide('photo', DEFAULT_LOOK, { title: 'T' })]));
     expect(of(paintEvery(p, { r: 255, g: 240, b: 200, a: 1 }))[0]!.objects).toEqual(of(p)[0]!.objects);

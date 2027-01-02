@@ -240,7 +240,7 @@ test('deck templates: made, used, changed, kept for some, deleted, and given to 
       // A layout of her own, with a box that asks for what she wrote.
       await nina.locator('.deck-layouts-list').getByRole('button', { name: 'Section' }).click();
       await nina.getByRole('button', { name: 'Copy layout' }).click();
-      await nina.getByLabel('Layout name').fill('Big number');
+      await nina.getByLabel('Layout name').fill('One number');
       await nina.getByRole('button', { name: 'Add placeholder' }).click();
       await nina.getByLabel('Prompt').fill('What it counts');
       // Out of the way of the title.
@@ -290,7 +290,7 @@ test('deck templates: made, used, changed, kept for some, deleted, and given to 
       await cards(maria).last().click();
       await maria.getByRole('button', { name: 'New slide' }).first().click();
       await shot(maria, 'p02-a', maria.locator('.layout-pop'));
-      await maria.locator('.layout-tile', { hasText: 'Big number' }).click();
+      await maria.locator('.layout-tile', { hasText: 'One number' }).click();
       await expect(cards(maria)).toHaveCount(3);
       await expect(maria.locator('.canvasbox')).toContainText('What it counts');
       await saved(maria);
@@ -574,7 +574,7 @@ test('deck templates: made, used, changed, kept for some, deleted, and given to 
         .click();
       await expect(cards(paul)).toHaveCount(2);
       const d = await deckNow(paul, openId(paul));
-      expect(d.meta.layouts!.map((l) => l.name)).toContain('Big number');
+      expect(d.meta.layouts!.map((l) => l.name)).toContain('One number');
       expect(JSON.stringify(d)).not.toContain('Nina');
       await clickMaster(paul, 40);
     });

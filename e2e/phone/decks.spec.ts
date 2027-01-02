@@ -723,7 +723,8 @@ test('a template on a phone: it starts a deck, and one slide of it joins another
     expect(await layoutChecks(p, 'Home with a template')).toEqual([]);
     await shot(p, 'home-template');
     await p.goto(`${home}/#/templates`);
-    await expect(p.locator('.template-card')).toHaveCount(11);
+    // The church's one, ordo's ten, and the six simple starts.
+    await expect(p.locator('.template-card')).toHaveCount(17);
     expect(await layoutChecks(p, 'the templates')).toEqual([]);
     await shot(p, 'templates');
     await p.getByRole('button', { name: 'Start a deck from Picnic' }).tap();

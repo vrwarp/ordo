@@ -40,6 +40,7 @@ import { readableSlide } from './readableText.ts';
 import { canAdd } from './slides.ts';
 import { editText } from './text.ts';
 import { userLockOf } from './userLock.ts';
+import { autoRole } from '../../../lib/autoInk.ts';
 
 type LockTools = Pick<EditorTools018, 'objectLock'>;
 
@@ -915,6 +916,9 @@ function followBackground(own: Slide, was: Slide, now: Slide): Slide {
   return { ...own, objects: [{ ...back, fill: to.fill }, ...own.objects.slice(1)] };
 }
 
+const drawnIn = (o: SlideObject): Rgba | undefined =>
+  o.type === 'text' ? o.style.color : o.type === 'shape' ? o.fill : undefined;
+
 /**
  * `s` with what changed between two versions of its layout, wherever it still had the earlier value. A user-locked
  * placeholder or picture place (follow-up 0.17.0, OBJECT_LOCK_ON) is skipped, as a `locked` one is: it stays as it
@@ -935,8 +939,15 @@ function follow(own: Slide, was: Slide, now: Slide, tools: LockTools): Slide {
       const a = was.objects.find((x) => isLayoutPart(x) && lookKey(x) === lookKey(o));
       const b = a && now.objects.find((x) => x.id === a.id);
       if (!b || a === b) return o;
+      let to = { ...b, id: o.id } as SlideObject;
+      if ([a, b].some((x) => autoRole(drawnIn(x)))) {
+        if (to.type === 'text' && o.type === 'text')
+          to = { ...to, style: { ...to.style, color: o.style.color } };
+        else if (to.type === 'shape' && o.type === 'shape' && o.fill) to = { ...to, fill: o.fill };
+      }
+      if (lookKey(to) === lookKey(o)) return o;
       changed = true;
-      return { ...b, id: o.id };
+      return to;
     }
     const ph = o.origin?.ph;
     if (o.type !== 'text' || o.locked || !ph || o.origin?.src !== 'ordo' || userLockOf(o, tools)) return o;
@@ -956,6 +967,8 @@ function follow(own: Slide, was: Slide, now: Slide, tools: LockTools): Slide {
     }
     for (const k of new Set([...Object.keys(a.style), ...Object.keys(b.style)]) as Set<keyof TextStyle>) {
       if (k === 'fitScale' || equal(a.style[k], b.style[k]) || !equal(o.style[k], a.style[k])) continue;
+      // What the layout's words took to be read on its background is not for a slide on one of its own (`painted`).
+      if (k === 'color' && (autoRole(a.style.color) || autoRole(b.style.color))) continue;
       (next.style as Record<string, unknown>)[k] = b.style[k];
       any = true;
     }
@@ -978,9 +991,19 @@ function follow(own: Slide, was: Slide, now: Slide, tools: LockTools): Slide {
   return changed ? { ...s, objects } : s;
 }
 
-/** `now`, its words in the deck's own colours readable where the background of `was` changed with that of "Every slide". */
-const painted = (p: Presentation, was: Slide, now: Slide): Slide =>
-  now === was || sameBackground(was, now) ? now : readableSlide(p, now);
+/**
+ * `now`, its words in the deck's own colours readable where its background is another than that of `was`: it followed its
+ * layout's. What a user lock holds stays, as it does for all that follows.
+ */
+function painted(p: Presentation, was: Slide, now: Slide, tools: LockTools): Slide {
+  if (now === was || sameBackground(was, now)) return now;
+  const s = readableSlide(p, now, tools);
+  if (s === now) return now;
+  return {
+    ...s,
+    objects: s.objects.map((o, i) => (userLockOf(now.objects[i]!, tools) ? now.objects[i]! : o)),
+  };
+}
 
 /** The background of "Every slide" before and after an edit of it; undefined when it is as it was. */
 function newBackground(prev: Presentation, next: Presentation): [Slide, Slide] | undefined {
@@ -1007,7 +1030,7 @@ export function followLayouts(
     const was = prev.meta.layouts!.find((x) => x.id === l.id);
     const named = was && was.slide !== l.slide ? withOwnNames(was.slide, l.slide) : l.slide;
     const follows = !!back && l.id !== EVERY_LAYOUT && !l.plain;
-    const slide = follows ? painted(next, named, followBackground(named, ...back)) : named;
+    const slide = follows ? painted(next, named, followBackground(named, ...back), tools) : named;
     return slide === l.slide ? l : { ...l, slide };
   });
   const edited = new Map<string, [Slide, Slide]>();
@@ -1027,7 +1050,7 @@ export function followLayouts(
       const slides = sec.slides.map((s) => {
         const e = s.layout ? edited.get(s.layout) : undefined;
         const to = e ? follow(s, e[0], e[1], tools) : back && loose(s) ? followBackground(s, ...back) : s;
-        return back ? painted(next, s, to) : to;
+        return painted(next, s, to, tools);
       });
       return slides.some((s, i) => s !== sec.slides[i]) ? { ...sec, slides } : sec;
     }),
