@@ -180,7 +180,7 @@ fail just as surely as a live command could break the current one, so readiness 
    item's and a media item's `midi`; a plan item's `audioMediaId` and `countdownTimer`)
    and every operate and live route. A `view` cap refuses every write. Capped sessions are never
    remembered. Every route declares the lowest cap it accepts and new routes refuse capped sessions until
-   they say otherwise.
+   they say otherwise. _Revised 2027-01-02: a phone may import a document as a new deck (§17.11)._
 7. **Presentation edits save on a tap**, create a revision each time and keep the undo stack across saves.
    Drafts are written to the phone as you type. _Revised 2026-12-25: a phone's changes are a draft kept on the hub
    until Done (§17.4)._
@@ -1485,7 +1485,7 @@ need if the church wants it after the first service.
 | **Live look-ahead for interpreters**                                | It follows the live slide                                                                                                                                                               | The projection above with a whole-song variant. Before Sunday, interpreters read the plan (P1)                                                                                                                                                   |
 | **Presence** ("Maria is editing")                                   | A fan-out on the live process for every open editor; merges and operations already handle collisions                                                                                    | A message on editor sockets, coalesced per presentation, once P2's load measurements leave room                                                                                                                                                  |
 | **Chord charts**                                                    | `Section.chords` is per section and the parser drops chord positions (`lyrics.ts:318-328`)                                                                                              | Chords stored per lyric line, importer updates, then a chord view in Words                                                                                                                                                                       |
-| **Imports on a phone** (PowerPoint, PDF, ProPresenter)              | Heavy jobs refused while live, and the import report needs a bigger screen (design/15 "PowerPoint imports")                                                                             | A phone layout of the import card if churches ask; the sermon deck keeps coming from a laptop                                                                                                                                                    |
+| **Imports on a phone** (PowerPoint, PDF, ProPresenter)              | Heavy jobs refused while live, and the import report needs a bigger screen (design/15 "PowerPoint imports")                                                                             | Built for Decks (§17.11): PowerPoint and PDF as new decks. ProPresenter and importing again stay on a computer                                                                                                                                   |
 | **Canvas layout, themes, looks and fonts on a phone**               | Precision work on a 160x90 slide (§Today), and looks reach the screens' config                                                                                                          | Nothing planned: a tablet or computer does this                                                                                                                                                                                                  |
 | **Offline plan editing and background sync**                        | A plan change applied days later can undo someone else's rebuild                                                                                                                        | Operation-based sync with a review step ("3 changes from Tuesday: apply?")                                                                                                                                                                       |
 | **Push notifications** ("the plan changed")                         | A push service and the WAN; on iOS only for installed apps                                                                                                                              | A Web Push sender in the library process, opt-in per phone, never on the live path                                                                                                                                                               |
@@ -2225,3 +2225,17 @@ and prepare. It is set on the People page and in invitations like the others.
 - **No view PIN** (§3.2). A shared PIN cannot be taken from one person, and accounts exist now. A church without accounts
   has no view-only access.
 - The licence for song words on musicians' phones (§12, question 3) is the church's to check.
+
+### 17.11 Import on a phone (2027-01-02, asked for by the owner)
+
+**Import** above the starting points of Decks' Home makes new decks of PowerPoint and PDF files, from the phone or from Google
+Drive ([design/48](48-google-drive.md)). `decks/phone/PhoneImport.tsx`, a chunk of its own, and `phoneImport.ts`.
+
+- **What the hub lets a phone do for it**: `POST /import/document`, `GET /jobs/:id`, `GET /capabilities` and `POST /drive/slides`
+  take `light`. An import makes a deck and changes none. Importing again over a deck, ProPresenter, the list of jobs, fonts, folders and every
+  delete stay refused, so a lost phone can add decks and take none away.
+- **256 MB at most** (`PHONE_IMPORT_BYTES`), where a computer may send 1 GB.
+- **The hub reads the file**, never the phone. A heavy job of a phone (a PDF) waits while a service is live, as its other jobs do.
+- **No report.** A file is imported, with Open deck, or it is not, with the reason. What to look at is told on a computer.
+- The sheet can be closed: the files go on, and a line says when each is there. The page has to stay open until they are uploaded.
+- **Not on a phone**: deck files (.ordo), which may bring fonts for everyone, and slides of a file into a deck that exists.

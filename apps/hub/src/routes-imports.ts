@@ -2,6 +2,7 @@
 import { rm, stat } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { PHONE_IMPORT_BYTES } from '@ordo/protocol';
 import { badRequest, HttpError } from './errors.ts';
 import { asBooth } from './enforce.ts';
 import {
@@ -22,7 +23,7 @@ import {
 } from './documentImport.ts';
 import type { LibraryKit } from './libraryKit.ts';
 import { readMultipart } from './multipart.ts';
-import { appOf, params, routeFn, sessionRole, type LibraryApiCtx } from './routeKit.ts';
+import { appOf, isCapped, params, routeFn, sessionRole, type LibraryApiCtx } from './routeKit.ts';
 
 const Pro7ExistingField = z.enum(['keep', 'overwrite']).optional();
 const SongselectBody = z
@@ -106,13 +107,14 @@ export function registerImportRoutes(app: FastifyInstance, hub: LibraryApiCtx, k
       .code(202)
       .send(await asBooth(req.viewer, () => hub.imports.queuePro7FromPath(b.path, maySet, b.existing)));
   });
-  route('POST', '/import/document', 'decks', 'full', 'filtered', async (req, reply) => {
+  // A phone may too (design/28 §17.11): it makes a new deck and changes none.
+  route('POST', '/import/document', 'decks', 'light', 'filtered', async (req, reply) => {
     await room(req);
     // A scene parsed in the browser (`clientScene`) is optional: past `CLIENT_SCENE_LIMITS.bytes` it is dropped
     // before it is stored, and the hub parses the deck itself (design/27 §12).
     const { files, fields, dropped } = await readMultipart(hub, req, {
       maxFiles: 2,
-      limit: 1024 ** 3,
+      limit: isCapped(req.principal) ? PHONE_IMPORT_BYTES : 1024 ** 3,
       optional: { clientScene: CLIENT_SCENE_LIMITS.bytes },
     });
     if (dropped.length)
@@ -185,7 +187,7 @@ export function registerImportRoutes(app: FastifyInstance, hub: LibraryApiCtx, k
 
   // What this hub's server tools allow (design/27 M9: LibreOffice is optional): the operator offers only what
   // works. Not in the public /health: no tool versions to the world.
-  route('GET', '/capabilities', 'decks', 'full', 'none', async () => {
+  route('GET', '/capabilities', 'decks', 'light', 'none', async () => {
     await hub.imports.tools.settled();
     return capabilitiesAnswer();
   });
@@ -193,7 +195,7 @@ export function registerImportRoutes(app: FastifyInstance, hub: LibraryApiCtx, k
   route('GET', '/jobs', 'decks', 'full', 'filtered', async (req) =>
     hub.jobs.list(undefined, lib.access.visible(req.viewer, 'job', appOf(req))?.keys()),
   );
-  route('GET', '/jobs/:id', 'decks', 'full', { of: 'job', need: 'view' }, async (req) =>
+  route('GET', '/jobs/:id', 'decks', 'light', { of: 'job', need: 'view' }, async (req) =>
     hub.jobs.get(params(req).id!),
   );
 }

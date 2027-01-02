@@ -115,7 +115,7 @@ function EveryDeck({ phone, q, guest = false }: { phone: boolean; q: string; gue
           <b>{inFolder ? `Drop to import into “${inFolder.name}”` : 'Drop to import'}</b>
         </div>
       )}
-      {!words && <NewDeckStrip folderId={folder} guest={guest} />}
+      {!words && <NewDeckStrip folderId={folder} guest={guest} phone={phone} />}
       <div className="decks-home">
         {words && <TemplatesFound words={words} guest={guest} />}
         <nav className="decks-folders" aria-label="Folders">
@@ -160,7 +160,7 @@ function EveryDeck({ phone, q, guest = false }: { phone: boolean; q: string; gue
                 <h2>{folder ? 'This folder is empty' : 'Create your first deck'}</h2>
                 <p className="muted">
                   {phone
-                    ? 'Start a new one above.'
+                    ? 'Start or import one above.'
                     : 'Start a new one, or drop a PowerPoint, Google Slides (.pptx), PDF, or deck (.ordo) file here.'}
                 </p>
               </>

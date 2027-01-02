@@ -515,6 +515,12 @@ export const PORT_TABLE = {
     what: '0 webkit-iphone (hub, the pretend Google), 2 chromium-android (the same); 4 and 6 test 2, 5 and 7 test 3 (hub); from 8 on, test 4+k: 8+2k webkit-iphone, 9+2k chromium-android (hub)',
   },
   'live-notices': { offset: 969, count: 1, spec: 'live-notices.spec.ts', what: 'hub' },
+  'phone-import': {
+    offset: 204,
+    count: 2,
+    spec: 'phone/import.spec.ts',
+    what: '0 webkit-iphone, 1 chromium-android (hub)',
+  },
   'phone-words': {
     offset: 733,
     count: 4,

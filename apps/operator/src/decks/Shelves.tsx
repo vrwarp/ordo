@@ -129,7 +129,12 @@ export function Shelves(props: {
         </div>
       )}
       {!words && (
-        <NewDeckStrip folderId={into?.folder.id} team={newFor} note={landingWords(lists, shelf, row)} />
+        <NewDeckStrip
+          folderId={into?.folder.id}
+          team={newFor}
+          note={landingWords(lists, shelf, row)}
+          phone={phone}
+        />
       )}
       <div className="decks-home decks-shelves">
         {pin && (

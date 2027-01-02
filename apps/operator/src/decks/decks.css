@@ -62,6 +62,39 @@
   font-size: 16px;
   font-weight: 500;
 }
+/* Google's file picker leaves much of a phone unused, and on its side is taller than the screen: there it has all of it. */
+@media (max-width: 600px), (max-height: 500px) {
+  .picker-dialog {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    border: 0 !important;
+  }
+  .picker-dialog .picker-dialog-content,
+  .picker-dialog .picker-dialog-frame {
+    width: 100% !important;
+    height: 100% !important;
+  }
+}
+.ph-import {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ph-import p {
+  margin: 0;
+}
+.ph-import > button,
+.ph-import [data-drive] button,
+.ph-import .card .btn {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+}
 /* On a narrow phone the code's button goes below the heading. */
 .decks-start-head {
   display: flex;

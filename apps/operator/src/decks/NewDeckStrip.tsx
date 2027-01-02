@@ -1,15 +1,18 @@
 import { type Presentation, shownBackground } from '@ordo/domain';
 import { useMemo, useState } from 'react';
+import { ErrorBoundary } from '../components/ErrorBoundary.tsx';
 import { Icon } from '../components/Icons.tsx';
 import { useMediaLookup, useVisible } from '../hooks.ts';
 import { matches } from '../lib/deckSearch.ts';
 import { samplePicture } from '../lib/samplePicture.ts';
 import { useLibrary } from '../state/library.ts';
+import { capOf, useSession } from '../state/session.ts';
 import { stillHash, useThumb } from '../services/thumbs.ts';
 import { newDeck } from './actions.ts';
 import { coverSlide } from './deckList.ts';
 import { ask } from './dialogs.ts';
 import { ORDO_TEMPLATES, ordoTemplate } from './ordoTemplates.ts';
+import { PhoneImport } from './pages.tsx';
 import { STARTERS, starterToSee } from './starters.ts';
 import { templatesIn } from './templates.ts';
 import { byLastUsed, lastUsed } from './templateUse.ts';
@@ -114,6 +117,7 @@ export function NewDeckStrip({
   team,
   note,
   guest = false,
+  phone = false,
 }: {
   folderId?: string;
   /** Whose a deck in no folder is (`newIn`). */
@@ -121,7 +125,11 @@ export function NewDeckStrip({
   note?: string;
   /** Someone in Guest Decks has the sign-in screen's button for a code, and ordo's simple starts only. */
   guest?: boolean;
+  /** A phone has no Import in its top bar, and nothing can be dropped on it. */
+  phone?: boolean;
 }) {
+  const mayImport = useSession((s) => phone && !guest && capOf(s.me) !== 'view');
+  const [importing, setImporting] = useState(false);
   const presentations = useLibrary((s) => s.data.presentations);
   const access = useLibrary((s) => s.data.access);
   const tiles = useMemo(() => {
@@ -133,11 +141,22 @@ export function NewDeckStrip({
   const left = open ? tiles.length - shown.length : 0;
   return (
     <section className="decks-start" aria-label="Start a new deck">
+      {importing && (
+        <ErrorBoundary name="phone import" fallback={() => null}>
+          <PhoneImport to={{ folderId, team }} onClose={() => setImporting(false)} />
+        </ErrorBoundary>
+      )}
       <div>
         <div className="decks-start-head">
           <h2>Start a new deck</h2>
           {!guest && (
             <span className="row wrap" style={{ gap: 8 }}>
+              {mayImport && (
+                <button type="button" onClick={() => setImporting(true)} data-phone-import-open>
+                  <Icon name="upload" size={16} />
+                  Import
+                </button>
+              )}
               <a className="btn" href="#/templates" data-all-templates>
                 All templates
               </a>
