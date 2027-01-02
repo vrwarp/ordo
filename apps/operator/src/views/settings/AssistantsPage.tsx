@@ -12,7 +12,7 @@ import { formatDayTime } from '../../i18n/index.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { CopyButton } from '../auth/SignIn.tsx';
 
-/** Settings → Assistants (design/51), for admins: off until turned on, the address to give, and who let which one in. */
+/** Settings → Assistants (design/52), for admins: off until turned on, the address to give, and who let which one in. */
 export function AssistantsPage() {
   const [now, setNow] = useState<AssistantSettingsRes>();
   const [rows, setRows] = useState<AssistantRow[]>([]);

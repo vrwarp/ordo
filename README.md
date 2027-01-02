@@ -82,24 +82,25 @@ the operator carrying the outputs until the restarted hub adopts the state.
 
 ### Hub configuration
 
-| Variable                  | Default                | Meaning                                                                                                                                                  |
-| ------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ORDO_DOMAIN`             | `localhost`            | Domain under which `op`, `decks`, `out1`–`out6`, `stage`, and `hub` live                                                                                 |
-| `ORDO_DATA`               | `./.data`              | SQLite database, media, fonts, backups                                                                                                                   |
-| `ORDO_PORT` / `ORDO_HOST` | `8080` / `0.0.0.0`     | Listen address                                                                                                                                           |
-| `ORDO_TRUSTED_PROXY`      | none                   | CIDRs whose `X-Forwarded-*` headers are trusted (the DSM reverse proxy)                                                                                  |
-| `ORDO_TZ`                 | `UTC`                  | Venue time zone for backups and countdowns                                                                                                               |
-| `ORDO_APPS_DIR`           | repo `apps/`           | Where the built apps are                                                                                                                                 |
-| `ORDO_IMPORT_ROOTS`       | `/data/import:/import` | NAS folders the ProPresenter import may read                                                                                                             |
-| `ORDO_DEV_PIN`            | none                   | Sets the PINs automatically (development and tests only)                                                                                                 |
-| `ORDO_LOG_LEVEL`          | `info`                 | Log level                                                                                                                                                |
-| `ORDO_CAST_APP_ID`        | none                   | Application ID from Google's Cast console: Decks offers **Present on a TV** ([deploy/README.md](deploy/README.md#a-tv-with-google-cast))                 |
-| `ORDO_GOOGLE_PICKER_KEY`  | none                   | API key of Google’s Picker, with `ORDO_GOOGLE_CLIENT_ID`: files from Google Drive ([deploy/README.md](deploy/README.md#files-from-google-drive))         |
-| `ORDO_ALLOWED_HOSTS`      | none                   | Extra hostnames the hub answers for besides the domain, `localhost`, and loopback (comma- or space-separated, e.g., the NAS's LAN IP); others get 421    |
-| `ORDO_SINGLE_PROCESS`     | unset                  | `1` runs the hub as one process instead of the supervisor with a live and a library process (same as `node main.js --single`; development and diagnosis) |
-| `ORDO_CPU_WORKERS`        | `1`                    | Worker threads (1 to 8) in the library process for CPU-heavy parsing (ProPresenter, PowerPoint, fonts); each has a 512 MB heap                           |
-| `ORDO_CHROMIUM`           | `chromium`             | Headless Chromium (`/usr/bin/chromium` in the image): renders complex multi-point shapes at import                                                       |
-| `ORDO_CHROMIUM_SANDBOX`   | unset                  | `1` keeps Chromium's sandbox (needs user namespaces, which containers usually lack)                                                                      |
+| Variable                  | Default                | Meaning                                                                                                                                                          |
+| ------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORDO_DOMAIN`             | `localhost`            | Domain under which `op`, `decks`, `out1`–`out6`, `stage`, and `hub` live                                                                                         |
+| `ORDO_DATA`               | `./.data`              | SQLite database, media, fonts, backups                                                                                                                           |
+| `ORDO_PORT` / `ORDO_HOST` | `8080` / `0.0.0.0`     | Listen address                                                                                                                                                   |
+| `ORDO_TRUSTED_PROXY`      | none                   | CIDRs whose `X-Forwarded-*` headers are trusted (the DSM reverse proxy)                                                                                          |
+| `ORDO_TZ`                 | `UTC`                  | Venue time zone for backups and countdowns                                                                                                                       |
+| `ORDO_APPS_DIR`           | repo `apps/`           | Where the built apps are                                                                                                                                         |
+| `ORDO_IMPORT_ROOTS`       | `/data/import:/import` | NAS folders the ProPresenter import may read                                                                                                                     |
+| `ORDO_DEV_PIN`            | none                   | Sets the PINs automatically (development and tests only)                                                                                                         |
+| `ORDO_LOG_LEVEL`          | `info`                 | Log level                                                                                                                                                        |
+| `ORDO_CAST_APP_ID`        | none                   | Application ID from Google's Cast console: Decks offers **Present on a TV** ([deploy/README.md](deploy/README.md#a-tv-with-google-cast))                         |
+| `ORDO_GOOGLE_PICKER_KEY`  | none                   | API key of Google’s Picker, with `ORDO_GOOGLE_CLIENT_ID`: files from Google Drive ([deploy/README.md](deploy/README.md#files-from-google-drive))                 |
+| `ORDO_ALLOWED_HOSTS`      | none                   | Extra hostnames the hub answers for besides the domain, `localhost`, and loopback (comma- or space-separated, e.g., the NAS's LAN IP); others get 421            |
+| `ORDO_SINGLE_PROCESS`     | unset                  | `1` runs the hub as one process instead of the supervisor with a live and a library process (same as `node main.js --single`; development and diagnosis)         |
+| `ORDO_CPU_WORKERS`        | `1`                    | Worker threads (1 to 8) in the library process for CPU-heavy parsing (ProPresenter, PowerPoint, fonts); each has a 512 MB heap                                   |
+| `ORDO_CHROMIUM`           | `chromium`             | Headless Chromium (`/usr/bin/chromium` in the image): renders complex multi-point shapes at import                                                               |
+| `ORDO_CHROMIUM_SANDBOX`   | unset                  | `1` keeps Chromium's sandbox (needs user namespaces, which containers usually lack)                                                                              |
+| `ORDO_ASSISTANT_DECKS`    | unset                  | `1` lets assistants that somebody let in (Settings → Assistants) make decks and change that person's private ones. On trial ([design/52](docs/design/52-mcp.md)) |
 
 ## Release
 

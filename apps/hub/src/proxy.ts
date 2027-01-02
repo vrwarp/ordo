@@ -23,7 +23,7 @@ const OPEN_GROUP =
   /^(?:\/api\/v1\/(?:(?:shared|auth|dropoff|pair|cast)\/|band\/open$|mcp(?:\/|$))|\/\.well-known\/)/;
 /** Guest deck submissions, a piece of a picture sent with one, and scoped edit-pass slide saves may carry up to 512 KiB. */
 const OPEN_SUBMIT_GROUP =
-  /^\/api\/v1\/(?:dropoff\/[^/]+\/(?:submit|pictures\/[^/]+)|shared\/[^/]+\/slides\/[^/]+)$/;
+  /^\/api\/v1\/(?:dropoff\/[^/]+\/(?:submit|pictures\/[^/]+)|shared\/[^/]+\/slides\/[^/]+|mcp)$/;
 /** The largest body a route of that group takes (`OPEN_BODY_LIMIT`), how long it may take, and how many one address may send at once. */
 const OPEN_BODY_BYTES = 32 * 1024;
 const OPEN_SUBMIT_BODY_BYTES = 512 * 1024;

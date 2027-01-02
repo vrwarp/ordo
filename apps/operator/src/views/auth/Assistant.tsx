@@ -17,7 +17,7 @@ const SAID: Record<string, MessageKey> = {
 };
 
 /**
- * "Let Claude read ordo for you?" (design/51 §6.2): an assistant sent the browser here. Nothing is given before the press of the
+ * "Let Claude read ordo for you?" (design/52 §6.2): an assistant sent the browser here. Nothing is given before the press of the
  * button, and the browser goes back to the address the hub knows for that assistant, never to one this page was told.
  */
 export function AssistantPage({ id }: { id: string }) {
@@ -82,9 +82,15 @@ export function AssistantPage({ id }: { id: string }) {
           <b>{t('asst.reads')}</b>
           <span className="muted">{t(ask.lyrics ? 'asst.readsWords' : 'asst.readsNoWords')}</span>
         </li>
+        {ask.decks && (
+          <li>
+            <b>{t('asst.makes')}</b>
+            <span className="muted">{t('asst.makesDecks')}</span>
+          </li>
+        )}
         <li>
           <b>{t('asst.changes')}</b>
-          <span className="muted">{t('asst.changesNot')}</span>
+          <span className="muted">{t(ask.decks ? 'asst.changesNotDecks' : 'asst.changesNot')}</span>
         </li>
       </ul>
       <p className="muted small auth-text">{t('asst.goesTo', { maker: ask.maker, to: ask.returnsTo })}</p>

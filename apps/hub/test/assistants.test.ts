@@ -1,4 +1,4 @@
-/** Assistants (design/51): the sign-in as Claude does it, what the keys open and when they end, and what the tools answer. */
+/** Assistants (design/52): the sign-in as Claude does it, what the keys open and when they end, and what the tools answer. */
 import { createHash } from 'node:crypto';
 import { DEFAULT_THEME, lyricSlide, newId, type Playlist, Presentation, type Slide } from '@ordo/domain';
 import type { AssistantAsk, AssistantRow, AssistantSettingsRes } from '@ordo/protocol';

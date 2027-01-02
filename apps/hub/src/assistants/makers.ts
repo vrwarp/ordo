@@ -1,5 +1,5 @@
 /**
- * Which assistants may ask to come in, and what their makers say of them (design/51 §6.2). An assistant names itself by the
+ * Which assistants may ask to come in, and what their makers say of them (design/52 §6.2). An assistant names itself by the
  * address of a small document (OAuth "Client ID Metadata Document"). The hub reads it only from the makers below: so nobody can
  * send the hub to fetch an address of theirs, or show somebody a sign-in of "Claude" that gives the key to someone else.
  */

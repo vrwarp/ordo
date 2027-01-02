@@ -54,6 +54,19 @@ await build({
   logLevel: 'info',
 });
 
+// The page an assistant's previews are drawn in (src/assistants/decks/slide-page.ts), for the same headless Chromium.
+await build({
+  entryPoints: [join(here, 'src/assistants/decks/slide-page.ts')],
+  outfile: join(here, 'dist/slide-page.js'),
+  bundle: true,
+  platform: 'browser',
+  format: 'iife',
+  target: 'es2022',
+  sourcemap: false,
+  legalComments: 'none',
+  logLevel: 'info',
+});
+
 // Keep the Google Fonts list next to the bundle for reference (it is also inlined).
 cpSync(join(here, 'src/fonts/google-fonts.json'), join(here, 'dist/google-fonts.json'));
 

@@ -1,5 +1,5 @@
 /**
- * Assistants such as Claude (design/51): their sign-in (OAuth 2.1 with PKCE, as MCP asks for), the tools, and what people and admins
+ * Assistants such as Claude (design/52): their sign-in (OAuth 2.1 with PKCE, as MCP asks for), the tools, and what people and admins
  * see of them. Library process. Off until an admin turns it on, and only on a hub with accounts.
  *
  * An assistant's key is looked at here and nowhere else: it is no `Principal`, so every other route sees nobody.
@@ -22,7 +22,8 @@ import { z } from 'zod';
 import { logAccess } from './accesslog.ts';
 import { Makers, mayReturnTo } from './assistants/makers.ts';
 import { SongBooks } from './assistants/source.ts';
-import { Assistants } from './assistants/store.ts';
+import { Workshop } from './assistants/decks/workshop.ts';
+import { Assistants, type Grant } from './assistants/store.ts';
 import { assistantServer } from './assistants/tools.ts';
 import { forbidden, gone, HttpError, notFound } from './errors.ts';
 import { appOrigin, appPage, atAppHost } from './google.ts';
@@ -40,6 +41,8 @@ const ASKS_MAX = 200;
 /** What one assistant may ask of the tools in a minute. */
 const CALLS = 90;
 const BODY_LIMIT = 32 * 1024;
+/** What the front door reads of a call of a tool (proxy.ts): a few drawn slides. */
+const TOOL_BODY_LIMIT = 512 * 1024;
 
 const Plain = z.string().max(2000);
 const AuthorizeQuery = z.object({
@@ -93,6 +96,9 @@ export function registerAssistantRoutes(app: FastifyInstance, ctx: LibraryApiCtx
   const makers = new Makers(cfg.fetch);
   const books = new SongBooks(lib, () => venueTimeZone(lib.getSetting('general').timeZone, cfg.timeZone));
   const route = routeFn(app, { paced: true });
+  /** Work on decks is on trial: only where whoever runs the hub turned it on. */
+  const shop = cfg.assistantDecks ? new Workshop(ctx) : undefined;
+  if (shop) app.addHook('onClose', () => shop.painter.close());
   const asks = new Map<string, Asked>();
   const codes = new Map<string, Code>();
   const calls = new Map<string, number[]>();
@@ -213,6 +219,7 @@ export function registerAssistantRoutes(app: FastifyInstance, ctx: LibraryApiCtx
       maker: a.maker,
       returnsTo: new URL(a.returnsTo).hostname,
       lyrics: store.settings().lyrics,
+      ...(shop && store.mayDecks(person(req)) ? { decks: true as const } : {}),
     };
   });
   route('POST', `${R.asks}/:id`, 'person', 'view', 'none', async (req): Promise<AssistantAnswerRes> => {
@@ -294,7 +301,13 @@ export function registerAssistantRoutes(app: FastifyInstance, ctx: LibraryApiCtx
         !store.mayLetIn(c.person)
       )
         throw new OAuthError('invalid_grant', 'This code is not valid. Sign in to ordo again');
-      const keys = store.letIn({ person: c.person, client: c.client, name: c.name, audience: c.audience });
+      const keys = store.letIn({
+        person: c.person,
+        client: c.client,
+        name: c.name,
+        audience: c.audience,
+        decks: !!shop && store.mayDecks(c.person),
+      });
       const name = (lib.db.prepare(`SELECT name FROM users WHERE id = ?`).get(c.person) as { name: string })
         .name;
       logAccess(lib.db, { who: { id: c.person, name }, what: 'assistant_in', about: c.name, ip: req.ip });
@@ -308,20 +321,22 @@ export function registerAssistantRoutes(app: FastifyInstance, ctx: LibraryApiCtx
   });
 
   // ---------------- the tools ----------------
-  const tools = createMcpHandler(
-    () =>
-      assistantServer({
-        lyrics: store.settings().lyrics,
-        book: () => books.read(),
-        used: (tool, chars, ms) => log.info({ tool, chars, ms }, 'an assistant read'),
-      }),
-    {
-      responseMode: 'json',
-      maxSubscriptions: 0,
-      logger: {},
-      onerror: (e) => log.warn({ err: e.message }, 'an assistant’s request failed'),
-    },
-  );
+  const handler = (grant: Grant, host: string) =>
+    createMcpHandler(
+      () =>
+        assistantServer({
+          lyrics: store.settings().lyrics,
+          book: () => books.read(),
+          ...(shop && grant.decks ? { decks: { shop, grant, host } } : {}),
+          used: (tool, chars, ms) => log.info({ tool, chars, ms }, 'an assistant read'),
+        }),
+      {
+        responseMode: 'json',
+        maxSubscriptions: 0,
+        logger: {},
+        onerror: (e) => log.warn({ err: e.message }, 'an assistant’s request failed'),
+      },
+    );
   // GET and DELETE are of the older protocol's sessions, which ordo has none of: said so, as the protocol asks.
   for (const method of ['GET', 'POST', 'DELETE'] as const)
     route(
@@ -355,9 +370,12 @@ export function registerAssistantRoutes(app: FastifyInstance, ctx: LibraryApiCtx
         const headers = new Headers();
         for (const [k, v] of Object.entries(req.headers))
           if (k === 'accept' || k === 'content-type' || k.startsWith('mcp-')) headers.set(k, String(v));
-        const res = await tools.fetch(new Request(address(req), { method: 'POST', headers, body: '{}' }), {
-          parsedBody: req.body,
-        });
+        const res = await handler(grant, req.host).fetch(
+          new Request(address(req), { method: 'POST', headers, body: '{}' }),
+          {
+            parsedBody: req.body,
+          },
+        );
         for (const name of ['content-type', 'mcp-protocol-version']) {
           const v = res.headers.get(name);
           if (v) reply.header(name, v);
@@ -365,7 +383,7 @@ export function registerAssistantRoutes(app: FastifyInstance, ctx: LibraryApiCtx
         const text = await res.text();
         return reply.code(res.status).send(text || undefined);
       },
-      { bodyLimit: BODY_LIMIT },
+      { bodyLimit: TOOL_BODY_LIMIT },
     );
 
   // ---------------- for people and admins ----------------

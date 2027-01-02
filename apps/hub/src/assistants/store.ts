@@ -1,5 +1,5 @@
 /**
- * Assistants somebody let in, and their keys (design/51 §6.2). Only digests are kept. An assistant is nobody's session: its key opens
+ * Assistants somebody let in, and their keys (design/52 §6.2). Only digests are kept. An assistant is nobody's session: its key opens
  * the tools (routes-assistants.ts) and no route of the API.
  *
  * It ends with whoever let it in: signed out everywhere, suspended, removed or without Booth (`GuestDoors.endOf`, `use`); when an
@@ -31,7 +31,8 @@ type GrantRow = {
   last_used: number | null;
   ends_at: number;
 };
-export type Grant = { id: string; person: { id: string; name: string }; name: string };
+/** `decks`: the person said yes to work on their decks as well. */
+export type Grant = { id: string; person: { id: string; name: string }; name: string; decks: boolean };
 export type Keys = { access: string; renew: string; seconds: number };
 
 export class Assistants {
@@ -72,11 +73,16 @@ export class Assistants {
       .prepare(`SELECT id, name FROM users WHERE id = ? AND state = 'active' AND booth <> 'none'`)
       .get(id) as { id: string; name: string } | undefined;
   }
+  mayDecks(person: string): boolean {
+    return !!this.db
+      .prepare(`SELECT 1 FROM users WHERE id = ? AND state = 'active' AND (decks = 1 OR admin = 1)`)
+      .get(person);
+  }
   mayLetIn(person: string): boolean {
     return !!this.reader(person);
   }
 
-  letIn(o: { person: string; client: string; name: string; audience: string }): Keys {
+  letIn(o: { person: string; client: string; name: string; audience: string; decks?: boolean }): Keys {
     const now = this.now();
     const renew = newSecret();
     return writeTx(this.db, () => {
@@ -88,6 +94,7 @@ export class Assistants {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(id, o.person, o.client, o.name, o.audience, sha256(renew), now, now, now + GRANT_MS);
+      if (o.decks) this.db.prepare(`INSERT INTO assistant_decks (assistant) VALUES (?)`).run(id);
       return { access: this.key(id, now), renew, seconds: ACCESS_MS / 1000 };
     });
   }
@@ -137,7 +144,8 @@ export class Assistants {
     if (!person) return undefined;
     if (now - (r.last_used ?? 0) > SEEN_EVERY_MS)
       this.db.prepare(`UPDATE assistants SET last_used = ? WHERE id = ?`).run(now, r.id);
-    return { id: r.id, person, name: r.name };
+    const decks = !!this.db.prepare(`SELECT 1 FROM assistant_decks WHERE assistant = ?`).get(r.id);
+    return { id: r.id, person, name: r.name, decks: decks && this.mayDecks(person.id) };
   }
 
   /** The assistant says itself that it is done. */
@@ -189,11 +197,17 @@ export class Assistants {
 
   private end(where: string, ...args: string[]): void {
     this.db
+      .prepare(`DELETE FROM assistant_decks WHERE assistant IN (SELECT id FROM assistants WHERE ${where})`)
+      .run(...args);
+    this.db
       .prepare(`DELETE FROM assistant_keys WHERE assistant IN (SELECT id FROM assistants WHERE ${where})`)
       .run(...args);
     this.db.prepare(`DELETE FROM assistants WHERE ${where}`).run(...args);
   }
   private prune(now: number): void {
+    this.db
+      .prepare(`DELETE FROM assistant_decks WHERE assistant IN (SELECT id FROM assistants WHERE ends_at < ?)`)
+      .run(now);
     this.db.prepare(`DELETE FROM assistant_keys WHERE until < ?`).run(now);
     this.db
       .prepare(`DELETE FROM assistant_keys WHERE assistant IN (SELECT id FROM assistants WHERE ends_at < ?)`)

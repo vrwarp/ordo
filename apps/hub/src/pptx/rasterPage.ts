@@ -404,7 +404,13 @@ export class RasterBrowser {
   async draw(
     recipeFile: string,
     fonts: RasterFont[],
-    o: { signal?: AbortSignal; deadlineMs?: number; timer?: (fn: () => void, ms: number) => () => void } = {},
+    o: {
+      signal?: AbortSignal;
+      deadlineMs?: number;
+      timer?: (fn: () => void, ms: number) => () => void;
+      /** The page's picture as it is, whatever its format (an assistant's preview is a JPEG). */
+      any?: true;
+    } = {},
   ): Promise<RasterDraw> {
     if (this.failure) return { ok: false, reason: 'crash', detail: this.failure.message.slice(0, 200) };
     const t0 = Date.now();
@@ -444,7 +450,7 @@ export class RasterBrowser {
         parts.push(Buffer.from(await this.evaluate<string>(`window.__raster.take(${i})`), 'base64'));
       await this.evaluate('window.__raster.release()');
       const png = Buffer.concat(parts);
-      if (png.length !== r.bytes || png.length < 33 || png[25] !== 6)
+      if (png.length !== r.bytes || (!o.any && (png.length < 33 || png[25] !== 6)))
         return { ok: false, reason: 'page', detail: 'the image is not an RGBA PNG' };
       return {
         ok: true,
@@ -463,6 +469,11 @@ export class RasterBrowser {
       cancelTimer();
       o.signal?.removeEventListener('abort', onAbort);
     }
+  }
+
+  /** What the page noted while it drew the last picture (an assistant's preview page). */
+  info(): Promise<unknown> {
+    return this.evaluate('window.__raster.info?.()');
   }
 
   /** Kills the browser's whole process group at once. */

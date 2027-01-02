@@ -1,5 +1,5 @@
 /**
- * Verses for an assistant (design/51 §2.5). The ESV's terms forbid AI to process its words, and API.Bible's forbid
+ * Verses for an assistant (design/52 §2.5). The ESV's terms forbid AI to process its words, and API.Bible's forbid
  * sending copyrighted ones to a model. ordo knows which verses a box holds, so the same verses are answered in the World
  * English Bible, Protestant edition, which is in the public domain and lies on the hub, with a line that says so.
  *

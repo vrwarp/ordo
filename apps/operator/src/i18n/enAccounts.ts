@@ -156,6 +156,11 @@ export const enAccounts = {
     'Booth’s song titles and keys, its plans, and when songs were sung. Not the words of songs.',
   'asst.changes': 'It cannot',
   'asst.changesNot': 'Change anything, touch a running service, or open decks that Booth does not have.',
+  'asst.makes': 'It can make and change',
+  'asst.makesDecks':
+    'Your private decks, and read the decks you can open. It works on a copy of any other deck.',
+  'asst.changesNotDecks':
+    'Change songs, plans, or shared decks, touch a running service, or share or delete a deck.',
   'asst.goesTo':
     'What it reads goes to {maker}. Afterward this page returns to {to}. You can end this at any time in your account window.',
   'asst.allow': 'Allow',

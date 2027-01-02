@@ -59,6 +59,8 @@ export type HubConfig = {
   /** Write logs to stdout (the ring buffer always receives them). */
   logToStdout: boolean;
   /** Network fetcher for Google Fonts; injectable for tests. */
+  /** ORDO_ASSISTANT_DECKS=1, on trial (design/52 §5.2): assistants may make decks and change private ones. */
+  assistantDecks?: boolean;
   fetch: FetchLike;
   /** Run the nightly backup scheduler. */
   scheduleBackups: boolean;
@@ -454,6 +456,7 @@ export function loadConfig(
     minFreeWarning: minFree.warning,
     timeouts: { probe: 30_000, transcode: 4 * 3600_000, soffice: 180_000, pdf: 300_000, light: 600_000 },
     jobs: { heavy: 1, light: 2 },
+    ...(env.ORDO_ASSISTANT_DECKS === '1' ? { assistantDecks: true } : {}),
     chromium: { path: env.ORDO_CHROMIUM || 'chromium', sandbox: env.ORDO_CHROMIUM_SANDBOX === '1' },
     libreoffice: libreofficeConfig(env.ORDO_LIBREOFFICE),
     liveByRef: liveByRefConfig(env.ORDO_LIVE_BYREF).on,

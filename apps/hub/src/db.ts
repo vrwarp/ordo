@@ -697,7 +697,7 @@ CREATE TABLE IF NOT EXISTS band_devices (
   {
     version: 35,
     name: 'assistants',
-    // Assistants somebody let in (design/51 §6.2), and their keys as digests. An older build ignores both, and has no address
+    // Assistants somebody let in (design/52 §6.2), and their keys as digests. An older build ignores both, and has no address
     // where a key would count.
     sql: `
 CREATE TABLE IF NOT EXISTS assistants (
@@ -709,6 +709,14 @@ CREATE INDEX IF NOT EXISTS assistants_renew ON assistants (renew_hash);
 CREATE TABLE IF NOT EXISTS assistant_keys (
   hash TEXT PRIMARY KEY, assistant TEXT NOT NULL, until INTEGER NOT NULL) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS assistant_keys_of ON assistant_keys (assistant);
+`,
+  },
+  {
+    version: 36,
+    name: 'assistant-decks',
+    // The assistants that somebody let work on their decks, on a hub where that is being tried (design/52 §5.2).
+    sql: `
+CREATE TABLE IF NOT EXISTS assistant_decks (assistant TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
 `,
   },
 ];

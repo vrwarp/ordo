@@ -1,4 +1,4 @@
-/** Assistants such as Claude that read ordo for somebody (design/51): the routes, and what the pages ask of the hub. */
+/** Assistants such as Claude that read ordo for somebody (design/52): the routes, and what the pages ask of the hub. */
 import { z } from 'zod';
 
 export const ASSISTANT_ROUTES = {
@@ -32,6 +32,8 @@ export type AssistantAsk = {
   /** Where the browser goes back to. */
   returnsTo: string;
   lyrics: boolean;
+  /** It may also make decks, and change those nobody else has (on trial). */
+  decks?: true;
 };
 export const AssistantAnswer = z.object({ allow: z.boolean() }).strict();
 export type AssistantAnswerRes = { to: string };

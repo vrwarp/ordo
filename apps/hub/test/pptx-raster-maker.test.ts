@@ -727,6 +727,10 @@ describe('where the raster modules are used (RM-H6)', () => {
       'pptx/rasterStore.ts',
       'pptx/importRasters.ts',
       'pptx/reimport.ts',
+      // an assistant's previews (design/52 §5.2): off by default, and refused before each slide while a service is live
+      // (assistant-decks.test.ts); slide-page.ts is its page, and takes a type only
+      'assistants/decks/painter.ts',
+      'assistants/decks/slide-page.ts',
     ]);
     expect(importers().filter((f) => !allowed.has(f))).toEqual([]);
   });

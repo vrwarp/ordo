@@ -12,7 +12,7 @@ export type Arrival =
   | { kind: 'join'; secret?: string }
   | { kind: 'join-as' }
   | { kind: 'error'; code: string; email?: string }
-  /** An assistant asks to read ordo (design/51): the question, or why there is none. */
+  /** An assistant asks to read ordo (design/52): the question, or why there is none. */
   | { kind: 'assistant'; id: string }
   /** Opened from a page that must stay as it is (a running service): it signs in and says to go back. */
   | { kind: 'window' };
