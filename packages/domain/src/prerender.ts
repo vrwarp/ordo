@@ -1284,6 +1284,33 @@ function chainFamilies(objects: readonly Record<string, unknown>[]): Set<string>
   return fams;
 }
 
+/** The families a slide's text resolves through, as drawn whole. */
+export const slideFamilies = (s: Pick<Slide, 'objects'>): Set<string> =>
+  chainFamilies(s.objects as unknown as Record<string, unknown>[]);
+
+/** The files `families` are drawn with, for a key: the library's, and those of presentation `own` where it has some. */
+export function fontFaces(
+  families: ReadonlySet<string>,
+  fonts: PictureInputs['fonts'],
+  own = '',
+): PictureSource['fonts'] {
+  const faces: Record<string, string[] | null> = {};
+  // The deck's embedded faces count only for their own presentation and only through a chain family (B3).
+  const scope = own && fonts.some((f) => f?.scope === own && families.has(famKey(f.family))) ? own : '';
+  for (const fam of families) {
+    const hashes = new Set<string>();
+    for (const f of fonts)
+      if (
+        famKey(f?.family) === fam &&
+        typeof f.file?.hash === 'string' &&
+        (!f.scope || (scope !== '' && f.scope === scope))
+      )
+        hashes.add(f.scale ? `${f.file.hash}|x${f.scale}` : f.file.hash);
+    faces[fam] = hashes.size ? [...hashes].sort() : null;
+  }
+  return { scope, faces };
+}
+
 /**
  * The source of a picture of `full` with `live` drawn above it (design/29 §1.2): the drawn part's digest (from
  * the full slide's pages or inline, never the head's hash, so ids, origins and locks never change it), the live
@@ -1318,22 +1345,6 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
   };
   addMedia(part.picture);
   for (const o of part.objects) if (o.type === 'image') addMedia(o.mediaId);
-  const faces: Record<string, string[] | null> = {};
-  const chain = chainFamilies(part.objects);
-  // The deck's embedded faces count only for their own presentation and only through a chain family (B3).
-  const own = inputs.scope ?? '';
-  const scope = own && inputs.fonts.some((f) => f?.scope === own && chain.has(famKey(f.family))) ? own : '';
-  for (const fam of chain) {
-    const hashes = new Set<string>();
-    for (const f of inputs.fonts)
-      if (
-        famKey(f?.family) === fam &&
-        typeof f.file?.hash === 'string' &&
-        (!f.scope || (scope !== '' && f.scope === scope))
-      )
-        hashes.add(f.scale ? `${f.file.hash}|x${f.scale}` : f.file.hash);
-    faces[fam] = hashes.size ? [...hashes].sort() : null;
-  }
   return {
     kind: 'slide',
     frame: [PRERENDER_FRAME.width, PRERENDER_FRAME.height],
@@ -1341,7 +1352,7 @@ export function pictureSource(full: Slide, live: readonly string[], inputs: Pict
     live: [...live],
     backdrops: inputs.backdrops !== false,
     media,
-    fonts: { scope, faces },
+    fonts: fontFaces(chainFamilies(part.objects), inputs.fonts, inputs.scope),
     fallback: FALLBACK_FACES_DIGEST,
   };
 }

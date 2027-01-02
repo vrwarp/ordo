@@ -159,6 +159,8 @@ export type FontHost = {
   retry?: { firstMs: number; maxMs: number };
   /** Reading a face's file, and parsing it, each fail after this long (default 15 s). */
   timeoutMs?: number;
+  /** Text asked for a family that has no face here: a drawer that reads its fonts as they are needed looks for one. */
+  missed?(family: string, scope: string): void;
 };
 
 /** Which font strings a resolver builds: `live` (the default: today's) or `bake` (the picture's, see the header). */
@@ -403,15 +405,7 @@ export class FontResolver implements FontEnv {
    * `onChange`.
    */
   async sync(files: readonly FontFile[]): Promise<FontSyncResult> {
-    const groups = new Map<string, FontFile[]>();
-    for (const f of files) {
-      if (!f || typeof f.family !== 'string' || !f.family.trim() || typeof f.hash !== 'string' || !f.hash)
-        continue;
-      const key = familyKey(f.scope ?? '', f.family);
-      const g = groups.get(key);
-      if (g) g.push(f);
-      else groups.set(key, [f]);
-    }
+    const groups = this.#grouped(files);
     const ready = new Set<string>();
     for (const fam of this.#families.values()) {
       if (groups.has(fam.key)) continue;
@@ -426,6 +420,31 @@ export class FontResolver implements FontEnv {
       }
       fam.want = new Map((fam.active?.files ?? []).map((f) => [faceKey(f), f]));
     }
+    return this.#want(groups, ready);
+  }
+
+  /**
+   * As `sync`, for the families in `files` alone, each with all the faces it should have: the others stay as they are, and
+   * this waits for none of them.
+   */
+  add(files: readonly FontFile[]): Promise<FontSyncResult> {
+    return this.#want(this.#grouped(files), new Set());
+  }
+
+  #grouped(files: readonly FontFile[]): Map<string, FontFile[]> {
+    const groups = new Map<string, FontFile[]>();
+    for (const f of files) {
+      if (!f || typeof f.family !== 'string' || !f.family.trim() || typeof f.hash !== 'string' || !f.hash)
+        continue;
+      const key = familyKey(f.scope ?? '', f.family);
+      const g = groups.get(key);
+      if (g) g.push(f);
+      else groups.set(key, [f]);
+    }
+    return groups;
+  }
+
+  async #want(groups: Map<string, FontFile[]>, ready: Set<string>): Promise<FontSyncResult> {
     const now = this.#now();
     const rounds: Promise<void>[] = [];
     for (const [key, list] of groups) {
@@ -862,7 +881,9 @@ export class FontResolver implements FontEnv {
   }
 
   #name(family: string, scope: string): string | undefined {
-    return this.#active(family, scope)?.name;
+    const name = this.#active(family, scope)?.name;
+    if (name === undefined && family) this.#host?.missed?.(family, scope);
+    return name;
   }
 
   #now(): number {

@@ -534,6 +534,7 @@ export async function dropDeck(ctx: LibraryApiCtx, sharing: Sharing, id: string)
   const { lib } = ctx;
   lib.db.prepare(`DELETE FROM presentation_revisions WHERE presentation_id = ?`).run(id);
   await ctx.prerenders.forget(id);
+  await ctx.thumbs.forget(id);
   lib.forgetDeck(id);
   await ctx.fonts.dropScoped(id);
   sharing.dropDeck(id);

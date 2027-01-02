@@ -23,6 +23,7 @@ import type { FontService } from './fonts/service.ts';
 import type { ImportService } from './imports.ts';
 import type { PrerenderKeys } from './prerenderkeys.ts';
 import type { PrerenderStore } from './prerenders.ts';
+import type { ThumbStore } from './thumbs.ts';
 import type { SlideFiles } from './slidefiles.ts';
 import type { JobQueue } from './jobs.ts';
 import type { Library } from './library.ts';
@@ -64,6 +65,8 @@ export type LibraryApiCtx = {
   prerenderKeys: PrerenderKeys;
   /** The pictures of pre-rendered slides (prerenders.ts). */
   prerenders: PrerenderStore;
+  /** The thumbnails of slides (thumbs.ts). */
+  thumbs: ThumbStore;
   live: LiveView;
   /** Close the sockets of an output whose token changed (the live process also notices on its own). */
   disconnectOutput(outputId: string, reason: string): void;

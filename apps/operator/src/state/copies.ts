@@ -15,6 +15,8 @@ const STORE = 'ordo-operator';
 /** What a show's window keeps to go on after a reload (apps/output link.worker.ts, opfs.ts). */
 const WINDOWS = 'ordo-output';
 const FILES = 'ordo-files';
+/** What the decks look like (services/thumbStore.ts). */
+const THUMBS = 'ordo-thumbs';
 const SHOW_KEYS: readonly string[] = [SHOW_DECK_KEY, SHOW_STATE_KEY];
 
 export type Forget = {
@@ -295,6 +297,7 @@ export async function showsRunning(): Promise<Set<string>> {
 /** What is left for later, when a show still uses it. */
 async function clear(f: Forget): Promise<Forget | undefined> {
   if (f.service) localStorage.removeItem(KEPT_KEY);
+  if (!f.onlyShow && typeof caches !== 'undefined') await caches.delete(THUMBS);
   if (typeof indexedDB === 'undefined') return undefined;
   const shows = await showsRunning();
   if (f.service && shows.size) {

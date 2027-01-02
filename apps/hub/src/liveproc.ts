@@ -487,6 +487,7 @@ export async function createLiveProcess(
       lastCollectAt: libraryStats?.lastCollectAt,
       budgetLimitBytes: libraryStats?.budgetLimitBytes,
       budgetUsedBytes: libraryStats?.budgetUsedBytes,
+      thumbBytes: libraryStats?.thumbBytes,
     }),
   };
   registerLiveApi(app, liveCtx);

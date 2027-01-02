@@ -280,6 +280,11 @@ const ASKS: Record<string, Asks> = {
   'POST /presentations/:id/prerenders/:key/failed': on((t) => deck(`/prerenders/${t.key}/failed`)(t), {
     json: { reason: 'x' },
   }),
+  'GET /presentations/:id/thumbs/:key': on((t) => deck(`/thumbs/${t.key}`)(t)),
+  'PUT /presentations/:id/thumbs/:key': on((t) => deck(`/thumbs/${t.key}`)(t), {
+    body: () => new Uint8Array(4),
+    type: 'image/jpeg',
+  }),
   'GET /presentations/:id/shares': on(deck('/shares')),
   'PUT /presentations/:id/shares': on(deck('/shares'), { json: { with: { kind: 'booth' }, can: 'edit' } }),
   'PUT /presentations/:id/owner': on(deck('/owner'), { json: { to: null } }),
@@ -445,6 +450,7 @@ const ASKS: Record<string, Asks> = {
   'POST /outputs/:id/token/rotate': on((t) => `/outputs/${t.deck}/token/rotate`),
   'GET /files/:hash': (t) => [t.picture, t.fontFile, t.head, t.page].map((h) => ({ path: `/files/${h}` })),
   'POST /files/kept': () => [{ body: file('file', 'x', () => Buffer.from('not a PowerPoint')) }],
+  'POST /thumbs/missing': (t) => [{ json: { of: [{ id: t.deck, keys: [t.key] }] } }],
   'POST /files/have': (t) => [{ json: { hashes: [t.picture, t.fontFile, t.head, t.page] } }],
   'PUT /files/slide/:hash': (t, c) => [
     { path: `/files/slide/${c.slides.pages.pages[0]!.name}`, json: c.slides.pages.pages[0]!.page },

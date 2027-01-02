@@ -37,12 +37,12 @@ conflict with whoever has the deck open. It goes when the presentation goes.
 
 **The key** is the SHA-256 of all that decides the pixels, so a thumbnail is never out of date, only missing:
 
-| Part                                            | From                                                             |
-| ----------------------------------------------- | ---------------------------------------------------------------- |
-| The slide as drawn, its pictures and its fonts  | `pictureSource`, with nothing live, on the `dressedSlide`        |
-| The background behind it                        | Its file's hash: the plan's in Booth, the deck's own elsewhere   |
-| The drawing version                             | `PRERENDER_VERSION`, which a test already guards                 |
-| The thumbnail's own format                      | A `THUMB_VERSION`, for its size and quality                      |
+| Part                                           | From                                                           |
+| ---------------------------------------------- | -------------------------------------------------------------- |
+| The slide as drawn, its pictures and its fonts | `pictureSource`, with nothing live, on the `dressedSlide`      |
+| The background behind it                       | Its file's hash: the plan's in Booth, the deck's own elsewhere |
+| The drawing version                            | `PRERENDER_VERSION`, which a test already guards               |
+| The thumbnail's own format                     | A `THUMB_VERSION`, for its size and quality                    |
 
 Only the font families a slide uses are in its key. A new font for one family makes the slides with that family missing, and no others.
 
@@ -90,11 +90,11 @@ What is kept on a computer shows what is in the decks. Signing out clears it wit
 
 A table `slide_thumbs`: presentation, key, file hash, bytes, who made it, when it was last asked for (to the day).
 
-| Route                               | Who             | What                                                                   |
-| ----------------------------------- | --------------- | ---------------------------------------------------------------------- |
-| `GET /presentations/:id/thumbs/:key` | May view it     | The JPEG, kept for ever by the browser; 404 when missing               |
-| `PUT /presentations/:id/thumbs/:key` | May edit it     | At most 512 KB, exactly 640 × 360; the first one stays; 503 in a service |
-| `POST /thumbs/missing`              | Full access     | Of these keys, by presentation, which are not here                     |
+| Route                                | Who         | What                                                                     |
+| ------------------------------------ | ----------- | ------------------------------------------------------------------------ |
+| `GET /presentations/:id/thumbs/:key` | May view it | The JPEG, kept for ever by the browser; 404 when missing                 |
+| `PUT /presentations/:id/thumbs/:key` | May edit it | At most 512 KB, exactly 640 × 360; the first one stays; 503 in a service |
+| `POST /thumbs/missing`               | Full access | Of these keys, by presentation, which are not here                       |
 
 These are not rows of `prerenders`: the hub accepts a picture there only for a key it computed itself, for heavy slides, and lists them to the
 screens. Thumbnails must never reach a service's file list.
@@ -122,13 +122,13 @@ Needed with or without the rest, because the first drawing of each slide and eve
 
 Each can ship alone.
 
-| Step | What                                                     | Done when                                                                                 |
-| ---- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| 1    | Fonts when needed (§7)                                   | A Decks Home of Latin decks reads no Chinese font; thumbnails match today's pixel for pixel |
-| 2    | The key, the table and the routes; Decks covers          | A second computer shows Home without drawing or reading a font                            |
-| 3    | Booth's grid, the plans and the editor's list            | Booth reloads with the hub away and shows the plan's thumbnails                           |
-| 4    | The backfill                                             | A library of 3,256 slides fills by itself, and stops at once on Go live                   |
-| 5    | The clean-up and the numbers in hub health               | A deleted deck leaves no file                                                             |
+| Step | What                                            | Done when                                                                                   |
+| ---- | ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| 1    | Fonts when needed (§7)                          | A Decks Home of Latin decks reads no Chinese font; thumbnails match today's pixel for pixel |
+| 2    | The key, the table and the routes; Decks covers | A second computer shows Home without drawing or reading a font                              |
+| 3    | Booth's grid, the plans and the editor's list   | Booth reloads with the hub away and shows the plan's thumbnails                             |
+| 4    | The backfill                                    | A library of 3,256 slides fills by itself, and stops at once on Go live                     |
+| 5    | The clean-up and the numbers in hub health      | A deleted deck leaves no file                                                               |
 
 After step 1 we measure a library of the owner's size: the time to the first thumbnail and to all those on the page, before and after. Step 4 measures how
 long a full backfill takes and that Booth stays smooth meanwhile.

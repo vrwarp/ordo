@@ -54,6 +54,7 @@ import {
   servicePlaylist,
 } from './liveview.ts';
 import { goLiveExtras, PrerenderStore } from './prerenders.ts';
+import { ThumbStore } from './thumbs.ts';
 import { SlideFiles } from './slidefiles.ts';
 import { cleanupStaleUploads } from './uploadCleanup.ts';
 import { type LibraryApiCtx, roomIds } from './routeKit.ts';
@@ -275,6 +276,7 @@ export async function createLibraryProcess(
     moving: () => movingOn(cfg),
   });
   const prerenders = new PrerenderStore(lib, store, liveView, { log, open: () => cfg.prerender.store });
+  const thumbs = new ThumbStore(cfg.dataDir, liveView, log);
   const backfill = new RefBackfill(lib, { live: () => locks.mode, log });
   const collector = new Collector(lib, store, {
     mode: cfg.collect,
@@ -315,6 +317,7 @@ export async function createLibraryProcess(
     slideFiles: new SlideFiles(lib, store, cpuPool),
     prerenderKeys,
     prerenders,
+    thumbs,
     live: liveView,
     // The live process notices token changes in its settings copy and closes those sockets itself.
     disconnectOutput: () => undefined,
@@ -545,6 +548,7 @@ export async function createLibraryProcess(
         ...disk.healthFields(),
         ...collector.healthFields(),
         ...prerenders.healthFields(),
+        ...thumbs.healthFields(),
       };
       opts.onStats?.(lib.access.on ? roughSizes(stats) : stats);
     } catch (e) {
@@ -586,6 +590,7 @@ export async function createLibraryProcess(
   revisionTitles.start();
   loops.start();
   const stopTrash = startTrash(ctx);
+  const stopThumbs = thumbs.start();
   if (cfg.scheduleBackups) backups.schedule();
   // The library lists its fonts to the live process and the editor: it says ready once the bundled fonts are
   // registered, at most `fontsWaitMs` (a restart finds every row unchanged and waits for nothing).
@@ -635,6 +640,7 @@ export async function createLibraryProcess(
       backfill.stop();
       collector.stop();
       stopTrash();
+      stopThumbs();
       backups.stop();
       revisionTitles.stop();
       loops.stop();
