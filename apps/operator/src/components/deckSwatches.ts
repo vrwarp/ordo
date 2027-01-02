@@ -118,7 +118,8 @@ export function deckColorCounts(p: Presentation | undefined): { color: Rgba; use
  * outlines, a chart's fills), so an imported PowerPoint deck offers its own colours.
  */
 export function deckColors(p: Presentation | undefined, theme?: Theme): ColorSwatch[] {
-  const used = scanColors(p).map((x) => x.color);
+  // A colour of the deck is itself; the theme's have their own row.
+  const used = scanColors(p).map(({ color: { r, g, b, a } }) => ({ r, g, b, a }));
   const deck: Rgba[] = [];
   if (theme && isRgba(theme.text?.color)) deck.push(theme.text.color);
   for (const c of used) {

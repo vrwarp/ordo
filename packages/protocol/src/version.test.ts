@@ -319,9 +319,11 @@ import { APP_VERSION } from './index.ts';
 // for. A 0.52.0 editor would strip them when it saves, and the chosen colour could not go back, nor be told from the chart's own.
 // 0.54.0: a playlist is called a plan, in the schemas, the events (`goLive` has `planId`), the live state (`resolved.plan`) and
 // the routes. A 0.53.0 tab would ask for what is not there any more, and find no plans.
+// 0.55.0 for colours linked to a deck's theme: `Rgba.theme`, the theme colour that one was taken as. A 0.54.0 editor would strip it
+// when it saves, and the colour would stay behind when the deck gets another theme.
 const RECORDED = {
-  version: '0.54.0',
-  digest: '70c7374e33813ce99c568f1ee823b2007d8a14c005d13e3f07c27fa330c35075',
+  version: '0.55.0',
+  digest: '2ed30de079154d69c5756a683af9d08dc39abf9f3629779aa7e5e751c4ebaea0',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

@@ -1,12 +1,10 @@
-import {
-  LOGICAL_HEIGHT,
-  LOGICAL_WIDTH,
-  type Presentation,
-  type Rgba,
-  type Shadow,
-  type Slide,
-  type SlideObject,
-} from '@ordo/domain';
+import { rgbaHex } from '@ordo/domain';
+import type { Presentation, Rgba, Shadow, Slide, SlideObject, ThemeColor } from '@ordo/domain';
+import { deckColorCounts } from '../../components/deckSwatches.ts';
+import { newSlideLook } from './ops/deckLook.ts';
+import { insertGround } from './ops/insertBackground.ts';
+import { newInk } from './ops/readableText.ts';
+import { linked, paletteOf } from './ops/themeLinks.ts';
 import { contrastRatio, type DeckSwatch, pickDeckColour } from './pickDeckColour.ts';
 import type { InsertBackground } from './ops/insert.ts';
 import { isShapeTile, type ShapeTileId } from './shapeCatalog.ts';
@@ -56,6 +54,52 @@ export function insertColours(swatches: readonly DeckSwatch[], bg: InsertBackgro
   const fill = pickDeckColour(swatches, bg, 3, SHAPE_FALLBACK).color;
   const line = pickDeckColour(swatches, bg, 3, ink).color;
   return bg.kind === 'media' ? { fill, line, ink, shadow: MEDIA_SHADOW } : { fill, line, ink };
+}
+
+/**
+ * The colours of a new shape or line on slide `s`. In slides each that is the theme's, or stands in for one of it, is
+ * linked to it, so it goes along to another theme.
+ */
+export function insertColoursOn(p: Presentation, s: Slide, spot?: { x: number; y: number }): InsertColours {
+  const bg = insertGround(p, s, spot);
+  const got = insertColours(deckColorCounts(p), bg);
+  if (p.kind !== 'slides' || bg.kind === 'media') return got;
+  const palette = paletteOf(p, newSlideLook(p, s), s);
+  const link = (c: Rgba, or: ThemeColor): Rgba => {
+    const { theme, ...bare } = linked(c, palette);
+    return { ...bare, theme: theme ?? or };
+  };
+  const deck = (c: Rgba, fallback: Rgba, or: ThemeColor) =>
+    rgbaHex(c) === rgbaHex(fallback) || rgbaHex(c) === rgbaHex(WHITE) || linked(c, palette).theme
+      ? link(c, or)
+      : c;
+  return {
+    ...got,
+    fill: deck(got.fill, SHAPE_FALLBACK, 'accent1'),
+    line: deck(got.line, got.ink, 'body'),
+    ink: link(got.ink, 'body'),
+  };
+}
+
+/**
+ * New object `o` where it was put on slide `s`: its colours were chosen for the middle of the slide, and those linked to
+ * the theme that do not stand out on what is here are chosen again.
+ */
+export function colouredHere<T extends SlideObject>(p: Presentation, s: Slide, o: T): T {
+  const spot = { x: o.box.x + o.box.w / 2, y: o.box.y + o.box.h / 2 };
+  const bg = insertGround(p, s, spot);
+  if (bg.kind === 'media') return o;
+  const on = bg.kind === 'solid' ? [bg.color] : bg.stops;
+  const hidden = (c: Rgba | undefined) => !!c?.theme && on.some((x) => contrastRatio(c, x) < 3);
+  if (o.type === 'text') {
+    if (o.style.color.theme !== 'body' || !hidden(o.style.color)) return o;
+    return { ...o, style: { ...o.style, color: newInk(p, s, spot) } };
+  }
+  if (o.type !== 'shape' || o.chart || o.table) return o;
+  if (hidden(o.fill)) return { ...o, fill: { ...insertColoursOn(p, s, spot).fill, a: o.fill!.a } };
+  if (!o.fill && o.stroke && hidden(o.stroke.color))
+    return { ...o, stroke: { ...o.stroke, color: insertColoursOn(p, s, spot).line } };
+  return o;
 }
 
 // ---- recents ---------------------------------------------------------------------------------------------

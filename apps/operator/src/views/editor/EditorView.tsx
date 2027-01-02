@@ -128,7 +128,7 @@ import {
 } from './insertKinds.ts';
 import { ChartDataDockHost, ChartDataHost, openChartGrid } from './chartGrid.tsx';
 import { placeAtCentre } from './insertPlace.ts';
-import { insertColours } from './shapeInsert.ts';
+import { colouredHere, insertColoursOn } from './shapeInsert.ts';
 import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
 import { setEditorFontScope } from '../../services/fonts.ts';
 import './groupSelectionAction.tsx';
@@ -718,9 +718,11 @@ export function EditorView({
     const placed0 = at ? placeAtCentre(first, at, sl.objects) : first;
     const dx = placed0.box.x - first.box.x;
     const dy = placed0.box.y - first.box.y;
-    const placed = objs.map((o, i) =>
+    const there = objs.map((o, i) =>
       i === 0 ? placed0 : { ...o, box: { ...o.box, x: o.box.x + dx, y: o.box.y + dy } },
     );
+    // One shape or text box; the parts of several (a progress bar) lie on each other.
+    const placed = there.length === 1 && app.decks ? [colouredHere(p, sl, placed0)] : there;
     const done = insertOnSlide(sl.id, placed);
     if (!done) return;
     if (done.stageChanged) setStageNote(Date.now());
@@ -743,7 +745,7 @@ export function EditorView({
       theme={theme}
       initial={id}
       named
-      colours={slide ? insertColours(deckColorCounts(p), insertGround(p, slide)) : undefined}
+      colours={slide ? insertColoursOn(p, slide) : undefined}
       onAction={insertAction}
       onInsert={(objs, _kind, opts) => {
         close();
@@ -978,9 +980,7 @@ export function EditorView({
               insertAction(k);
             }}
             colours={
-              (tools.shapes || tools.charts) && insertPanel && slide
-                ? insertColours(deckColorCounts(p), insertGround(p, slide))
-                : undefined
+              (tools.shapes || tools.charts) && insertPanel && slide ? insertColoursOn(p, slide) : undefined
             }
             onInsert={(objs, _kind, opts) => {
               setInsertPanel(undefined);
@@ -1092,9 +1092,7 @@ export function EditorView({
               blocked={insertWhy}
               onAction={insertAction}
               colours={() =>
-                (tools.shapes || tools.charts) && slide
-                  ? insertColours(deckColorCounts(p), insertGround(p, slide))
-                  : undefined
+                (tools.shapes || tools.charts) && slide ? insertColoursOn(p, slide) : undefined
               }
               onInsert={(objs, _kind, opts) => insertObjects(objs, opts)}
             />
