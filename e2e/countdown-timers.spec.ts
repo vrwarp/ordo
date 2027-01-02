@@ -84,6 +84,7 @@ test('one is put on a slide in Decks, changed, played to its end, and taken away
     const media = () => json<Item[]>(a.get('media'));
     const page = await signIn(browser, 'decks', EDIT_PIN);
     await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     await page.getByLabel('Deck title').fill('Youth night');
     await expect.poll(async () => (await decks()).some((d) => d.title === 'Youth night')).toBe(true);
     const deck = async () => (await decks()).find((d) => d.title === 'Youth night')!;

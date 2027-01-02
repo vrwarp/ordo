@@ -72,6 +72,8 @@ useSession.subscribe(() => {
 });
 
 const client = newId();
+/** This page, as the hub knows who has a deck open. */
+export const thisEditor = client;
 /**
  * The page this one replaced in its tab. A browser may drop the goodbye of a page being reloaded, and its slide would
  * then look like someone else's for a minute. Only a page that went away left its id here: a duplicated tab, which

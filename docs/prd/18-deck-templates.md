@@ -2,7 +2,7 @@
 
 **Built (2027-01-01).** The rules are in [design/50](../design/50-deck-templates.md). "Today" is what ordo did before.
 
-**The aim:** one person makes a good-looking deck once. Everybody else starts from it in one click, and what they add looks right without
+**The aim:** one person makes a good-looking deck once. Everybody else starts from it in two clicks, and what they add looks right without
 them knowing why.
 
 ## The people in these journeys
@@ -40,11 +40,11 @@ One more layout, **Big number**, has a large box that asks for "The number" and 
 **Who and when.** Maria, Tuesday morning, for Sunday, January 10.
 
 1. She opens Decks. In "Start a new deck" she sees Blank, then **Romans** with a picture of its first slide.
-2. She clicks Romans. A new deck opens, named "Romans (Jan 10)", green with the gold bar. Slide 1 asks for "Sermon title" in gray.
+2. She clicks Romans, sees its slides, and presses **Create deck**. A new deck opens, named "Romans (Jan 10)", green with the gold bar. Slide 1 asks for "Sermon title" in gray.
 3. She types "No condemnation" and "Maria, January 10", then fills in the passage and two points.
 4. She presents it on Sunday. Slide 5, where she wrote nothing, shows the green, the bar and the logo, and no gray words.
 
-**Done when** she went from Home to typing in two clicks, and nothing she did not write was on the screen.
+**Done when** she went from Home to typing in three clicks, and nothing she did not write was on the screen.
 
 **What goes wrong**
 
@@ -70,7 +70,7 @@ _Today:_ in the tester's 36 decks the new slide is plain, since the bar was past
 
 1. The row on Home shows the first few. He opens **All templates**.
 2. He sees four groups: Everyone, Youth, Only me, and ordo's own. He types "games" and one is left.
-3. He looks through its slides without opening it, and clicks **Use**. He was on Youth's page, so the deck is Youth's.
+3. He looks through its slides without opening it, and clicks **Create deck**. He was on Youth's page, so the deck is Youth's.
 
 **Done when** he found it in under 20 seconds, and the deck is where he was working.
 

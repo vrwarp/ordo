@@ -9,11 +9,12 @@ import {
   remapSectionIds,
   SONG_TOOLS_ON,
   sectionSplits,
+  showsDeck,
   withOrigin,
   withTemplateOf,
 } from '@ordo/domain';
 import { hasFileForm, staleStandIns } from '@ordo/domain/slidefile.ts';
-import { type DeckDraftRes, DRAFT_CODES } from '@ordo/protocol';
+import { type DeckDraftRes, type DiscardRes, DRAFT_CODES } from '@ordo/protocol';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { presentationRefusal } from './capfields.ts';
@@ -402,6 +403,31 @@ export function registerDeckRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
       lib.presentations.mustExist(id);
       trash.put(req, 'presentation', id);
       return reply.code(204).send();
+    },
+  );
+  // A deck somebody started and left without changing anything (design/50 §4.1). It goes only while it is as it was made and
+  // nobody else has anything to do with it; whoever asks cannot know that for sure. `light`: a phone starts decks too.
+  route(
+    'POST',
+    '/presentations/:id/discard',
+    'decks',
+    'light',
+    { of: 'presentation', need: 'manage' },
+    async (req): Promise<DiscardRes> => {
+      const id = params(req).id!;
+      const { client } = validate(z.object({ client: EditingId }).strict(), req.body);
+      const has = (table: 'deck_comments' | 'deck_links' | 'deck_drafts') =>
+        !!lib.db.prepare(`SELECT 1 FROM ${table} WHERE presentation_id = ? LIMIT 1`).get(id);
+      const p = lib.presentations.must(id);
+      const wanted =
+        p.rev !== 1 ||
+        isTemplate(p) ||
+        has('deck_comments') ||
+        has('deck_links') ||
+        has('deck_drafts') ||
+        editing.openElsewhere(id, client) ||
+        lib.plans.list().some((pl) => showsDeck(pl, id));
+      return wanted ? { kept: true } : { kept: false, trash: trash.put(req, 'presentation', id) };
     },
   );
   route(

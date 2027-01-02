@@ -28,6 +28,11 @@ export type DeckDraft = DeckDraftSaved & {
   slideId?: string;
 };
 export type DeckDraftRes = { draft?: DeckDraft };
+/**
+ * POST /presentations/:id/discard: a deck its maker left without changing it. `kept`: it is not as it was made, or somebody
+ * has to do with it. `trash`: its entry there, where there is a trash.
+ */
+export type DiscardRes = { kept: boolean; trash?: string };
 
 /**
  * GET /drafts: the caller's drafts, newest first. `lost`: the deck is gone, or no longer shared with them; then no title,

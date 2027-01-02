@@ -21,6 +21,8 @@ import { nameForNextUse, type Reader } from './deckList.ts';
 import { goWhereItLands, homeListsNow, landing, looksAtBooth, placeQuery, readerOf } from './homeStore.ts';
 import { ordoTemplate } from './ordoTemplates.ts';
 import { editHash } from './route.ts';
+import { noteUsed } from './templateUse.ts';
+import { noteStarted } from './untouched.ts';
 
 /**
  * Deck templates in Decks (design/50): which there are, a deck made from one, and a template made from a deck.
@@ -105,6 +107,8 @@ export async function startFrom(t: Presentation, wanted?: string, team?: string)
       query,
     );
     goWhereItLands(folderId, team);
+    noteUsed(t.id);
+    noteStarted(saved.id);
     location.hash = editHash(saved.id);
   } catch (e) {
     toast(`Could not start a deck from “${t.title}”: ${refused(e, 'deck')}`, 'error');
@@ -128,6 +132,8 @@ export async function startFromOrdo(id: string, wanted?: string, team?: string):
       new URLSearchParams(folderId ? '' : placeQuery(team)),
     );
     goWhereItLands(folderId, team);
+    noteUsed(p.id);
+    noteStarted(saved.id);
     location.hash = editHash(saved.id);
   } catch (e) {
     toast(`Could not make a deck: ${refused(e, 'folder')}`, 'error');

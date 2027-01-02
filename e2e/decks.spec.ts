@@ -50,6 +50,7 @@ test('a speaker makes a deck, it saves by itself, and they present it with notes
     const decks = async () => (await (await a.get('presentations')).json()) as Deck[];
     const page = await person(browser, 'Maria');
     await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     const title = page.getByLabel('Deck title');
     await expect(title).toBeVisible();
     await title.fill('Youth night');
@@ -239,6 +240,7 @@ test('two people in one deck: one edits a slide at a time, and a clash keeps bot
     const maria = await person(browser, 'Maria');
     const sam = await person(browser, 'Sam');
     await maria.getByRole('button', { name: /^Sermon/ }).click();
+    await maria.getByRole('button', { name: 'Create deck' }).click();
     await expect(maria.getByLabel('Deck title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(maria.url())![1]!;
     const deck = async () => (await (await a.get(`presentations/${id}`)).json()) as Deck;
@@ -344,8 +346,12 @@ test('a passage comes as slides that fit, a slide from another deck joins, and t
     await expect(page.locator('[data-bible-credit="ESV"]')).toContainText('An ESV notice');
     await page.goto(`${DECKS}/#/`);
     await page.getByRole('button', { name: /^Lesson/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
+    // Changed, or it would not be kept.
+    await page.getByLabel('Deck title').fill('Last week');
     await page.getByRole('link', { name: 'Decks home' }).first().click();
     await page.getByRole('button', { name: /^Announcements/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     await expect(page.getByLabel('Deck title')).toHaveValue('Announcements');
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     type Full = {
@@ -404,6 +410,7 @@ test('a deck is handed out: on paper, as PowerPoint, and as a file another ordo 
     const decks = async () => (await (await a.get('presentations')).json()) as Deck[];
     const page = await person(browser, 'Maria');
     await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     await page.locator('[data-notes-dock="expanded"] textarea').fill('Welcome <everyone> & all');
     await page.getByLabel('Deck title').fill('Hand out');
 
@@ -466,6 +473,7 @@ test('a link shows one deck to someone without a PIN, who comments; ending it cl
   try {
     const page = await person(browser, 'Maria');
     await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     await page.getByLabel('Deck title').fill('For Pastor Lee');
     await page.locator('[data-notes-dock="expanded"] textarea').fill('Only for me');
     await page.getByRole('button', { name: 'Share', exact: true }).click();
@@ -610,6 +618,7 @@ for (const [name, viewport] of [
       await page.getByRole('button', { name: 'OK' }).tap();
       const misses = await auditTargets(page, 'new deck', '.app.decks', []);
       await page.getByRole('button', { name: /^Sermon/ }).tap();
+      await page.getByRole('button', { name: 'Create deck' }).tap();
       await expect(page.getByLabel('Deck title')).toBeVisible();
       await page.getByRole('button', { name: 'Comments', exact: true }).tap();
       await page.getByLabel('Comment on this slide').fill('Hello');

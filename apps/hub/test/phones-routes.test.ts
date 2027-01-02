@@ -110,6 +110,7 @@ const LIBRARY_API: Row[] = [
   ['PUT', '/api/v1/presentations/:id/draft', 'decks', 'light', 'presentation:edit'],
   ['DELETE', '/api/v1/presentations/:id/draft', 'decks', 'light', 'filtered'],
   ['POST', '/api/v1/presentations/:id/editing', 'decks', 'light', 'presentation:edit'],
+  ['POST', '/api/v1/presentations/:id/discard', 'decks', 'light', 'presentation:manage'],
   ['GET', '/api/v1/presentations/:id/comments', 'decks', 'view', 'presentation:view'],
   ['POST', '/api/v1/presentations/:id/comments', 'decks', 'light', 'presentation:view'],
   ['PUT', '/api/v1/presentations/:id/comments/:comment', 'decks', 'light', 'presentation:edit'],

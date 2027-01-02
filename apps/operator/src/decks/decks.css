@@ -81,15 +81,16 @@
   align-items: start;
   gap: 20px;
 }
-/* With the church's templates it stays one row, and moves sideways where there is no room. */
-.decks-starters[data-many] {
-  grid-template-columns: none;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(148px, 1fr);
-  gap: 16px;
-  overflow-x: auto;
-  padding: 3px;
-  margin: -3px;
+.decks-starters-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 16px;
+  margin-top: 12px;
+}
+.decks-starters-more [aria-expanded="true"] svg {
+  transform: rotate(180deg);
 }
 .starter {
   display: flex;
@@ -117,13 +118,8 @@
   text-align: start;
 }
 @media (max-width: 560px) {
-  .decks-starters,
-  .decks-starters[data-many] {
+  .decks-starters {
     gap: 10px;
-  }
-  .decks-starters[data-many] {
-    grid-template-columns: repeat(4, minmax(0, 200px));
-    grid-auto-flow: row;
   }
   .starter > span:last-child {
     font-size: 12px;
@@ -3222,8 +3218,11 @@ footer:has(> .look-note) {
 }
 .template-slides {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   gap: 12px;
+}
+.template-about {
+  margin: 0 0 12px;
 }
 .template-slides .slide-pic,
 .save-template [data-pasted] .slide-pic {

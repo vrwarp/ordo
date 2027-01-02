@@ -16,12 +16,19 @@ import { newIn, readerOf, useFolder } from './homeStore.ts';
 import { ORDO_TEMPLATES, ordoTemplate } from './ordoTemplates.ts';
 import { editHash } from './route.ts';
 import { STARTERS, starterToSee } from './starters.ts';
+import { byLastUsed, lastUsed, templatesByUse } from './templateUse.ts';
 import { newTemplate, startFrom, startFromOrdo, templateGroups } from './templates.ts';
 
 /** Where a deck made here goes: the folder, or the team, that Home has open. */
-const into = (): [folder: string | undefined, team: string | undefined] => {
+type Into = [folder: string | undefined, team: string | undefined];
+const into = (): Into => {
   const { place, id } = useFolder.getState();
   return [id, newIn(place, id)];
+};
+
+const look = (id: string) => {
+  const [folder, team] = into();
+  ask({ do: 'look', id, folder, team });
 };
 
 /** Every template there is, in groups, with a search (design/50 §4.1). */
@@ -29,13 +36,22 @@ export function TemplatesPage({ q, phone }: { q: string; phone: boolean }) {
   const lib = useLibrary((s) => s.data);
   const reader = useSession(readerOf);
   const words = normalize(useDeferredValue(q));
-  const groups = useMemo(() => templateGroups(lib, reader, words), [lib, reader, words]);
+  const used = useMemo(() => lastUsed(lib), [lib]);
+  const groups = useMemo(
+    () =>
+      templateGroups(lib, reader, words).map((g) => ({ ...g, templates: templatesByUse(g.templates, used) })),
+    [lib, reader, words, used],
+  );
   const found = (t: { name: string; what: string }) => {
     const h = normalize(`${t.name} ${t.what}`);
     return words.split(' ').every((w) => h.includes(w));
   };
-  const ordo = ORDO_TEMPLATES.filter(found);
-  const starters = STARTERS.filter((s) => s.id !== 'blank' && found(s));
+  const ordo = byLastUsed(ORDO_TEMPLATES.filter(found), used, (t) => `ordo-${t.id}`);
+  const starters = byLastUsed(
+    STARTERS.filter((s) => s.id !== 'blank' && found(s)),
+    used,
+    (s) => `starter-${s.id}`,
+  );
   const [making, setMaking] = useState(false);
   const make = async () => {
     setMaking(true);
@@ -47,7 +63,9 @@ export function TemplatesPage({ q, phone }: { q: string; phone: boolean }) {
       <header className="decks-head">
         <div className="grow">
           <h1>Templates</h1>
-          <p className="muted">Click one to start a new deck from it. The template stays as it is.</p>
+          <p className="muted">
+            Click one to see its slides and start a deck from it. The template stays as it is.
+          </p>
         </div>
         {!phone && (
           <button type="button" className="primary" disabled={making} onClick={() => void make()}>
@@ -84,10 +102,9 @@ export function TemplatesPage({ q, phone }: { q: string; phone: boolean }) {
               name={s.name}
               about={s.what}
               own={`starter-${s.id}`}
-              onStart={() => void newDeck(s.id, ...into())}
               menu={[
                 { label: 'Start a deck from it', onSelect: () => void newDeck(s.id, ...into()) },
-                { label: 'Look at the slides', onSelect: () => ask({ do: 'look', id: `starter-${s.id}` }) },
+                { label: 'Look at the slides', onSelect: () => look(`starter-${s.id}`) },
               ]}
             />
           ))}
@@ -111,14 +128,7 @@ function Group(props: { name: string; id: string; children: ReactNode }) {
   );
 }
 
-function Card(props: {
-  p: Presentation;
-  name: string;
-  about: string;
-  onStart: () => void;
-  menu: MenuItem[];
-  own?: string;
-}) {
+function Card(props: { p: Presentation; name: string; about: string; menu: MenuItem[]; own?: string }) {
   const { p, name } = props;
   const slide = coverSlide(p);
   return (
@@ -126,9 +136,9 @@ function Card(props: {
       <button
         type="button"
         className="deck-cover"
-        aria-label={`Start a deck from ${name}`}
-        title="Start a deck from it"
-        onClick={props.onStart}
+        aria-label={`Look at ${name}`}
+        title="See its slides and start a deck from it"
+        onClick={() => look(p.id)}
       >
         {slide && <SlidePic slide={samplePicture(p, slide)} deck={p} width={480} />}
       </button>
@@ -152,7 +162,7 @@ export function templateItems(p: Presentation, phone = false): MenuItem[] {
   const a = accessTo(useLibrary.getState().data, 'presentations', p.id);
   return [
     { label: 'Start a deck from it', onSelect: () => void startFrom(p, ...into()) },
-    { label: 'Look at the slides', onSelect: () => ask({ do: 'look', id: p.id }) },
+    { label: 'Look at the slides', onSelect: () => look(p.id) },
     ...(phone
       ? []
       : [
@@ -175,7 +185,6 @@ const TemplateCard = memo(function TemplateCard({ p, phone }: { p: Presentation;
       p={p}
       name={p.title}
       about={`${slidesWord(slideCount(p))}${by}${mayEdit(a) ? '' : ' · You can use it'}`}
-      onStart={() => void startFrom(p, ...into())}
       menu={templateItems(p, phone)}
     />
   );
@@ -189,57 +198,79 @@ function OrdoCard({ id, name, what }: { id: string; name: string; what: string }
       name={name}
       about={what}
       own={id}
-      onStart={() => void startFromOrdo(id, ...into())}
       menu={[
         { label: 'Start a deck from it', onSelect: () => void startFromOrdo(id, ...into()) },
-        { label: 'Look at the slides', onSelect: () => ask({ do: 'look', id: p.id }) },
+        { label: 'Look at the slides', onSelect: () => look(p.id) },
       ]}
     />
   );
 }
 
-/** All the slides of a template, without opening it. */
-export function LookDialog({ id, onClose }: { id: string; onClose: () => void }) {
+/** One of the church's, or of ordo's own by the id its deck to look at has (`ordo-…`, `starter-…`), and how a deck starts from it. */
+function templateToSee(id: string, ours: Presentation | undefined) {
+  if (ours) return { p: ours, start: (...to: Into) => startFrom(ours, ...to) };
+  const ordo = ORDO_TEMPLATES.find((t) => `ordo-${t.id}` === id);
+  if (ordo)
+    return {
+      p: ordoTemplate(ordo.id),
+      what: ordo.what,
+      start: (...to: Into) => startFromOrdo(ordo.id, ...to),
+    };
+  const starter = STARTERS.find((s) => `starter-${s.id}` === id);
+  if (starter)
+    return {
+      p: starterToSee(starter.id),
+      what: starter.what,
+      start: (...to: Into) => newDeck(starter.id, ...to),
+    };
+  return undefined;
+}
+
+/** All the slides of a template, without opening it, and the button that makes a deck of it. */
+export function LookDialog(props: { id: string; folder?: string; team?: string; onClose: () => void }) {
+  const { id, onClose } = props;
   const ours = useLibrary((s) => s.data.presentations.find((x) => x.id === id));
-  const ordo = ours ? undefined : ORDO_TEMPLATES.find((t) => `ordo-${t.id}` === id);
-  const starter = ours || ordo ? undefined : STARTERS.find((s) => `starter-${s.id}` === id);
-  const p = ours ?? (ordo ? ordoTemplate(ordo.id) : starter && starterToSee(starter.id));
-  const was = useRef(p);
-  if (p) was.current = p;
+  const now = templateToSee(id, ours);
+  const was = useRef(now);
+  if (now) was.current = now;
+  const gone = !now;
   useEffect(() => {
-    if (!p) onClose();
-  }, [p, onClose]);
+    if (gone) onClose();
+  }, [gone, onClose]);
   const t = was.current;
   if (!t) return null;
-  const slides = t.sections.flatMap((s) => s.slides).filter((s) => !s.hidden);
+  const slides = t.p.sections.flatMap((s) => s.slides).filter((s) => !s.hidden);
   return (
     <Dialog
-      title={t.title}
+      title={t.p.title}
       onClose={onClose}
       width={860}
       footer={
         <>
           <button type="button" onClick={onClose}>
-            Close
+            Cancel
           </button>
           <button
             type="button"
             className="primary"
+            // biome-ignore lint/a11y/noAutofocus: Enter goes on with what was clicked
+            autoFocus
             onClick={() => {
               onClose();
-              const [folder, team] = into();
-              if (starter) void newDeck(starter.id, folder, team);
-              else void (ordo ? startFromOrdo(ordo.id, folder, team) : startFrom(t, folder, team));
+              void t.start(props.folder, props.team);
             }}
           >
-            Start a deck from it
+            Create deck
           </button>
         </>
       }
     >
-      <div className="template-slides">
+      <p className="muted template-about">
+        {[slidesWord(slides.length), t.what].filter(Boolean).join(' · ')}
+      </p>
+      <div className="template-slides" data-template-slides>
         {slides.map((s) => (
-          <SlidePic key={s.id} slide={samplePicture(t, s)} deck={t} width={480} />
+          <SlidePic key={s.id} slide={samplePicture(t.p, s)} deck={t.p} width={480} />
         ))}
       </div>
     </Dialog>

@@ -119,6 +119,7 @@ test('editor: a dropped file brings its slides in, and the dialog takes some of 
   await onHub(async (a, deck) => {
     const page = await maria(browser);
     await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     await expect(page.getByLabel('Deck title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     const ids = async () =>
@@ -171,6 +172,7 @@ test('editor: File → Import a deck asks where the slides go, over the open dec
   await onHub(async (a, deck) => {
     const page = await maria(browser);
     await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     await expect(page.getByLabel('Deck title')).toBeVisible();
     const url = page.url();
     const id = /#\/edit\/([^?]+)/.exec(url)![1]!;
@@ -230,6 +232,7 @@ test('editor: the picture place of a layout is filled by a dropped picture, or o
   await onHub(async (a) => {
     const page = await maria(browser);
     await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     await expect(page.getByLabel('Deck title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     const spots = async () =>
@@ -460,6 +463,7 @@ test('a deck gives back the file it was imported from, and a deck made here offe
 
     await page.goto(`${DECKS}/#/`);
     await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     await expect(page.getByLabel('Deck title')).not.toHaveValue('Camp 2027');
     await downloads();
     await expect(original).toHaveCount(0);
