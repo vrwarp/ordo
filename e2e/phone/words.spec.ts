@@ -1,3 +1,5 @@
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { type Browser, type BrowserContextOptions, expect, type Page, test } from '@playwright/test';
 import { portOf } from '../ports.ts';
 import { layoutChecks, phoneSlot, signInPhone, startPhoneHub, watchRefusals } from './phonehelpers.ts';
@@ -274,9 +276,43 @@ test('windows that cannot be loaded leave the page and its words alone', async (
   }
 });
 
+/**
+ * A way to the hub that drops the connection of whoever asks for a file like `drop`. Not a route of Playwright's: one of those that
+ * is taken away again leaves WebKit with the failure it made up, and the file is not asked for a second time.
+ */
+async function dropping(port: string, drop: RegExp) {
+  const way: { url: string; drop: RegExp | undefined; stop: () => void } = {
+    url: '',
+    drop,
+    stop: () => {
+      server.close();
+      server.closeAllConnections();
+    },
+  };
+  const server = createServer((q, r) => {
+    if (way.drop?.test(q.url ?? '')) {
+      q.socket.destroy();
+      return;
+    }
+    const up = request(
+      { host: '127.0.0.1', port, method: q.method, path: q.url, headers: q.headers },
+      (a) => {
+        r.writeHead(a.statusCode ?? 502, a.headers);
+        a.pipe(r);
+      },
+    );
+    up.on('error', () => r.destroy());
+    q.pipe(up);
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  way.url = `http://localhost:${(server.address() as AddressInfo).port}/`;
+  return way;
+}
+
 test('the words of a deck that could not be loaded can be loaded again', async ({ browser }) => {
   test.setTimeout(120_000);
   const { hub, api, url } = await startPhoneHub(portOf('phone-words', 2 + phoneSlot()));
+  const way = await dropping(new URL(url).port, /\/assets\/DeckLightEditor-/);
   try {
     const made = (await (await api.post('import/songselect', { data: { text: SONG } })).json()) as Song;
     const full = (await (await api.get(`presentations/${made.id}`)).json()) as object;
@@ -286,18 +322,18 @@ test('the words of a deck that could not be loaded can be loaded again', async (
     expect(r.ok(), await r.text()).toBe(true);
     const deck = (await r.json()) as Song;
     const p = await phone(browser, { serviceWorkers: 'block' });
-    await p.route(/\/assets\/DeckLightEditor-/, (x) => x.abort());
-    await signInPhone(p, url);
-    await p.goto(`${url}#/edit/${deck.id}`);
+    await signInPhone(p, way.url);
+    await p.goto(`${way.url}#/edit/${deck.id}`);
     const again = p.getByRole('button', { name: 'Try again' });
     await expect(again).toBeVisible();
     await expect(p.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
     await shot(p, 'no-deck');
-    await p.unroute(/\/assets\/DeckLightEditor-/);
+    way.drop = undefined;
     await again.tap();
     await expect(p.locator('[data-deck-slide]').first()).toBeVisible();
     await expect(again).toHaveCount(0);
   } finally {
+    way.stop();
     await api.dispose();
     hub.kill();
   }
