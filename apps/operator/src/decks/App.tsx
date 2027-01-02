@@ -43,7 +43,8 @@ import { useGuestMode } from './guest/guestMode.ts';
 import { Home } from './Home.tsx';
 import { HereShow } from './HereShow.tsx';
 import { HubAway } from './HubAway.tsx';
-import { useImporting } from './importing.ts';
+import { homeListsNow, landing } from './homeStore.ts';
+import { importFiles, useImporting } from './importing.ts';
 import { keepItems, useShowPageKept } from './keep.ts';
 import {
   ClaimDialog,
@@ -345,6 +346,7 @@ function Shell({
       remove: (id) => void removeDeck(id),
       archive: (id) => void archiveDeck(id),
       slidesFrom: async (file, tell) => (await import('./slidesFrom.ts')).slidesFrom(file, tell),
+      importNew: (files, p) => importFiles(files, landing(homeListsNow(), p.folderId)),
       ...(guest
         ? {}
         : {
@@ -358,14 +360,14 @@ function Shell({
               others: whoUses,
             },
           }),
-      file: (p) => [
+      file: (p, onImport) => [
         {
           label: 'New deck',
           onSelect: () => void newDeck('blank', p.folderId),
         },
         {
           label: 'Import a deck…',
-          onSelect: () => void (location.hash = '#/import'),
+          onSelect: onImport,
         },
         ...(isTemplate(p) ? [] : [{ label: 'Make a copy', onSelect: () => void copyDeck(p) }]),
         ...(guest || p.kind === 'song'

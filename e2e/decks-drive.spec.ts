@@ -107,6 +107,18 @@ test('Decks: files chosen in Google’s picker are imported into the chosen fold
       origin: `http://decks.localhost:${PORT}`,
       features: ['drives', 'several'],
     });
+    const { views } = (await pretend(page, 'pretendPicker')) as { views: Record<string, unknown[]>[] };
+    // Every tab lists only what can be imported; the first has no folders in the way.
+    expect(new Set(views.map((v) => String(v.setMimeTypes)))).toEqual(
+      new Set([expect.stringContaining(SLIDES)]),
+    );
+    expect(views.map(({ setMimeTypes: _, setMode: _mode, ...v }) => v)).toEqual([
+      { setLabel: ['Recent'] },
+      { setLabel: ['My Drive'], setIncludeFolders: [true], setParent: ['root'] },
+      { setLabel: ['Shared with me'], setIncludeFolders: [true], setOwnedByMe: [false] },
+      { setLabel: ['Starred'], setIncludeFolders: [true], setStarred: [true] },
+      { setLabel: ['Shared drives'], setIncludeFolders: [true], setEnableDrives: [true] },
+    ]);
     await g.choose('Winter camp', 'Retreat.pptx', 'Photo night', 'Big deck');
 
     // Three come; the one that Google hands to nobody else says how to have it.
@@ -158,6 +170,39 @@ test('Decks: slides of a file in Google Drive go into the open deck', async ({ b
     await tiles.first().click();
     await page.getByRole('button', { name: 'Add slide', exact: true }).click();
     await expect.poll(count).toBe(before + 1);
+    expect(g.refusals).toEqual([]);
+  });
+});
+
+test('Decks: Import a deck in the editor takes files from Google Drive', async ({ browser }) => {
+  test.setTimeout(120_000);
+  await onHub(true, async (a, data) => {
+    const page = await newPage(browser);
+    if (process.env.ORDO_DARK) await page.emulateMedia({ colorScheme: 'dark' });
+    const g = await pretendDrive(page, [
+      { id: 'slides1', name: 'Winter camp', mimeType: SLIDES, data },
+      { id: 'gone', name: 'Old deck', mimeType: SLIDES },
+    ]);
+    await openDecks(page);
+    await page.getByRole('button', { name: /^Sermon/ }).click();
+    await expect(page.getByLabel('Deck title')).toBeVisible();
+    const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
+    const count = async () =>
+      ((await (await a.get(`presentations/${id}`)).json()) as Deck).sections.flatMap((s) => s.slides).length;
+    const before = await count();
+    const dialog = page.getByRole('dialog', { name: 'Import a deck' });
+    const open = async () => {
+      await page.getByRole('button', { name: 'File', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Import a deck…' }).click();
+    };
+    await open();
+    await shot(page, `drive-editor-import${process.env.ORDO_DARK ? '-dark' : ''}`);
+    await drive(page).click();
+    await g.choose('Winter camp', 'Old deck');
+    // The dialog is gone by then: what did not come is told all the same.
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText(/^Old deck: /)).toBeVisible();
+    await expect.poll(count, { timeout: 60_000 }).toBeGreaterThan(before);
     expect(g.refusals).toEqual([]);
   });
 });

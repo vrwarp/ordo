@@ -19,6 +19,8 @@ export function DriveButton(props: {
   pdf?: boolean;
   disabled?: boolean;
   off?: string;
+  /** `onFiles` closes what this is in: what did not come is told beside the page. */
+  leaves?: boolean;
 }) {
   const drive = useSession((s) => s.me?.drive);
   const email = useSession((s) => s.me?.person?.email);
@@ -69,7 +71,7 @@ export function DriveButton(props: {
         setBusy(`Getting ${name} from Google Drive${n > 1 ? ` (${i} of ${n})` : ''}…`),
       );
       if (got.files.length) props.onFiles(got.files);
-      if (here.current) setMissed(got.missed);
+      if (here.current && !(props.leaves && got.files.length)) setMissed(got.missed);
       else for (const m of got.missed) toast(`${m.name}: ${m.why}`, 'error', 10_000);
     } catch (e) {
       picked();

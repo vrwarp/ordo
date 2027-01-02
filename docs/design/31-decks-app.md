@@ -614,6 +614,9 @@ What people who come from Google Slides missed in the editor (owner, 2026-12-24)
   whatever page is open (`ImportHost.tsx`), or on the Import page, whose folder starts as the one Home has open.
 - **The editor** takes them too: a PowerPoint, PDF or deck file adds its slides after the open slide, or after the one it is
   dropped on, all selected. "Slides from a deck or file" (Insert, New slide) reads a file and offers its slides to choose from.
+- **File → Import a deck…** in the editor opens a dialog over the deck (`ImportDialog.tsx`; it used to leave for the Import page): add
+  every slide of the files after the open one, choose some of them, or import the files as new decks beside this one. A deck that
+  somebody may only view offers only the last.
 - Both read the file as a deck that is archived from the start (`aside=1`) and deleted afterward (`decks/slidesFrom.ts`). The
   fonts it brought along are given to the deck its slides joined (`POST /presentations/:id/fonts-from`).
 
