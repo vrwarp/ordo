@@ -147,6 +147,18 @@ function clearBitmaps(map: Map<string, Decoded>): void {
   map.clear();
 }
 
+/** How long the decoded files stay after the last slide was drawn: together they can be some 175 MB. */
+export const BITMAPS_IDLE_MS = 30_000;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+/** A slide is drawn: the decoded files go once none has been for a while (one still drawn with them keeps its own). */
+function letBitmapsRest(): void {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    clearBitmaps(smallBitmaps);
+    clearBitmaps(bigBitmaps);
+  }, BITMAPS_IDLE_MS);
+}
+
 export async function readThumbBlob(
   hash: string,
   url = `${filesFrom}${hash}`,
@@ -272,6 +284,7 @@ type Painted = {
  * pictures read for it alone, so that no more are decoded at once than for any slide; `bms` are then the last pass's.
  */
 async function paint(job: ThumbJob): Promise<Painted> {
+  letBitmapsRest();
   faces.want(job.fontScope);
   await fontsReady;
   const canvas = new OffscreenCanvas(job.width, job.height);

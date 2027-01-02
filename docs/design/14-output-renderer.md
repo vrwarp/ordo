@@ -816,7 +816,8 @@ Arm sequence for a cue (asset worker, then render worker):
    slide draws unrotated is resampled once into an sRGB bitmap of its device rectangle and
    copied 1:1 (design/27 §7.1), from a decode of only the part and scale its uses show where
    that is cheaper (crop-aware decode, below). Decoded pictures are kept in a 256 MB LRU by
-   file and target size, pinned while a draw holds them.
+   file and target size, pinned while a draw holds them; End service lets them go (`FileCache`), the
+   files stay on disk.
 4. Post the bitmap (and its offset; `opaque` for a full-frame bitmap known to have no
    transparency: a cover-fitted JPEG or PNG without alpha, read from the file's header, or
    the props logo over an opaque clear color) to the render worker, which uploads it into

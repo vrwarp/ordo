@@ -1,6 +1,6 @@
 import { type Presentation, shownDeck, type Slide } from '@ordo/domain';
 import { expect, it } from 'vitest';
-import { newStarterDeck, STARTERS, starterDeck } from '../src/decks/starters.ts';
+import { newStarterDeck, STARTERS, starterDeck, starterTiles } from '../src/decks/starters.ts';
 
 const texts = (slides: readonly Slide[]) =>
   slides.flatMap((s) => s.objects.flatMap((o) => (o.type === 'text' && o.text ? [o.text] : [])));
@@ -28,4 +28,12 @@ it('its tile has the same slides with all of that written out', () => {
     expect(texts(tile.slides).sort()).toEqual([...texts(made.slides), ...asks(made.slides)].sort());
   }
   expect(texts(starterDeck('lesson').slides.slice(0, 1))).toEqual(['Lesson title', 'Series · Week 1']);
+});
+
+it('Home shows the same tiles each time it opens, so their thumbnails are not drawn again', () => {
+  const ids = starterTiles().map((t) => t.slide.id);
+  expect(starterTiles().map((t) => t.slide.id)).toEqual(ids);
+  expect(starterTiles().map((t) => t.id)).toEqual(STARTERS.map((s) => s.id));
+  // A deck somebody makes never shares a slide with a tile.
+  expect(ids).not.toContain(newStarterDeck('sermon').slides[0]!.id);
 });

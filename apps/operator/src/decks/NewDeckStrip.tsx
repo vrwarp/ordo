@@ -9,7 +9,7 @@ import { useLibrary } from '../state/library.ts';
 import { newDeck } from './actions.ts';
 import { coverSlide } from './deckList.ts';
 import { startFrom, templatesIn } from './templates.ts';
-import { STARTERS, starterDeck } from './starters.ts';
+import { starterTiles } from './starters.ts';
 
 /** The cards drawn at first; "Show more" adds as many again. */
 export const PAGE = 24;
@@ -72,10 +72,7 @@ export function NewDeckStrip({
   /** Someone in Guest Decks has the sign-in screen's button for a code. */
   guest?: boolean;
 }) {
-  const [blank, ...starters] = useMemo(
-    () => STARTERS.map((s) => ({ ...s, slide: starterDeck(s.id).slides[0]! })),
-    [],
-  );
+  const [blank, ...starters] = starterTiles();
   const all = useLibrary((s) => s.data.presentations);
   const ours = useMemo(
     () =>
