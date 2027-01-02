@@ -9,6 +9,7 @@
  *   seen in and its colour as fill.
  * - Progress bar and lines over a picture or video: a dark shadow (§3.2); the label shrinks to one line.
  */
+import { lineOnSlide } from '../src/views/editor/lineCurve.ts';
 import { DEFAULT_THEME, ImageObject, type Rgba, ShapeObject, TextObject } from '@ordo/domain';
 import { legacyGeometry, presetGeometry, storedGeometry } from '@ordo/renderer/geom/index.ts';
 import { boxTransform } from '@ordo/renderer/shape.ts';
@@ -200,9 +201,11 @@ describe('Change shape on legacy shapes', () => {
     const arc = parses(withPreset(line, 'arc')) as ShapeObject;
     expect(Math.min(arc.box.w, arc.box.h)).toBeGreaterThanOrEqual(400);
     expect(arc.fill).toBeUndefined();
-    // A connector to a line stays as it is sized; a shape with a box and a fill keeps both.
+    // A connector to a line runs between the same two ends (its box's corners); a shape with a box and a fill keeps both.
     const conn = newPresetShape('bentConnector3', AT, BLUE);
-    expect(withPreset(conn, 'line').box).toEqual(conn.box);
+    const [from, to] = lineOnSlide(parses(withPreset(conn, 'line')) as ShapeObject)!;
+    expect(Math.hypot(from.x - conn.box.x, from.y - conn.box.y)).toBeLessThan(1);
+    expect(Math.hypot(to.x - conn.box.x - conn.box.w, to.y - conn.box.y - conn.box.h)).toBeLessThan(1);
     const filled = shape({ fill: BLUE, geom: { preset: 'heart' } });
     expect(withPreset(filled, 'star5')).toMatchObject({ box: filled.box, fill: BLUE });
     // An outline-only shape (the progress track) stays outline-only.

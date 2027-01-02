@@ -14,8 +14,7 @@ import { ORDO_SRC } from '@ordo/domain/objectOrigin.ts';
 import { CLOSED_TOLERANCE, geomPathOpen } from '@ordo/renderer/geom/draw.ts';
 import { presetGeometry } from '@ordo/renderer/geom/path.ts';
 import { PRESET_GEOMS } from '@ordo/renderer/geom/presets.gen.ts';
-import { hasOpenOutline } from '../ObjectShapeFields.tsx';
-import { isCurveGeom } from '../lineCurve.ts';
+import { isCurveGeom, keepEnds } from '../lineCurve.ts';
 import { contrastRatio } from '../pickDeckColour.ts';
 import { insertSize, isLinePreset, nearestLegacy } from '../shapeCatalog.ts';
 import { adjBounds, effectiveAdj, storeAdj } from '../shapeHandles.ts';
@@ -315,6 +314,12 @@ export function newProgressBar(
 const openTarget = (preset: string) =>
   preset === 'line' || preset === 'arrow' || preset === 'doubleArrow' || isLinePreset(preset);
 
+/**
+ * The shapes that are an open line and nothing else, with room for arrowheads. Others have an open line in them too (the
+ * rim of a can, the fold of a corner), but a body round it, which has a fill and no heads.
+ */
+const DRAWN_OPEN = /^(arc|(left|right)(Bracket|Brace)|bracketPair|bracePair)$/;
+
 const isHeadTile = (preset: string): preset is 'line' | 'arrow' | 'doubleArrow' =>
   preset === 'line' || preset === 'arrow' || preset === 'doubleArrow';
 
@@ -330,8 +335,8 @@ function withHeads(o: ShapeObject, tile: 'line' | 'arrow' | 'doubleArrow'): Shap
 /**
  * Change shape (§3.2): `o` with geometry `preset`, keeping its box, fill, gradient, stroke, dash and effects.
  * A preset: `geom = { preset }` (its adjust values, wide values, paths and file dropped), `shape` the nearest
- * legacy kind, `radius` cleared (it rounds only a legacy rect), arrow heads dropped when the new outline is
- * closed. Line has no heads, Arrow one at its end and Double arrow two, whatever the line had before (a head it
+ * legacy kind, `radius` cleared (it rounds only a legacy rect), arrow heads dropped when the new shape has a
+ * body. A line becoming another kind of line keeps its two ends where they are. Line has no heads, Arrow one at its end and Double arrow two, whatever the line had before (a head it
  * had keeps its look); a connector keeps the ones it has. Rectangle, Oval and Line write the plain legacy object (no `geom`); Arrow and Double arrow a legacy
  * line with heads. A line target without a stroke gets one in the fill's colour. Locked objects, tables,
  * charts and decorations, and unknown presets: unchanged.
@@ -362,7 +367,7 @@ export function withPreset(o: ShapeObject, preset: string): ShapeObject {
       : nearestLegacy(preset),
     ...(legacy ? {} : { geom: { preset } }),
   };
-  const open = openTarget(preset) || (!legacy && hasOpenOutline(out));
+  const open = openTarget(preset) || DRAWN_OPEN.test(preset);
   if (isHeadTile(preset)) out = withHeads({ ...out, ...(ends ? { ends } : {}) }, preset);
   else if (open && ends && (ends.head || ends.tail)) out = { ...out, ends };
   if (openTarget(preset) && !out.stroke)
@@ -380,10 +385,9 @@ export function withPreset(o: ShapeObject, preset: string): ShapeObject {
         box: { ...b, x: Math.round(cx - size.w / 2), y: Math.round(cy - size.h / 2), w: size.w, h: size.h },
       };
     }
-    if (!out.fill && !out.gradient && o.stroke?.color && !hasOpenOutline(out))
-      out = { ...out, fill: o.stroke.color };
+    if (!out.fill && !out.gradient && o.stroke?.color && !open) out = { ...out, fill: o.stroke.color };
   }
-  return out;
+  return isLineObject(o) && openTarget(preset) ? keepEnds(o, out) : out;
 }
 
 /** A shape side below which a line's box is too thin to show a shape changed from it. */

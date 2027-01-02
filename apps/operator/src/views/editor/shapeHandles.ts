@@ -338,20 +338,62 @@ export function shownHandles(
   const reach = (hitPx + anchorPx) / 2;
   if (!(s > 0) || Math.min(bw, bh) < reach * MIN_BOX_REACHES) return [];
   const anchors = anchorPoints(bw, bh);
-  return handles.map((hd) => {
+  const free = (x: number, y: number) =>
+    anchors.every((a) => Math.max(Math.abs(x - a.x), Math.abs(y - a.y)) >= reach);
+  const shown = handles.map((hd): ShownHandle => {
     const x = hd.x * s;
     const y = hd.y * s;
     const far = Math.hypot(bw / 2 - x, bh / 2 - y);
     for (let d = 0; d < far; d++) {
       const px = x + ((bw / 2 - x) / far) * d;
       const py = y + ((bh / 2 - y) / far) * d;
-      if (anchors.every((a) => Math.max(Math.abs(px - a.x), Math.abs(py - a.y)) >= reach))
+      if (free(px, py))
         return d === 0
           ? { ...hd, dx: 0, dy: 0 }
           : { ...hd, x: px / s, y: py / s, dx: (px - x) / s, dy: (py - y) / s };
     }
     return { ...hd, dx: 0, dy: 0 };
   });
+  return apart(shown, bw / s, bh / s, s, hitPx, free);
+}
+
+/** How near two handles' middles may come: this part of a handle's hit area (14 px with a mouse, its drawn size). */
+const APART = 0.7;
+
+/**
+ * `shown` with none on top of another, where only the upper could be taken hold of: a later one moves aside to the
+ * nearest clear place, towards the box's middle first. `free`: where on screen a handle may stand.
+ */
+function apart(
+  shown: readonly ShownHandle[],
+  w: number,
+  h: number,
+  s: number,
+  hitPx: number,
+  free: (x: number, y: number) => boolean,
+): ShownHandle[] {
+  const gap = hitPx * APART;
+  const out: ShownHandle[] = [];
+  const clear = (x: number, y: number) => out.every((o) => Math.hypot(o.x * s - x, o.y * s - y) >= gap);
+  for (const hd of shown) {
+    const x = hd.x * s;
+    const y = hd.y * s;
+    let at: { x: number; y: number } | undefined;
+    if (!clear(x, y)) {
+      const to = Math.atan2((h * s) / 2 - y, (w * s) / 2 - x);
+      for (let ring = 1; ring <= 3 && !at; ring++)
+        for (let k = 0; k < 16 && !at; k++) {
+          // Towards the middle, then a step to either side of that, and so on round.
+          const a = to + (Math.ceil(k / 2) * (k % 2 ? 1 : -1) * Math.PI) / 8;
+          const q = { x: x + Math.cos(a) * gap * ring * 1.05, y: y + Math.sin(a) * gap * ring * 1.05 };
+          if (clear(q.x, q.y) && free(q.x, q.y)) at = q;
+        }
+    }
+    out.push(
+      at ? { ...hd, x: at.x / s, y: at.y / s, dx: hd.dx + (at.x - x) / s, dy: hd.dy + (at.y - y) / s } : hd,
+    );
+  }
+  return out;
 }
 
 /** Handle sizes on screen (§3.2): drawn 14 px; hit 44 px under a finger, 20 px with a mouse. */
@@ -388,8 +430,11 @@ export function canvasHandles(
   const w = o.box?.w;
   const h = o.box?.h;
   if (typeof preset !== 'string' || !(Number.isFinite(w) && w > 0 && Number.isFinite(h) && h > 0)) return [];
-  if (!boxed) return shapeHandles(preset, w, h, effectiveAdj(o.geom)).map((hd) => ({ ...hd, dx: 0, dy: 0 }));
   const { hit, anchor } = handleSizes(coarse);
+  if (!boxed) {
+    const all = shapeHandles(preset, w, h, effectiveAdj(o.geom)).map((hd) => ({ ...hd, dx: 0, dy: 0 }));
+    return scale > 0 ? apart(all, w, h, scale, hit, () => true) : all;
+  }
   return shownHandles(shapeHandles(preset, w, h, effectiveAdj(o.geom)), w, h, scale, hit, anchor);
 }
 

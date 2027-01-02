@@ -1,3 +1,4 @@
+import { CURATED } from '../src/views/editor/shapeCatalog.ts';
 import { ShapeObject, type SlideObject } from '@ordo/domain';
 import { geomBounds, shapeGeometry } from '@ordo/renderer';
 import { describe, expect, it } from 'vitest';
@@ -191,6 +192,62 @@ describe('Change shape between lines', () => {
           expect(tileOf(got)).toBe(to);
           expect(got.geom).toEqual(geom);
         }
+  });
+});
+
+describe('Change shape, from every tile to every other', () => {
+  const ends = (o: ShapeObject) => {
+    const q = lineEnds(o) ?? curvePoints(o);
+    return q && ([toSlide(o, q[0]!), toSlide(o, q.at(-1)!)] as const);
+  };
+  it('what comes out is what was picked: seen, filled or a line, with its own knobs, and back again', () => {
+    for (const a of CURATED)
+      for (const b of CURATED) {
+        const why = `${a} to ${b}`;
+        const fresh = newPresetShape(b, AT, INK);
+        const o = withPreset(newPresetShape(a, AT, INK), b);
+        ShapeObject.parse(o);
+        expect([o.shape, o.geom?.preset], why).toEqual([fresh.shape, fresh.geom?.preset]);
+        expect(hasOwnPoints(o), why).toBe(hasOwnPoints(fresh));
+        if (fresh.fill) expect([!!o.fill, o.ends], why).toEqual([true, undefined]);
+        else expect(!!o.stroke, why).toBe(true);
+        if (!hasOwnPoints(o)) expect(Math.min(o.box.w, o.box.h), why).toBeGreaterThan(40);
+        const back = withPreset(o, a);
+        expect([back.shape, back.geom?.preset], `${why} and back`).toEqual(
+          Object.values((({ shape, geom }) => ({ shape, p: geom?.preset }))(newPresetShape(a, AT, INK))),
+        );
+      }
+  });
+  it('a line changed to another kind of line keeps its two ends', () => {
+    const kinds = [
+      'line',
+      'arrow',
+      'doubleArrow',
+      'straightConnector1',
+      'bentConnector3',
+      'curvedConnector3',
+    ];
+    for (const a of kinds)
+      for (const b of kinds)
+        for (const [x, y] of [
+          [700, 500],
+          [100, 120],
+          [900, 320],
+          [300, 800],
+        ] as const) {
+          const from = drawnLine(newPresetShape(a, AT, INK), { x: 300, y: 300 }, { x, y })!;
+          const [p, q] = ends(from)!;
+          const [r, s] = ends(ShapeObject.parse(withPreset(from, b)))!;
+          const off = Math.hypot(p.x - r.x, p.y - r.y) + Math.hypot(q.x - s.x, q.y - s.y);
+          expect(off, `${a} to ${b} at ${x},${y}`).toBeLessThan(2);
+        }
+  });
+  it('a shape changed to a curve is worked by its points, and edited has no fill to draw', () => {
+    const o = withPreset(newPresetShape('ellipse', AT, INK), 'curvedConnector3');
+    const pts = curvePoints(o)!;
+    const next = ShapeObject.parse(withCurve(o, moveCurvePoint(pts, 0, { x: -50, y: -20 })));
+    expect(next.fill).toBeUndefined();
+    expect(curvePoints(next)).toHaveLength(pts.length);
   });
 });
 
