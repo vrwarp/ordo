@@ -6,6 +6,7 @@ import type Konva from 'konva';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Shape } from '../konva.ts';
 import { stillHash } from '../../../services/thumbs.ts';
+import { hasOwnPoints, lineHit, traceLine } from '../lineCurve.ts';
 import { inNodeFrame } from '../effects.ts';
 import { EFFECTS_EDIT_ON, useEditorTools } from '../editorTools.ts';
 import { type CanvasTextSelection, openChartGrid, selectCell } from '../editorStore.ts';
@@ -236,13 +237,22 @@ export function ObjectNode(props: {
   // While the object changes frame after frame (typing in a chart's grid, a slider dragged), each new cache
   // allocated its canvases again and drew its hit canvas again (§4.10, d2-UX: about 4 ms a frame for a chart): in such
   // a burst the node is drawn live, and cached again once it has rested `CACHE_SETTLE_MS` (the `settled` turn).
+  const line = o.type === 'shape' && hasOwnPoints(o) ? o : undefined;
   const changedAt = useRef(0);
   const [settled, setSettled] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick and media change what sceneFunc draws; `settled` caches after a burst
   useLayoutEffect(() => {
     const n = node.current;
     if (!n) return;
-    const rect = nodeCacheRect(fo, fd, props.cacheDensity, undefined, props.height, fx);
+    const reach = nodeCacheRect(fo, fd, props.cacheDensity, undefined, props.height, fx);
+    // A line is pressed further out than it is drawn.
+    const out = reach && line ? Math.ceil(lineHit(line, props.scale, !!props.coarse) / 2) : 0;
+    const rect = reach && {
+      x: reach.x - out,
+      y: reach.y - out,
+      width: reach.width + 2 * out,
+      height: reach.height + 2 * out,
+    };
     if (!rect) {
       if (n.isCached()) n.clearCache();
       return;
@@ -352,6 +362,17 @@ export function ObjectNode(props: {
         if (o.locked) drawLockBadge(ctx, b.w, Math.min(props.badge, Math.abs(b.w) / 2, Math.abs(b.h) / 2));
       }}
       hitFunc={(context, shape) => {
+        const ctx = context._context as CanvasRenderingContext2D;
+        ctx.beginPath();
+        // A line where it runs, and what its box lies over is under the pointer beside it.
+        if (line && traceLine(ctx, line)) {
+          ctx.lineWidth = lineHit(line, props.scale, !!props.coarse);
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = shape.colorKey;
+          ctx.stroke();
+          return;
+        }
         context.beginPath();
         context.rect(0, 0, b.w, Math.max(props.height, 12));
         context.closePath();

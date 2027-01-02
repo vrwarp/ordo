@@ -7,6 +7,7 @@ import {
   drawnLine,
   fromSlide,
   lineOnSlide,
+  traceLine,
   toSlide,
   withLength,
   curvePoints,
@@ -505,5 +506,40 @@ describe('a line goes with what its end is on (lineSnap.ts followLines)', () => 
     same([a, b, l], [a, to, put(l, { y: 9 })]);
     // A flip turns the picture in the box over, not the box.
     same([b, l], [{ ...b, flipH: true }, l]);
+  });
+});
+
+describe('where a line is pressed (lineCurve.ts traceLine)', () => {
+  const trace = (o: ShapeObject) => {
+    const pts: Pt[] = [];
+    const add = (...n: number[]) => void pts.push({ x: n.at(-2)!, y: n.at(-1)! });
+    return traceLine({ moveTo: add, lineTo: add, bezierCurveTo: add }, o) ? pts : undefined;
+  };
+  it('runs from end to end whichever way it was drawn, a file’s of no height too; no other shape is a line', () => {
+    for (const kind of ['line', 'arrow', 'straightConnector1', 'bentConnector3', 'curvedConnector3'])
+      for (const [x, y] of [
+        [700, 500],
+        [100, 120],
+        [900, 100],
+        [100, 900],
+        [800, 300],
+      ] as const) {
+        const o = drawnLine(newPresetShape(kind, AT, INK), { x: 300, y: 300 }, { x, y })!;
+        const pts = trace(o)!;
+        // The flips are in the trace, so the box is read without them.
+        const on = (p: Pt) => toSlide({ box: o.box }, p);
+        expect(Math.hypot(on(pts[0]!).x - 300, on(pts[0]!).y - 300), `${kind} ${x},${y}`).toBeLessThan(1.5);
+        expect(Math.hypot(on(pts.at(-1)!).x - x, on(pts.at(-1)!).y - y), `${kind} ${x},${y}`).toBeLessThan(
+          1.5,
+        );
+        if (kind === 'bentConnector3' && y !== 300) expect(pts).toHaveLength(4);
+      }
+    const flat = { ...newPresetShape('arrow', AT, INK), box: { x: 0, y: 0, w: 500, h: 0, rotation: 0 } };
+    expect(trace(flat)).toEqual([
+      { x: 0, y: 0 },
+      { x: 500, y: 0 },
+    ]);
+    for (const p of ['rect', 'star5', 'arc', 'downArrow'])
+      expect(trace(newPresetShape(p, AT, INK))).toBeUndefined();
   });
 });

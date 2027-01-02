@@ -545,6 +545,32 @@ test('editor: an imported file’s arrows have a knob at each end and no box; it
       .toBeLessThan(1);
     const [s1] = await ends();
     expect(Math.hypot(s1[0] - start[0], s1[1] - start[1])).toBeLessThan(1);
+    // It is pressed along its stroke, a little to either side too; beside it is the slide, though its box may be there.
+    const chosen = () =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __ordo: { editor(): { objectIds: string[] } } }).__ordo.editor().objectIds
+            .length,
+      );
+    const [p0, p1] = await ends();
+    const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+    for (const [off, want] of [
+      [-9, 1],
+      [0, 1],
+      [9, 1],
+      [-60, 0],
+      [60, 0],
+    ] as const) {
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      const q = await canvasPoint(
+        page,
+        p0[0] + (p1[0] - p0[0]) * 0.4 - ((p1[1] - p0[1]) / len) * off,
+        p0[1] + (p1[1] - p0[1]) * 0.4 + ((p1[0] - p0[0]) / len) * off,
+      );
+      await page.mouse.click(q.x, q.y);
+      await expect.poll(chosen, { message: `${off} px beside it` }).toBe(want);
+    }
     // The box and its words moved: the arrow goes along.
     const box = async () =>
       (await objects()).find((o) => o.geom === undefined && o.shape === 'rect' && o.box.x > 1000)!.box;
