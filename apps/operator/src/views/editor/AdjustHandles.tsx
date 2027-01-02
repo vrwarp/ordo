@@ -19,6 +19,7 @@ import {
 } from './lineCurve.ts';
 import { dragLineHandle, LINE_HANDLE_TITLE, type LineHandle, lineHandles } from './lineHandles.ts';
 import { createFrameWriter, onLockEngage } from './lockedWrite.ts';
+import { hasOpenOutline } from './ObjectShapeFields.tsx';
 import { updateObject } from './ops.ts';
 import { isLocked } from './ops/group.ts';
 import { pairSelected } from './ops/shapeText.ts';
@@ -60,7 +61,8 @@ export function AdjustHandles(props: { objects: readonly SlideObject[]; scale: n
     (ids.length === 1 || !!pair) &&
     !editing &&
     !!o &&
-    (!!o.geom?.preset || !!o.stroke) &&
+    // Nothing is mounted for a shape without handles: the edit layer's snapshots are of the layer's very children.
+    (!!o.geom?.preset || (!!o.stroke && hasOpenOutline(o))) &&
     !o.table &&
     !o.chart &&
     !o.decor &&
