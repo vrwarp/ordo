@@ -545,6 +545,17 @@ test('editor: an imported file’s arrows have a knob at each end and no box; it
       .toBeLessThan(1);
     const [s1] = await ends();
     expect(Math.hypot(s1[0] - start[0], s1[1] - start[1])).toBeLessThan(1);
+    // The box and its words moved: the arrow goes along.
+    const box = async () =>
+      (await objects()).find((o) => o.geom === undefined && o.shape === 'rect' && o.box.x > 1000)!.box;
+    const was = await box();
+    await page.keyboard.press('Escape');
+    await pull([was.x + was.w - 40, was.y + 30], [was.x + was.w - 240, was.y - 270]);
+    await expect.poll(async () => (await box()).y).toBeLessThan(was.y - 200);
+    const moved = await box();
+    const [s2, e2] = await ends();
+    expect(Math.hypot(e2[0] - moved.x, e2[1] - moved.y - moved.h / 2)).toBeLessThan(1);
+    expect(Math.hypot(s2[0] - start[0], s2[1] - start[1])).toBeLessThan(1);
     // The block arrow's shaft, by its own knob (at the top, a quarter in).
     const block = (await objects()).find((o) => o.geom?.preset === 'downArrow')!;
     const b = block.box;

@@ -39,6 +39,7 @@ import { isLocked } from './ops/group.ts';
 import { pairSelected } from './ops/shapeText.ts';
 import { canFlip, withFlip } from './ops/shapes.ts';
 import { insertMenuLines } from './insertMenu.ts';
+import { ToolRow } from './ToolRow.tsx';
 import { ORDER_ICON, ORDER_KEY, ORDERS } from './ObjectActions.tsx';
 import { groupCommandFor } from './actions/groups.ts';
 import { turnSelection } from './actions/selection.ts';
@@ -881,59 +882,61 @@ export function DecksHeader(h: DecksHeaderProps) {
           <span className="gs-sep" />
           {h.island}
           <span className="gs-sep" />
-          {obj ? (
-            <FloatingContextBar docked readOnly={readOnly} onToggleDrawer={() => h.onDrawer('object')} />
-          ) : (
-            <>
-              <button
-                type="button"
-                className="small ghost"
-                disabled={readOnly || !slide}
-                onClick={h.onBackground}
-              >
-                Background
-              </button>
-              <LayoutMenu
-                p={p}
-                disabled={!!h.insertBlocked || h.layouts}
-                apply
-                onLayouts={noSlides ? undefined : () => editLayouts()}
-              />
-              <button
-                type="button"
-                className="small ghost"
-                disabled={deckLocked}
-                onClick={() => h.onTool('look')}
-              >
-                Theme
-              </button>
-              <button
-                type="button"
-                className="small ghost"
-                disabled={noSlides}
-                onClick={() => h.onTool('bible')}
-              >
-                Bible passage
-              </button>
-              <button
-                type="button"
-                className="small ghost"
-                disabled={noSlides}
-                onClick={() => h.onTool('song')}
-              >
-                Song
-              </button>
-              <button
-                type="button"
-                className={`small ghost${h.drawer === 'motion' ? ' on' : ''}`}
-                aria-pressed={h.drawer === 'motion'}
-                disabled={!slide || h.layouts}
-                onClick={() => h.onDrawer('motion')}
-              >
-                Motion
-              </button>
-            </>
-          )}
+          <ToolRow about={obj?.id}>
+            {obj ? (
+              <FloatingContextBar docked readOnly={readOnly} onToggleDrawer={() => h.onDrawer('object')} />
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="small ghost"
+                  disabled={readOnly || !slide}
+                  onClick={h.onBackground}
+                >
+                  Background
+                </button>
+                <LayoutMenu
+                  p={p}
+                  disabled={!!h.insertBlocked || h.layouts}
+                  apply
+                  onLayouts={noSlides ? undefined : () => editLayouts()}
+                />
+                <button
+                  type="button"
+                  className="small ghost"
+                  disabled={deckLocked}
+                  onClick={() => h.onTool('look')}
+                >
+                  Theme
+                </button>
+                <button
+                  type="button"
+                  className="small ghost"
+                  disabled={noSlides}
+                  onClick={() => h.onTool('bible')}
+                >
+                  Bible passage
+                </button>
+                <button
+                  type="button"
+                  className="small ghost"
+                  disabled={noSlides}
+                  onClick={() => h.onTool('song')}
+                >
+                  Song
+                </button>
+                <button
+                  type="button"
+                  className={`small ghost${h.drawer === 'motion' ? ' on' : ''}`}
+                  aria-pressed={h.drawer === 'motion'}
+                  disabled={!slide || h.layouts}
+                  onClick={() => h.onDrawer('motion')}
+                >
+                  Motion
+                </button>
+              </>
+            )}
+          </ToolRow>
           {/* Always here: the panel of what is selected, or of the slide while nothing is. */}
           <button
             type="button"

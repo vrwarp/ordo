@@ -315,7 +315,7 @@
 /* As long as the chosen object's buttons make it: in a window too narrow for them they go on in a second row. */
 .gs-tools {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 2px;
   min-height: 40px;
@@ -343,6 +343,39 @@
 }
 .gs-tools {
   container: gs-tools / inline-size;
+}
+.gs-more svg {
+  stroke-width: 2.8;
+}
+/* What is selected has more tools than fit: one row still, and all of them over the slide (ToolRow.tsx). */
+.gs-context {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-start;
+  min-width: 48px;
+  height: 32px;
+}
+.gs-context-clip {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 32px;
+  overflow: hidden;
+}
+.gs-context-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+.gs-context.open .gs-context-clip {
+  z-index: 15;
+  height: auto;
+  margin: -4px 0 0 -8px;
+  padding: 4px 0 6px 8px;
+  border-radius: 0 0 12px 12px;
+  overflow: visible;
+  background: var(--bg3);
+  box-shadow: 0 6px 10px -4px rgb(0 0 0 / 30%);
 }
 .decks-look .gs-tools button.gs-format {
   margin-left: auto;
