@@ -342,6 +342,10 @@ test('present on this screen in full-screen landscape from a phone', async ({ br
     await p.getByRole('button', { name: 'Present', exact: true }).tap();
     const sheet = p.getByRole('dialog', { name: 'Present' });
     await expect(sheet).toBeVisible();
+    const loads: string[] = [];
+    p.on('framenavigated', (f) => {
+      if (f.parentFrame() && /^http/.test(f.url())) loads.push(f.url());
+    });
     await sheet.getByRole('button', { name: 'Present on this screen', exact: true }).tap();
 
     // Full-screen overlay with phone landscape class and rotated landscape iframe in portrait viewport
@@ -366,13 +370,11 @@ test('present on this screen in full-screen landscape from a phone', async ({ br
     const endBtn = frame.getByRole('button', { name: 'End show' });
     await expect(endBtn).toBeVisible();
     // Playwright's hit-test compares unrotated iframe coordinates against the portrait viewport; dispatch click directly.
-    // A browser that gives the page no storage (WebKit here) has the slides' page load again up to three times as it starts
-    // (apps/output/src/reload.ts): a click that meets one of those is made again.
-    await expect(async () => {
-      if (await overlay.count())
-        await endBtn.evaluate((b: HTMLButtonElement) => b.click(), { timeout: 2000 });
-      await expect(overlay).toHaveCount(0, { timeout: 1000 });
-    }).toPass({ timeout: 15_000 });
+    // One click: a browser that gives the page no storage (WebKit here) has the slides' page load once, as any other does
+    // (design/14 "Crash-only restart").
+    await endBtn.evaluate((b: HTMLButtonElement) => b.click());
+    await expect(overlay).toHaveCount(0);
+    expect(loads).toHaveLength(1);
 
     // Returns to PhoneEditor on slide 2 (the slide shown last)
     await expect(p.locator('[data-phone-editor]')).toBeVisible();

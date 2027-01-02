@@ -296,7 +296,7 @@ The rows marked P1 and later are not built.
   presentations locked", or "Live status unknown". A dot, a word and a color together. It comes from the `venue`
   push (§3.3), and never carries a cue label or slide text: today's chip shows `liveLabel`, the live cue's
   label, which is the first text of the live slide (`packages/domain/src/cues.ts:45`, `:62-65`; sent by `GET
-  /live/summary`, `apps/hub/src/routes.ts:253`; shown by `views/Nav.tsx:15-34`), and that does not reach a
+/live/summary`, `apps/hub/src/routes.ts:253`; shown by `views/Nav.tsx:15-34`), and that does not reach a
   phone. Nor does the strip use `health.summary`, which the hub sends only to operate sockets at hello
   (`apps/hub/src/ws.ts:404`). Tapping it opens a sheet: "A service is running at the venue. Sunday Service and
   its 6 presentations are locked until it ends. You can look at everything here."
@@ -607,7 +607,7 @@ _Since 2026-12-25 this is step 4 of §17.2: it starts with the plan revisions, b
 - **History** (song, deck or plan): revisions newest first with the time and who saved them ("Thu 21:14 ·
   a phone with the edit PIN", or in P3 "Thu 21:14 · Maria's phone"), what changed (slides changed, items
   moved), and **Restore**, which creates a new revision and loses nothing (`POST
-  /presentations/:id/restore/:rev`, `apps/hub/src/routes.ts:471-478`).
+/presentations/:id/restore/:rev`, `apps/hub/src/routes.ts:471-478`).
   - **A phone lists revisions without their bodies.** #24's visual history (`RevisionsDialog.tsx`) is the
     desktop's: it fetches each selected revision whole (`GET /presentations/:id/revisions/:rev`, `:59`,
     and again whenever the open draft changes, `:80`) and draws up to 12 thumbnails at 320 px (`:17`,
@@ -771,7 +771,7 @@ hub downgraded past it never finds a capped cookie and answers 401):
     a biometric: no PIN typed on the public hostname, a short session, and the passkey is shared between
     Safari and the home-screen app through the phone's keychain (verify on iOS and Android), which removes the
     two-cookie-jars problem. A phone without passkeys gets an `ordo_pass` cookie (`HttpOnly; Secure;
-    SameSite=Strict`, host-only) instead. The hub needs a WebAuthn verifier: a new dependency under
+SameSite=Strict`, host-only) instead. The hub needs a WebAuthn verifier: a new dependency under
     design/21 "Dependencies".
   - **Claim limits**: 10 failures per IP per 15 minutes. No hub-wide claim bucket: 128-bit codes cannot be
     guessed, and a hub-wide bucket would let anyone block real claims.
@@ -962,7 +962,7 @@ type PlanOp =
 ### 3.9 Uploads from the camera roll
 
 - The picker is `<input type="file" multiple
-  accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime">`, so iOS hands over JPEG; a HEIC that
+accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime">`, so iOS hands over JPEG; a HEIC that
   slips through is refused with "This photo is HEIC. Choose 'Most compatible' in the camera settings, or share
   it as JPEG." (the sniffer refuses HEIC, `apps/hub/src/store.ts:76`).
 - Uploads use the resumable route (`POST /media/uploads`, `PATCH` with `Upload-Offset`,
@@ -1000,7 +1000,7 @@ type PlanOp =
   tell a web page whether it is on Wi-Fi, so the person chooses.
 - **Expiry and wipe**: the copy is readable without a PIN for 14 days after the last signed-in contact;
   then it asks for sign-in before showing anything. Sign-out (after asking about drafts), `401
-  pin-changed` and `401 revoked` wipe the library copy, drafts and `ordo-phone`. This is the trade-off made
+pin-changed` and `401 revoked` wipe the library copy, drafts and `ordo-phone`. This is the trade-off made
   explicit: a phone in airplane mode shows what it last saw for up to 14 days; after that, or after the
   church changes the PIN, it shows nothing.
 - `navigator.storage.persist()` is asked once after sign-in, as on the iPad. Safari may drop
@@ -1759,7 +1759,7 @@ Where this differs from the text above, this is what the code does. Three lanes 
 **The code split** (branch `p0/client`, its first nine commits):
 
 - **Layout class and phone class** (`apps/operator/src/lib/layout.ts`): `layoutFor(capabilityProfile,
-  compactViewport)` from `deviceProfile('operate')` (the device's capability profile, never the session's:
+compactViewport)` from `deviceProfile('operate')` (the device's capability profile, never the session's:
   the edit role gives every device the edit profile); `useLayout` once at the top of `App`, deferring regular
   to compact while the editor is open; `startLayout`/`applyLayout` in `main.tsx` before the first render;
   `html[data-layout="compact"]` on the compact layout only; `window.__ordo.layout`. `isPhone`
@@ -1898,11 +1898,11 @@ before it):
   `phones-fields.test.ts`). Whole-plan saves stay `light` as §3.2 says; their risk is in §4 (owner question 16).
 - **A phone's light jobs are paced whatever the switch says**: an audio upload or a large photo from a phone
   during a service runs its tools at `nice 19` on one thread with Phones off too (`lightToolPace(pacing,
-  paced)`; `phones-pacing.test.ts`).
+paced)`; `phones-pacing.test.ts`).
 - **The live process never enters the paced scope.** The first `AsyncLocalStorage.run` turns on Node 22's
   promise tracking for the whole process for good; one phone's `GET /live/summary` did, which the review
   measured as about 2x the CPU of a GO and its read. The scope is now the library API's only (`routeFn(app, {
-  paced })`), and a job enters it only when it is paced or a scope is already set, so a hub with no phone never
+paced })`), and a job enters it only when it is paced or a scope is already set, so a hub with no phone never
   does (`phones-pacing.test.ts` "the paced scope"; re-measured with the review's harness: after a phone's
   `/live/summary` the promise micro-bench no longer slows, where one `run` makes it 4 to 6 times slower).
 - **goLive and End service send only the jobs whose `waiting` changed**, in one library change: with Phones off
@@ -1915,7 +1915,7 @@ before it):
   sign-in drawn inside it took no taps and they landed on the hidden sheet (five digits of six in portrait;
   none at 844x390, or the hidden Sign out). `e2e/phone/shell.spec.ts` ends the session under More, the Live
   sheet and a media preview, in portrait and landscape, and signs in on the overlay's keypad with `{ pin, cap:
-  'light' }`; on a phone it says "Signed out. A phone signs in for an hour at a time, and a PIN change signs it
+'light' }`; on a phone it says "Signed out. A phone signs in for an hour at a time, and a PIN change signs it
   out. Enter the PIN to keep looking." A 401 from the Live now poll brings the sign-in at once (it read "can't
   reach ordo" for 10 to 15 s); the iPad's chip counts it as before.
 - **Safe areas and the strip**: sheets and the compact sign-in pad the side insets (`--safe-x`, the larger of
@@ -1936,7 +1936,8 @@ before it):
   only for the live view and the operate services (`VENUE_CRITICAL`, `gateState`); a page that failed is its own
   page's error. Try again, there and on a page's error, loads again and, when that cannot work (Chromium keeps a
   failed import for the document), reloads the page if the hub answers and no service runs from it
-  (`retryOrReload`). While one runs, a page's Try again that cannot load it says so on the page's error (it
+  (`retryOrReload`). Before that it fetches the preloaded modules: WebKit keeps one that failed in memory, and gives the
+  reloaded page the failure without asking the hub (measured on WebKitGTK 2.52, and on the iPhone project in CI). While one runs, a page's Try again that cannot load it says so on the page's error (it
   loads again after the service; `PageHost`'s `retryPage`, `pageHost.test.ts`) instead of leaving the card as
   it was. `e2e/split-full.spec.ts` (f) fails the Import tab once: the live view and its keys come up at
   once, the tab shows its error and loads on Try again; (g) fails the live view's chunk once: the error card, and
@@ -1945,7 +1946,7 @@ before it):
   uploads beside its GO loop (it goes on until they are done) and reports their window on its own, failing on a
   missed or late frame in it (`report.test.ts`).
 - **The bundle**: the baseline is re-recorded at this build, `regularTotal` included (`tools/bundle-report.mjs
-  --check` holds the booth computer's regular total to the same 2%): the operator's initial chunk 512.4 KB (162.7 KB
+--check` holds the booth computer's regular total to the same 2%): the operator's initial chunk 512.4 KB (162.7 KB
   gzip; 511.0 KB at the integration, the gate's and the strings' code since), the regular total 1,879.6 KB
   (606.9 KB gzip), the compact first load 276,068 B gzip (headroom 23,932 B). The thumbnail worker's test now
   says what it means (no font message before the worker starts, then fonts before any render) and passes on the
@@ -2133,7 +2134,10 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
   Done still saves. The phone's Home has the compact words in its top bar.
 - **What loads later never takes the page with it** (`components/lazyPart.tsx`): the text tools, Boxes, the shared photos and the version
   history are loaded when they are first opened. Where the hub is gone by then, the editor and what is being written stay, and the sheet says
-  that it could not be shown, with Try again. Booth's page for a deck's words does the same.
+  that it could not be shown, with Try again. Booth does the same on a phone: on the page of a song's words (Order, Version history,
+  the generated backgrounds), on that of a deck's words, which has a way back where it could not be loaded itself, and on a plan's page (its
+  sheets, its history). React.lazy is not used for these: it throws where there is no file, and keeps the failure, so that not even Try
+  again brings it.
 - **A sheet stands on the keyboard** (`viewport.ts`, `--ph-h`), here and in Booth, so what is searched for and the button
   below a field are never behind it.
 - **The field shows the line of its caret** when that is set by a tap on the slide (`showCaret`, `fieldSelection.ts`): browsers
@@ -2182,7 +2186,7 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
 - **The order of a song**: `views/words/SongOrder.tsx`, the computer's arrangement editor in a sheet. Making, naming and
   deleting arrangements stays on computers.
 - **The mark for a late edit**: the hub writes "phone" beside who saved a version, so the histories say it too, and `GET
-  /plans/:id/check` names the decks and songs that a phone changed in the last 24 hours. Booth's plan page says it
+/plans/:id/check` names the decks and songs that a phone changed in the last 24 hours. Booth's plan page says it
   in its readiness strip, as news and not as a warning, and Live says nothing. This took the place of `updatedBy` on
   presentations (§3.5): an older hub refuses a top-level field that it does not know.
 

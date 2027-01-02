@@ -13,8 +13,9 @@ import {
   withoutBackdrops,
 } from '@ordo/domain';
 import { entryItem } from '../../lib/loops.ts';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
+import { DialogHost } from '../../components/DialogHost.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { DragHandle, useSortable } from '../../components/Sortable.tsx';
 import { useLivePlanId, useMediaLookup, usePresentationLookup } from '../../hooks.ts';
@@ -27,6 +28,7 @@ import { itemNumbers, itemSubtitle, itemTitle, serviceItemCount } from '../../li
 import { itemCountLabel } from '../../lib/plans.ts';
 import { routeHash } from '../../lib/route.ts';
 import { lateLines, waitingLines } from '../../lib/waitingDrafts.ts';
+import { chunk } from '../../pages.ts';
 import { stillHash, tileHash, useThumb } from '../../services/thumbs.ts';
 import { fileUrl } from '@ordo/client';
 import { useLibrary } from '../../state/library.ts';
@@ -39,10 +41,13 @@ import { toast } from '../../state/toasts.ts';
 import { KeepOffline } from './KeepOffline.tsx';
 import './plans.css';
 
-const PlanSheets = lazy(() => import('./PlanSheets.tsx'));
-const PlanHistory = lazy(() => import('../../components/PlanHistory.tsx'));
-const LoopManagerSheet = lazy(() =>
-  import('./MobileCreateSheets.tsx').then((m) => ({ default: m.LoopManagerSheet })),
+// Not React.lazy: one that cannot be loaded, as the hub is away, would take the page with it (design/28 §17).
+const SHEETS = chunk('./PlanSheets.tsx', () => import('./PlanSheets.tsx').then((m) => m.default));
+const HISTORY = chunk('../../components/PlanHistory.tsx', () =>
+  import('../../components/PlanHistory.tsx').then((m) => m.default),
+);
+const LOOP = chunk('./MobileCreateSheets.tsx', () =>
+  import('./MobileCreateSheets.tsx').then((m) => m.LoopManagerSheet),
 );
 
 /** What is open over the plan; an item's sheets carry its id. */
@@ -78,6 +83,7 @@ export default function PlanPage({ plan: saved }: { plan: Plan }) {
   const late = lateLines(plan, presentations, useLateChanges(id));
   const [wants, setWants] = useState(false);
   const [sheet, setSheet] = useState<PlanSheet>();
+  const closeSheet = () => setSheet(undefined);
   const [undo, setUndo] = useState<{ text: string; op: PlanOp }>();
   const editing = wants && connected && !reads;
   const op = useMemo(() => ({ presentation, media, missing }), [presentation, media, missing]);
@@ -381,32 +387,51 @@ export default function PlanPage({ plan: saved }: { plan: Plan }) {
           </button>
         </div>
       )}
-      <Suspense>
-        {sheet?.k === 'history' ? (
-          <PlanHistory
-            plan={saved}
-            blocked={entry ? 'Your last change is not saved yet.' : undefined}
-            onClose={() => setSheet(undefined)}
-          />
-        ) : sheet?.k === 'loop' ? (
-          (() => {
-            const lp = plan.items.find((x): x is LoopItem => x.id === sheet.itemId && x.kind === 'loop');
-            return lp ? <LoopManagerSheet loop={lp} make={make} onClose={() => setSheet(undefined)} /> : null;
-          })()
-        ) : (
-          sheet && (
-            <PlanSheets
-              sheet={sheet}
-              plan={plan}
-              title={title}
-              make={make}
-              onAdd={add}
-              onBackground={background}
-              onSheet={setSheet}
+      {sheet?.k === 'history' ? (
+        <DialogHost
+          chunk={HISTORY}
+          props={{
+            plan: saved,
+            blocked: entry ? 'Your last change is not saved yet.' : undefined,
+            onClose: closeSheet,
+          }}
+          name="plan-history"
+          title="Version history"
+          loading={null}
+        />
+      ) : sheet?.k === 'loop' ? (
+        (() => {
+          const lp = plan.items.find((x): x is LoopItem => x.id === sheet.itemId && x.kind === 'loop');
+          return lp ? (
+            <DialogHost
+              chunk={LOOP}
+              props={{ loop: lp, make, onClose: closeSheet }}
+              name="plan-loop"
+              title="Loop"
+              loading={null}
             />
-          )
-        )}
-      </Suspense>
+          ) : null;
+        })()
+      ) : (
+        sheet && (
+          <DialogHost
+            chunk={SHEETS}
+            props={{
+              sheet,
+              plan,
+              title,
+              make,
+              onAdd: add,
+              onBackground: background,
+              onSheet: setSheet,
+              onClose: closeSheet,
+            }}
+            name="plan-sheet"
+            title="Plan"
+            loading={null}
+          />
+        )
+      )}
     </div>
   );
 }

@@ -1,5 +1,26 @@
-import { describe, expect, it } from 'vitest';
-import { JsonStore, MemoryStore, fillCache, verifyCache } from './index.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { JsonStore, MemoryStore, OpfsStore, fillCache, verifyCache } from './index.ts';
+
+describe('OpfsStore', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('a folder that could not be opened is asked for again with the next read', async () => {
+    let open = false;
+    const file = new File(['abc'], 'h');
+    const dir = { getFileHandle: async () => ({ getFile: async () => file }) };
+    const getDirectory = vi.fn(async () => {
+      if (!open) throw new Error('no storage');
+      return { getDirectoryHandle: async () => dir };
+    });
+    vi.stubGlobal('navigator', { storage: { getDirectory } });
+    const s = new OpfsStore();
+    expect(await s.get('h')).toBeUndefined();
+    open = true;
+    expect(await s.get('h')).toBe(file);
+    await s.get('h');
+    expect(getDirectory).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe('fillCache', () => {
   it('downloads missing files once, retries failures, reports progress', async () => {

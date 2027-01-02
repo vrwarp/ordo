@@ -18,9 +18,16 @@ export class OpfsStore implements FileStore {
   private known = new Set<string>();
 
   private root(): Promise<FileSystemDirectoryHandle> {
-    this.dir ??= navigator.storage
-      .getDirectory()
-      .then((r) => r.getDirectoryHandle('ordo-cache', { create: true }));
+    if (!this.dir) {
+      const p = navigator.storage
+        .getDirectory()
+        .then((r) => r.getDirectoryHandle('ordo-cache', { create: true }));
+      this.dir = p;
+      // A failed open is not kept: the next read tries again (the output no longer reloads to get a new worker).
+      p.catch(() => {
+        if (this.dir === p) this.dir = undefined;
+      });
+    }
     return this.dir;
   }
 

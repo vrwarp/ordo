@@ -4,7 +4,7 @@
  * profile and phone, and each chunk's module string equal to its import() literal.
  */
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   chunk,
   COMPACT_PAGES,
@@ -174,7 +174,22 @@ describe('the venue PC’s gate', () => {
     );
     expect(reloads).toBe(0);
     // Chromium's case: the import fails again although the hub answers: reload.
-    expect(await retryOrReload([gone], { reachable: async () => true, reload })).toBe('reloading');
+    // Before it, each preloaded module is fetched: WebKit gives the reloaded page a failure it kept.
+    const asked: string[] = [];
+    vi.stubGlobal('document', {
+      querySelectorAll: () => [{ href: '/a.js' }, { href: '/b.js' }, { href: '/a.js' }],
+    });
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(`${url} ${reloads}`);
+      if (url === '/a.js') throw new Error('still gone');
+      return new Response('');
+    });
+    try {
+      expect(await retryOrReload([gone], { reachable: async () => true, reload })).toBe('reloading');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(asked).toEqual(['/a.js 0', '/b.js 0']);
     expect(reloads).toBe(1);
     // WebKit's case: the import works again: no reload.
     expect(flaky.state().status).toBe('failed');

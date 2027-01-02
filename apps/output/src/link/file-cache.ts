@@ -64,6 +64,8 @@ export class FileCache {
   /** Manifests filled while live, newest first; their files survive prunes (review item 8). */
   recentManifests: RecentManifest[] = [];
   private recentLoaded = false;
+  /** The store cannot be opened: nothing is downloaded for it. */
+  private off = false;
   /** B1 fill gate: the last GO (monotonic), the waits woken when a job answers, the count. */
   lastGoAt = Number.NEGATIVE_INFINITY;
   private quietWake = new Set<() => void>();
@@ -83,6 +85,16 @@ export class FileCache {
       this.recentManifests = recent;
       this.recentLoaded = true;
     }
+  }
+
+  /** Whether the store opened. While it has not, nothing is filled and health says so; once it has, it is filled. */
+  setStore(opened: boolean): void {
+    if (this.off === !opened) return;
+    this.off = !opened;
+    this.fileFail.clear();
+    this.manifestSig = '';
+    this.d.ensureFiles();
+    this.d.queueView();
   }
 
   /** A file given up on (full disk) gets a fresh budget with the new service. */
@@ -217,7 +229,12 @@ export class FileCache {
     clearTimeout(this.retryFillTimer);
     const ac = new AbortController();
     this.fillAbort = ac;
-    const cancelled = this.downloads.retain(new Set(files.map((f) => f.hash)));
+    const cancelled = this.downloads.retain(new Set(this.off ? [] : files.map((f) => f.hash)));
+    if (this.off) {
+      this.cacheProgress = { ready: 0, total: new Set(files.map((f) => f.hash)).size };
+      if (!live) this.d.ports.postAsset({ t: 'prune', keep: files.map((f) => f.hash) });
+      return;
+    }
     if (cancelled) this.d.diagLog(`cache: ${cancelled} download(s) canceled (no longer in the manifest)`);
     // Files in backoff after a failed fill (or given up on: a full disk) are not fetched this time.
     const now = Date.now();
@@ -373,6 +390,10 @@ export class FileCache {
 
   /** Health errors of the service cache: files not stored, sizes kept against the manifest. */
   cacheErrors(): string[] {
+    if (this.off)
+      return [
+        'no files can be saved on this computer, so this screen needs the hub for every picture and video',
+      ];
     const out: string[] = [];
     const want = new Set(this.manifestFiles.map((f) => f.hash));
     let quota = 0;

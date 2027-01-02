@@ -1,8 +1,11 @@
 import { firstText, type Presentation, type Slide, type TextObject, showsDeck } from '@ordo/domain';
-import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
+import { DialogHost } from '../../components/DialogHost.tsx';
 import { Icon } from '../../components/Icons.tsx';
+import { PageHost } from '../../components/PageHost.tsx';
 import { useLiveIds } from '../../hooks.ts';
+import { chunk } from '../../pages.ts';
 import { thumbs } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
@@ -35,9 +38,12 @@ import { ThemeControl } from '../editor/ThemeControl.tsx';
 import { useClosed } from '../editor/useDeckEditing.ts';
 import './words.css';
 
-const SongOrder = lazy(() => import('./SongOrder.tsx'));
-const PhoneHistory = lazy(() => import('../editor/phone/PhoneHistory.tsx'));
-const DeckLightEditor = lazy(() => import('./DeckLightEditor.tsx'));
+// Not React.lazy: one that cannot be loaded, as the hub is away, would take the page with it (design/28 §17).
+const ORDER = chunk('./SongOrder.tsx', () => import('./SongOrder.tsx').then((m) => m.default));
+const HISTORY = chunk('../editor/phone/PhoneHistory.tsx', () =>
+  import('../editor/phone/PhoneHistory.tsx').then((m) => m.default),
+);
+const DECK = chunk('./DeckLightEditor.tsx', () => import('./DeckLightEditor.tsx').then((m) => m.default));
 
 /**
  * The words of a song — or light text/notes editing of a non-song deck — on a phone (design/28 §2.7, §17.6):
@@ -53,15 +59,22 @@ export function WordsPage({ id }: { id: string }) {
   if (p && opened && p.kind === 'song') return <Words p={p} />;
   if (p && opened)
     return (
-      <Suspense
-        fallback={
+      <PageHost
+        name="words"
+        chunk={DECK}
+        props={{ p }}
+        loading={
           <div className="ph-ed">
             <div className="center muted">Opening…</div>
           </div>
         }
-      >
-        <DeckLightEditor p={p} />
-      </Suspense>
+        part="alone"
+        above={
+          <header className="ph-top">
+            <Back id={id} />
+          </header>
+        }
+      />
     );
   return (
     <div className="ph-ed">
@@ -281,10 +294,24 @@ function Words({ p }: { p: Presentation }) {
         onSave={finish}
         onLeave={() => goBack({ name: 'edit', id })}
       />
-      <Suspense>
-        {sheet === 'order' && <SongOrder p={p} readOnly={off} onClose={() => setSheet(undefined)} />}
-        {sheet === 'history' && <PhoneHistory id={id} readOnly={off} onClose={() => setSheet(undefined)} />}
-      </Suspense>
+      {sheet === 'order' && (
+        <DialogHost
+          chunk={ORDER}
+          props={{ p, readOnly: off, onClose: () => setSheet(undefined) }}
+          name="order"
+          title="Order"
+          loading={null}
+        />
+      )}
+      {sheet === 'history' && (
+        <DialogHost
+          chunk={HISTORY}
+          props={{ id, readOnly: off, onClose: () => setSheet(undefined) }}
+          name="history"
+          title="Version history"
+          loading={null}
+        />
+      )}
       {finding && (
         <FindReplaceDialog
           readOnly={off}

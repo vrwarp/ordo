@@ -1,4 +1,6 @@
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { type Browser, type BrowserContextOptions, expect, type Page, test } from '@playwright/test';
 import { portOf } from '../ports.ts';
 import { layoutChecks, phoneSlot, signInPhone, startPhoneHub, watchRefusals } from './phonehelpers.ts';
 
@@ -42,8 +44,8 @@ type Slide = {
 const texts = (s: Song) =>
   s.sections.flatMap((x) => x.slides).map((x) => x.objects.find((o) => o.text)?.text);
 
-async function phone(browser: Browser): Promise<Page> {
-  const page = await (await browser.newContext(test.info().project.use)).newPage();
+async function phone(browser: Browser, more: BrowserContextOptions = {}): Promise<Page> {
+  const page = await (await browser.newContext({ ...test.info().project.use, ...more })).newPage();
   page.setDefaultTimeout(10_000);
   return page;
 }
@@ -223,6 +225,115 @@ test('words kept on the phone are still told after the page loads again', async 
     await openMore();
     await expect(more).toContainText('All edits are synced.');
   } finally {
+    await api.dispose();
+    hub.kill();
+  }
+});
+
+test('windows that cannot be loaded leave the page and its words alone', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { hub, api, url } = await startPhoneHub(portOf('phone-words', 2 + phoneSlot()));
+  try {
+    const made = (await (await api.post('import/songselect', { data: { text: SONG } })).json()) as Song;
+    await api.put('settings/motion', { data: { enabled: true, moving: true } });
+    // The service worker would answer with the file all the same.
+    const p = await phone(browser, { serviceWorkers: 'block' });
+    await p.route(/\/assets\/(SongOrder|PhoneHistory|GeneratedScenes)-/, (r) => r.abort());
+    await signInPhone(p, url);
+    await p.goto(`${url}#/edit/${made.id}`);
+    await field(p, 0).fill('Kept through it all');
+    for (const [button, title] of [
+      ['Order…', 'Order'],
+      ['Version history…', 'Version history'],
+    ] as const) {
+      await tap(p, 'Song settings');
+      await p.getByRole('dialog', { name: 'Song settings' }).getByRole('button', { name: button }).tap();
+      const sheet = p.getByRole('dialog', { name: title, exact: true });
+      await expect(sheet.getByRole('button', { name: 'Try again' })).toBeVisible();
+      await shot(p, `no-${title}`);
+      await sheet.getByRole('button', { name: 'Close' }).tap();
+      await expect(field(p, 0)).toHaveValue('Kept through it all');
+    }
+    await tap(p, 'Song settings');
+    const settings = p.getByRole('dialog', { name: 'Song settings' });
+    await settings.getByRole('button', { name: 'Choose…' }).tap();
+    const picker = p.getByRole('dialog', { name: 'Choose a background' });
+    await picker.getByRole('button', { name: 'Generated' }).tap();
+    await expect(picker.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await shot(p, 'no-generated');
+    await picker.getByRole('button', { name: 'Close' }).tap();
+    await settings.getByRole('button', { name: 'Close' }).tap();
+    await expect(field(p, 0)).toHaveValue('Kept through it all');
+    await tap(p, 'Done');
+    await p.getByRole('dialog').getByRole('button', { name: 'Save to song' }).tap();
+    await expect(waits(p)).toHaveCount(0);
+    expect(texts((await (await api.get(`presentations/${made.id}`)).json()) as Song)[0]).toBe(
+      'Kept through it all',
+    );
+  } finally {
+    await api.dispose();
+    hub.kill();
+  }
+});
+
+/**
+ * A way to the hub that drops the connection of whoever asks for a file like `drop`. Not a route of Playwright's, which turns the
+ * browser's cache off: WebKit keeps a module that failed there, over a reload too (`forgetFailures` in pages.ts).
+ */
+async function dropping(port: string, drop: RegExp) {
+  const way: { url: string; drop: RegExp | undefined; stop: () => void } = {
+    url: '',
+    drop,
+    stop: () => {
+      server.close();
+      server.closeAllConnections();
+    },
+  };
+  const server = createServer((q, r) => {
+    if (way.drop?.test(q.url ?? '')) {
+      q.socket.destroy();
+      return;
+    }
+    const up = request(
+      { host: '127.0.0.1', port, method: q.method, path: q.url, headers: q.headers },
+      (a) => {
+        r.writeHead(a.statusCode ?? 502, a.headers);
+        a.pipe(r);
+      },
+    );
+    up.on('error', () => r.destroy());
+    q.pipe(up);
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  way.url = `http://localhost:${(server.address() as AddressInfo).port}/`;
+  return way;
+}
+
+test('the words of a deck that could not be loaded can be loaded again', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { hub, api, url } = await startPhoneHub(portOf('phone-words', 2 + phoneSlot()));
+  const way = await dropping(new URL(url).port, /\/assets\/DeckLightEditor-/);
+  try {
+    const made = (await (await api.post('import/songselect', { data: { text: SONG } })).json()) as Song;
+    const full = (await (await api.get(`presentations/${made.id}`)).json()) as object;
+    const r = await api.post('presentations', {
+      data: { ...full, id: undefined, title: 'Notices', kind: 'slides' },
+    });
+    expect(r.ok(), await r.text()).toBe(true);
+    const deck = (await r.json()) as Song;
+    const p = await phone(browser, { serviceWorkers: 'block' });
+    await signInPhone(p, way.url);
+    await p.goto(`${way.url}#/edit/${deck.id}`);
+    const again = p.getByRole('button', { name: 'Try again' });
+    await expect(again).toBeVisible();
+    await expect(p.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+    await shot(p, 'no-deck');
+    way.drop = undefined;
+    await again.tap();
+    await expect(p.locator('[data-deck-slide]').first()).toBeVisible();
+    await expect(again).toHaveCount(0);
+  } finally {
+    way.stop();
     await api.dispose();
     hub.kill();
   }

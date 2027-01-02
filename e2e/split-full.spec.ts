@@ -321,6 +321,7 @@ test.describe('a chunk that fails once', () => {
 
   test('(f) the Import tab fails: the live view comes up at once; the tab shows its own error and loads on Try again', async ({
     page,
+    browser,
   }) => {
     const imp = await failOnce(page, 'ImportTab');
     await login(page, op);
@@ -342,7 +343,8 @@ test.describe('a chunk that fails once', () => {
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(page.locator('[data-pptx-import-mode]')).toBeVisible({ timeout: 30_000 });
     // Fetched again (by a reload where the browser keeps the failed import, by the import itself where it does not).
-    expect(imp.fetches()).toBe(2);
+    // Before a reload it is asked for once more: WebKit would keep the failure else (pages.ts `forgetFailures`).
+    expect(imp.fetches()).toBe((await refetchesFailedImport(browser)) ? 2 : 3);
     await liveService(api, 1);
   });
 
@@ -404,7 +406,7 @@ test.describe('a chunk that fails once', () => {
     await expect(page.getByRole('button', { name: 'Launch screens', exact: true })).toBeVisible({
       timeout: 30_000,
     });
-    expect(live.fetches()).toBe(1);
+    expect(live.fetches()).toBe(refetches ? 1 : 2);
     // A browser that keeps the failed import (Chromium 153): by a reload; the Shell had not mounted, so no output
     // window or service was there to lose. A browser that fetches again: its own import, and no reload.
     expect(loads).toBe(refetches ? 1 : 2);
@@ -470,7 +472,7 @@ test.describe('a chunk that fails once', () => {
     }
     await expect(page.locator('[data-page-error]')).toHaveCount(0);
     expect(await regated(), 'the Shell unmounted for a page’s Try again').toBe(0);
-    expect(dialog.fetches()).toBe(2);
+    expect(dialog.fetches()).toBe(refetches ? 2 : 3);
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     if (!refetches) await liveService(api, 1);

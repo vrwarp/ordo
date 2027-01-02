@@ -112,7 +112,18 @@ the check waits until `restored` (at most 15 s). Nor is a dead render worker: on
 telemetry for 1 s is its supervisor's to restart (`RENDER_DEAD_AFTER_MS`, 3 s after its last heartbeat), and
 the check acts on it only once that restart is 6 s overdue (a supervisor that gave the worker up). Before,
 the two 3 s timers raced and a killed worker could count as a stall, so a second crash within two minutes
-reloaded the window (the chaos-output e2e under load). Repeated non-quota OPFS failures reload the window.
+reloaded the window (the chaos-output e2e under load). Repeated non-quota failures of an OPFS that did open reload the window.
+
+An OPFS that does not open at all (WebKit in a private window; a store that is stuck for a moment) is no reason to
+reload (`LinkCore.probeStore`): a reload asks the browser the same question, and the audience sees it. It used to do so
+three times in about a second, and then did without. The link worker tries again in place after 0.25, 1, 3 and 8 s, and
+then every 30 s for as long as the window runs. Until OPFS opens, the window does without the cache: the fill downloads
+nothing, every picture and video is read from the hub, `health.cache` stays at 0 of the service's files, and
+`health.error` says "no files can be saved on this computer, so this screen needs the hub for every picture and
+video". Nothing waits for that cache: the operator's check after a launch ends when the count stands still, and the
+fonts and images that could not be read, which otherwise wait for a fill to end, are read again with each try. Once OPFS
+opens, the cache is filled as on any screen.
+
 The host allows 3 reloads in 10 minutes (sessionStorage, `reload.ts`), so a deterministic failure cannot
 become a reload loop; a refused reload for a stuck renderer restarts the render worker instead, and the
 refusal is in `health.error` for the rest of the window (review 2026-11-04 item 9).

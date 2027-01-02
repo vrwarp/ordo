@@ -602,6 +602,11 @@ class FileOutageProxy {
   /** File hashes answered 503 while the rest of the route works (a file the hub cannot serve yet). */
   withhold = new Set<string>();
   refused = 0;
+  /** Put before the scripts of an output's link and asset workers, and how many were sent so. */
+  workersBegin = '';
+  begun = 0;
+  /** How often an output's page itself was asked for. */
+  pages = 0;
   private server?: Server;
   private sockets = new Set<Socket>();
   readonly port: number;
@@ -622,9 +627,23 @@ class FileOutageProxy {
         res.end('outage');
         return;
       }
+      if (/^\/\?output=/.test(req.url ?? '')) this.pages++;
+      const begins = this.workersBegin && /^\/assets\/(link|asset)\.worker-[\w-]+\.js/.test(req.url ?? '');
+      if (begins) {
+        delete req.headers['accept-encoding'];
+        delete req.headers['if-none-match'];
+      }
       const up = httpRequest(
         { host: '127.0.0.1', port: this.hubPort, method: req.method, path: req.url, headers: req.headers },
         (ur) => {
+          if (begins) {
+            this.begun++;
+            const { 'content-length': _length, etag: _etag, ...headers } = ur.headers;
+            res.writeHead(ur.statusCode ?? 502, headers);
+            res.write(this.workersBegin);
+            ur.pipe(res);
+            return;
+          }
           res.writeHead(ur.statusCode ?? 502, ur.headers);
           ur.pipe(res);
         },
@@ -952,6 +971,90 @@ test('a full storage quota on an output: never black, the window says storage fu
     await neverBlack(o, 1500);
     await cdp.send('Storage.overrideQuotaForOrigin', { origin });
   } finally {
+    hub.kill();
+  }
+});
+
+/** A browser that gives the output's workers no storage at all, as WebKit does in a private window. */
+const NO_STORAGE = `navigator.storage.getDirectory = () => Promise.reject(new Error('no storage'));\n`;
+
+/**
+ * A store that never opens (design/14 "Crash-only restart"): the window does not load itself again for it, which could
+ * not help and is seen. It reads its picture and its video from the hub, and says that it keeps nothing.
+ */
+test('an output without storage loads once, and shows its picture and its video all the same', async ({
+  context,
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const port = portOf('chaos-output', 9);
+  const hub = HubProcess.fresh(port);
+  const proxy = new FileOutageProxy(portOf('chaos-output', 3), port);
+  proxy.workersBegin = NO_STORAGE;
+  await hub.start();
+  await proxy.start();
+  try {
+    const a = await hubApi(port);
+    const fx = fixtures();
+    const bg = await uploadMedia(a, fx.png, 'image/png', true);
+    const clip = await uploadMedia(a, fx.mp4, 'video/mp4');
+    const song = await (await a.post('import/songselect', { data: { text: SONG } })).json();
+    const full = await (await a.get(`presentations/${song.id}`)).json();
+    expect(
+      (await a.put(`presentations/${song.id}`, { data: { ...full, backgroundMediaId: bg.id } })).ok(),
+    ).toBe(true);
+    await oneOutput(a);
+    await goLiveWith(a, [
+      { id: 'i1', kind: 'presentation', presentationId: song.id },
+      { id: 'i2', kind: 'media', mediaId: clip.id, onEnd: 'hold' },
+    ]);
+    await login(page, `http://op.localhost:${proxy.port}`);
+    await expect(page.locator('.program .pv').first()).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Launch screens' }).click();
+    await expect.poll(() => outputPages(context).length, { timeout: 20_000 }).toBe(1);
+    const o = outputPages(context)[0]!;
+    // The operator sees that it holds nothing, and nothing waits for it.
+    await expect(page.getByText('Media ready 0%').first()).toBeVisible({ timeout: 20_000 });
+
+    // Long enough for the reloads there once were: three in about a second.
+    await o.waitForTimeout(3000);
+    expect(proxy.pages).toBe(1);
+    await o.goto(`${o.url()}&test=1&renderer=2d`);
+    const tel = () =>
+      o.evaluate(
+        () =>
+          (window as unknown as Ordo).__ordo.telemetry() as {
+            error?: string;
+            cache: { ready: number; total: number };
+            recentLog?: string[];
+            mediaPositionMs?: number;
+          },
+      );
+    await expect
+      .poll(async () => (await tel()).error ?? '', { timeout: 20_000 })
+      .toContain('no files can be saved on this computer');
+    await go(page);
+    await expectCue([o], 0, 30_000);
+    await expect.poll(async () => (await pixel(o, 8, 8)).b, { timeout: 15_000 }).toBeGreaterThan(90);
+    await neverBlack(o, 1500);
+    // The video plays, over the navy picture.
+    const cues = (await (await a.get('live')).json()).state.cues as { mediaId?: string }[];
+    const cueIndex = cues.findIndex((c) => c.mediaId === clip.id);
+    const event = { k: 'go', cueIndex, at: Date.now() };
+    expect((await a.post('live/events', { data: { id: 'clip', event } })).ok()).toBe(true);
+    const [x, y] = await centreXY(o);
+    await expect.poll(async () => (await pixel(o, x, y)).r, { timeout: 15_000 }).toBeGreaterThan(60);
+    await expect
+      .poll(async () => (await tel()).mediaPositionMs ?? 0, { timeout: 15_000 })
+      .toBeGreaterThan(1000);
+
+    expect(proxy.begun).toBeGreaterThanOrEqual(4);
+    // The launched one, and the one with the test hooks.
+    expect(proxy.pages, (await tel()).recentLog?.join('\n')).toBe(2);
+    expect((await tel()).cache.ready).toBe(0);
+    expect((await tel()).cache.total).toBeGreaterThan(0);
+  } finally {
+    await proxy.stop();
     hub.kill();
   }
 });

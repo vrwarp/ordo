@@ -1,11 +1,14 @@
 import { fileUrl } from '@ordo/client';
 import type { Media } from '@ordo/domain';
-import { lazy, type ReactNode, Suspense, useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
+import { DialogHost } from '../../components/DialogHost.tsx';
 import { Icon } from '../../components/Icons.tsx';
+import { lazyPart } from '../../components/lazyPart.tsx';
 import { movesNote } from '../../lib/generated.ts';
 import { filesForKinds, kindsText, mediaAccept } from '../../lib/mediaKinds.ts';
 import { isPresentationPicture, setAside } from '../../lib/mediaUse.ts';
+import { chunk } from '../../pages.ts';
 import { addToSharedMedia } from '../../services/sharedMedia.ts';
 import { svgNote, tileHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -16,8 +19,14 @@ import { useEditor } from './editorStore.ts';
 import { MEDIA_TABS, type MediaTab, mediaTabOf, mediaTabs, namesIn } from './mediaTabs.ts';
 
 /** The scenes and their thumbnails (design/32), loaded with the tab that shows them. */
-const GeneratedScenes = lazy(() => import('./GeneratedScenes.tsx'));
-const GeneratedMixer = lazy(() => import('./GeneratedMixer.tsx'));
+// Not React.lazy: one that cannot be loaded, as the hub is away, would take the page with it (design/28 §17).
+const GeneratedScenes = lazyPart(
+  'generated-scenes',
+  () => import('./GeneratedScenes.tsx'),
+  (m) => m.default,
+  { loading: <span className="muted">Loading…</span> },
+);
+const MIXER = chunk('./GeneratedMixer.tsx', () => import('./GeneratedMixer.tsx').then((m) => m.default));
 
 /** What a media item that is not ready says beside its name. */
 const NOT_READY: Record<Exclude<Media['state'], 'ready'>, string> = {
@@ -163,9 +172,7 @@ export function MediaPickerDialog(props: {
           {hasSlideImages && !generated && <SlideImages on={slideImages} onChange={setSlideImages} />}
         </div>
         {generated ? (
-          <Suspense fallback={<span className="muted">Loading…</span>}>
-            <GeneratedScenes q={q} onPick={props.onPick} />
-          </Suspense>
+          <GeneratedScenes q={q} onPick={props.onPick} />
         ) : (
           <>
             <DropZone
@@ -370,16 +377,20 @@ export function BackgroundPicker(props: {
         />
       )}
       {open === 'mixer' && m?.generated && (
-        <Suspense fallback={null}>
-          <GeneratedMixer
-            start={{ from: m.generated.preset ? 'scene' : 'mine', name: m.name, spec: m.generated }}
-            onClose={() => setOpen(undefined)}
-            onPick={(x) => {
+        <DialogHost
+          chunk={MIXER}
+          props={{
+            start: { from: m.generated.preset ? 'scene' : 'mine', name: m.name, spec: m.generated },
+            onClose: () => setOpen(undefined),
+            onPick: (x: Media) => {
               props.onChange(x.id);
               setOpen(undefined);
-            }}
-          />
-        </Suspense>
+            },
+          }}
+          name="generated-mixer"
+          title="Adjust the background"
+          loading={null}
+        />
       )}
     </div>
   );

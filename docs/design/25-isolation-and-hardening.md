@@ -63,7 +63,7 @@ supervisor of the three workers           persistence, health assembly,
   reports it in health as `mainThreadStallMs`. A stalled main thread cannot be fixed from inside the
   window; the operator shows it and can relaunch. This closes the one gap a supervisor cannot cover.
 - **Crash-only restart**: if the link worker's invariants fail (no frame presented for 3 s while live, a
-  reducer exception on a delta, OPFS unusable), the window reloads itself. A reload paints the last cue
+  reducer exception on a delta, an OPFS that opened and then keeps failing), the window reloads itself. A reload paints the last cue
   from IndexedDB before it has a connection, so a crash costs one frame hold, not a black screen.
 
 ### Operator window
