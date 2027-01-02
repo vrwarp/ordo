@@ -211,7 +211,15 @@ prevents loss, so a lock that fails never costs work.
   full screen in any way, ends the show, so a clicker whose start button sends Escape ends it too. There is no presenter
   view, which the slides would cover. A reload ends the show. The hub lets a page of its own origin frame the output app.
 - **Sound** plays from the audience window through the computer's default output, without the venue's channel
-  routing.
+  routing; the speaker's own page plays none.
+  - A slide's video or sound that starts on click is played by Next, or a click on the slides (`state/mediaClick.ts`). The slide's own
+    clicks (design/36) come first, in their order; then the video; then the sound; then the next slide. Each is played once by Next
+    while its slide is up, and again when the slide comes up again (Back, a round of Repeat). Nothing waits for what would seem
+    to do nothing: a muted sound, a file that was still processing when the show began. The presenter view says "Next plays the
+    video". F8 plays it too. Booth's Next goes on at once.
+  - A browser plays nothing before somebody clicks. The click on Present counts, also for a window or a frame it opens. Where
+    none does (the slides' window or a room computer was loaded again), the slides and the presenter view say that the
+    sound is blocked, and a click on the slides brings it (design/18).
 - **On the speaker's own screen** Decks shows the slide on screen, its notes, "12 / 40", Previous, Next and End
   show. No next slide, strip or timers yet (W7).
 - **Keys**, a constant of Decks: Page Down, Right, Down, Space, Enter and N are Next; Page Up, Left, Up, Backspace

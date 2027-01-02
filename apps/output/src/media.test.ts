@@ -124,3 +124,48 @@ describe('SlotPair.pick', () => {
     expect(pair.pick('next', ['live'], 100)).toBe(b);
   });
 });
+
+describe('a sound the browser does not allow before a click', () => {
+  it('is heard from where it would be by now once the window is clicked; a new source starts afresh', async () => {
+    const { s, el } = slot();
+    let clicked = false;
+    el.play = () => {
+      // Chromium lets a video play muted, and an audio element not even that.
+      if (!clicked) return Promise.reject(Object.assign(new Error('no click'), { name: 'NotAllowedError' }));
+      el.paused = false;
+      return Promise.resolve();
+    };
+    const loading = s.load('au|1|h', 'h', true, false);
+    await tick();
+    el.readyState = 4;
+    el.duration = 60;
+    el.dispatchEvent(new Event('canplaythrough'));
+    await loading;
+    s.apply({ state: 'playing', startedAt: Date.now() - 5000, positionMs: 0, loop: true });
+    await tick();
+    expect([el.muted, el.paused, s.silenced]).toEqual([true, true, true]);
+    expect(s.error).toContain('blocked sound');
+    el.currentTime = 0;
+    clicked = true;
+    s.unblockSound();
+    expect([el.muted, el.paused, s.silenced, s.error]).toEqual([false, false, false, undefined]);
+    expect(el.currentTime).toBeCloseTo(5, 0);
+    void s.load('au|2|h', 'h', false, false).catch(() => undefined);
+    expect([el.muted, s.soundBlocked]).toEqual([false, false]);
+  });
+
+  it('whose slide was left is not held back any more, and stays silent', async () => {
+    const { s, el } = slot();
+    s.key = 'au|1|h';
+    s.ready = true;
+    el.muted = false;
+    el.play = () => Promise.reject(Object.assign(new Error('no click'), { name: 'NotAllowedError' }));
+    s.apply({ state: 'playing', startedAt: Date.now(), positionMs: 0, loop: true });
+    await tick();
+    expect(s.silenced).toBe(true);
+    s.pauseAt(0);
+    expect(s.silenced).toBe(false);
+    s.unblockSound();
+    expect(el.paused).toBe(true);
+  });
+});

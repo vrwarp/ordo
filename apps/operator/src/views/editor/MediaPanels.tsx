@@ -1,5 +1,6 @@
 import { type ImageObject, type Media, playingObject, type Slide, type SlideObject } from '@ordo/domain';
 import { useId, useState } from 'react';
+import { useAppMode } from '../../components/appMode.ts';
 import { Check, NumberField, Select } from '../../components/fields.tsx';
 import { clipNotice } from '../../lib/slideMedia.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
@@ -27,6 +28,9 @@ import { updateObject, updateSlide } from './ops.ts';
  */
 const GAIN_MIN = -60;
 const GAIN_MAX = 20;
+/** What "On click" means in a show from Decks (state/mediaClick.ts). */
+const ON_CLICK =
+  'It waits for a click. Next on this slide plays it, after any animations, and the Next after that goes on.';
 
 /**
  * The video options of an ImageObject that plays a clip in its box (design/27 §11 item 14): start, loop,
@@ -40,6 +44,7 @@ export function VideoPanel(props: {
   readOnly: boolean;
 }) {
   const { o, slide, media, readOnly } = props;
+  const { decks } = useAppMode();
   const [picking, setPicking] = useState(false);
   const head = useId();
   const edit = (fn: (x: SlideObject) => SlideObject, key?: string) => {
@@ -104,7 +109,7 @@ export function VideoPanel(props: {
       />
       {(play.start ?? 'auto') === 'click' && (
         <span className="muted small">
-          The slide goes live with the video paused at its start; Play (F8) starts it.
+          {decks ? ON_CLICK : 'The slide goes live with the video paused at its start; Play (F8) starts it.'}
         </span>
       )}
       <Check label="Loop" value={loop} disabled={readOnly} onChange={(v) => set({ loop: v })} />
@@ -166,6 +171,7 @@ export function SlideSoundPanel(props: {
   readOnly: boolean;
 }) {
   const { slide, media, readOnly } = props;
+  const { decks } = useAppMode();
   const [picking, setPicking] = useState(false);
   const head = useId();
   const edit = (fn: (s: Slide) => Slide, key?: string) => {
@@ -176,7 +182,7 @@ export function SlideSoundPanel(props: {
   const notice = sound ? clipNotice('sound', m) : undefined;
   const set = (patch: SoundPatch, key?: string) => edit((s) => patchSlideSound(s, patch), key);
   return (
-    <section className="col" aria-labelledby={head}>
+    <section className="col" aria-labelledby={head} data-ed-section="sound">
       <h4 id={head}>Sound</h4>
       <div className="row">
         <span className="grow ellipsis small">{sound ? (m?.name ?? 'Missing sound') : 'None'}</span>
@@ -203,6 +209,7 @@ export function SlideSoundPanel(props: {
             disabled={readOnly}
             onChange={(start) => set({ start })}
           />
+          {decks && sound.start === 'click' && <span className="muted small">{ON_CLICK}</span>}
           <Check
             label="Loop"
             value={loops(sound, m)}
@@ -236,9 +243,11 @@ export function SlideSoundPanel(props: {
           />
           <span
             className="muted small"
-            title="Returning to this slide while the sound is playing won’t restart it. Starting this sound stops any playing playlist audio."
+            title={`Returning to this slide while the sound is playing won’t restart it.${decks ? '' : ' Starting this sound stops any playing playlist audio.'}`}
           >
-            Counts the shown slides in this presentation in the playlist, starting with this one.
+            {decks
+              ? 'Counts the slides shown, starting with this one.'
+              : 'Counts the shown slides in this presentation in the playlist, starting with this one.'}
           </span>
         </>
       )}

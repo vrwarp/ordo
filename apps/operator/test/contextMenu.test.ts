@@ -355,6 +355,7 @@ describe('Editor context menu builders', () => {
       'Chart…',
       'Countdown…',
       'QR code…',
+      'Sound…',
     ]);
     for (const item of sub.items) if (item.kind === undefined || item.kind === 'item') item.onSelect();
     expect(acted).toEqual(insertEntries(tools).map((k) => k.id));

@@ -271,6 +271,7 @@ export function EditorView({
   const [revisions, setRevisions] = useState(false);
   const [imagePick, setImagePick] = useState(false);
   const [videoPick, setVideoPick] = useState(false);
+  const [soundPick, setSoundPick] = useState(false);
   // 'Find…' (Ctrl+F outside a text field): find and replace across the presentation (M4 item E).
   const [finding, setFinding] = useState(false);
   // What the Find card holds, kept while the card moves between the canvas and the script views.
@@ -413,6 +414,7 @@ export function EditorView({
     setDeckTool((t) => (t === 'shortcuts' || t === 'import' ? t : undefined));
     setImagePick(false);
     setVideoPick(false);
+    setSoundPick(false);
     setBgPick(false);
     setRevisions(false);
   }, [closed]);
@@ -733,6 +735,13 @@ export function EditorView({
     putCountdownOn(slide.id, m.id);
     openCountdown();
   };
+  const openSound = () => {
+    selectObject(undefined);
+    pickCountdown(undefined);
+    setTab('slide');
+    setDrawerOpen(true);
+    focusSectionSoon('sound');
+  };
   const insertAction = (kind: InsertKindId) => {
     if (insertWhyNow()) return;
     if (kind === 'text') insertObjects([newText(theme, 'Your words', app.decks)]);
@@ -740,6 +749,9 @@ export function EditorView({
       setStageLens('canvas');
       if (kind === 'image') setImagePick(true);
       else setVideoPick(true);
+    } else if (kind === 'sound') {
+      if (currentSlide()?.audio) openSound();
+      else setSoundPick(true);
     } else {
       islandAnchor.current = document.querySelector<HTMLElement>('.ed-insert-island');
       setInsertPanel({ initial: kind });
@@ -1159,6 +1171,10 @@ export function EditorView({
               plain={app.decks}
               grid={showGrid}
               onOpen={app.decks ? () => setGrid(false) : undefined}
+              onSound={() => {
+                setGrid(false);
+                openSound();
+              }}
             />
           )}
           <div className={`stagewrap${ed.songEdit && !ed.songEdit.alone ? ' song-repeats' : ''}`}>
@@ -1459,6 +1475,7 @@ export function EditorView({
         imagePick={imagePick}
         media={media}
         openCountdown={openCountdown}
+        openSound={openSound}
         p={p}
         readOnly={readOnly}
         readOnlyNow={readOnlyNow}
@@ -1468,8 +1485,10 @@ export function EditorView({
         setImagePick={setImagePick}
         setReplacePicId={setReplacePicId}
         setReplaceVidId={setReplaceVidId}
+        setSoundPick={setSoundPick}
         setVideoPick={setVideoPick}
         slide={slide}
+        soundPick={soundPick}
         videoPick={videoPick}
       />
       {/* A 409 the three-way merge could not resolve (M4 item H): what overlaps, Reload theirs, Save mine. */}

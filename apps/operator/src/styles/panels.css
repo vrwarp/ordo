@@ -295,6 +295,13 @@ details.ed-collapsible > summary {
   border: 1px solid rgba(255, 255, 255, 0.2);
   color: #93c5fd;
 }
+/* The other badges let a click through to the slide; this one opens the sound's settings, and names the file. */
+.ed-cue-badge.sound {
+  padding: 2px 4px;
+  color: #fff;
+  cursor: pointer;
+  pointer-events: auto;
+}
 .ed-cue-badge.midi {
   color: #fde047;
 }

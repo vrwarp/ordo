@@ -94,6 +94,8 @@ export type HostOptions = {
   pairId?: string;
   /** Called when the speaker ends or disconnects the paired session. */
   onPairEnded?: () => void;
+  /** The browser keeps the window silent until somebody clicks it (a show says so), or no longer does. */
+  onSoundBlocked?: (blocked: boolean) => void;
 };
 
 const RELOAD_KEY = 'ordo.output.reloads';
@@ -192,6 +194,7 @@ export class OutputHost {
   private engine?: AudioEngine;
   private engineStarted = false;
   private master = false;
+  private soundBlocked = false;
   private handles = new Map<HTMLMediaElement, SourceHandle>();
   /** Fades of one slot's sound that have not begun. */
   private fadeTimers = new Map<MediaSlot, ReturnType<typeof setTimeout>>();
@@ -983,7 +986,7 @@ export class OutputHost {
       slot.el.muted = true;
       return;
     }
-    if (!slot.error?.startsWith('audio blocked')) slot.el.muted = false;
+    if (!slot.soundBlocked) slot.el.muted = false;
     const opts = { pairId: a.pairId, gainDb: a.gainDb, loudnessLufs: a.loudnessLufs };
     const h = this.handles.get(slot.el);
     try {
@@ -1021,12 +1024,19 @@ export class OutputHost {
   /** A user gesture happened: retry audio and unmute anything muted by the autoplay policy. */
   onGesture(): void {
     void this.startAudio();
-    if (!this.master) return;
-    for (const s of this.slots.slice(2))
-      if (s.key && s.el.muted && s.error?.startsWith('audio blocked')) {
-        s.el.muted = false;
-        s.error = undefined;
-      }
+    // A finger counts only once it is lifted; unmuting before that would stop what plays.
+    if (!this.master || navigator.userActivation?.hasBeenActive === false) return;
+    this.engine?.wake();
+    for (const s of this.slots) s.unblockSound();
+    this.checkSound();
+  }
+
+  /** Tells when the browser starts or stops holding back a sound that is playing now. */
+  private checkSound(): void {
+    const blocked = this.master && this.slots.some((s) => s.silenced);
+    if (blocked === this.soundBlocked) return;
+    this.soundBlocked = blocked;
+    this.opts.onSoundBlocked?.(blocked);
   }
 
   // ---------------------------------------------------------------- render worker
@@ -1369,6 +1379,7 @@ export class OutputHost {
   }
 
   private sendStatus(): void {
+    this.checkSound();
     this.toLink({ t: 'host', status: this.status(true) });
   }
 

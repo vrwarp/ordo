@@ -34,6 +34,7 @@ import {
   useSession,
 } from '../state/session.ts';
 import { saveSettingsFields } from '../state/settingsDrafts.ts';
+import { notePlayed, takeMediaClick } from '../state/mediaClick.ts';
 import { errorText, toast } from '../state/toasts.ts';
 import { rememberMessage, useUi } from '../state/ui.ts';
 import { navigate } from '../useRoute.ts';
@@ -366,7 +367,16 @@ export class Controller {
   /** Every key, Stream Deck and MIDI press and UI button: window and audio actions here, the rest to the core. */
   dispatch = (a: Action, source: Source = 'ui'): void => {
     if (this.role !== 'operate') {
-      if (SHOW_ACTIONS.has(a.id)) this.core.action(a, source); // the core drops it unless a show is up
+      if (!SHOW_ACTIONS.has(a.id)) return;
+      if (a.id === 'mediaPlayPause') notePlayed();
+      // the core drops it unless a show is up
+      if (a.id !== 'next' || !takeMediaClick()) {
+        this.core.action(a, source);
+        return;
+      }
+      // As any click within a slide does, it shows the slide again.
+      if (useLive.getState().state.blackout) this.core.action({ id: 'toggleBlack' }, source);
+      this.core.action({ id: 'mediaPlayPause' }, source);
       return;
     }
     switch (a.id) {

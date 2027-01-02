@@ -14,8 +14,8 @@ export function storedLooksOpen(): boolean | null {
 
 export const setTab = (next: EditorUiState['tab']) => setEditorUi({ tab: next });
 export const setDrawerOpen = (next: boolean) => setEditorUi({ drawerOpen: next });
-/** A countdown is one slide's, never all those of a layout. */
-export const NOT_ON_LAYOUTS: readonly InsertKindId[] = ['countdown'];
+/** A countdown or a sound is one slide's, never all those of a layout. */
+export const NOT_ON_LAYOUTS: readonly InsertKindId[] = ['countdown', 'sound'];
 
 /** A panel's tab as it is now: pressed while open, off with nothing to show. */
 export type PanelTab = {

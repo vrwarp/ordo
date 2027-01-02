@@ -876,7 +876,7 @@ Every bar is built alike, so that one learned is all of them:
 _One registry of Insert entries (`views/editor/insertKinds.ts`) drives the desktop island, the coarse Insert panel
 and the Command Palette's Insert group (switch `INSERT_SURFACE_ON`, `editorTools.ts`; off is 0.14.0's island and
 flat Add menu, pinned by `test/insertSurfaceOff.test.ts`)._ Entries in order (`INSERT_KINDS`): `+ Text`, `+ Picture`,
-`+ Video`, `Shape`, `Line`, `Table`, `WordArt`, `Progress`, `Chart`, `Countdown`, `QR code`; an entry whose track's switch is off is
+`+ Video`, `Shape`, `Line`, `Table`, `WordArt`, `Progress`, `Chart`, `Countdown`, `QR code`, `Sound`; an entry whose track's switch is off is
 left out (`Line` and `Progress` with `SHAPE_TOOLS_ON`, `WordArt` with `WORDART_EDIT_ON`, `Chart` with
 `CHART_ON`), the others keep their order. On a laptop the
 island shows them as buttons (galleries with a caret) and folds them from the right into `More…` when the toolbar is
@@ -1160,6 +1160,14 @@ the picture bar; the context menu's Change shape and Flip use the same writes. T
   Motion panel has one row for the two.
 - **In a larger group** the pair is one member: a second click selects both, Escape goes from the words to the pair to the
   group, and the group scales the two as it scales the rest. Ungroup leaves each pair together; on a pair alone it parts it.
+
+### A slide's sound
+
+`Insert > Sound…` (in Booth too: both edit the same decks) is no object: it picks an audio file for `Slide.audio`, as one
+undo step, and then opens the Slide panel at its Sound section. A slide that has a sound goes straight there. The entry is
+the last one, so on Booth's toolbar, where a playlist has its own music, it folds into `More…` first. It is not there
+while a layout is open. In the slide list and the grid a slide with a sound has a speaker, which names the file, is
+crossed out when the sound is muted, and opens the same section.
 
 ### QR codes (ADR 0043)
 

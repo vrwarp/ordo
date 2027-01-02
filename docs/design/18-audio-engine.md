@@ -67,6 +67,12 @@ Clear-all and End service ramp the master gain to 0 over 500 ms with
 the engine marks `audio: lost` in health and polls enumeration every 2 s; on return it
 calls `setSinkId` again and resumes. The video keeps playing visually throughout.
 
+## Silent until a click
+
+A browser refuses sound in a window nobody has clicked. A video then plays on muted, an audio
+element does not play at all (`MediaSlot.soundBlocked`), and the context stays suspended. The next click or key in that window
+resumes the context and brings the sound in where it would be by then (`OutputHost.onGesture`, `AudioEngine.wake`). The venue's computer starts its browser with sound allowed; a show from Decks says it (design/31 W5).
+
 ## Meters
 
 `AnalyserNode` per pair, read at 20 Hz in the master output and sent in `health` as

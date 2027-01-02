@@ -140,6 +140,7 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
     'Chart',
     'Countdown',
     'QR code',
+    'Sound',
   ]);
   await page.keyboard.press('Control+k');
   const pal = page.getByRole('dialog', { name: 'Command palette' });

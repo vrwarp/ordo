@@ -22,7 +22,8 @@ export type InsertKindId =
   | 'progress'
   | 'chart'
   | 'countdown'
-  | 'qr';
+  | 'qr'
+  | 'sound';
 
 export interface InsertKind {
   readonly id: InsertKindId;
@@ -152,6 +153,17 @@ export const INSERT_KINDS: readonly InsertKind[] = [
     act: 'gallery',
     title: 'Insert a QR code that opens a link',
     keywords: 'link scan phone website url address',
+    ships: always,
+  }),
+  // No object: it is the slide's (`Slide.audio`), chosen here and set in the Slide panel. Last, so that it is the
+  // first to fold into More… on Booth's toolbar, where a playlist has music of its own.
+  kind({
+    id: 'sound',
+    tile: 'Sound',
+    icon: 'audio',
+    act: 'action',
+    title: 'Add a sound that plays with this slide',
+    keywords: 'audio music song mp3 wav play',
     ships: always,
   }),
 ];
