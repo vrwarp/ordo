@@ -52,12 +52,16 @@ Slides drawn in a look (the editor's previews, the settings) are not stored. Boo
 
 The hub cannot draw. Two kinds of computer do:
 
-**Booth backfills.** A Booth computer with nothing to do asks the hub what is missing and makes it, one slide at a time, until nothing is. This is the
+**Booth backfills.** Whenever no service is on, an open Booth asks the hub what is missing and makes it, one slide at a time, until nothing is. It
+does so while somebody works in Booth too (owner, 2027-01-02). This is the
 main source, and the only one for slides nobody has looked at.
 
 - **Which computers**: those that may make pictures today (`realGate`): a desktop browser, not a phone or an iPad.
 - **When not**: a service is live, Go live was pressed or is being prepared, or this computer holds the service. These are the bake service's holds, and
   like there the worker is ended, not asked to stop. It starts again 2 minutes after End service.
+- **Turning it off**: a switch in Booth's settings, "Make thumbnails in the background", on by default and for that computer only: a slow one can
+  be spared while another does the work. Off, Booth still draws and uploads what it shows.
+- **What is on the screen first**: a thumbnail somebody is looking at is drawn before the next one of the backfill.
 - **Heavy slides first**: the pictures the screens use come before thumbnails. The two never draw at once.
 - **The order**: the next plan; then the cover of each deck; then the rest, last edited first.
 - **Two Booths** ask again every 50 slides. At worst both draw the same few, and the hub keeps the first.
@@ -134,5 +138,5 @@ long a full backfill takes and that Booth stays smooth meanwhile.
 - **A wrong thumbnail for everybody.** One bad upload would be seen by all. The key, "complete or nothing" and the limit to those who may edit the deck are
   against it. An admin can empty the store; it fills again.
 - **A new drawing version makes every thumbnail missing at once.** Pages draw what they show, as today, and the backfill does the rest.
-- **The backfill slows Booth.** One slide at a time in a worker, with a pause between two, and only while nobody is
-  using Booth on that computer: no click, key, scroll or touch in it for a minute. The next one stops the backfill until a minute has passed again.
+- **The backfill slows Booth.** One slide at a time in a worker, with a pause between two, and what is on the screen goes first. Step 4 measures it with
+  somebody at work in the editor. Where a computer is too slow all the same, the switch turns it off (§4).
