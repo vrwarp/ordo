@@ -212,6 +212,11 @@ const familyKey = (scope: string, family: string) => `${scope}\u0000${family.tri
 
 const DEFAULT_RETRY = { firstMs: 2000, maxMs: 300_000 };
 const DEFAULT_TIMEOUT_MS = 15_000;
+/**
+ * Faces read and parsed at once, over all families. A library may list thousands (a Korean family comes in about a hundred
+ * slices a weight), and a browser refuses every request past some 2,800 in flight (`ERR_INSUFFICIENT_RESOURCES`).
+ */
+export const FACES_AT_ONCE = 16;
 /** The family name of a face loaded only to see whether it loads (never added to a face set). */
 const PROBE_NAME = 'o-probe';
 
@@ -224,6 +229,15 @@ function defaultTimer(fn: () => void, ms: number): () => void {
   const t = setTimeout(fn, ms);
   return () => clearTimeout(t);
 }
+
+/** How loading one face went: the face, or why not. */
+type LoadedFace = {
+  key: string;
+  file: FontFile;
+  face?: FaceLike;
+  data?: ArrayBuffer | string;
+  error: string;
+};
 
 type Active = {
   name: string;
@@ -346,6 +360,9 @@ export class FontResolver implements FontEnv {
   readonly #used = new Set<string>();
   readonly #listeners = new Set<(c: FontChange) => void>();
   #disposed = false;
+  /** Faces loading now (`FACES_AT_ONCE`), and those that wait for a place, first come first served. */
+  #loading = 0;
+  readonly #waiting: (() => void)[] = [];
   /** The blank face's quoted family, last in every bake font string: set only in the bake profile. */
   readonly #blank: string = '';
   /** What the bake profile's `font` looked at since `bakeReset`. */
@@ -929,13 +946,33 @@ export class FontResolver implements FontEnv {
     this.#schedule(fam);
   }
 
-  /** Load one face under `name` from its file (or from `data` already read), each step bounded in time. */
+  /** `#readFace` once there is a place for it: its time limits start then, not while it waits. */
   async #loadFace(
     name: string,
     key: string,
     file: FontFile,
     known?: ArrayBuffer | string,
-  ): Promise<{ key: string; file: FontFile; face?: FaceLike; data?: ArrayBuffer | string; error: string }> {
+  ): Promise<LoadedFace> {
+    if (this.#loading < FACES_AT_ONCE) this.#loading++;
+    else await new Promise<void>((go) => this.#waiting.push(go));
+    try {
+      if (this.#disposed) return { key, file, error: 'disposed' };
+      return await this.#readFace(name, key, file, known);
+    } finally {
+      // The place goes straight to the next in line.
+      const next = this.#waiting.shift();
+      if (next) next();
+      else this.#loading--;
+    }
+  }
+
+  /** Load one face under `name` from its file (or from `data` already read), each step bounded in time. */
+  async #readFace(
+    name: string,
+    key: string,
+    file: FontFile,
+    known?: ArrayBuffer | string,
+  ): Promise<LoadedFace> {
     try {
       const host = this.#host;
       if (!host?.set) throw new Error('no font face set here');

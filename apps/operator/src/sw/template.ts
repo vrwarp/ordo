@@ -101,13 +101,15 @@ function assetResponse(cache, req, key) {
 /**
  * A file of the library: this computer's copy ("ordo-files", packages/cache) when it has one, whether the hub is there, silent
  * or has not got it yet. Its name is its content. Never for a page: the hub's headers keep a drawing from running scripts.
+ * With neither, the page is told of a network error, as without this worker.
  */
 function libraryFile(req, hash) {
   return caches
     .open('ordo-files')
     .then((c) => c.match('/__ordo_cache/' + hash))
     .catch(() => undefined)
-    .then((hit) => hit || fetch(req));
+    .then((hit) => hit || fetch(req))
+    .catch(() => Response.error());
 }
 const DRAWN = ['', 'image', 'video', 'audio', 'font'];
 
