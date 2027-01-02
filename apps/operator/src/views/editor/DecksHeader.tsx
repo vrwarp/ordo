@@ -250,6 +250,8 @@ export function DecksHeader(h: DecksHeaderProps) {
   const picked = slide?.objects.filter((o) => objectIds.includes(o.id)) ?? [];
   const noObj = readOnly || !obj;
   const options = obj ? 'object' : 'slide';
+  /** A table's cell has the words' tools and the table's: the longest bar. */
+  const inCell = useEditor((s) => s.cell !== undefined || !!s.cellRange);
   // Follow-up 0.17.0 item 2 (OBJECT_LOCK_ON): what the selection's locks refuse is disabled, not refused with a toast
   // (`lockRefusals`); Link…, Description… and brightness act on one object, the first selected. Off: nothing.
   const tools = useEditorTools();
@@ -814,7 +816,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         )}
       </div>
       {!h.allNotes && (
-        <div className="gs-tools" role="toolbar" aria-label="Tools">
+        <div className={`gs-tools${inCell ? ' full' : ''}`} role="toolbar" aria-label="Tools">
           <LayoutMenu
             p={p}
             disabled={noSlides}

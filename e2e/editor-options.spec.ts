@@ -1005,13 +1005,27 @@ test('the edit layer across multi-select, a group, undo and z order: no remount,
     expect(d.most, label).toBeLessThanOrEqual(16);
   };
   const settled = async (label: string) => {
-    await expect.poll(async () => (await probe()).split, { timeout: 5_000 }).toBe(false);
-    await frames(page);
-    const d = await probe();
+    // Not split and the whole draw's very picture, in one reading: read one after the other, the first could be from
+    // before the keys just pressed began their burst, and the second from inside it. What stays stale fails.
+    let d = await probe();
+    await expect
+      .poll(
+        async () => {
+          d = await probe();
+          return [d.split, d.diff];
+        },
+        { timeout: 5_000, message: label },
+      )
+      .toEqual([false, 0]);
     expect(d.ids, label).toEqual(base.ids);
-    expect(d.diff, label).toBe(0);
     return d;
   };
+  // The first selection brings its bar, whose letters may bring a font: every object is drawn again for it, once.
+  await pick(2);
+  await expect.poll(sel).toBe('o2');
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(700);
+  await settled('the first selection');
   // One object.
   await pick(2);
   await expect.poll(sel).toBe('o2');

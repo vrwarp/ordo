@@ -2058,6 +2058,18 @@ test('the menus reach what the toolbar does: right-click Insert and Change shape
       .click();
     await expect.poll(async () => (await objects()).at(-1)!.geom?.preset).toBe('rightArrow');
     await expect(page.locator('.ctx-menu')).toHaveCount(0);
+    // Shift once it is being dragged: straight across.
+    const was = (await objects()).at(-1)!.box;
+    const [p, q] = [await at(500, 400), await at(640, 440)];
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    await page.mouse.move(p.x + 12, p.y + 4, { steps: 3 });
+    await page.keyboard.down('Shift');
+    await page.mouse.move(q.x, q.y, { steps: 6 });
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await expect.poll(async () => (await objects()).at(-1)!.box.x).toBeGreaterThan(was.x + 100);
+    expect((await objects()).at(-1)!.box.y).toBe(was.y);
     await menu(page, 'Arrange', 'Rotate', 'Clockwise 90°');
     await expect.poll(async () => (await objects()).at(-1)!.box.rotation).toBe(90);
     await menu(page, 'Arrange', 'Rotate', 'Flip horizontal');
@@ -2202,6 +2214,19 @@ test('one click types in an empty box; the toolbar keeps to one row on a laptop,
           .getByRole('button', { name: 'Line', exact: true }),
       ).toBeVisible();
     }
+    // A table's cell, with the longest bar, does not push the slide down.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.keyboard.press('Escape');
+    await menu(page, 'Insert', 'Table');
+    await page.locator('[data-ctx-flyout]').getByRole('gridcell', { name: '3 by 2 table' }).click();
+    const table = async () => (await openSlide(page)).objects.at(-1)!.box;
+    await expect.poll(async () => (await openSlide(page)).objects.at(-1)!.type).toBe('shape');
+    const t = await table();
+    const cell = await canvasPoint(page, t.x + 40, t.y + 40);
+    await page.mouse.click(cell.x, cell.y);
+    await expect(page.locator('.gs-tools').getByRole('button', { name: 'Borders' }).first()).toBeVisible();
+    expect((await page.locator('.gs-tools').boundingBox())!.height).toBeLessThan(50);
+    await page.screenshot({ path: 'test-results/decks-cell.png' });
   } finally {
     hub.kill();
   }

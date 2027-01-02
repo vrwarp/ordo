@@ -232,6 +232,10 @@ describe('a line by its two ends (lineCurve.ts)', () => {
     expect(moveLineEnd(o, 1, { x: 1300, y: 13 }, 0.5).box).toMatchObject({ w: 1300, rotation: 0 });
     expect(moveLineEnd(o, 1, { x: 4, y: 500 }, 0.5).box.rotation).toBe(90);
     expect(moveLineEnd(o, 1, { x: 0, y: 10 }, 0.5).box.w).toBe(1);
+    // Shift: a multiple of 45 degrees, as long as it was dragged.
+    const at45 = moveLineEnd(o, 1, { x: 500, y: 410 }, 0.5, true).box;
+    expect(at45.rotation).toBe(45);
+    expect(at45.w).toBeCloseTo(Math.hypot(500, 400), 0);
     expect(moveLineEnd({ ...o, locked: true }, 1, { x: 9, y: 9 }, 1).box).toEqual(o.box);
   });
 });

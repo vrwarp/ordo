@@ -55,6 +55,10 @@ export const shortcutList = (): { name: string; keys: readonly (readonly [string
         ['Arrows', 'Move a little'],
         ['Shift+arrows', 'Move ten times as far'],
         ['Shift+click', 'Add or remove object from selection'],
+        [
+          'Shift while dragging',
+          'Move straight across or up and down; turn a line by 45°; keep a shape’s sides equal',
+        ],
         ['Enter', 'Type in a text box'],
         ['Esc', 'Stop typing, then deselect'],
         [k('Y', { alt: true }), 'Edit image alt text'],

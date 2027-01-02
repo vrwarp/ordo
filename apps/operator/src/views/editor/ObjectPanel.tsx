@@ -1,3 +1,4 @@
+import { slideNumberNote } from './numberNote.ts';
 import { useAppMode } from '../../components/appMode.ts';
 import { type Box, nearColor, type SlideObject, type TextStyle } from '@ordo/domain';
 import { useState } from 'react';
@@ -325,8 +326,9 @@ function NotesSection({ o, liveLocked: held, onAir, userLock, slideId, draft }: 
  * text field (its selection shared with the canvas's inline editor, `textRange`) and the paragraph strip under
  * 'Lists, indents & paragraph spacing' (M4 item C).
  */
-function TextSection({ o: obj, readOnly, themed, marks, set }: ObjectSectionContext) {
+function TextSection({ o: obj, readOnly, themed, marks, set, draft, slideId }: ObjectSectionContext) {
   const o = obj as Extract<SlideObject, { type: 'text' }>;
+  const numberNote = slideNumberNote(o, draft, slideId);
   const looks = useLibrary((s) => s.data.settings.looks);
   // The text field's selection, for the text controls, the paragraph strip and the canvas's inline editing (M4 item C).
   const range = useEditor((s) => s.textRange);
@@ -430,6 +432,11 @@ function TextSection({ o: obj, readOnly, themed, marks, set }: ObjectSectionCont
             }
           }}
         />
+        {numberNote && (
+          <span className="small muted" data-number-note>
+            {numberNote}
+          </span>
+        )}
       </div>
       {keyClash && (
         <div className="banner small">

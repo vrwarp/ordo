@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { BoxAlignIcon } from '../../components/AlignIcons.tsx';
 import { ChangeShapePicker, CropShapePicker } from './editorParts.tsx';
+import { withMenuIcons } from './menuIcons.ts';
 import { type InsertMenu, insertMenuLines } from './insertMenu.ts';
 import { canFillIn, isPlaceholder, openLayout, setPlaceholder } from './ops/layouts.ts';
 import { isBackdrop } from './ops/deckLook.ts';
@@ -924,9 +925,11 @@ export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenu
   const { slide, objectIds } = args;
   const selected = slide.objects.filter((o) => objectIds.includes(o.id));
   const entries = withLockEntries(buildSelectionMenu(args), selected, args);
-  if (!args.decks) return entries;
-  return entries.map((e) =>
-    'label' in e && /^Open the (Object|Slide) panel$/.test(e.label) ? { ...e, label: 'Format options' } : e,
+  if (!args.decks) return withMenuIcons(entries);
+  return withMenuIcons(
+    entries.map((e) =>
+      'label' in e && /^Open the (Object|Slide) panel$/.test(e.label) ? { ...e, label: 'Format options' } : e,
+    ),
   );
 }
 

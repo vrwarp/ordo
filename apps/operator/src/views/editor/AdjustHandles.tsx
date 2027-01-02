@@ -270,7 +270,7 @@ const POINT_INK = '#2563eb';
  */
 function usePointDrag(o: ShapeObject) {
   const slideId = useEditor((s) => s.slideId) ?? '';
-  const drag = useRef<{ at: (to: Pt) => ShapeObject; back: Konva.Transform }>(undefined);
+  const drag = useRef<{ at: (to: Pt, shift: boolean) => ShapeObject; back: Konva.Transform }>(undefined);
   const gesture = useRef(0);
   const writer = useMemo(
     () =>
@@ -296,13 +296,13 @@ function usePointDrag(o: ShapeObject) {
   useEffect(() => () => writer.dispose(), [writer]);
   return {
     /** A drag of node `n` begins: `at` is the object with the point at a place in the frame as it is now. */
-    start(n: Konva.Node, at: (to: Pt) => ShapeObject) {
+    start(n: Konva.Node, at: (to: Pt, shift: boolean) => ShapeObject) {
       gesture.current++;
       drag.current = { at, back: n.getParent()!.getTransform().copy().invert() };
     },
-    move(n: Konva.Node) {
+    move(n: Konva.Node, shift = false) {
       const d = drag.current;
-      if (d) writer.push(d.at(d.back.point(n.getParent()!.getTransform().point(n.position()))));
+      if (d) writer.push(d.at(d.back.point(n.getParent()!.getTransform().point(n.position())), shift));
     },
     end() {
       writer.flush();
@@ -340,7 +340,7 @@ function EndHandles(props: {
           scale={scale}
           title="Drag to move this end"
           setTitle={props.setTitle}
-          onStart={(n) => d.start(n, (to) => moveLineEnd(o, i, to, scale))}
+          onStart={(n) => d.start(n, (to, shift) => moveLineEnd(o, i, to, scale, shift))}
           onMove={d.move}
           onEnd={d.end}
         />
@@ -461,7 +461,7 @@ function Dot(props: {
   title: string;
   setTitle: (t: string) => void;
   onStart: (n: Konva.Node) => void;
-  onMove: (n: Konva.Node) => void;
+  onMove: (n: Konva.Node, shift: boolean) => void;
   onEnd: () => void;
   onRemove?: () => void;
 }) {
@@ -506,7 +506,7 @@ function Dot(props: {
       }}
       onDragMove={(e) => {
         e.cancelBubble = true;
-        props.onMove(e.target);
+        props.onMove(e.target, !!e.evt.shiftKey);
       }}
       onDragEnd={(e) => {
         e.cancelBubble = true;
