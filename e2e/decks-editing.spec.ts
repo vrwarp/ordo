@@ -2288,6 +2288,19 @@ test('hands and keys: a copy is dragged out, Ctrl and the arrows are the order, 
     await page.getByRole('button', { name: 'New slide', exact: true }).click();
     await page.getByRole('button', { name: 'Blank', exact: true }).click();
     const objects = async () => (await openSlide(page)).objects;
+    // Enter with a slide picked in the list: another after it, and the next after that.
+    const had = (await slides(page)).map((x) => x.id);
+    await cards(page).nth(1).click();
+    await page.keyboard.press('Enter');
+    await expect(cards(page)).toHaveCount(had.length + 1);
+    await page.keyboard.press('Enter');
+    await expect(cards(page)).toHaveCount(had.length + 2);
+    const ids = (await slides(page)).map((x) => x.id);
+    expect([...ids.slice(0, 2), ...ids.slice(4)]).toEqual(had);
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await expect(cards(page)).toHaveCount(had.length);
+    await cards(page).nth(1).click();
     const bar = page.getByRole('group', { name: 'Insert onto slide' });
     const go = async (a: [number, number], b: [number, number], key?: string) => {
       const [p, q] = [await canvasPoint(page, ...a), await canvasPoint(page, ...b)];
