@@ -117,6 +117,18 @@ export function fittedNames(d: ChartData, box: { w: number; h: number }): ChartD
   return JSON.stringify(out) === JSON.stringify(d) ? d : out;
 }
 
+/**
+ * Whether the names of chart `d`, made in ordo, came out too small to read from far away: at the smallest size, with their
+ * ends cut, or some of them left out.
+ */
+export function namesTooSmall(d: ChartData): boolean {
+  const g = d.groups[0];
+  const axis = d.axes?.find((a) => a.kind === 'cat' && !a.set);
+  if (!g || !axis || axis.hidden || d.view || (g.kind !== 'bar' && g.kind !== 'line')) return false;
+  const size = axis.text === undefined ? undefined : d.texts[axis.text]?.fontSizePx;
+  return size !== undefined && (size <= SIZES.at(-1)! || (axis.skip === undefined && size <= 32));
+}
+
 /** What of a chart its names' room depends on: of the values, only how long the numbers up the side get. */
 function shapeOf(d: ChartData): string {
   const reach = (vs: readonly (number | null)[]) => {
@@ -129,7 +141,7 @@ function shapeOf(d: ChartData): string {
   });
 }
 
-const made = (o: SlideObject): o is ShapeObject & { chart: ChartData } =>
+export const chartMade = (o: SlideObject): o is ShapeObject & { chart: ChartData } =>
   o.type === 'shape' && !!o.chart && (o.origin?.src ?? 'ordo') === 'ordo';
 
 /** `next` with the names of every chart made in ordo that the edit gave other data, another kind or another size. */
@@ -138,9 +150,9 @@ export function fitCharts(was: Presentation, next: Presentation): Presentation {
   const before = new Map(was.sections.flatMap((sec) => sec.slides).map((s) => [s.id, s]));
   return withEverySlide(next, (s: Slide): Slide => {
     const old = before.get(s.id);
-    if (!old || old === s || old.objects === s.objects || !s.objects.some(made)) return s;
+    if (!old || old === s || old.objects === s.objects || !s.objects.some(chartMade)) return s;
     const objects = s.objects.map((o) => {
-      if (!made(o)) return o;
+      if (!chartMade(o)) return o;
       const o0 = old.objects.find((x) => x.id === o.id);
       if (o0?.type === 'shape' && o0.chart && o0.box.w === o.box.w && o0.box.h === o.box.h) {
         if (o0.chart === o.chart || shapeOf(o0.chart) === shapeOf(o.chart)) return o;

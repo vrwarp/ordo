@@ -2,7 +2,7 @@ import type { ShapeObject } from '@ordo/domain';
 import { layoutChart } from '@ordo/renderer/chart/layout.ts';
 import { describe, expect, it } from 'vitest';
 import { newChart, withGrid, withKind } from '../src/views/editor/ops/chart.ts';
-import { fitCharts, fittedNames } from '../src/views/editor/ops/chartFit.ts';
+import { fitCharts, fittedNames, namesTooSmall } from '../src/views/editor/ops/chartFit.ts';
 
 /** The names under the columns of a chart made in ordo (ops/chartFit.ts): every one shown, inside the chart. */
 
@@ -118,5 +118,30 @@ describe('the names under the columns', () => {
     const origin = { src: 'pptx' };
     const theirs = { ...o, origin, chart: long };
     expect(first(fitCharts(deck({ ...o, origin }), deck(theirs)))).toBe(theirs);
+  });
+});
+
+describe('names too small to read from far away', () => {
+  const named = (kind: 'column' | 'bar' | 'line', names: string[], box = { w: 1200, h: 700 }) => {
+    const ink = { r: 0, g: 0, b: 0, a: 1 };
+    const d = newChart(kind, { fill: { r: 40, g: 90, b: 200, a: 1 }, ink }, 'Inter').chart!;
+    return fittedNames(
+      withGrid(d, { categories: names, series: [{ name: 'S', values: names.map(() => 1) }] }),
+      box,
+    );
+  };
+  const many = (n: number, name: string) => Array.from({ length: n }, (_, i) => `${name} ${i + 1}`);
+  it('are told of, and names of a fair size are not', () => {
+    expect(namesTooSmall(named('column', ['First', 'Second', 'Third']))).toBe(false);
+    expect(namesTooSmall(named('column', ['Mudstone', 'Sandstone', 'Regolith', 'Igneous']))).toBe(false);
+    expect(namesTooSmall(named('column', many(20, 'Neighborhood group')))).toBe(true);
+    expect(namesTooSmall(named('line', many(24, 'Neighborhood group')))).toBe(true);
+    expect(namesTooSmall(named('bar', many(24, 'Group')))).toBe(true);
+    expect(namesTooSmall(named('bar', many(5, 'Neighborhood group')))).toBe(false);
+  });
+  it('have nothing to do with a pie, or a chart not laid out here', () => {
+    const c = { fill: { r: 40, g: 90, b: 200, a: 1 }, ink: { r: 0, g: 0, b: 0, a: 1 } };
+    expect(namesTooSmall(newChart('pie', c, 'Inter').chart!)).toBe(false);
+    expect(namesTooSmall(newChart('column', c, 'Inter').chart!)).toBe(false);
   });
 });

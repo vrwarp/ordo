@@ -1318,6 +1318,8 @@ that beside it on the track, in the color that reads there and no larger than th
 change of the data). The Chart section of such a chart shows Before numbers and Shadow; as another kind it keeps the prefix
 and the field for it.
 
+Where the names came out at the smallest size, cut or left out, the Chart section says so quietly (`namesTooSmall`) and what may help.
+
 **Colors (2027-01-01).** The Chart section lists the series, or the slices of a pie, each with a color to choose and "Automatic" to go back
 (`ops/chartColours.ts`). A chosen color is a fill after the chart's own (for a line also a line) whose `was` names the one it stands in for; an
 imported chart is as its file has it until then. Labels on it stay readable (`slicesRead`, `placedLabel`, `labelOn`). A series keeps its color in

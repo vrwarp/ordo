@@ -41,6 +41,7 @@ import {
   withProgressLook,
   PROGRESS_SHADOW,
 } from './ops/chart.ts';
+import { chartMade, namesTooSmall } from './ops/chartFit.ts';
 import { colourRows, withRowColor } from './ops/chartColours.ts';
 // What its charts take with them when the deck or a slide changes.
 import './ops/chartTheme.ts';
@@ -339,6 +340,11 @@ export function ChartSection(c: ObjectSectionContext) {
             }}
           />
         </label>
+      )}
+      {chartMade(c.o) && namesTooSmall(d) && (
+        <p className="muted small chart-names" role="status" data-chart-names>
+          Too many names to read from far away. {kind === 'bar' ? 'Try fewer rows.' : 'Try a bar chart.'}
+        </p>
       )}
       <ChartColors c={c} d={d} />
       {hasPrefix(d) && <ProgressLookFields c={c} d={d} />}

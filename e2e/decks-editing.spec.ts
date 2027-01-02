@@ -1827,6 +1827,26 @@ test('the colors of a chart: one for a slice, back to automatic, and kept when t
 
     await colors.getByRole('button', { name: 'Automatic color for Second' }).click();
     await expect.poll(async () => (await chosen()).length).toBe(0);
+
+    // More names than can be read from far away: it says so, and holds nothing up.
+    const few = page.locator('[data-chart-names]');
+    await expect(few).toHaveCount(0);
+    await page.getByRole('button', { name: 'Edit data' }).first().click();
+    await page.getByLabel('Row 1 label').focus();
+    await page.locator('[data-chart-data]').evaluate((el) => {
+      const data = new DataTransfer();
+      const rows = Array.from({ length: 20 }, (_, i) => `Neighborhood group ${i + 1}\t${i + 1}`);
+      data.setData('text/plain', rows.join('\n'));
+      el.querySelector('[data-cell="1:0"]')!.dispatchEvent(
+        new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }),
+      );
+    });
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.locator('[data-chart-type="column"]').click();
+    await expect(few).toHaveText('Too many names to read from far away. Try a bar chart.');
+    await shot(page, 'chart-names');
+    await page.locator('[data-chart-type="bar"]').click();
+    await expect(few).toHaveText('Too many names to read from far away. Try fewer rows.');
   } finally {
     hub.kill();
   }

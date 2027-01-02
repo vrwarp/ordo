@@ -692,6 +692,9 @@ button.panel-hint::after {
   align-items: center;
   gap: 8px;
 }
+.chart-names {
+  margin: 8px 0 0;
+}
 .chart-colors {
   margin: 8px 0;
 }
