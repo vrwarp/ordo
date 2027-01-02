@@ -47,7 +47,7 @@ export function lineHandles(
   boxed = true,
 ): LineHandle[] {
   const { w, h } = o.box;
-  if (!o.stroke || !(w > 0 && h > 0 && Number.isFinite(w + h) && scale > 0)) return [];
+  if (!o.stroke || !(w >= 0 && h >= 0 && w + h > 0 && Number.isFinite(w + h) && scale > 0)) return [];
   const built = shapeGeometry(o);
   const tol = CLOSED_TOLERANCE * Math.max(built.w, built.h);
   let run: ReturnType<typeof openRun>;

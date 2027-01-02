@@ -174,7 +174,8 @@ const LEVEL_PX = 5;
 /** The two ends of a straight line or an elbow connector (box-local), or undefined for any other object. */
 export function lineEnds(o: ShapeObject): [Pt, Pt] | undefined {
   const { w, h } = o.box;
-  if (!o.stroke || !(w > 0 && h > 0 && Number.isFinite(w + h))) return undefined;
+  // A line of a PowerPoint or Google Slides file has no height at all, or no width.
+  if (!o.stroke || !(w >= 0 && h >= 0 && w + h > 0 && Number.isFinite(w + h))) return undefined;
   if (!o.geom)
     return o.shape === 'line'
       ? [

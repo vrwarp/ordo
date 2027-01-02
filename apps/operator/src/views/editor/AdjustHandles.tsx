@@ -40,7 +40,7 @@ import {
 /*
  * Track S (design-editor-tools §3.2 "Canvas adjust handles"): yellow diamonds on a single selected, unlocked
  * preset shape, never while live. Drawn 14 px; the hit area is 44 px under a finger and 20 px with a mouse.
- * Hidden when the box is under 120 px on screen (the panel's sliders cover those), and moved aside where a handle
+ * Hidden when the box is too small on screen to hold one (the panel's sliders cover those), and moved aside where a handle
  * would meet a resize anchor. A line, arrow or connector also has handles for its width and its arrowheads'
  * sizes (`lineHandles.ts`), at any box size, and its own points in place of a resize box (`EndHandles`, `CurveHandles`). A drag solves the adjust values (`dragHandle`) and writes them once per frame with one undo key
  * (`geom:${id}:adj`), through the lock read at write time; the lock engaging ends the drag without a write.

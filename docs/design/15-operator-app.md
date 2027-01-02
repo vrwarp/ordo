@@ -1145,7 +1145,7 @@ prefix and inserts a track, a fill as wide as the share and a label, three plain
 the shape bar's one `Change shape v` (replacing the legacy select and the name pill) and the Shape section's name,
 `Change shape` and Adjust sliders named by `shapeAdjLabels.ts` (only adjust values a handle moves; presets outside
 the table show none); yellow canvas adjust handles on one selected unlocked preset shape (`AdjustHandles.tsx`; 44 px
-hit area under a finger, hidden under 120 px boxes, moved aside where one would meet a resize anchor; solved by
+hit area under a finger, hidden on a box too small to hold one, moved aside where one would meet a resize anchor; solved by
 `shapeHandles.ts` from the renderer's guides). Lines, arrows and connectors have a handle for the line's width and one
 for each arrowhead's size (small, medium or large, width and length apart; `lineHandles.ts`).
 A curved connector, or a stored path that is one open curve, is edited by its points (`lineCurve.ts`): its ends, the

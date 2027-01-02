@@ -2,7 +2,10 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Browser, expect, type Page, test } from '@playwright/test';
+import pptxgen from 'pptxgenjs';
+import { canvasHandles } from '../apps/operator/src/views/editor/shapeHandles.ts';
 import { closeContextsAfterEach } from './contexts.ts';
+import { canvasPoint } from './editorhelpers.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
@@ -467,5 +470,94 @@ test('a deck gives back the file it was imported from, and a deck made here offe
     await expect(page.getByLabel('Deck title')).not.toHaveValue('Camp 2027');
     await downloads();
     await expect(original).toHaveCount(0);
+  });
+});
+
+test('editor: an imported file’s arrows have a knob at each end and no box; its small block arrow has its own', async ({
+  browser,
+}) => {
+  await onHub(async () => {
+    const p = new pptxgen();
+    p.layout = 'LAYOUT_WIDE';
+    const s = p.addSlide();
+    const line = { color: '000000', width: 3, endArrowType: 'triangle' } as const;
+    s.addShape('line', { x: 4, y: 2.5, w: 4, h: 2, line });
+    s.addShape('downArrow', { x: 2, y: 3.3, w: 1, h: 1.2, line: { color: '000000', width: 1 } });
+    s.addText('There', { shape: 'rect', x: 9, y: 5, w: 3, h: 1, fill: { color: '1C4741' } });
+    const data = (await p.write({ outputType: 'nodebuffer' })) as Buffer;
+    const page = await maria(browser);
+    const file = { name: 'Arrows.pptx', type: PPTX, data };
+    await expect(async () => {
+      await drag(page, '.decks-top', [file], true);
+      await expect(page.locator('.page-drop')).toBeVisible({ timeout: 300 });
+    }).toPass();
+    await drag(page, '.decks-top', [file]);
+    await expect(page.locator('[data-deck-import="done"]')).toBeVisible({ timeout: 60_000 });
+    await page.getByRole('link', { name: 'Open deck' }).click();
+    // (The editor's state, for this test to read.)
+    await expect(page.getByLabel('Deck title')).toBeVisible();
+    await page.evaluate(() => localStorage.setItem('ordo.test', '1'));
+    await page.reload();
+    await expect(page.getByLabel('Deck title')).toBeVisible();
+    type O = Spot & {
+      shape?: string;
+      geom?: { preset?: string; adj?: unknown[] };
+      box: { rotation?: number };
+    };
+    const objects = () =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __ordo: { editor(): { draft: { sections: { slides: { objects: unknown[] }[] }[] } } };
+            }
+          ).__ordo.editor().draft.sections[0]!.slides[0]!.objects,
+      ) as Promise<O[]>;
+    await expect.poll(async () => (await objects()).length).toBeGreaterThan(3);
+    const arrow = async () => (await objects()).find((o) => o.shape === 'line')!.box;
+    const ends = async () => {
+      const b = await arrow();
+      const r = ((b.rotation ?? 0) * Math.PI) / 180;
+      const [cx, cy] = [b.x + b.w / 2, b.y + b.h / 2];
+      const [dx, dy] = [(Math.cos(r) * b.w) / 2, (Math.sin(r) * b.w) / 2];
+      return [
+        [cx - dx, cy - dy],
+        [cx + dx, cy + dy],
+      ] as const;
+    };
+    const pull = async (a: readonly [number, number], b: readonly [number, number]) => {
+      const [from, to] = [await canvasPoint(page, ...a), await canvasPoint(page, ...b)];
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 6 });
+      await page.mouse.up();
+    };
+    const [start, end] = await ends();
+    const mid = await canvasPoint(page, (start[0] + end[0]) / 2, (start[1] + end[1]) / 2);
+    await page.mouse.click(mid.x, mid.y);
+    // Its end to the middle of the box's left side, which it takes hold of; the start stays.
+    await pull(end, [9 * 144 + 9, 5.5 * 144 - 8]);
+    await expect
+      .poll(async () => {
+        const [, e] = await ends();
+        return Math.hypot(e[0] - 9 * 144, e[1] - 5.5 * 144);
+      })
+      .toBeLessThan(1);
+    const [s1] = await ends();
+    expect(Math.hypot(s1[0] - start[0], s1[1] - start[1])).toBeLessThan(1);
+    // The block arrow's shaft, by its own knob (at the top, a quarter in).
+    const block = (await objects()).find((o) => o.geom?.preset === 'downArrow')!;
+    const b = block.box;
+    const at = await canvasPoint(page, b.x + b.w / 2, b.y + b.h / 2);
+    await page.mouse.click(at.x, at.y);
+    const [hd] = canvasHandles(
+      block as never,
+      (await canvasPoint(page, 1000, 0)).x / 1000 - (await canvasPoint(page, 0, 0)).x / 1000,
+      false,
+    );
+    await pull([b.x + hd!.x, b.y + hd!.y], [b.x + hd!.x + 20, b.y + hd!.y]);
+    await expect
+      .poll(async () => (await objects()).find((o) => o.geom?.preset === 'downArrow')!.geom!.adj?.length)
+      .toBeGreaterThan(0);
   });
 });

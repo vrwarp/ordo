@@ -298,8 +298,11 @@ export function dragHandle(
   return p;
 }
 
-/** Handles are hidden when the box on screen is smaller than this on its shorter side (§3.2). */
-export const MIN_HANDLE_BOX_PX = 120;
+/**
+ * Handles are hidden when the box's shorter side on screen is smaller than this many times what a handle keeps clear of
+ * an anchor: there is no room between the anchors then (48 px with a mouse, 118 px under a finger).
+ */
+const MIN_BOX_REACHES = 3.2;
 
 /** A handle as the canvas shows it: at (x, y), which is (dx, dy) from where its adjust values put it. */
 export interface ShownHandle extends ShapeHandle {
@@ -316,8 +319,8 @@ export function anchorPoints(w: number, h: number): { x: number; y: number }[] {
 }
 
 /**
- * The handles shown on screen at `scale` (screen px per logical px): none when the box's shorter side is
- * under 120 px on screen. One whose hit area (`hitPx`) would overlap a resize anchor's (`anchorPx`, at the
+ * The handles shown on screen at `scale` (screen px per logical px): none when the box is too small
+ * on screen to hold one between its anchors. One whose hit area (`hitPx`) would overlap a resize anchor's (`anchorPx`, at the
  * corners and edge middles) is shown moved towards the box's middle until it is clear: hiding it, as 0.18 did,
  * lost it in the middle of a drag, with no way to take it back.
  */
@@ -332,9 +335,9 @@ export function shownHandles(
   const s = fin(scale, 0);
   const bw = Math.abs(fin(w)) * s;
   const bh = Math.abs(fin(h)) * s;
-  if (!(s > 0) || Math.min(bw, bh) < MIN_HANDLE_BOX_PX) return [];
-  const anchors = anchorPoints(bw, bh);
   const reach = (hitPx + anchorPx) / 2;
+  if (!(s > 0) || Math.min(bw, bh) < reach * MIN_BOX_REACHES) return [];
+  const anchors = anchorPoints(bw, bh);
   return handles.map((hd) => {
     const x = hd.x * s;
     const y = hd.y * s;

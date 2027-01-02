@@ -230,6 +230,17 @@ describe('a line by its two ends (lineCurve.ts)', () => {
             }
   });
 
+  it('a file’s line, of no height, is worked as any other', () => {
+    const n = newPresetShape('arrow', AT, INK);
+    const o = { ...n, box: { x: 542, y: 504, w: 644, h: 0, rotation: 27 } };
+    expect(hasOwnPoints(o)).toBe(true);
+    expect(lineHandles(o, 0.5, FINE, lineEnds(o), false).map((h) => h.kind)).toEqual(['tail', 'width']);
+    const next = ShapeObject.parse(moveLineEnd(o, 1, { x: 400, y: 0 }, 0.5));
+    expect(next.box).toMatchObject({ w: 400, h: 0, rotation: 27 });
+    for (const preset of ['line', 'straightConnector1'])
+      expect(lineEnds({ ...o, geom: { preset }, box: { ...o.box, w: 0, h: 300 } })).toHaveLength(2);
+  });
+
   it('a nearly level or upright line becomes so; a line of no length still draws', () => {
     const o = newPresetShape('arrow', AT, INK);
     expect(moveLineEnd(o, 1, { x: 1300, y: 13 }, 0.5).box).toMatchObject({ w: 1300, rotation: 0 });
