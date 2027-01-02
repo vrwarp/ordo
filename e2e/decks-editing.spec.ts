@@ -1204,6 +1204,9 @@ test('the picture picker sets the pictures of imported presentations aside, and 
     await expect(tile('Import – image2')).toHaveCount(0);
     await pick.getByRole('checkbox', { name: 'Slide images' }).check();
     await expect(tile('Import – image2')).toBeVisible();
+    // A long list scrolls. Firefox squashes `auto` rows to fit the list's height, and Chromium does not, so the rule
+    // itself is what can be checked here.
+    await expect(tile('Import – image2').locator('..')).toHaveCSS('grid-auto-rows', 'max-content');
   } finally {
     hub.kill();
   }
