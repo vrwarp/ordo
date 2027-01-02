@@ -579,6 +579,32 @@ test("the hub is away: every page of the editor says so, in a phone's words, wit
   }
 });
 
+test('text tools that cannot be loaded leave the page and its words alone', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { p, hub } = await opened(
+    browser,
+    portOf('phone-decks', 10 + phoneSlot()),
+    makeDeck,
+    async (page) => {
+      await page.route(/\/assets\/PhoneTextTools-/, (r) => r.abort());
+    },
+  );
+  try {
+    await part(p, 'Sunday').tap();
+    await words(p).fill('Kept through it all');
+    await tap(p, 'More text tools');
+    const sheet = p.getByRole('dialog', { name: 'Text' });
+    await expect(sheet.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await shot(p, 'no-text-tools');
+    await sheet.getByRole('button', { name: 'Close' }).tap();
+    await expect(words(p)).toHaveValue('Kept through it all');
+    await tap(p, 'OK');
+    await expect(waits(p)).toBeVisible();
+  } finally {
+    hub.kill();
+  }
+});
+
 test('a line that is tapped on the slide is the one that the field shows', async ({ browser }) => {
   test.setTimeout(120_000);
   const { p, hub } = await opened(browser, portOf('phone-decks', 12 + phoneSlot()), makeLines);

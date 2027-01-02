@@ -9,9 +9,7 @@ import {
 } from '@ordo/domain';
 import { drawTextEditingOverlay, hitTestText } from '@ordo/renderer/text/cursor.ts';
 import {
-  lazy,
   type MouseEvent,
-  Suspense,
   type TouchEvent,
   useEffect,
   useLayoutEffect,
@@ -20,8 +18,11 @@ import {
   useState,
 } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
+import { DialogHost } from '../../components/DialogHost.tsx';
 import { Icon } from '../../components/Icons.tsx';
+import { lazyPart } from '../../components/lazyPart.tsx';
 import { useKeyboardUp } from '../../components/viewport.ts';
+import { chunk } from '../../pages.ts';
 import { uploadMedia } from '../../services/upload.ts';
 import { toast } from '../../state/toasts.ts';
 import { goBack } from '../compact/trail.ts';
@@ -53,13 +54,13 @@ import { shiftSlide } from '../editor/slidePicks.ts';
 import { textFormat, textObjectStyle } from '../editor/textFormat.ts';
 import { useClosed } from '../editor/useDeckEditing.ts';
 
-const PhoneHistory = lazy(() => import('../editor/phone/PhoneHistory.tsx'));
-const TextTools = lazy(() =>
-  import('../editor/phone/PhoneTextTools.tsx').then((m) => ({ default: m.PhoneTextTools })),
+const HISTORY = chunk('../editor/phone/PhoneHistory.tsx', () =>
+  import('../editor/phone/PhoneHistory.tsx').then((m) => m.default),
 );
-const ColourTool = lazy(() =>
-  import('../editor/phone/PhoneTextTools.tsx').then((m) => ({ default: m.PhoneColour })),
-);
+const tools = () => import('../editor/phone/PhoneTextTools.tsx');
+const inSheet = { loading: <p className="muted">Loading…</p> };
+const TextTools = lazyPart('text-tools', tools, (m) => m.PhoneTextTools, inSheet);
+const ColourTool = lazyPart('text-colour', tools, (m) => m.PhoneColour, inSheet);
 
 const CARET_BLINK_MS = 530;
 
@@ -700,22 +701,20 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
               ? `For “${activeObj.text.slice(activeRange.start, activeRange.end).replace(/\s+/g, ' ').trim().slice(0, 40)}”`
               : 'For all of this text'}
           </p>
-          <Suspense fallback={<p className="muted">Loading…</p>}>
-            {textSheet === 'colour' ? (
-              <ColourTool f={activeFmt} onClose={closeTextSheet} />
-            ) : (
-              <TextTools
-                f={activeFmt}
-                o={activeObj}
-                range={activeRange}
-                slide={slide}
-                draft={p}
-                target={activeObj.id}
-                readOnly={off}
-                box={activeObj}
-              />
-            )}
-          </Suspense>
+          {textSheet === 'colour' ? (
+            <ColourTool f={activeFmt} onClose={closeTextSheet} />
+          ) : (
+            <TextTools
+              f={activeFmt}
+              o={activeObj}
+              range={activeRange}
+              slide={slide}
+              draft={p}
+              target={activeObj.id}
+              readOnly={off}
+              box={activeObj}
+            />
+          )}
         </Dialog>
       )}
       <DraftConfirmModal
@@ -726,9 +725,15 @@ export default function DeckLightEditor({ p }: { p: Presentation }) {
         onSave={finish}
         onLeave={() => goBack({ name: 'edit', id })}
       />
-      <Suspense>
-        {historyOpen && <PhoneHistory id={id} readOnly={off} onClose={() => setHistoryOpen(false)} />}
-      </Suspense>
+      {historyOpen && (
+        <DialogHost
+          chunk={HISTORY}
+          props={{ id, readOnly: off, onClose: () => setHistoryOpen(false) }}
+          name="history"
+          title="Version history"
+          loading={null}
+        />
+      )}
     </div>
   );
 }

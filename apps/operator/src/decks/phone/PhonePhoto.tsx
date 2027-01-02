@@ -1,6 +1,6 @@
 import type { ImageCrop, ImageObject, Media, Slide } from '@ordo/domain';
 import { fileUrl } from '@ordo/client';
-import { lazy, type PointerEvent, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type PointerEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/Icons.tsx';
 import { stillHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -13,11 +13,15 @@ import { updateObject } from '../../views/editor/ops.ts';
 import { coverCrop, normalizeCrop } from '../../views/editor/ops/pictures.ts';
 import { uploadFiles, UploadProgress } from '../../views/library/mediaShared.tsx';
 import { Steps } from '../../views/editor/phone/PhoneParts.tsx';
+import { dialog } from '../pages.tsx';
 import { type Part, panCrop, quarterTurn, shownPart, zoomCrop } from './phoneEdit.ts';
 import { awake, PHOTO_ACCEPT, photoToSend } from './photoFile.ts';
 
-const MediaPicker = lazy(() =>
-  import('../../views/editor/BackgroundPicker.tsx').then((m) => ({ default: m.MediaPickerDialog })),
+const MediaPicker = dialog(
+  'shared-media',
+  'Shared media',
+  () => import('../../views/editor/BackgroundPicker.tsx'),
+  (m) => m.MediaPickerDialog,
 );
 
 /** A photo of a slide: another one in its place, and how it lies in its frame. The frame itself is the slide's. */
@@ -109,18 +113,16 @@ export function PhonePhoto({
         )}
       </div>
       {shared && (
-        <Suspense>
-          <MediaPicker
-            title="Shared media"
-            kinds={['image']}
-            needsSize
-            onPick={(m) => {
-              setShared(false);
-              put(m);
-            }}
-            onClose={() => setShared(false)}
-          />
-        </Suspense>
+        <MediaPicker
+          title="Shared media"
+          kinds={['image']}
+          needsSize
+          onPick={(m) => {
+            setShared(false);
+            put(m);
+          }}
+          onClose={() => setShared(false)}
+        />
       )}
     </>
   );
