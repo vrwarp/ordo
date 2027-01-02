@@ -102,6 +102,13 @@
   background: none;
   font-size: 14px;
 }
+/* All seven in one row where there is room, else four and three. */
+@media (min-width: 1000px) {
+  .decks-starters {
+    grid-template-columns: repeat(7, minmax(0, 200px));
+    gap: 16px;
+  }
+}
 /* On a phone the four cards are narrower than the longest name. */
 .starter > span:last-child {
   max-width: 100%;
@@ -141,6 +148,81 @@
   font-weight: 600;
   text-decoration: none;
 }
+/* What is said of the connection where "Saved" is said, with its (?) (components/HubSaid.tsx). */
+.hub-said {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  outline: none;
+}
+.hub-said[data-hub-away] .hub-word,
+.decks-look .hub-said[data-hub-away] :is(.gs-saved, .ed-saved-pill) {
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hub-said .hub-word {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.decks-look .hub-said[data-hub-away] button.hub-why,
+.decks-look .editor > .ed-toolbar-touch .hub-said button.hub-why {
+  position: relative;
+  flex: none;
+  width: 20px;
+  /* A tablet's tools are all 44 px wide; this one is by its edges (below). */
+  min-width: 20px !important;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  border: 1px solid var(--fg2);
+  border-radius: 50%;
+  background: none;
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+@media (pointer: coarse) {
+  /* Drawn small, and 44 px to a finger. */
+  .decks-look .hub-why::after {
+    content: "";
+    position: absolute;
+    inset: -13px;
+  }
+}
+.ed-touch-said {
+  position: relative;
+}
+.ed-touch-said > .hub-said[data-hub-away] {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 12px);
+  left: 0;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--bg2);
+}
+/* It takes room that is there anyway, so nothing moves when it comes. */
+.decks-top .spacer {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 200px;
+}
+.hub-words h4 {
+  margin: 14px 0 2px;
+}
+.hub-words p {
+  margin: 0;
+}
+.hub-words .hub-tried {
+  min-height: 1.5em;
+  margin-top: 10px;
+}
+/* On a phone, over the editor (HubAway.tsx). */
 .hub-away {
   flex: none;
   padding: 8px 24px;
@@ -780,6 +862,9 @@
   .decks-top {
     flex-wrap: wrap;
     padding: 10px 16px;
+  }
+  .decks-top .spacer {
+    min-width: 0;
   }
   .decks-search {
     order: 9;
@@ -2096,6 +2181,17 @@ footer:has(> .look-note) {
 }
 .shared-notes {
   white-space: pre-wrap;
+}
+.shared-sound {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--fg2);
+  font-size: 14px;
+}
+.shared-sound svg {
+  flex: none;
+  margin-top: 2px;
 }
 /* The slide moves over for the comments instead of going under them. */
 @media (width >= 1000px) {

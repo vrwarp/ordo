@@ -11,6 +11,7 @@ import {
   installPairBar,
   installShowBar,
   installShowLinks,
+  promptForSound,
   showKeyAction,
   showWhere,
   tellOpener,
@@ -88,6 +89,14 @@ const host = new OutputHost({
   prepareAway: switches.prepareAway,
   forceMotion: switches.forceMotion,
   ...(pairId ? { pairId, onPairEnded: () => leavePair(true) } : {}),
+  ...(show !== undefined
+    ? {
+        onSoundBlocked: (blocked: boolean) => {
+          promptForSound(blocked);
+          tell(blocked ? 'soundBlocked' : 'soundHeard');
+        },
+      }
+    : {}),
 });
 
 declare global {
@@ -221,10 +230,11 @@ window.addEventListener('pointerdown', (e) => {
   void goFullscreen();
 });
 window.addEventListener('pointerup', (e) => {
+  if (e.pointerType !== 'mouse') host.onGesture();
   if (show === undefined || e.pointerType !== 'touch' || !touchStart || touchStart.id !== e.pointerId) return;
   const from = touchStart;
   touchStart = undefined;
-  if ((e.target as Element | null)?.closest?.('.show-bar')) return;
+  if ((e.target as Element | null)?.closest?.('.show-bar, .fs-prompt')) return;
   const dx = e.clientX - from.x;
   const dy = e.clientY - from.y;
   if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) {

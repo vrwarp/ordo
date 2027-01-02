@@ -28,6 +28,11 @@ export type LiveStore = {
   hubLostAt?: number;
   /** The hub refused this operator's session (review item 5): the outputs stay on the hub; sign in. */
   hubRefused?: 'unauthorized' | 'forbidden';
+  /**
+   * Decks, while the socket is down: the hub answers requests all the same, as on a network that lets no WebSocket through.
+   * Undefined: not known yet, or the socket is up.
+   */
+  hubAnswers?: boolean;
   pending: number;
   health: Record<string, OutputHealthEntry>;
   /**

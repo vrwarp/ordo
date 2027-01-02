@@ -553,6 +553,9 @@ cells in place of the shape fields).
   again; when the hub does not answer, the rest is left too. Each song's history has the version before. A
   running service keeps the versions it began with (ADR 0034). The offer lasts until it is answered or the page is
   closed.
+- The Background dialog has a row of colors at its top (`BackgroundColors`): the theme's and any other, for this slide or for all without
+  an image, by the same `setSlideColor` as the Slide panel's color; on a slide with an image or a countdown it takes its place
+  (`colorInPlace`). Not for a whole song.
 - The canvas-first top bar's Background (beside + Text, + Picture, + Video and Shapes) is the Slide panel's
   'Replace…' for this slide (`replaceBackgroundWith(slide, media, 'slide')`, one undo step, the picker asks
   for media with a known size): on a slide imported from PowerPoint its bottom background shapes go and its
@@ -734,9 +737,9 @@ cells in place of the shape fields).
   caret stays where it was. The field's range is put back as the key is handled (after an undo, a redo, a
   cut or a paste the editor made), never a frame later, so a click or keys that follow at once keep their
   own selection (`fieldSelection.ts`). The 'Paragraph' strip under the field styles the PowerPoint paragraphs the
-  selection touches: Align and Direction (Auto, Left to right, Right to left) as radio groups, List (bullets
+  selection or the caret touches, and every one when only the box is selected, whatever caret typing left (`paragraphRange`): Align and Direction (Auto, Left to right, Right to left) as radio groups, List (bullets
   • ● ■ ▪ ➢ ✓, numbers 1. (1) 1) a. i. with 'Start at'; a list started on paragraphs without an indent gets
-  a hanging one wide enough for its labels), Level and Indent − / + (each paragraph from its own value),
+  a hanging one wide enough for its labels, and "No bullets" takes that away again but not what else a paragraph was moved in by, `withoutBullets`), Level and Indent − / + (each paragraph from its own value),
   space before and after, and line spacing (as the box, a multiple of single, or exactly). Number fields
   apply as they are typed, coalesced into one undo step per field. Every control is a design-system
   button or field (44 px under a finger).
@@ -873,7 +876,7 @@ Every bar is built alike, so that one learned is all of them:
 _One registry of Insert entries (`views/editor/insertKinds.ts`) drives the desktop island, the coarse Insert panel
 and the Command Palette's Insert group (switch `INSERT_SURFACE_ON`, `editorTools.ts`; off is 0.14.0's island and
 flat Add menu, pinned by `test/insertSurfaceOff.test.ts`)._ Entries in order (`INSERT_KINDS`): `+ Text`, `+ Picture`,
-`+ Video`, `Shape`, `Line`, `Table`, `WordArt`, `Progress`, `Chart`, `Countdown`, `QR code`; an entry whose track's switch is off is
+`+ Video`, `Shape`, `Line`, `Table`, `WordArt`, `Progress`, `Chart`, `Countdown`, `QR code`, `Sound`; an entry whose track's switch is off is
 left out (`Line` and `Progress` with `SHAPE_TOOLS_ON`, `WordArt` with `WORDART_EDIT_ON`, `Chart` with
 `CHART_ON`), the others keep their order. On a laptop the
 island shows them as buttons (galleries with a caret) and folds them from the right into `More…` when the toolbar is
@@ -1158,6 +1161,14 @@ the picture bar; the context menu's Change shape and Flip use the same writes. T
 - **In a larger group** the pair is one member: a second click selects both, Escape goes from the words to the pair to the
   group, and the group scales the two as it scales the rest. Ungroup leaves each pair together; on a pair alone it parts it.
 
+### A slide's sound
+
+`Insert > Sound…` (in Booth too: both edit the same decks) is no object: it picks an audio file for `Slide.audio`, as one
+undo step, and then opens the Slide panel at its Sound section. A slide that has a sound goes straight there. The entry is
+the last one, so on Booth's toolbar, where a playlist has its own music, it folds into `More…` first. It is not there
+while a layout is open. In the slide list and the grid a slide with a sound has a speaker, which names the file, is
+crossed out when the sound is muted, and opens the same section.
+
 ### QR codes (ADR 0043)
 
 Insert, QR code asks for a link, or any words, up to 213 bytes, and says what it opens (`church.org/give` gets its
@@ -1307,11 +1318,22 @@ pane shrinks and the slide refits above it; its toggle collapses it to one line 
 to 60% of the column), both remembered per viewer (localStorage, private mode tolerated); a narrow window gets a
 bottom sheet. 0.16.0 (`PROGRESS_CHART_ONLY_ON`, owner 2026-12-19 evening, superseding the R3 "keep both entries"
 default): Progress is the chart only in Insert (the shape bar's entry is gone; bars already on slides are untouched);
-its tile asks Goal, Raised and Before numbers, and the chart's Raised label reads "$40,000 of $100,000" (the value in
+its tile asks for a Title (none unless one is typed), Goal, Raised and Before numbers, and the chart's Raised label reads "$40,000 of $100,000" (the value in
 a prefix-escaped `#,##0` format and the goal in the one category's text joined by the label separator ' of ', fields
 0.15.0 draws the same way), the Goal track is outlined, and over a picture or video the chart takes a shadow, drawn by
-the chart drawer while `PROGRESS_LOOK_ON` (keyed `chartShadow`). The Chart section of such a chart shows Prefix and
-Shadow.
+the chart drawer while `PROGRESS_LOOK_ON` (keyed `chartShadow`). The label stands on the raised bar from half the track on, before
+that beside it on the track, in the color that reads there and no larger than there is room for (`placedLabel`, again with every
+change of the data). The Chart section of such a chart shows Before numbers and Shadow; as another kind it keeps the prefix
+and the field for it.
+
+Where the names came out at the smallest size, cut or left out, the Chart section says so quietly (`namesTooSmall`) and what may help.
+
+**Colors (2027-01-01).** The Chart section lists the series, or the slices of a pie, each with a color to choose and "Automatic" to go back
+(`ops/chartColours.ts`). A chosen color is a fill after the chart's own (for a line also a line) whose `was` names the one it stands in for; an
+imported chart is as its file has it until then. Labels on it stay readable (`slicesRead`, `placedLabel`, `labelOn`). A series keeps its color in
+another kind; a slice's is its slice's and goes when the chart is no pie any more. When the theme changes, or a slide's background to
+another color, charts made in ordo take the colors a new one would get there, in the same step (`ops/chartTheme.ts`, `inColours`): chosen colors stay,
+and where the fills are not ones ordo gives (`madeFills`) only the words and lines change. Imported charts are left alone.
 
 _Charts made and edited in the editor (`ChartTools.tsx`, `ops/chart.ts`; switch `CHART_ON`, `@ordo/domain/charts.ts`,
 read as `EditorTools.charts`; off is 0.14.0: no Chart entry, and a chart shape shows the shape section)._ Chart is the
@@ -1333,7 +1355,13 @@ Legend and Data labels checkboxes, the title's words, Edit data. Every write goe
 history step (typing merges per cell). The chart is the stored `ShapeObject.chart` (no new field); its text is
 projection-sized (at least 32 pt, 64 px, P9: axes, legend and data labels 64 px, title 80 px, the progress
 value 96 px; review finding ux-7) in the theme's font, its colors the deck color
-rule's first and a fixed palette after it, its ink white or black by the slide's background. A chart keeps the
+rule's first and a fixed palette after it (light colors on a dark slide, deep ones on a light one), its ink white or black by the
+slide's background. A pie's labels have one color that reads on every slice; a color of the chart on which it would not is left
+out when a chart is made a pie (`sliceFills`, `slicesRead`). The names under columns and beside bars are as large as all of them
+fit: with each change of a chart's names, kind or size `ops/chartFit.ts` lays it out with one size after the other, from 64 px to
+24 px, and stores what it finds on the category axis (`text`, and `skip: 1`, none left out). A name too long even then ends in
+"…", and only with very many are some left out, by PowerPoint's rule. What a chart already has stays until it is edited, and an
+imported chart is never fitted. A chart keeps the
 neutral floating bar. Tested by `test/chartOps.test.ts`, `test/chartUi.test.ts`, `e2e/editor-chart.spec.ts` and
 `e2e/ipad/chart.spec.ts` (touch audit with the gallery, the grid and the section open).
 

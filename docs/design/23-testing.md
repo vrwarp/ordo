@@ -234,6 +234,9 @@ media a clip loaded into the cleared slot never shows in the live slide (its pos
 F8 and Shift+F8 pressed in the operator, onEnd 'advance', a slide sound over 3 shown slides of a 4-slide
 loop, music that does not restart when its loop wraps, a clip still transcoding at Go live and a clip
 whose processing failed (degraded notes, posters).
+On a machine without a GPU both windows stand still together for up to 3 s now and then (SwiftShader), and a look at a page waits for
+that. So the spec samples the live state from the GO and asks the windows beside it, takes an answer about a slide only while that
+slide is still live, and looks at the 6 s clip again at other places when its looks fell a round apart.
 
 `e2e/pptx-native.spec.ts` and `e2e/pptx-media.spec.ts` cover PowerPoint decks imported as editable
 slides (design/27 §14.12), each on a hub of its own with the bundled fonts (`ORDO_FONTS_DIR`). The decks

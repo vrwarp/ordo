@@ -35,6 +35,7 @@ const KEYS: Readonly<Record<string, string>> = {
   p: 'prev',
   Home: 'firstSlide',
   End: 'lastSlide',
+  F8: 'mediaPlayPause',
   w: 'toggleBlankText',
   b: 'toggleBlack',
   // A clicker's blank button.
@@ -100,6 +101,19 @@ export function tellOpener(action: string, more: { link?: string; key?: string }
       /* channel closed */
     }
   }
+}
+
+let soundPrompt: HTMLButtonElement | undefined;
+/** The browser plays no sound before a click in this window: said here, where the click helps. It is no Next. */
+export function promptForSound(blocked: boolean): void {
+  soundPrompt?.remove();
+  soundPrompt = undefined;
+  if (!blocked) return;
+  soundPrompt = document.createElement('button');
+  soundPrompt.type = 'button';
+  soundPrompt.className = 'fs-prompt sound-prompt';
+  soundPrompt.textContent = 'The browser blocked the sound. Click here to hear it.';
+  document.body.appendChild(soundPrompt);
 }
 
 /** Whether what Decks says to all windows of shows is for this one: `who` opened it, or nobody in particular (a PIN). */

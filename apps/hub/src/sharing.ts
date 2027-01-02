@@ -90,6 +90,8 @@ export type SharedDeck = {
   editable?: Record<string, string[]>;
   /** Of an edit link: the look (fonts and colours) of each slide whose words go into a new box, where the deck names one. */
   looks?: Record<string, DeckLook>;
+  /** The slides that have a sound, by id: that there is one, and nothing of which. */
+  sounds?: string[];
   /** Guest Decks is on (`settings.guests`): the page offers a copy of the deck in this browser. */
   guestDecks?: true;
 };
@@ -509,6 +511,13 @@ export class Sharing {
     return v;
   }
 
+  /** Whether a slide's own sound is heard when its deck is presented. */
+  private sounds({ audio }: Slide): boolean {
+    if (!audio || audio.muted) return false;
+    const m = this.lib.media.get(audio.mediaId);
+    return !!m && m.state !== 'failed';
+  }
+
   private build(l: DeckLink & { deck: string }, p: Presentation): View {
     const { slides, fonts, files } = cleanDeck(this.lib, p, { notes: l.notes });
     const wanted = new Set<string>(p.backgroundMediaId ? [p.backgroundMediaId] : []);
@@ -536,6 +545,11 @@ export class Sharing {
         const look = !ids.length && namedLook(p, s);
         if (look) looks[s.id] = look;
       }
+    const shown = new Set(slides.map((s) => s.id));
+    const sounds = p.sections
+      .flatMap((x) => x.slides)
+      .filter((s) => shown.has(s.id) && this.sounds(s))
+      .map((s) => s.id);
     const deck: SharedDeck = {
       title: p.title,
       can: l.can,
@@ -546,6 +560,7 @@ export class Sharing {
       pictures,
       fonts,
       ...(l.can === 'edit' ? { editable, looks } : {}),
+      ...(sounds.length ? { sounds } : {}),
       ...(this.lib.getSettings().guests?.enabled ? { guestDecks: true as const } : {}),
     };
     return { rev: p.rev, at: this.now(), deck, json: JSON.stringify(deck), files };

@@ -201,6 +201,14 @@ export class AudioEngine {
     this.pollId = this.deps.setInterval(() => void this.checkDevice(), DEVICE_POLL_MS);
   }
 
+  /** The window was clicked: a context the browser had suspended for want of one runs now. */
+  wake(): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state === 'running' || ctx.state === 'closed') return;
+    this.lastResumeAt = Number.NEGATIVE_INFINITY;
+    this.tryResume(ctx);
+  }
+
   /** `resume()` at most once a second and give up logging after a few failures (an invalid sink never runs). */
   private tryResume(ctx: SinkAudioContext): void {
     const now = this.deps.now();

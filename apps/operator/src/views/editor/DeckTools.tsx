@@ -17,12 +17,14 @@ import { bringFonts, joinSlides, type ReadSlides } from './fileSlides.ts';
 import { InsertPopover } from './InsertPopover.tsx';
 import { change, selectObject, selectSlide, useEditor } from './editorStore.ts';
 import { getSlide, updateSlide } from './ops.ts';
+import { readableSlide } from './ops/readableText.ts';
 import {
   addLayoutSlide,
   deckLayouts,
   hidesBackground,
   layoutGroupOf,
   type LayoutGroup,
+  type LayoutText,
   layoutGroups,
   layoutTile,
   nextLayout,
@@ -39,6 +41,17 @@ const SAMPLE = {
   body: 'First\nSecond\nThird',
   right: 'First\nSecond\nThird',
   caption: 'Caption',
+};
+const SAMPLES: Record<string, LayoutText> = {
+  quote: { body: 'The passage', caption: 'John 1:1' },
+  photoText: { title: 'Title', body: 'A few words beside the image' },
+  number: { title: '120', caption: 'What it stands for' },
+  steps: { title: 'Title', items: ['First', 'Second', 'Third'] },
+  timeline: {
+    title: 'Title',
+    when: ['1998', '2007', '2016', '2024'],
+    items: ['First', 'Second', 'Third', 'Fourth'],
+  },
 };
 
 export function SlidePic({
@@ -94,7 +107,7 @@ export function layOutSlide(id: string, group?: string): void {
   change(
     (q) =>
       updateSlide(q, at, (s) => {
-        const next = relayoutSlide(s, id, q, group);
+        const next = readableSlide(q, relayoutSlide(s, id, q, group));
         covered = hidesBackground(s, next, q.backgroundMediaId);
         return next;
       }),
@@ -146,12 +159,7 @@ export function LayoutTiles({ p, apply, onDone }: { p: Presentation; apply?: boo
     () =>
       deckLayouts(p, group).map((l) => ({
         ...l,
-        slide: layoutTile(
-          p,
-          l.id,
-          l.id === 'quote' ? { body: 'The passage', caption: 'John 1:1' } : SAMPLE,
-          group,
-        ),
+        slide: layoutTile(p, l.id, SAMPLES[l.id] ?? SAMPLE, group),
       })),
     [p, group],
   );

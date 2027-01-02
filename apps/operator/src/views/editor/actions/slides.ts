@@ -1,5 +1,5 @@
 /** Slides and the deck: find and replace, backgrounds, countdowns, similar boxes. */
-import type { Rgba } from '@ordo/domain';
+import type { Presentation, Rgba } from '@ordo/domain';
 import { change, selectObjects, selectSlide, useEditor } from '../editorStore.ts';
 import { useLibrary } from '../../../state/library.ts';
 import {
@@ -7,6 +7,7 @@ import {
   type BackgroundMedia,
   type BackgroundScope,
   clearSlideBackground,
+  colorInPlace,
   setBackgroundFrom,
   type FindOptions,
   findReplace,
@@ -25,6 +26,7 @@ import { tools018Of } from '../editorTools018.ts';
 import { showObjects, showPicture } from '../../../lib/pptxImport.ts';
 import { toast } from '../../../state/toasts.ts';
 import type { LockTools } from './locks.ts';
+import { readably } from '../ops/readableText.ts';
 import { openSlide } from './target.ts';
 
 // ---- F: the PowerPoint card ---------------------------------------------------------------------------
@@ -62,6 +64,13 @@ export function setSlideHidden(slideId: string, hidden: boolean): void {
   change((p) => hideSlide(p, slideId, hidden));
 }
 
+/** A change that puts a picture, video or countdown behind words: where they are then hard to read, it says so. */
+function picture(fn: (p: Presentation) => Presentation, tools: LockTools): void {
+  const was = useEditor.getState().draft;
+  change(readably(fn), { lockExempt: 'background', tools });
+  void import('./readable.ts').then((m) => m.offerReadable(was)).catch(() => undefined);
+}
+
 /** 'Replace background…' on a slide, on it alone or on every slide using the same picture. */
 export function replaceBackgroundWith(
   slideId: string,
@@ -69,7 +78,7 @@ export function replaceBackgroundWith(
   scope: BackgroundScope,
   tools: LockTools = tools018Of(),
 ): void {
-  change((p) => replaceBackground(p, slideId, media, scope), { lockExempt: 'background', tools });
+  picture((p) => replaceBackground(p, slideId, media, scope), tools);
 }
 
 /** The Background section's colour, on a slide or on every one without a picture (a drag in the picker is one undo step). */
@@ -79,11 +88,27 @@ export function colorSlideBackground(
   scope: BackgroundScope,
   tools: LockTools = tools018Of(),
 ): void {
-  change((p) => setSlideColor(p, slideId, color, scope), {
-    key: `bgcolor:${slideId}:${scope}`,
-    lockExempt: 'background',
-    tools,
-  });
+  change(
+    readably((p) => setSlideColor(p, slideId, color, scope)),
+    {
+      key: `bgcolor:${slideId}:${scope}`,
+      lockExempt: 'background',
+      tools,
+    },
+  );
+}
+
+/** A colour from the Background dialog: as the Background section's, and in place of a picture the slide has (one undo step). */
+export function colorBackgroundInstead(
+  slideId: string,
+  color: Rgba,
+  scope: BackgroundScope,
+  tools: LockTools = tools018Of(),
+): void {
+  change(
+    readably((p) => colorInPlace(p, slideId, color, scope)),
+    { key: `bgcolor:${slideId}:${scope}`, lockExempt: 'background', tools },
+  );
 }
 
 /** 'Same as before' or 'Same as next' for the slide's background: what it had of its own goes (one undo step). */
@@ -92,27 +117,33 @@ export function slideBackgroundFrom(
   from: 'before' | 'next',
   tools: LockTools = tools018Of(),
 ): void {
-  change((p) => setBackgroundFrom(p, slideId, from), { lockExempt: 'background', tools });
+  change(
+    readably((p) => setBackgroundFrom(p, slideId, from)),
+    { lockExempt: 'background', tools },
+  );
 }
 
 /** The slide's own background removed ('None', or 'Use the default' when the presentation has one). */
 export function removeSlideBackground(slideId: string, tools: LockTools = tools018Of()): void {
-  change((p) => clearSlideBackground(p, slideId), { lockExempt: 'background', tools });
+  change(
+    readably((p) => clearSlideBackground(p, slideId)),
+    { lockExempt: 'background', tools },
+  );
 }
 
 const mediaOf = (id: string) => useLibrary.getState().data.media.find((m) => m.id === id);
 
 /** A drawn countdown on the slide (design/38), in one undo step. */
 export function putCountdownOn(slideId: string, mediaId: string, tools: LockTools = tools018Of()): void {
-  change((p) => putCountdown(p, slideId, mediaId, (id) => !!mediaOf(id)?.countdown), {
-    lockExempt: 'background',
-    tools,
-  });
+  picture((p) => putCountdown(p, slideId, mediaId, (id) => !!mediaOf(id)?.countdown), tools);
 }
 
 /** The countdown off the slide again; the background from before it returns. */
 export function removeCountdownFrom(slideId: string, tools: LockTools = tools018Of()): void {
-  change((p) => removeCountdown(p, slideId, (id) => !!mediaOf(id)), { lockExempt: 'background', tools });
+  change(
+    readably((p) => removeCountdown(p, slideId, (id) => !!mediaOf(id))),
+    { lockExempt: 'background', tools },
+  );
 }
 
 /** The Presentation panel's 'Replace on all slides…': picture `old` (or no picture) replaced everywhere. */
@@ -121,7 +152,7 @@ export function replaceDeckBackground(
   media: BackgroundMedia,
   tools: LockTools = tools018Of(),
 ): void {
-  change((p) => replaceBackgroundOf(p, old, media), { lockExempt: 'background', tools });
+  picture((p) => replaceBackgroundOf(p, old, media), tools);
 }
 
 /** 'Apply to similar boxes'; how many boxes changed. */

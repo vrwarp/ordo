@@ -1,10 +1,11 @@
 import { fileUrl } from '@ordo/client';
 import type { Media, Presentation, Rgba, Slide } from '@ordo/domain';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { tileHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { toast } from '../../state/toasts.ts';
 import {
+  colorBackgroundInstead,
   colorSlideBackground,
   hasLockedBackground,
   replaceBackgroundWith,
@@ -16,6 +17,7 @@ import { ColorPill } from '../../components/ColorPicker.tsx';
 import { rgbaCssString } from '../../components/colorMath.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { Radios } from '../../components/Radios.tsx';
+import { lookColors, lookOf, themeColors } from './ops/deckLook.ts';
 import { pickCountdown, useSlideCountdown } from './countdownPick.ts';
 import { selectObject } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
@@ -24,6 +26,7 @@ import {
   type BackgroundFrom,
   type BackgroundScope,
   backgroundFrom,
+  colorThere,
   deckBackground,
   hasOwnBackgrounds,
   type SlideBackground,
@@ -202,6 +205,67 @@ export function BackgroundReplaceView(props: BackgroundReplaceViewProps) {
               : `All ${props.count} slides using it`}
           </label>
         </fieldset>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The colours at the top of the Background dialog: the theme's and any other, for this slide or for every slide without
+ * a picture, as the Background section of the side panel sets it. One of the theme's closes the dialog, as a picture does.
+ */
+export function BackgroundColors({
+  p,
+  slide,
+  onDone,
+}: {
+  p: Presentation;
+  slide: Slide;
+  onDone: () => void;
+}) {
+  const [scope, setScope] = useState<BackgroundScope>('slide');
+  const now = colorThere(p, slide);
+  const pictured = slideColor(p, slide) === undefined;
+  const swatches = useMemo(() => {
+    const theme = themeColors(p, slide);
+    return theme.length ? theme : lookColors(lookOf(p));
+  }, [p, slide]);
+  if (!now) return null;
+  const count = slidesUsingBackground(p, undefined).length + (pictured ? 1 : 0);
+  const set = (c: Rgba) => colorBackgroundInstead(slide.id, c, count > 1 ? scope : 'slide');
+  return (
+    <div className="bg-colors" role="group" aria-label="Background color" data-background-colors>
+      <span>Color</span>
+      <span className="bg-swatches">
+        {swatches.map(({ color, name }) => (
+          <button
+            key={name}
+            type="button"
+            className="bg-swatch"
+            aria-label={name ?? rgbaCssString(color)}
+            title={name}
+            aria-pressed={!pictured && rgbaCssString(color) === rgbaCssString(now)}
+            style={{ background: rgbaCssString(color) }}
+            onClick={() => {
+              set(color);
+              if (scope === 'all' && count > 1)
+                toast(`Background color set on ${plural(count, 'slide')}.`, 'ok');
+              onDone();
+            }}
+          />
+        ))}
+      </span>
+      <ColorPill value={now} alpha={false} ariaLabel="Another background color" onChange={set} />
+      {count > 1 && (
+        <Radios
+          label="Color for"
+          value={scope}
+          options={[
+            { value: 'slide', label: 'This slide' },
+            { value: 'all', label: `All ${count} slides without an image` },
+          ]}
+          onChange={setScope}
+        />
       )}
     </div>
   );

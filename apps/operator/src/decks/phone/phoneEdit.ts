@@ -2,6 +2,7 @@ import {
   cellTextObject,
   type ImageCrop,
   type ImageObject,
+  isLayoutPart,
   isPictureFrame,
   type Presentation,
   type Slide,
@@ -35,6 +36,7 @@ const covers = (o: SlideObject) =>
 export function partsOf(slide: Slide): Part[] {
   const out: (Part & { y: number; x: number })[] = [];
   for (const o of slide.objects) {
+    if (isLayoutPart(o)) continue;
     const at = { id: o.id, y: o.box.y, x: o.box.x, locked: !!o.locked || userLockOf(o) === 'all' };
     if (o.type === 'text')
       out.push({

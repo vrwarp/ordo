@@ -11,16 +11,16 @@ import { Dialog } from '../../../components/Dialog.tsx';
 import { toast } from '../../../state/toasts.ts';
 import { mayAdd, replaceBackgroundWith, fillPictureFrame, replacePictureWith } from '../actions.ts';
 import { MediaPickerDialog } from '../BackgroundPicker.tsx';
-import { addVideo, newVideo, replaceVideo } from '../mediaOps.ts';
+import { addVideo, newVideo, replaceVideo, setSlideSound } from '../mediaOps.ts';
 import { change, selectObject } from '../editorStore.ts';
-import { newImage, updateObject } from '../ops.ts';
+import { newImage, updateObject, updateSlide } from '../ops.ts';
 import {
   setSongBackground,
   setStandaloneSongBackground,
   songBackgroundTarget,
   type SongBackgroundTarget,
 } from '../ops/deckSongs.ts';
-import { CountdownNote } from '../BackgroundReplace.tsx';
+import { BackgroundColors, CountdownNote } from '../BackgroundReplace.tsx';
 import { insertBox, svgDeclared } from '../insertBox.ts';
 
 function songBackgroundPrompt(target: SongBackgroundTarget): string {
@@ -42,6 +42,7 @@ export function MediaPickers({
   imagePick,
   media,
   openCountdown,
+  openSound,
   p,
   readOnly,
   readOnlyNow,
@@ -51,8 +52,10 @@ export function MediaPickers({
   setImagePick,
   setReplacePicId,
   setReplaceVidId,
+  setSoundPick,
   setVideoPick,
   slide,
+  soundPick,
   videoPick,
 }: {
   add: (o: SlideObject) => void;
@@ -61,6 +64,7 @@ export function MediaPickers({
   imagePick: boolean;
   media: (id: string) => Media | undefined;
   openCountdown: () => void;
+  openSound: () => void;
   p: Presentation;
   readOnly: boolean;
   readOnlyNow: RefObject<boolean>;
@@ -70,8 +74,10 @@ export function MediaPickers({
   setImagePick: Dispatch<SetStateAction<boolean>>;
   setReplacePicId: Dispatch<SetStateAction<string | null>>;
   setReplaceVidId: Dispatch<SetStateAction<string | null>>;
+  setSoundPick: Dispatch<SetStateAction<boolean>>;
   setVideoPick: Dispatch<SetStateAction<boolean>>;
   slide: Slide | undefined;
+  soundPick: boolean;
   videoPick: boolean;
 }) {
   const [bgScope, setBgScope] = useState<{ slideId: string; scope: 'slide' | 'song' }>();
@@ -116,16 +122,20 @@ export function MediaPickers({
         <MediaPickerDialog
           title={wholeSong ? 'Background for the whole song' : 'Slide background'}
           note={
-            !wholeSong &&
-            countdown && (
-              <CountdownNote
-                slideId={slide.id}
-                inPicker
-                onOpen={() => {
-                  closeBgPick();
-                  openCountdown();
-                }}
-              />
+            !wholeSong && (
+              <>
+                {countdown && (
+                  <CountdownNote
+                    slideId={slide.id}
+                    inPicker
+                    onOpen={() => {
+                      closeBgPick();
+                      openCountdown();
+                    }}
+                  />
+                )}
+                <BackgroundColors p={p} slide={slide} onDone={closeBgPick} />
+              </>
             )
           }
           kinds={['image', 'video']}
@@ -184,6 +194,18 @@ export function MediaPickers({
                 'warn',
                 10000,
               );
+          }}
+        />
+      )}
+      {soundPick && slide && !readOnly && (
+        <MediaPickerDialog
+          title="Slide sound"
+          kinds={['audio']}
+          onClose={() => setSoundPick(false)}
+          onPick={(m) => {
+            setSoundPick(false);
+            change((q) => updateSlide(q, slide.id, (s) => setSlideSound(s, m)));
+            openSound();
           }}
         />
       )}

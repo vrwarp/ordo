@@ -8,12 +8,14 @@ import {
   dressing,
   EVERY_LAYOUT,
   type ImageObject,
+  isLayoutPart,
   isPictureFrame,
   layoutArt,
   newId,
   NUMBER_MARK,
   NUMBER_ROLE,
   type Presentation,
+  type Rgba,
   PROMPT_MAX,
   type ShapeObject,
   type Slide,
@@ -25,16 +27,20 @@ import {
 } from '@ordo/domain';
 import { type EditorTools018, tools018Of } from '../editorTools018.ts';
 import {
+  accentOf,
   backdrop,
+  DEFAULT_LOOK,
   deckThemeOf,
   isTitleBox,
   newSlideLook,
   plainBackdrop,
   withItsBackground,
 } from './deckLook.ts';
+import { readableSlide } from './readableText.ts';
 import { canAdd } from './slides.ts';
 import { editText } from './text.ts';
 import { userLockOf } from './userLock.ts';
+import { autoRole } from '../../../lib/autoInk.ts';
 
 type LockTools = Pick<EditorTools018, 'objectLock'>;
 
@@ -44,7 +50,19 @@ type LockTools = Pick<EditorTools018, 'objectLock'>;
  * look work on them. The slide remembers which layout it was made with (`Slide.layout`). A deck starts with these;
  * once its layouts are edited it keeps its own (`meta.layouts`, W13).
  */
-export type LayoutId = 'title' | 'points' | 'section' | 'quote' | 'picture' | 'columns' | 'blank';
+export type LayoutId =
+  | 'title'
+  | 'points'
+  | 'section'
+  | 'quote'
+  | 'picture'
+  | 'photoText'
+  | 'photo'
+  | 'columns'
+  | 'number'
+  | 'steps'
+  | 'timeline'
+  | 'blank';
 
 export const LAYOUTS: readonly { id: LayoutId; name: string }[] = [
   { id: 'title', name: 'Title' },
@@ -52,7 +70,12 @@ export const LAYOUTS: readonly { id: LayoutId; name: string }[] = [
   { id: 'section', name: 'Section' },
   { id: 'quote', name: 'Quote or scripture' },
   { id: 'picture', name: 'Image with caption' },
+  { id: 'photoText', name: 'Image with text' },
+  { id: 'photo', name: 'Full-screen image' },
   { id: 'columns', name: 'Two columns' },
+  { id: 'number', name: 'Big number' },
+  { id: 'steps', name: 'Steps' },
+  { id: 'timeline', name: 'Timeline' },
   { id: 'blank', name: 'Blank' },
 ];
 
@@ -62,6 +85,10 @@ export type LayoutText = {
   body?: string;
   right?: string;
   caption?: string;
+  /** The steps, or what happened at each point of a timeline. */
+  items?: readonly string[];
+  /** The dates of a timeline. */
+  when?: readonly string[];
 };
 
 const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h, rotation: 0 });
@@ -116,8 +143,40 @@ export const pictureFrame = (look: DeckLook, at: Box): ShapeObject => ({
   origin: { src: 'ordo', role: 'picture' },
 });
 
-/** A slide of layout `id` in `look`, with `words` where given. */
-export function layoutSlide(id: LayoutId, look: DeckLook, words: LayoutText = {}): Slide {
+const WHITE: Rgba = { r: 255, g: 255, b: 255, a: 1 };
+/** What is behind a full-screen picture: white words are read on it before the picture is there. */
+const BEHIND: Rgba = { r: 20, g: 22, b: 28, a: 1 };
+/** Dark from the slide's middle down: words at the bottom of a picture are read on it. */
+const SHADE: NonNullable<ShapeObject['gradient']> = {
+  kind: 'linear',
+  angle: 90,
+  stops: [0, 0.35, 0.62, 1].map((at, i) => ({
+    at,
+    color: { r: 0, g: 0, b: 0, a: [0, 0.42, 0.72, 0.86][i]! },
+  })),
+};
+const SOFT: TextStyle['shadow'] = { dx: 0, dy: 2, blur: 18, color: { r: 0, g: 0, b: 0, a: 0.6 } };
+
+/** A shape the layout draws (`isLayoutPart`), of its step or point `k`. */
+const part = (at: Box, fill: Rgba, k?: number, more: Partial<ShapeObject> = {}): ShapeObject => ({
+  id: newId(),
+  type: 'shape',
+  shape: 'rect',
+  box: at,
+  fill,
+  opacity: 1,
+  radius: 0,
+  ...more,
+  origin: { src: 'ordo', role: 'deco', ...(k ? { shapeId: k } : {}) },
+});
+
+/** A slide of layout `id` in `look`, with `words` where given; its numbers and lines in `accent`. */
+export function layoutSlide(
+  id: LayoutId,
+  look: DeckLook,
+  words: LayoutText = {},
+  accent: Rgba = accentOf(look),
+): Slide {
   const objects: Slide['objects'] = [backdrop(look.background)];
   const t = (ph: string, b: Box, w: string, s: Partial<TextStyle>, para?: TextPara) =>
     objects.push(text(look, ph, b, w, s, para));
@@ -163,6 +222,81 @@ export function layoutSlide(id: LayoutId, look: DeckLook, words: LayoutText = {}
       t('title', box(110, 80, 1700, 170), words.title ?? '', { fontSizePx: 88, valign: 'middle' });
       t('body:left', box(110, 280, 830, 720), words.body ?? '', { fontSizePx: 54 }, BULLET);
       t('body:right', box(980, 280, 830, 720), words.right ?? '', { fontSizePx: 54 }, BULLET);
+      break;
+    case 'photoText':
+      objects.push({ ...pictureFrame(look, box(1010, 0, 910, 1080)), radius: 0 });
+      t('title', box(110, 110, 810, 340), words.title ?? '', { fontSizePx: 88, valign: 'bottom' });
+      t('body:text', box(110, 500, 810, 450), words.body ?? '', { fontSizePx: 54, lineHeight: 1.3 });
+      break;
+    case 'photo':
+      objects[0] = backdrop(BEHIND);
+      objects.push(
+        { ...pictureFrame({ ...look, body: WHITE }, box(0, 0, 1920, 1080)), radius: 0 },
+        part(box(0, 400, 1920, 680), { r: 0, g: 0, b: 0, a: 0.6 }, undefined, { gradient: SHADE }),
+      );
+      t('title', box(110, 660, 1700, 230), words.title ?? '', {
+        fontSizePx: 116,
+        valign: 'bottom',
+        color: WHITE,
+        shadow: SOFT,
+      });
+      t('subTitle', box(110, 890, 1700, 110), words.subtitle ?? '', {
+        fontSizePx: 52,
+        color: WHITE,
+        shadow: SOFT,
+      });
+      break;
+    case 'number':
+      objects.push(part(box(150, 690, 180, 10), accent));
+      t('title:number', box(140, 150, 1640, 510), words.title ?? '', {
+        fontSizePx: 400,
+        valign: 'bottom',
+        lineHeight: 1,
+        color: accent,
+      });
+      t('body:caption', box(140, 730, 1640, 230), words.caption ?? '', { fontSizePx: 68 });
+      break;
+    case 'steps':
+      t('title', box(110, 80, 1700, 170), words.title ?? '', { fontSizePx: 88, valign: 'middle' });
+      for (const k of [1, 2, 3]) {
+        const x = 110 + (k - 1) * 580;
+        const { origin: _o, ...n } = text(look, 'title', box(x, 320, 540, 230), `${k}`, {
+          fontSizePx: 200,
+          valign: 'bottom',
+          lineHeight: 1,
+          color: accent,
+        });
+        objects.push(
+          { ...n, origin: { src: 'ordo', role: 'deco', shapeId: k } },
+          part(box(x + 10, 570, 520, 6), accent, k),
+        );
+        t(`body:step${k}`, box(x, 610, 540, 380), words.items?.[k - 1] ?? '', {
+          fontSizePx: 60,
+          lineHeight: 1.25,
+        });
+      }
+      break;
+    case 'timeline':
+      t('title', box(110, 80, 1700, 170), words.title ?? '', { fontSizePx: 88, valign: 'middle' });
+      for (const k of [1, 2, 3, 4]) {
+        const x = 110 + (k - 1) * 435;
+        // To the next point; the last goes on to the edge.
+        objects.push(
+          part(box(x + 10, 557, k < 4 ? 435 : 1920 - x - 10, 6), { ...look.body, a: 0.35 }, k),
+          part(box(x + 10, 540, 40, 40), accent, k, { shape: 'ellipse' }),
+        );
+        t(`body:when${k}`, box(x, 390, 395, 130), words.when?.[k - 1] ?? '', {
+          fontFamily: look.titleFont,
+          fontWeight: 700,
+          fontSizePx: 68,
+          valign: 'bottom',
+          color: accent,
+        });
+        t(`body:what${k}`, box(x, 612, 395, 370), words.items?.[k - 1] ?? '', {
+          fontSizePx: 52,
+          lineHeight: 1.25,
+        });
+      }
       break;
     case 'blank':
       break;
@@ -265,13 +399,14 @@ export function nextLayout(p: Presentation, s: Slide | undefined): string {
   return best;
 }
 
-const WORDS: Record<string, keyof LayoutText> = {
+const WORDS: Record<string, Exclude<keyof LayoutText, 'items' | 'when'>> = {
   title: 'title',
   subTitle: 'subtitle',
   body: 'body',
   'body:quote': 'body',
   'body:left': 'body',
   'body:right': 'right',
+  'body:text': 'body',
   'body:ref': 'caption',
   'body:caption': 'caption',
 };
@@ -284,6 +419,11 @@ function wordsFor(objects: readonly SlideObject[], words: LayoutText): Map<Slide
   const bodies = (['body', 'right'] as const).filter((k) => !named.has(k));
   for (const o of objects) {
     if (o.type !== 'text' || !o.origin?.ph) continue;
+    const at = /^body:(step|what|when)(\d)$/.exec(o.origin.ph);
+    if (at && o.origin.src === 'ordo') {
+      out.set(o, (at[1] === 'when' ? words.when : words.items)?.[Number(at[2]) - 1] ?? '');
+      continue;
+    }
     const kind = boxKind(o);
     const of = WORDS[o.origin.ph] ?? (kind === 'body' ? bodies.shift() : kind === 'other' ? undefined : kind);
     out.set(o, (of && words[of]) ?? '');
@@ -315,7 +455,9 @@ function ownOf(l: DeckLayout): SlideObject[] {
   const { objects } = l.slide;
   if (!l.theme) {
     const under = backgroundOf(l.slide);
-    return objects.filter((o) => !!o.origin?.ph || o.origin?.role === 'picture' || under.includes(o));
+    return objects.filter(
+      (o) => !!o.origin?.ph || o.origin?.role === 'picture' || isLayoutPart(o) || under.includes(o),
+    );
   }
   // Also a full-slide shape at the very bottom, which `layoutArt` leaves out as a background.
   const art = new Set(layoutArt(l.slide));
@@ -332,11 +474,13 @@ const lookIn = (p: Presentation, group: string | undefined) => {
 export function slideOf(p: Presentation, id: string, words: LayoutText = {}, group?: string): Slide {
   const own = p.meta.layouts?.find((l) => l.id === id);
   const theme = themed(p, own?.theme) ?? themed(p, group);
-  if (!own)
+  if (!own) {
+    const look = lookIn(p, theme);
     return {
-      ...layoutSlide(readyMade(id) ?? 'blank', lookIn(p, theme), words),
+      ...layoutSlide(readyMade(id) ?? 'blank', look, words, accentOf(look, p)),
       ...(theme ? { theme } : {}),
     };
+  }
   const from = own.slide;
   const given = wordsFor(from.objects, words);
   return {
@@ -373,6 +517,11 @@ const PROMPT: Record<BoxKind, string> = {
   other: 'Add words',
 };
 
+const PROMPT_OF: Record<string, string> = {
+  'title:number': '100',
+  ...Object.fromEntries([1, 2, 3, 4].map((k) => [`body:when${k}`, 'Date'])),
+};
+
 /** The mark of a picture place: a small landscape in the middle of its box. */
 function pictureMark(b: Box): ShapeObject[] {
   const h = Math.min(170, b.w * 0.4, b.h * 0.45);
@@ -397,16 +546,24 @@ function pictureMark(b: Box): ShapeObject[] {
   ];
 }
 
+/** A picture place as a tile shows it. */
+function markedFrame(o: ShapeObject): ShapeObject[] {
+  const { gradient: _g, stroke: _s, ...rest } = o;
+  return [{ ...rest, fill: { r: 128, g: 134, b: 145, a: 0.75 }, opacity: 1 }, ...pictureMark(o.box)];
+}
+/** The objects of a tile, named by their place in the list, so the same layout is the same picture each time. */
+const asTile = (s: Slide, objects: SlideObject[]): Slide => ({
+  ...s,
+  id: 'tile',
+  objects: objects.map((o, i) => ({ ...o, id: `tile:${i}` })),
+});
+
 /**
- * `s` with its empty places made visible, for a small picture of a layout: never for a slide on a screen. Its ids are
- * places in the list, so the same layout is the same picture each time.
+ * `s` with its empty places made visible, for a small picture of a layout: never for a slide on a screen.
  */
 export function withPrompts(s: Slide): Slide {
   const objects = s.objects.flatMap((o): SlideObject[] => {
-    if (isPictureFrame(o)) {
-      const { gradient: _g, stroke: _s, ...rest } = o;
-      return [{ ...rest, fill: { r: 128, g: 134, b: 145, a: 0.75 }, opacity: 1 }, ...pictureMark(o.box)];
-    }
+    if (isPictureFrame(o)) return markedFrame(o);
     if (o.type !== 'text' || !o.origin?.ph) return [o];
     const edge: ShapeObject = {
       id: newId(),
@@ -423,7 +580,7 @@ export function withPrompts(s: Slide): Slide {
       edge,
       {
         ...o,
-        text: o.prompt ?? PROMPT[boxKind(o)],
+        text: o.prompt ?? PROMPT_OF[o.origin.ph] ?? PROMPT[boxKind(o)],
         style: {
           ...style,
           // Large enough to read on a tile; a small box shrinks it again.
@@ -434,20 +591,23 @@ export function withPrompts(s: Slide): Slide {
       },
     ];
   });
-  return { ...s, id: 'tile', objects: objects.map((o, i) => ({ ...o, id: `tile:${i}` })) };
+  return asTile(s, objects);
 }
 
 /** `slideOf` as it is shown, with the layout's logo and number: for a tile. */
 export function layoutTile(p: Presentation, id: string, words?: LayoutText, group?: string): Slide {
   if (!fromFile(p)) {
     const s = dressedSlide(p, slideOf(p, id, words));
-    // What a layout asks for says more than sample words, and a box of its own has none.
-    return {
-      ...s,
-      objects: s.objects.map((o) =>
-        o.type === 'text' && o.origin?.ph && (o.prompt || !o.text) ? { ...o, text: o.prompt ?? 'Words' } : o,
-      ),
-    };
+    return asTile(
+      s,
+      s.objects.flatMap((o): SlideObject[] => {
+        if (isPictureFrame(o)) return markedFrame(o);
+        // What a layout asks for says more than sample words, and a box of its own has none.
+        if (o.type === 'text' && o.origin?.ph && (o.prompt || !o.text))
+          return [{ ...o, text: o.prompt ?? 'Words' }];
+        return [o];
+      }),
+    );
   }
   return withPrompts(dressedSlide(p, slideOf(p, id, {}, group)));
 }
@@ -472,7 +632,8 @@ export function withLayouts(p: Presentation, open?: Slide): Presentation {
     name: 'Every slide',
     slide: { id: newId(), objects: [backdrop(look.background)] },
   };
-  const ready = () => LAYOUTS.map((l) => ({ id: l.id, name: l.name, slide: layoutSlide(l.id, look) }));
+  const ready = () =>
+    LAYOUTS.map((l) => ({ id: l.id, name: l.name, slide: layoutSlide(l.id, look, {}, accentOf(look, p)) }));
   if (has?.length) {
     const basic = p.sections.some((sec) => sec.slides.some((s) => onBasic(p, s)));
     const add = basic && !has.some((l) => isBasic(p, l)) ? ready() : [];
@@ -755,6 +916,9 @@ function followBackground(own: Slide, was: Slide, now: Slide): Slide {
   return { ...own, objects: [{ ...back, fill: to.fill }, ...own.objects.slice(1)] };
 }
 
+const drawnIn = (o: SlideObject): Rgba | undefined =>
+  o.type === 'text' ? o.style.color : o.type === 'shape' ? o.fill : undefined;
+
 /**
  * `s` with what changed between two versions of its layout, wherever it still had the earlier value. A user-locked
  * placeholder or picture place (follow-up 0.17.0, OBJECT_LOCK_ON) is skipped, as a `locked` one is: it stays as it
@@ -770,6 +934,20 @@ function follow(own: Slide, was: Slide, now: Slide, tools: LockTools): Slide {
       if (!b || equal(b.box, o.box)) return o;
       changed = true;
       return { ...o, box: b.box };
+    }
+    if (isLayoutPart(o) && !o.locked && !userLockOf(o, tools)) {
+      const a = was.objects.find((x) => isLayoutPart(x) && lookKey(x) === lookKey(o));
+      const b = a && now.objects.find((x) => x.id === a.id);
+      if (!b || a === b) return o;
+      let to = { ...b, id: o.id } as SlideObject;
+      if ([a, b].some((x) => autoRole(drawnIn(x)))) {
+        if (to.type === 'text' && o.type === 'text')
+          to = { ...to, style: { ...to.style, color: o.style.color } };
+        else if (to.type === 'shape' && o.type === 'shape' && o.fill) to = { ...to, fill: o.fill };
+      }
+      if (lookKey(to) === lookKey(o)) return o;
+      changed = true;
+      return to;
     }
     const ph = o.origin?.ph;
     if (o.type !== 'text' || o.locked || !ph || o.origin?.src !== 'ordo' || userLockOf(o, tools)) return o;
@@ -789,6 +967,8 @@ function follow(own: Slide, was: Slide, now: Slide, tools: LockTools): Slide {
     }
     for (const k of new Set([...Object.keys(a.style), ...Object.keys(b.style)]) as Set<keyof TextStyle>) {
       if (k === 'fitScale' || equal(a.style[k], b.style[k]) || !equal(o.style[k], a.style[k])) continue;
+      // What the layout's words took to be read on its background is not for a slide on one of its own (`painted`).
+      if (k === 'color' && (autoRole(a.style.color) || autoRole(b.style.color))) continue;
       (next.style as Record<string, unknown>)[k] = b.style[k];
       any = true;
     }
@@ -809,6 +989,20 @@ function follow(own: Slide, was: Slide, now: Slide, tools: LockTools): Slide {
     return next;
   });
   return changed ? { ...s, objects } : s;
+}
+
+/**
+ * `now`, its words in the deck's own colours readable where its background is another than that of `was`: it followed its
+ * layout's. What a user lock holds stays, as it does for all that follows.
+ */
+function painted(p: Presentation, was: Slide, now: Slide, tools: LockTools): Slide {
+  if (now === was || sameBackground(was, now)) return now;
+  const s = readableSlide(p, now, tools);
+  if (s === now) return now;
+  return {
+    ...s,
+    objects: s.objects.map((o, i) => (userLockOf(now.objects[i]!, tools) ? now.objects[i]! : o)),
+  };
 }
 
 /** The background of "Every slide" before and after an edit of it; undefined when it is as it was. */
@@ -836,7 +1030,7 @@ export function followLayouts(
     const was = prev.meta.layouts!.find((x) => x.id === l.id);
     const named = was && was.slide !== l.slide ? withOwnNames(was.slide, l.slide) : l.slide;
     const follows = !!back && l.id !== EVERY_LAYOUT && !l.plain;
-    const slide = follows ? followBackground(named, ...back) : named;
+    const slide = follows ? painted(next, named, followBackground(named, ...back), tools) : named;
     return slide === l.slide ? l : { ...l, slide };
   });
   const edited = new Map<string, [Slide, Slide]>();
@@ -855,8 +1049,8 @@ export function followLayouts(
     sections: next.sections.map((sec) => {
       const slides = sec.slides.map((s) => {
         const e = s.layout ? edited.get(s.layout) : undefined;
-        if (e) return follow(s, e[0], e[1], tools);
-        return back && loose(s) ? followBackground(s, ...back) : s;
+        const to = e ? follow(s, e[0], e[1], tools) : back && loose(s) ? followBackground(s, ...back) : s;
+        return painted(next, s, to, tools);
       });
       return slides.some((s, i) => s !== sec.slides[i]) ? { ...sec, slides } : sec;
     }),
@@ -908,8 +1102,9 @@ const placeholder = (o: SlideObject): o is TextObject =>
 
 /**
  * Slide `s` in layout `id` ("Layout"): the words of its placeholder boxes go to the new layout's boxes, titles to
- * titles and the rest in order; a second column joins the first where there is one body left. Whatever has no box to
- * go to stays where it was, and so does everything that is not a placeholder. Nothing with words is dropped.
+ * titles and the rest in order; a second column joins the first where there is one body left, and a list is shared out
+ * over steps or points. A picture goes from one picture place to another. What the old layout drew goes. Whatever has no
+ * box to go to stays where it was, and so does everything that is not a placeholder. Nothing with words is dropped.
  *
  * Follow-up 0.17.0 (OBJECT_LOCK_ON; owner decision "locks vs main's slide layouts"): the layout applies and skips the
  * user-locked objects, as it skips `locked` placeholders: they stay exactly where and as they are (a locked picture
@@ -927,37 +1122,77 @@ export function relayoutSlide(
   const own = plainBackdrop(s);
   const held = (o: Slide['objects'][number]) => o !== own && !!userLockOf(o, tools);
   const movable = (o: SlideObject): o is TextObject => placeholder(o) && !held(o);
-  const pool = s.objects.filter(movable).filter((o) => o.text.trim());
-  const kept = s.objects.filter((o) => o !== own && !movable(o) && (!isPictureFrame(o) || held(o)));
   const to = slideOf(p, id);
   const toBack = plainBackdrop(to);
   const made = to.objects.filter((o) => o !== toBack);
+  const old = slideOf(p, s.layout ?? id);
+  const slots = made.filter(
+    (o): o is TextObject => o.type === 'text' && /^body:(step|what)\d$/.test(phOf(o)),
+  );
+  const words = s.objects.filter(movable).filter((o) => o.text.trim());
+  const pool = made.some((o) => /^body:when/.test(phOf(o))) ? words : datesIn(words);
+
+  // A picture in a picture place, of this layout or of one it had before.
+  const places = [old, ...READY_PLACES()].flatMap((x) => x.objects.filter(isPictureFrame));
+  const pictures = s.objects.filter(
+    (o): o is ImageObject =>
+      o.type === 'image' && !o.locked && !held(o) && places.some((f) => equal(f.box, o.box)),
+  );
+  const moved = new Map<SlideObject, ImageObject>();
+  for (const f of made.filter(isPictureFrame)) {
+    const x = pictures.shift();
+    if (x) moved.set(f, x);
+  }
+  const gone = new Set<SlideObject>(moved.values());
+  const kept = s.objects.filter(
+    (o) =>
+      o !== own &&
+      !movable(o) &&
+      !gone.has(o) &&
+      (!(isPictureFrame(o) || (isLayoutPart(o) && !o.locked)) || held(o)),
+  );
   // A background the slide took from its layout is changed with it; one chosen for the slide stays.
-  const was = plainBackdrop(slideOf(p, s.layout ?? id));
+  const was = plainBackdrop(old);
   const back = own && toBack && was && equal(own.fill, was.fill) ? { ...own, fill: toBack.fill } : own;
-  // A box with the same name first, so that words stay in theirs where another one is empty.
+  // Words still over a full-screen picture keep the look they are read by there.
+  const over = kept.some((o) => o.type === 'image' && o.box.w >= 1918 && o.box.h >= 1078);
+  const had = (x: TextObject) =>
+    over
+      ? undefined
+      : old.objects.find((o): o is TextObject => o.type === 'text' && !!phOf(o) && phOf(o) === phOf(x));
+
   const goes = new Map<SlideObject, TextObject>();
-  const alike: ((a: TextObject, b: SlideObject) => boolean)[] = [
-    (a, b) => a.origin?.ph === b.origin?.ph,
-    (a, b) => isTitleBox(a) === isTitleBox(b),
-  ];
-  for (const like of alike)
-    for (const o of made) {
-      if (o.type !== 'text' || goes.has(o)) continue;
-      const at = pool.findIndex((x) => like(x, o));
-      if (at >= 0) goes.set(o, pool.splice(at, 1)[0]!);
+  const take = (o: SlideObject, like: (x: TextObject) => boolean) => {
+    const at = goes.has(o) ? -1 : pool.findIndex(like);
+    if (at >= 0) goes.set(o, pool.splice(at, 1)[0]!);
+  };
+  const texts = made.filter((o): o is TextObject => o.type === 'text' && !!phOf(o));
+  for (const o of texts) take(o, (x) => phOf(x) === phOf(o));
+  if (slots.length) {
+    const list = pool.filter((x) => !isTitleBox(x));
+    const empty = slots.filter((o) => !goes.has(o));
+    const lines = list.length === 1 && empty.length > 1 ? linesOf(list[0]!) : [];
+    if (lines.length > 1) {
+      pool.splice(pool.indexOf(list[0]!), 1);
+      pool.push(...lines);
     }
+    for (const o of empty) take(o, (x) => !isTitleBox(x));
+    for (const o of texts) take(o, (x) => isTitleBox(x) && isTitleBox(o));
+  } else for (const o of texts) take(o, (x) => isTitleBox(x) === isTitleBox(o));
+
   let lastBody = -1;
-  const boxes = made.map((o, i) => {
-    if (o.type !== 'text') return o;
+  const boxes = made.map((o, i): SlideObject => {
+    const image = moved.get(o);
+    if (image && isPictureFrame(o)) return pictureInto(image, o);
+    if (o.type !== 'text' || !phOf(o)) return o;
     if (!isTitleBox(o)) lastBody = i;
-    const was = goes.get(o);
-    return was ? into(was, o) : o;
+    const x = goes.get(o);
+    return x ? into(x, o, had(x)) : o;
   });
   const rest = pool.filter((o) => {
     const last = boxes[lastBody];
     if (isTitleBox(o) || last?.type !== 'text') return true;
-    boxes[lastBody] = last.text ? joined(last, o) : into(o, last);
+    boxes[lastBody] = last.text ? joined(last, o) : into(o, last, had(o));
     return false;
   });
   const objects = [...(back ? [back] : []), ...kept, ...rest, ...boxes];
@@ -989,6 +1224,56 @@ function pinned(was: readonly SlideObject[], out: SlideObject[], tools: LockTool
   return buckets.flatMap((b, i) => {
     const pin = i < pins.length ? byId.get(pins[i]!) : undefined;
     return pin ? [...b, pin] : b;
+  });
+}
+
+const phOf = (o: SlideObject): string => o.origin?.ph ?? '';
+
+let ready: Slide[] | undefined;
+/** The ready-made layouts with a picture place. */
+function READY_PLACES(): Slide[] {
+  ready ??= LAYOUTS.map((l) => layoutSlide(l.id, DEFAULT_LOOK)).filter((x) => x.objects.some(isPictureFrame));
+  return ready;
+}
+
+/** Part `[from, to)` of the words of `o`, which starts and ends at a line's edge, as a box of its own. */
+function cut(o: TextObject, from: number, to: number): TextObject {
+  const { paras, runs, ...rest } = o;
+  const before = o.text.slice(0, from).split('\n').length - 1;
+  const text = o.text.slice(from, to);
+  const mine = runs?.flatMap((r) => {
+    const [start, end] = [Math.max(r.start, from) - from, Math.min(r.end, to) - from];
+    return start < end ? [{ ...r, start, end }] : [];
+  });
+  return {
+    ...rest,
+    id: from ? newId() : o.id,
+    text,
+    ...(paras ? { paras: paras.slice(before, before + text.split('\n').length) } : {}),
+    ...(mine?.length ? { runs: mine } : {}),
+  };
+}
+
+/** The lines of `o` with words, each a box of its own. */
+function linesOf(o: TextObject): TextObject[] {
+  let at = 0;
+  return o.text.split('\n').flatMap((line) => {
+    const from = at;
+    at += line.length + 1;
+    return line.trim() ? [cut(o, from, from + line.length)] : [];
+  });
+}
+
+/** A timeline's boxes for a layout without dates: each date before what happened then, "1998: We moved here". */
+function datesIn(words: readonly TextObject[]): TextObject[] {
+  return words.flatMap((o) => {
+    const at = /^body:(when|what)(\d)$/.exec(phOf(o));
+    if (!at) return [o];
+    const other = words.find((x) => phOf(x) === `body:${at[1] === 'when' ? 'what' : 'when'}${at[2]}`);
+    if (at[1] === 'when') return other ? [] : [o];
+    if (!other) return [o];
+    const whole = joined({ ...other, style: o.style }, o, null, ': ');
+    return [{ ...whole, id: o.id, ...(o.origin ? { origin: o.origin } : {}) }];
   });
 }
 
@@ -1186,32 +1471,51 @@ function relayoutOfFile(s: Slide, id: string, p: Presentation, group: string, to
   return inherited ? onBackgroundOf(out, to) : out;
 }
 
+/** What a box takes of another layout with its words, where it still has what its own (`old`) gave it. */
+const GIVEN = [
+  'fontFamily',
+  'fontWeight',
+  'fontStyle',
+  'color',
+  'shadow',
+  'lineHeight',
+] as const satisfies readonly (keyof TextStyle)[];
+
 /** The words of `was`, with their styling, in the place and size of the layout's box `o`. */
-function into(was: TextObject, o: TextObject): TextObject {
+function into(was: TextObject, o: TextObject, old?: TextObject): TextObject {
   const { paras: _p, ...rest } = asking(was, o.prompt);
   const lines = was.text.split('\n');
   const { fontSizePx, align, valign, autofit } = o.style;
+  const style: Record<string, unknown> = { ...was.style, fontSizePx, align, valign, autofit };
+  if (old)
+    for (const k of GIVEN)
+      if (equal(was.style[k], old.style[k])) {
+        if (o.style[k] === undefined) delete style[k];
+        else style[k] = o.style[k];
+      }
   return {
     ...rest,
     box: o.box,
-    style: { ...was.style, fontSizePx, align, valign, autofit },
+    style: style as TextStyle,
     ...(o.paras ? { paras: was.paras ?? lines.map(() => BULLET) } : {}),
     ...(o.origin ? { origin: o.origin } : {}),
   };
 }
 
 /** `none`: what a paragraph with no style of its own is. */
-function joined(a: TextObject, b: TextObject, none: TextPara | null = BULLET): TextObject {
-  const from = a.text.length + 1;
+function joined(a: TextObject, b: TextObject, none: TextPara | null = BULLET, by = '\n'): TextObject {
+  const from = a.text.length + by.length;
   const lines = (o: TextObject) => o.text.split('\n');
   return {
     ...a,
-    text: `${a.text}\n${b.text}`,
+    text: `${a.text}${by}${b.text}`,
     ...(a.paras || (b.paras && !none)
       ? {
           paras: [
             ...lines(a).map((_, i) => a.paras?.[i] ?? none),
-            ...lines(b).map((_, i) => b.paras?.[i] ?? none),
+            ...lines(b)
+              .map((_, i) => b.paras?.[i] ?? none)
+              .slice(by === '\n' ? 0 : 1),
           ],
         }
       : {}),

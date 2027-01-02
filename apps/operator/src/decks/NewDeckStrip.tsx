@@ -15,6 +15,8 @@ import { STARTERS, starterDeck } from './starters.ts';
 export const PAGE = 24;
 /** The church's templates in the strip; the rest are behind "All templates". */
 const SHOWN = 3;
+/** All the cards of the strip: with templates of the church's own, ordo's last starters are behind "All templates" too. */
+const CARDS = 7;
 
 /** In a search for decks: that templates match too, and where they are. */
 export function TemplatesFound({ words, guest }: { words: string; guest?: boolean }) {
@@ -116,7 +118,7 @@ export function NewDeckStrip({
           </p>
         )}
         <div className="decks-starters" data-many={ours.length ? '' : undefined}>
-          {[blank!, ...ours, ...starters].map((s) =>
+          {[blank!, ...ours, ...starters].slice(0, CARDS).map((s) =>
             'template' in s ? (
               <button
                 key={s.template.id}

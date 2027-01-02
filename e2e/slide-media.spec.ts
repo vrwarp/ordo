@@ -513,7 +513,10 @@ test.describe('video and sound playing in place in a slide', () => {
     for (const p of both) {
       const name = p === gpu ? 'WebGPU' : 'Canvas 2D';
       const centres: RGB[] = [];
-      for (let i = 0; i < 5; i++) {
+      const moved = () => centres.some((c) => dist(c, centres[0]!) > 40);
+      // Five looks, and up to five more at other places of the clip. It comes round every 6 s, and on a busy machine a
+      // look takes that long: looks a round apart see one colour of a clip that plays.
+      for (let i = 0; i < 5 || (i < 10 && !moved()); i++) {
         const img = await frame(p, i === 0 ? `boxed-${p === gpu ? 'webgpu' : '2d'}` : undefined);
         const c = at(img, probe.centre);
         centres.push(c);
@@ -523,10 +526,9 @@ test.describe('video and sound playing in place in a slide', () => {
         expect(isBand(at(img, probe.underTitle)), `${name}: the title band is over the clip`).toBe(true);
         expect(isGrey(at(img, probe.outsideTurn)), `${name}: outside the turned box`).toBe(true);
         expect(isGrey(at(img, probe.backdrop)), `${name}: backdrop`).toBe(true);
-        await p.waitForTimeout(250);
+        await p.waitForTimeout(i < 4 ? 250 : 1750);
       }
-      const moving = centres.some((c) => dist(c, centres[0]!) > 40);
-      expect(moving, `${name}: the clip is playing (${centres.map((c) => c.join(',')).join(' | ')})`).toBe(
+      expect(moved(), `${name}: the clip is playing (${centres.map((c) => c.join(',')).join(' | ')})`).toBe(
         true,
       );
     }
@@ -638,20 +640,32 @@ test.describe('video and sound playing in place in a slide', () => {
     const audioSlot = async (p: Page) => (await slots(p)).find((s) => s.id >= 4 && s.key && !s.paused);
 
     await go(api, 4);
-    await expect.poll(async () => !!(await audioSlot(gpu)), { timeout: 10_000 }).toBe(true);
-    expect(await audioSlot(c2d), 'only the audio master plays the slide sound').toBeUndefined();
+    // Beside the samples, which begin with the first slide: it is up for 2 s, and a busy window may answer after that.
+    const masterPlays = async () => {
+      await expect.poll(async () => !!(await audioSlot(gpu)), { timeout: 10_000 }).toBe(true);
+      expect(await audioSlot(c2d), 'only the audio master plays the slide sound').toBeUndefined();
+    };
     let on7At = 0;
     let audibleOn7: boolean | undefined;
-    const a = await watch(
-      (s) => on7At > 0 && s.at(-1)!.live === 4,
-      async (s) => {
-        if (s.live !== 7) return;
-        if (!on7At) on7At = s.at;
-        // The element pauses once the audio layer's fade is over.
-        if (audibleOn7 === undefined && s.at - on7At > 900) audibleOn7 = !!(await audioSlot(gpu));
-      },
-      30_000,
-    );
+    const [a] = await Promise.all([
+      watch(
+        (s) => audibleOn7 !== undefined && s.at(-1)!.live === 4,
+        async (s) => {
+          if (s.live !== 7) {
+            on7At = 0;
+            return;
+          }
+          on7At ||= s.at;
+          // The element pauses once the audio layer's fade is over.
+          if (audibleOn7 !== undefined || s.at - on7At <= 900) return;
+          const audible = !!(await audioSlot(gpu));
+          // A window that answers after the slide says nothing of it: the next round is asked.
+          if ((await live(api)).live === 7) audibleOn7 = audible;
+        },
+        40_000,
+      ),
+      masterPlays(),
+    ]);
     const firstPass = a.slice(
       0,
       a.findIndex((x) => x.live === 7),

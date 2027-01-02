@@ -14,7 +14,7 @@ import { editText, selectionParas, setParas } from './ops/text.ts';
  * list, Backspace before its first letter takes the bullet away, Tab and Shift+Tab move a point in and out. Pure.
  */
 
-const STARTS: readonly [RegExp, ListChoice][] = [
+const STARTS: readonly [RegExp, Exclude<ListChoice, 'none'>][] = [
   [/^[-*•]$/, 'char:•'],
   [/^1\.$/, 'auto:arabicPeriod'],
   [/^1\)$/, 'auto:arabicParenR'],

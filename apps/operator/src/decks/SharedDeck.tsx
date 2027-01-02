@@ -11,6 +11,7 @@ import {
 } from '@ordo/domain';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Comment, CommentBox, CommentThread, threads } from '../components/Comments.tsx';
+import { Icon } from '../components/Icons.tsx';
 import { Toasts } from '../components/Toasts.tsx';
 import { useVisible } from '../hooks.ts';
 import { linkAreas } from '../lib/linkAreas.ts';
@@ -36,6 +37,8 @@ type Shared = {
   editable?: Record<string, string[]>;
   /** The looks of those that get a new one, where the deck names one. */
   looks?: Record<string, DeckLook>;
+  /** The slides that have a sound, which this page does not play. */
+  sounds?: string[];
   guestDecks?: true;
 };
 const POLL_MS = 15_000;
@@ -298,6 +301,12 @@ export function SharedDeck({ id, secret }: { id: string; secret: string }) {
       {deck.slides.map((s, i) => (
         <section key={s.id} id={`slide-${i + 1}`}>
           <Picture slide={s} deck={deck} n={i + 1} />
+          {deck.sounds?.includes(s.id) && (
+            <p className="shared-sound" data-shared-sound>
+              <Icon name="audio" size={15} />
+              <span>This slide has a sound. It plays when the deck is presented.</span>
+            </p>
+          )}
           {canEdit && editingSlideId !== s.id && deck.editable?.[s.id] !== undefined && (
             <div className="row" style={{ marginTop: 6 }}>
               <button

@@ -132,6 +132,7 @@ export const PORT_TABLE = {
     spec: 'decks-saving.spec.ts',
     what: '0 hub that is stopped and started, 1 hub that is stopped over a reload',
   },
+  'decks-sound': { offset: 123, count: 1, spec: 'decks-sound.spec.ts', what: 'hub' },
   accounts: {
     offset: 718,
     count: 2,

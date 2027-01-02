@@ -2128,7 +2128,12 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
   the deck's sheet, and Italic with the other letters a tap deeper, so that what stays keeps its 44 px. A dialog is never wider than
   the screen.
 - **The hub is away**: the editor fills the screen, so the line of `HubAway.tsx` is inside it, above the header of each of its pages. It says
-  that the changes stay on this phone until Done, since nothing goes into the deck by itself (§17.4).
+  that the changes stay on this phone until Done, since nothing goes into the deck by itself (§17.4). Its header has no room for the
+  compact words a computer has (design/31 §4.2), and this is what the phone must not leave out. Where only live updates are missing it says that
+  Done still saves. The phone's Home has the compact words in its top bar.
+- **What loads later never takes the page with it** (`components/lazyPart.tsx`): the text tools, Boxes, the shared photos and the version
+  history are loaded when they are first opened. Where the hub is gone by then, the editor and what is being written stay, and the sheet says
+  that it could not be shown, with Try again. Booth's page for a deck's words does the same.
 - **A sheet stands on the keyboard** (`viewport.ts`, `--ph-h`), here and in Booth, so what is searched for and the button
   below a field are never behind it.
 - **The field shows the line of its caret** when that is set by a tap on the slide (`showCaret`, `fieldSelection.ts`): browsers

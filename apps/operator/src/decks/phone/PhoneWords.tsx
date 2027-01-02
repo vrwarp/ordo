@@ -6,16 +6,7 @@ import {
   type Slide,
   type TextObject,
 } from '@ordo/domain';
-import {
-  lazy,
-  type MouseEvent,
-  Suspense,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/Icons.tsx';
 import {
   copyTextSelection,
@@ -41,13 +32,17 @@ import { type SetTextStyle, textFormat, textObjectStyle } from '../../views/edit
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
 import { Steps } from '../../views/editor/phone/PhoneParts.tsx';
 import { PhoneTextBar } from '../../views/editor/phone/PhoneTextBar.tsx';
+import { lazyPart } from '../../components/lazyPart.tsx';
+import { retryIn } from '../pages.tsx';
 import type { Part } from './phoneEdit.ts';
 import { PhoneSheet } from './PhoneSheet.tsx';
 
 /* The tools a tap deeper, and the check that the words fit, draw text: they load when they are first asked for. */
-const TextTools = lazy(() => import('./PhoneTextTools.tsx').then((m) => ({ default: m.PhoneTextTools })));
-const ColourTool = lazy(() => import('./PhoneTextTools.tsx').then((m) => ({ default: m.PhoneColour })));
-const FitNote = lazy(() => import('./PhoneTextTools.tsx').then((m) => ({ default: m.PhoneFitNote })));
+const tools = () => import('./PhoneTextTools.tsx');
+const inSheet = { loading: <p className="muted">Loading…</p>, retry: retryIn('edit') };
+const TextTools = lazyPart('text-tools', tools, (m) => m.PhoneTextTools, inSheet);
+const ColourTool = lazyPart('text-colour', tools, (m) => m.PhoneColour, inSheet);
+const FitNote = lazyPart('fit-note', tools, (m) => m.PhoneFitNote, { quiet: true });
 
 const CARET_BLINK_MS = 530;
 
@@ -232,9 +227,7 @@ export function PhoneWords({
       <div className="ph-words" inert={!!sheet}>
         <LockBar slideId={slide.id} />
         <SongRepeatNote p={p} slide={slide} readOnly={off} />
-        <Suspense>
-          <FitNote o={o} />
-        </Suspense>
+        <FitNote o={o} />
         <Field o={o} target={target} off={off} />
       </div>
       <PhoneTextBar f={f} off={off} list={list !== 'none'} onSheet={setSheet} />
@@ -243,22 +236,20 @@ export function PhoneWords({
           <p className="ph-scope" data-scope={f.selected ? 'selection' : 'box'}>
             {f.selected ? `For “${short(o.text.slice(range.start, range.end))}”` : 'For all of this text'}
           </p>
-          <Suspense fallback={<p className="muted">Loading…</p>}>
-            {sheet === 'colour' ? (
-              <ColourTool f={f} onClose={closeSheet} />
-            ) : (
-              <TextTools
-                f={f}
-                o={o}
-                range={range}
-                slide={slide}
-                draft={p}
-                target={target}
-                readOnly={off}
-                {...(obj?.type === 'text' ? { box: obj } : {})}
-              />
-            )}
-          </Suspense>
+          {sheet === 'colour' ? (
+            <ColourTool f={f} onClose={closeSheet} />
+          ) : (
+            <TextTools
+              f={f}
+              o={o}
+              range={range}
+              slide={slide}
+              draft={p}
+              target={target}
+              readOnly={off}
+              {...(obj?.type === 'text' ? { box: obj } : {})}
+            />
+          )}
         </PhoneSheet>
       )}
     </>

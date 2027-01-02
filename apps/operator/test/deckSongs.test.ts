@@ -307,8 +307,8 @@ describe('repeats', () => {
 describe('the whole song', () => {
   it('has its lines shared out again, in every repeat, and back', () => {
     const p = made();
-    const { p: four, skipped } = setSongLines(p, use(p), 4);
-    expect(skipped).toBe(0);
+    const { p: four, left } = setSongLines(p, use(p), 4);
+    expect(left).toEqual([]);
     expect(words(four, 'C')).toEqual(['c a\nc b\nc c\nc d', 'c a\nc b\nc c\nc d']);
     expect(tagged(four).every((s) => s.backgroundMediaId === 'waves')).toBe(true);
     const one = setSongLines(four, use(p), 1).p;

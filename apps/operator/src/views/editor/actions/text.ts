@@ -21,6 +21,7 @@ import {
   runOverrides,
   setCellsStyle,
   setParas,
+  withoutBullets,
   type TableRange,
   targetCellIndices,
   textOnSlide,
@@ -149,6 +150,11 @@ export function setParagraphs(
 ): void {
   const t = targetOf(target);
   onText(t, (o) => setParas(o, start, end, patch), key ? `${targetKey('paras', t)}:${key}` : undefined);
+}
+
+/** No bullets or numbers for the paragraphs text[start, end] touches (`withoutBullets`): one undo step. */
+export function removeBullets(target: TextTargetArg, start: number, end: number): void {
+  onText(targetOf(target), (o) => withoutBullets(o, start, end));
 }
 
 /** `fn` on several text boxes of the open slide as one undo step (locked ones left alone). */
