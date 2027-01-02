@@ -209,6 +209,8 @@ export function MediaPickerDialog(props: {
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
+                // Rows keep their pictures' height and the list scrolls: Firefox squashes `auto` rows to fit maxHeight.
+                gridAutoRows: 'max-content',
                 gap: 8,
                 maxHeight: 460,
                 overflow: 'auto',
