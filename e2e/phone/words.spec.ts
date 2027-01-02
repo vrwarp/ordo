@@ -277,8 +277,8 @@ test('windows that cannot be loaded leave the page and its words alone', async (
 });
 
 /**
- * A way to the hub that drops the connection of whoever asks for a file like `drop`. Not a route of Playwright's: one of those that
- * is taken away again leaves WebKit with the failure it made up, and the file is not asked for a second time.
+ * A way to the hub that drops the connection of whoever asks for a file like `drop`. Not a route of Playwright's, which turns the
+ * browser's cache off: WebKit keeps a module that failed there, over a reload too (`forgetFailures` in pages.ts).
  */
 async function dropping(port: string, drop: RegExp) {
   const way: { url: string; drop: RegExp | undefined; stop: () => void } = {

@@ -324,8 +324,25 @@ export async function retryOrReload(
   if (results.every((r) => r.status === 'fulfilled')) return 'loaded';
   if (deps.safe && !deps.safe()) return 'held';
   if (!(await deps.reachable().catch(() => false))) return 'failed';
+  await forgetFailures();
   deps.reload();
   return 'reloading';
+}
+
+/**
+ * Ask for the page's preloaded modules again before a reload. Vite loads a chunk by `<link rel="modulepreload">` first, and WebKit
+ * (an iPhone, an iPad; measured on 2.52) keeps one that failed in memory: the reloaded page is given the failure and never asks the
+ * hub. A plain fetch of the file puts that right. Those that are there come from the browser's cache. 5 s at most.
+ */
+async function forgetFailures(): Promise<void> {
+  if (typeof document === 'undefined') return;
+  const links = document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]');
+  const signal = AbortSignal.timeout(5000);
+  await Promise.allSettled(
+    [...new Set([...links].map((l) => l.href))].map(async (url) =>
+      (await fetch(url, { signal })).arrayBuffer(),
+    ),
+  );
 }
 
 /** Whether the hub answers now (GET /api/v1/health, no cache, 5 s at most). */
