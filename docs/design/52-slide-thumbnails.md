@@ -134,4 +134,5 @@ long a full backfill takes and that Booth stays smooth meanwhile.
 - **A wrong thumbnail for everybody.** One bad upload would be seen by all. The key, "complete or nothing" and the limit to those who may edit the deck are
   against it. An admin can empty the store; it fills again.
 - **A new drawing version makes every thumbnail missing at once.** Pages draw what they show, as today, and the backfill does the rest.
-- **The backfill slows Booth.** One slide at a time in a worker, with a pause between two, and only when nobody has touched the page for a minute.
+- **The backfill slows Booth.** One slide at a time in a worker, with a pause between two, and only while nobody is
+  using Booth on that computer: no click, key, scroll or touch in it for a minute. The next one stops the backfill until a minute has passed again.
