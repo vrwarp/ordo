@@ -1687,22 +1687,22 @@ test('a layout drawn for what is said: a big number, steps and a timeline, and a
   const hub = HubProcess.fresh(PORT);
   await hub.start();
   try {
-    const page = await deck(browser, /^Giving/);
+    const page = await deck(browser, /^Next steps/);
     await expect(cards(page)).toHaveCount(6);
-    await shot(page, 'starter-giving');
+    await shot(page, 'starter-next-steps');
 
     // The place for the code is filled from the slide, and no code came with the deck.
     expect(JSON.stringify(await slides(page))).not.toContain('"qr":"http');
     await cards(page).nth(4).click();
     await page.getByRole('button', { name: 'Add a QR code' }).click();
-    await page.getByLabel('Link', { exact: true }).fill('church.example/give');
+    await page.getByLabel('Link', { exact: true }).fill('church.example/groups');
     await page.getByRole('button', { name: 'Add QR code' }).click();
     await expect
       .poll(async () => (await openSlide(page)).objects.at(-1))
       .not.toMatchObject({ origin: { role: 'picture' } });
     const code = (await openSlide(page)).objects.find((o) => 'qr' in o)!;
     expect(code.box).toMatchObject({ x: 1080, y: 190, w: 700, h: 700 });
-    await expect.poll(async () => readQr(await page.screenshot())).toBe('https://church.example/give');
+    await expect.poll(async () => readQr(await page.screenshot())).toBe('https://church.example/groups');
     await page.keyboard.press('Escape');
 
     // A list becomes steps, and a list again.

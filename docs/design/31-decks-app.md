@@ -769,10 +769,10 @@ the network or loads the page again in the middle of a talk. None of that ends t
 - **A full-screen image** is the whole slide: what is on "Every slide" lies under it (`dressing`), and shows while there is no picture.
 - **In ordo's templates** ([design/50](50-deck-templates.md)) each layout keeps clear of what is on every slide (`clear`, `on` in `ordoTemplates.ts`).
 - **A deck that stores layouts of its own** (edited ones, or slide numbers) keeps the list it has; the new ones are not put into it.
-- **Starting decks**: Worship night, Youth night and Giving too. All but Blank and Sermon store a theme (`meta.look`), each another one. What
+- **Starting decks**: Worship night, Group night and Next steps too. All but Blank and Sermon store a theme (`meta.look`), each another one. What
   is filler is asked for and never on a screen (`newStarterDeck`). With templates of the church's own on Home, the last of these starters are
   only on the page of all templates, under "Simple starts". Speaker
-  notes say where songs and passages come from. Giving has no code but a marked place for one (`ops/qrPlace.ts`: a picture place with `ph`
+  notes say where songs and passages come from. Next steps (ways to get involved; not about money) has no code but a marked place for one (`ops/qrPlace.ts`: a picture place with `ph`
   `qr`, "Add a QR code" on the slide); Insert, QR code fills it too.
 
 ### 4.8c Words that stay readable, as built (2027-01-01)

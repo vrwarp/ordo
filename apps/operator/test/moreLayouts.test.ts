@@ -278,8 +278,8 @@ describe('starting decks', () => {
     expect(new Set(used).size).toBe(used.length);
   });
 
-  it('Giving has a marked place for a QR code and no code', () => {
-    const { slides } = starterDeck('giving');
+  it('Next steps has a marked place for a QR code and no code', () => {
+    const { slides } = starterDeck('nextSteps');
     expect(slides.some((s) => s.objects.some((o) => (o as ShapeObject).qr))).toBe(false);
     const s = slides.find((x) => x.objects.some(isQrPlace))!;
     expect(withoutFrames(s).objects.some(isQrPlace)).toBe(false);

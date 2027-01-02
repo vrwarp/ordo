@@ -4,7 +4,7 @@ import { type LayoutId, layoutSlide, type LayoutText, withAsks } from '../views/
 import { QR_PLACE } from '../views/editor/ops/qrPlace.ts';
 
 /** Starting decks (design/31 W3): built from the layouts, so they are ordinary slides in the deck's look. */
-export type StarterId = 'blank' | 'sermon' | 'announcements' | 'lesson' | 'worship' | 'youth' | 'giving';
+export type StarterId = 'blank' | 'sermon' | 'announcements' | 'lesson' | 'worship' | 'group' | 'nextSteps';
 
 export const STARTERS: readonly { id: StarterId; name: string; what: string }[] = [
   { id: 'blank', name: 'Blank deck', what: 'One title slide' },
@@ -12,8 +12,8 @@ export const STARTERS: readonly { id: StarterId; name: string; what: string }[] 
   { id: 'announcements', name: 'Announcements', what: 'Welcome, events, schedule' },
   { id: 'lesson', name: 'Lesson', what: 'Title, passage, questions, small groups' },
   { id: 'worship', name: 'Worship night', what: 'Welcome, the evening, songs, passage, prayer' },
-  { id: 'youth', name: 'Youth night', what: 'Tonight, a game, the talk, questions, what’s next' },
-  { id: 'giving', name: 'Giving', what: 'Why, ways to give, a place for your QR code' },
+  { id: 'group', name: 'Group night', what: 'Tonight, an activity, passage, questions, what’s next' },
+  { id: 'nextSteps', name: 'Next steps', what: 'A story, ways to get involved, a place for your QR code' },
 ];
 
 /** The ready-made theme of a starting deck; one without is in the plain look. */
@@ -21,8 +21,8 @@ const THEME: Partial<Record<StarterId, string>> = {
   announcements: 'Sky',
   lesson: 'Olive',
   worship: 'Candlelight',
-  youth: 'Black',
-  giving: 'Forest',
+  group: 'Night',
+  nextSteps: 'Warm',
 };
 
 /** What only the editor and the presenter see. */
@@ -81,52 +81,47 @@ const SLIDES: Record<StarterId, readonly Made[]> = {
     ['section', { title: 'One more song' }, {}, { notes: SONGS }],
     ['title', { title: 'Go in peace' }, { subtitle: 'When the next worship night is' }],
   ],
-  youth: [
-    ['title', { title: 'Youth night' }, { subtitle: 'Date · Place' }],
-    ['steps', { title: 'Tonight', items: ['Game', 'Talk', 'Small groups'] }],
-    ['photo', {}, { title: 'Name of the game', subtitle: 'The rules in one line' }],
-    ['number', {}, { title: '3', caption: 'Minutes on the clock, or points to win' }],
+  group: [
+    ['title', { title: 'Group night' }, { subtitle: 'Date · Place' }],
+    ['steps', { title: 'Tonight', items: ['Get to know each other', 'Read and talk', 'Pray together'] }],
+    ['photo', {}, { title: 'An activity to start with', subtitle: 'How it works, in one line' }],
     ['quote', {}, PASSAGE[2], { notes: FILL_PASSAGE }],
     [
       'points',
       {
         title: 'Talk about it',
-        body: 'What stood out to you?\nWhat is hard to believe?\nWhat will you do this week?',
+        body: 'What stood out to you?\nWhat questions does it raise?\nWhat will you do this week?',
       },
     ],
     [
       'timeline',
       { title: 'What’s next' },
-      {
-        when: ['Date', 'Date', 'Date', 'Date'],
-        items: ['Next youth night', 'Event', 'Event', 'Event'],
-      },
+      { when: ['Date', 'Date', 'Date', 'Date'], items: ['Our next evening', 'Event', 'Event', 'Event'] },
     ],
   ],
-  giving: [
-    ['title', { title: 'Giving', subtitle: 'Thank you for your generosity' }],
+  nextSteps: [
+    ['title', { title: 'Take a next step', subtitle: 'There is a place for you here' }],
     [
       'photoText',
-      { title: 'What your gift does' },
-      { body: 'One true story from this year, in a sentence or two' },
+      { title: 'One person’s story' },
+      { body: 'How somebody here got involved, in a sentence or two' },
     ],
-    ['number', {}, { title: '000', caption: 'People, meals or families your giving has reached this year' }],
     [
       'steps',
-      { title: 'Ways to give' },
-      { items: ['Online', 'In the offering', 'By mail or at the church office'] },
+      { title: 'Ways to get involved', items: ['Join a group', 'Serve on a team', 'Talk with someone'] },
     ],
+    ['number', {}, { title: '12', caption: 'Groups that meet during the week, or teams to join' }],
     [
       'photoText',
-      { title: 'Scan to give', body: 'Point your phone’s camera at the code' },
+      { title: 'Scan to find out more', body: 'Point your phone’s camera at the code' },
       {},
       {
         qr: true,
         notes:
-          'Choose “Add a QR code” on the slide and paste the address of your giving page. Scan the code with your own phone before the service to check what it opens.',
+          'Choose “Add a QR code” on the slide and paste the address of any page: sign-up, events, or giving. Scan the code with your own phone before the service to check what it opens.',
       },
     ],
-    ['section', { title: 'Thank you' }],
+    ['section', { title: 'We’d love to help you find your place' }],
   ],
 };
 

@@ -137,17 +137,17 @@ describe('saved as a template', () => {
   });
 
   it('keeps the place for a QR code, what its boxes ask for, and what its layouts draw', () => {
-    const made = newStarterDeck('giving');
+    const made = newStarterDeck('nextSteps');
     const p = deck(made.slides, { look: made.look });
     let n = 0;
     const t = Presentation.parse(
-      templateFrom(p, { id: 't', title: 'Giving', notes: false, hidden: false }, () => `n${n++}`),
+      templateFrom(p, { id: 't', title: 'Next steps', notes: false, hidden: false }, () => `n${n++}`),
     );
     expect(of(t).some((s) => s.objects.some(isQrPlace))).toBe(true);
     expect(of(t).flatMap((s) => s.objects.filter(isLayoutPart)).length).toBe(
       of(p).flatMap((s) => s.objects.filter(isLayoutPart)).length,
     );
-    expect(words(of(t)[1]!).some((o) => o.prompt?.startsWith('One true story'))).toBe(true);
+    expect(words(of(t)[1]!).some((o) => o.prompt?.startsWith('How somebody here'))).toBe(true);
   });
 });
 

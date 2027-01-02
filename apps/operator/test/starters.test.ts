@@ -21,24 +21,20 @@ it('an untouched starter shows only what is meant to be shown', () => {
       'One more song',
       'Go in peace',
     ],
-    youth: [
-      'Youth night',
-      ...['Tonight', '1', 'Game', '2', 'Talk', '3', 'Small groups'],
+    group: [
+      'Group night',
+      ...['Tonight', '1', 'Get to know each other', '2', 'Read and talk', '3', 'Pray together'],
       'Talk about it',
-      'What stood out to you?\nWhat is hard to believe?\nWhat will you do this week?',
+      'What stood out to you?\nWhat questions does it raise?\nWhat will you do this week?',
       'What’s next',
     ],
-    giving: [
-      ...['Giving', 'Thank you for your generosity', 'What your gift does', 'Ways to give', '1', '2', '3'],
-      ...['Scan to give', 'Point your phone’s camera at the code', 'Thank you'],
+    nextSteps: [
+      ...['Take a next step', 'There is a place for you here', 'One person’s story'],
+      ...['Ways to get involved', '1', 'Join a group', '2', 'Serve on a team', '3', 'Talk with someone'],
+      ...['Scan to find out more', 'Point your phone’s camera at the code'],
+      'We’d love to help you find your place',
     ],
   });
-  // A step that only asks is not on a screen, and neither is its number.
-  const giving = {
-    meta: {},
-    sections: [{ slides: newStarterDeck('giving').slides }],
-  } as unknown as Presentation;
-  expect(texts(shownDeck(giving).sections[0]!.slides)).not.toContain('1');
   const { slides } = newStarterDeck('sermon');
   expect(asks(slides)).toContain('Sermon title');
   const p = { meta: {}, sections: [{ slides }] } as unknown as Presentation;
@@ -53,4 +49,11 @@ it('its tile has the same slides with all of that written out', () => {
     expect(texts(tile.slides).sort()).toEqual([...texts(made.slides), ...asks(made.slides)].sort());
   }
   expect(texts(starterDeck('lesson').slides.slice(0, 1))).toEqual(['Lesson title', 'Series · Week 1']);
+});
+
+it('no slide of Next steps is about money', () => {
+  const { slides } = newStarterDeck('nextSteps');
+  expect([...texts(slides), ...asks(slides)].join(' ')).not.toMatch(
+    /giv(e|ing)|gift|money|offering|donat|\$/i,
+  );
 });
