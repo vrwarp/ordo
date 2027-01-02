@@ -12,6 +12,7 @@ import {
   type ObjectSectionContext,
   type SectionGroup,
 } from './objectSections.ts';
+import { isLineObject } from './ops/shapes.ts';
 import { foldDefault, setFoldOpen, useFoldState, usePanelFolds } from './panelFolds.ts';
 
 /*
@@ -35,18 +36,21 @@ export function FoldGroup(props: {
   summary: readonly string[];
   /** The object came from an imported file (`importedObject`): Look opens itself for its effects (EO-2b). */
   imported?: boolean;
+  /** Look is what this object is mostly changed by (a line): it opens with the panel. */
+  main?: boolean;
   /** Shown in the header row beside the title (EO-4's Reset to theme). */
   action?: ReactNode;
   children: ReactNode;
 }) {
   const { id, group, summary } = props;
   const imported = props.imported ?? false;
-  const open = useFoldState(id, group, summary, imported);
+  const main = props.main ?? false;
+  const open = useFoldState(id, group, summary, imported, main);
   // The first-shown state is remembered for the session (a summary emptied later keeps the group as it opened).
   useEffect(() => {
     if (usePanelFolds.getState().folds[id]?.[group] === undefined)
-      setFoldOpen(id, group, foldDefault(group, summary, imported));
-  }, [id, group, summary, imported]);
+      setFoldOpen(id, group, foldDefault(group, summary, imported, main));
+  }, [id, group, summary, imported, main]);
   return (
     <section className="fold-group" data-fold-group={group}>
       <button
@@ -80,6 +84,7 @@ export function GroupedPanel(props: {
     GROUP_ORDER.map((g) => [g, groupSummary(groups[g], ctx.o)] as const),
   ) as Record<SectionGroup, string[]>;
   const imported = importedObject(ctx.o);
+  const line = ctx.o.type === 'shape' && isLineObject(ctx.o);
   return (
     <FieldTagContext.Provider value={true}>
       <div className="col options-panel" style={{ gap: 8 }} data-options-panel>
@@ -100,6 +105,7 @@ export function GroupedPanel(props: {
             group={g}
             summary={summaries[g]}
             imported={imported}
+            main={line}
             action={props.actionFor?.(g)}
           >
             {groups[g].map((s) => (

@@ -1,5 +1,5 @@
 import { SVG_HEAD_BYTES } from '@ordo/domain';
-import { type RefObject, useCallback, useEffect } from 'react';
+import { type RefObject, useCallback, useEffect, useRef } from 'react';
 import { toast } from '../../../state/toasts.ts';
 import {
   addToSlide,
@@ -51,6 +51,7 @@ import {
   editorUndoes,
   historyKey,
   keyLetter,
+  givesKeysBack,
   keyPlace,
   slideNavKey,
   stepSlide,
@@ -253,6 +254,24 @@ export function useEditorKeys({
     [deckKeys, readOnlyNow],
   );
 
+  /** The focus is where the pointer last put it, not where the keyboard went. */
+  const pointed = useRef(false);
+  useEffect(() => {
+    const down = () => {
+      pointed.current = true;
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' || (e.target as Element | null)?.closest?.('[role="menu"]'))
+        pointed.current = false;
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', key, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('keydown', key, true);
+    };
+  }, []);
+
   // The refs and setters never change: the listeners are bound again for the first four only.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -261,7 +280,9 @@ export function useEditorKeys({
       const ctrl = e.ctrlKey || e.metaKey;
       // Where the focus is decides which shortcuts apply (editorKeys.ts): a dialog keeps every key, a field
       // its own keys, a button Enter, Space, the arrows and Delete; the slide canvas gets them all.
-      const place = keyPlace(e.target);
+      const focused = keyPlace(e.target);
+      const place =
+        focused === 'control' && givesKeysBack(e.target, e.key, pointed.current) ? 'canvas' : focused;
       // F5 presents, Shift+F5 from this slide (design/31 W5).
       if (e.key === 'F5' && !ctrl && presentRef.current && place !== 'dialog') {
         e.preventDefault();

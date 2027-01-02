@@ -13,7 +13,7 @@ import {
   useOpenMenu,
 } from '../../components/ContextMenu.tsx';
 import { HubSaidAround } from '../../components/HubSaid.tsx';
-import { Icon } from '../../components/Icons.tsx';
+import { Icon, type IconName } from '../../components/Icons.tsx';
 import { Menu, type MenuItem } from '../../components/Menu.tsx';
 import {
   alignSelection,
@@ -75,8 +75,17 @@ import { openPanelSection } from './panelFolds.ts';
 
 type Entry = ContextMenuEntry | false | undefined;
 const LINE: Entry = { kind: 'separator' };
+/** Pictures for the lines the app gives the File menu, by their words. */
+const FILE_ICON: Record<string, IconName> = {
+  'New deck': 'plus',
+  'Import a deck…': 'import',
+  'Make a copy': 'copy',
+  'Save as template…': 'slides',
+  'Keep on this computer…': 'download',
+};
 const fromItem = (it: MenuItem): Entry => ({
   label: it.name ?? String(it.label),
+  icon: FILE_ICON[typeof it.label === 'string' ? it.label : (it.name ?? '')],
   checked: it.checked,
   disabled: it.disabled,
   danger: it.danger,
@@ -856,6 +865,8 @@ export function DecksHeader(h: DecksHeaderProps) {
             value={zoomValue(h.zoom)}
             onChange={(e) => {
               h.onZoom(zoomOf(e.target.value));
+              // The keys are the slide's again.
+              e.target.blur();
             }}
           >
             {ZOOMS.map(([z, label]) => (
@@ -926,6 +937,7 @@ export function DecksHeader(h: DecksHeaderProps) {
             className={`small ghost gs-format${h.drawer === options ? ' on' : ''}`}
             aria-expanded={h.drawer === options}
             disabled={!slide}
+            aria-label="Format options"
             title={
               obj
                 ? 'Every setting of what is selected, in the panel'
@@ -934,7 +946,8 @@ export function DecksHeader(h: DecksHeaderProps) {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => h.onDrawer(options)}
           >
-            Format options
+            <Icon name="sliders" size={18} />
+            <span>Format options</span>
           </button>
         </div>
       )}

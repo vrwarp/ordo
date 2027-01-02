@@ -247,7 +247,7 @@ function Placeholder({ open, readOnly }: { open: DeckLayout; readOnly: boolean }
           <textarea
             rows={2}
             maxLength={PROMPT_MAX}
-            placeholder="Double-click to add words"
+            placeholder="Click to add words"
             title="Shown in the empty box while editing, never on a screen"
             value={box.text || (box.prompt ?? '')}
             disabled={off}

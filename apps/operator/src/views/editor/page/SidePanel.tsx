@@ -1,5 +1,6 @@
 import type { CountdownSpec, Presentation, Slide, SlideObject } from '@ordo/domain';
 import { ErrorBoundary, PaneError } from '../../../components/ErrorBoundary.tsx';
+import { useAppMode } from '../../../components/appMode.ts';
 import { Icon } from '../../../components/Icons.tsx';
 import { MotionPanel } from '../MotionPanel.tsx';
 import { type EditorState, undo } from '../editorStore.ts';
@@ -8,6 +9,12 @@ import { CountdownPanel } from '../CountdownPanel.tsx';
 import { PresentationPanel } from '../PresentationPanel.tsx';
 import { SlidePanel } from '../SlidePanel.tsx';
 import { setDrawerOpen, setTab, type PanelTab } from './editorUi.ts';
+
+/** What opens them in Decks is called so. */
+const DECKS_TITLE: Partial<Record<PanelTab['id'], string>> = {
+  object: 'Format options',
+  slide: 'Slide options',
+};
 
 /** The panel beside the canvas: the object, the slide, its motion or the presentation. */
 export function SidePanel({
@@ -35,12 +42,15 @@ export function SidePanel({
   slide: Slide | undefined;
   tab: 'object' | 'slide' | 'motion' | 'presentation';
 }) {
+  const { decks } = useAppMode();
   return (
     <aside className={coarse ? 'props' : 'props ed-slideover-drawer'} aria-label="Side panel">
       <div className="row ed-drawer-hdr">
         {/* With the top bar's tabs showing (a wide window) it names its panel; else its own tabs. */}
         {!coarse && (
-          <strong className="ed-drawer-title grow">{panelTabs.find((t) => t.id === tab)?.label}</strong>
+          <strong className="ed-drawer-title grow">
+            {(decks && DECKS_TITLE[tab]) || panelTabs.find((t) => t.id === tab)?.label}
+          </strong>
         )}
         <div className="ed-seg-bar ed-drawer-tabs" style={{ flex: 1 }}>
           {panelTabs.map((t) => (

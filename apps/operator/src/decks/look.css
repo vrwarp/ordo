@@ -341,8 +341,28 @@
 .decks-look .gs-tools button.ed-insert-caret {
   padding: 0 2px;
 }
+.gs-tools {
+  container: gs-tools / inline-size;
+}
 .decks-look .gs-tools button.gs-format {
   margin-left: auto;
+}
+.gs-format > svg {
+  display: none;
+}
+/* A laptop's window: one row, this one's words in its tooltip. */
+@container gs-tools (max-width: 1240px) {
+  .gs-format > svg {
+    display: block;
+  }
+  .gs-format > span {
+    display: none;
+  }
+}
+@container gs-tools (max-width: 1180px) {
+  .decks-look .gs-tools button {
+    padding: 0 5px;
+  }
 }
 .gs-tools .ed-insert-island {
   border: 0;

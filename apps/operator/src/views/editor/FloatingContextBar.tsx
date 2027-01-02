@@ -15,6 +15,8 @@ import {
 } from './actions.ts';
 import { groupCommandFor, ungroupSelection } from './actions/groups.ts';
 import { useLibrary } from '../../state/library.ts';
+import { LineBar } from './LineBar.tsx';
+import { spreadable, spreadSelection } from './textCommands.ts';
 import { MediaPickerDialog } from './BackgroundPicker.tsx';
 import { BarGroup } from './BarGroup.tsx';
 import { endCrop, startCrop, useCropMode } from './CropControl.tsx';
@@ -23,7 +25,7 @@ import { loops, replaceVideo, setPlay } from './mediaOps.ts';
 import { ObjectActions } from './ObjectActions.tsx';
 import { LOCKED_LABEL, objectName, shapeName } from './objectName.ts';
 import { DASHES, DashSample, geomInfo, OutlinePill, ShapeFillPill, withDash } from './ObjectShapeFields.tsx';
-import { markOverride, updateObject, updateSlide } from './ops.ts';
+import { getSlide, markOverride, updateObject, updateSlide } from './ops.ts';
 import { hasGroup, isLocked } from './ops/group.ts';
 import { pairSelected } from './ops/shapeText.ts';
 import { useEditorTools } from './editorTools.ts';
@@ -267,7 +269,16 @@ function LockedBar({ o, count, readOnly }: { o: SlideObject; count: number; read
 }
 
 /** A selection of several objects: aligned to the slide as one block (placement.ts), as the drawer's align bar does. */
-function MultiBar({ readOnly, count, tailActions, held }: ObjectBarContext) {
+function MultiBar({ readOnly, count, tailActions, held, draft, slideId }: ObjectBarContext) {
+  const ids = useEditor((s) => s.objectIds);
+  const tools = useEditorTools();
+  const objects = getSlide(draft, slideId)?.objects ?? [];
+  const canSpace = spreadable(
+    objects,
+    objects.filter((o) => ids.includes(o.id)),
+    tools,
+  );
+  const grouping = tools.groupCmd ? groupCommandFor(objects, ids) : undefined;
   return (
     <div className="ed-floating-inner">
       <BarGroup>
@@ -286,6 +297,29 @@ function MultiBar({ readOnly, count, tailActions, held }: ObjectBarContext) {
             onSelect: () => alignSelection(to),
           }))}
         />
+        {canSpace && (
+          <Menu
+            label="Space evenly"
+            disabled={readOnly || !!held}
+            items={[
+              { label: 'Left to right', onSelect: () => spreadSelection('x') },
+              { label: 'Top to bottom', onSelect: () => spreadSelection('y') },
+            ]}
+          />
+        )}
+        {/* Booth's bar has Group among its last actions; docked in Decks' toolbar there are none. */}
+        {!tailActions && grouping && (
+          <button
+            type="button"
+            className="small ghost"
+            disabled={readOnly}
+            title={`${grouping === 'group' ? 'Group' : 'Ungroup'} (${fmtShortcut('G', { shift: grouping !== 'group' })})`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => (grouping === 'group' ? groupSelection() : ungroupSelection())}
+          >
+            {grouping === 'group' ? 'Group' : 'Ungroup'}
+          </button>
+        )}
       </BarGroup>
       {tailActions}
     </div>
@@ -404,6 +438,7 @@ function ShapeBar(ctx: ObjectBarContext) {
             onSelect: () => setObj((x) => (x.type === 'shape' ? withDash(x, d.value) : x)),
           }))}
         />
+        {shapes && <LineBar o={o} disabled={off} set={setObj} />}
       </BarGroup>
       <BarGroup>
         <OpacityMenu {...ctx} />
