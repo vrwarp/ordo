@@ -267,3 +267,26 @@ test('a plan’s change the phone had not saved when its page went is offered ag
     hub.kill();
   }
 });
+
+test('a sheet that cannot be loaded leaves the plan’s page alone', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { hub, api, url } = await startPhoneHub(portOf('phone-plans', phoneSlot()));
+  try {
+    const { next } = await seed(api);
+    // The service worker would answer with the file all the same.
+    const p = await phone(browser, { serviceWorkers: 'block' });
+    await p.route(/\/assets\/PlanSheets-/, (r) => r.abort());
+    await signInPhone(p, url);
+    await p.goto(`${url}#/plans/${next.id}`);
+    await tap(p, 'Edit');
+    await tap(p, 'Add a song or deck');
+    const sheet = p.getByRole('dialog', { name: 'Plan', exact: true });
+    await expect(sheet.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Close' }).tap();
+    await tap(p, 'Move Be Thou My Vision up');
+    await expect(p.locator('[data-plan-undo]')).toBeVisible();
+  } finally {
+    await api.dispose();
+    hub.kill();
+  }
+});

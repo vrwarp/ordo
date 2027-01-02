@@ -3,6 +3,7 @@
  * later hold the slide canvas or the bent-text code, and the page itself none of the preset shapes, which only the text
  * tools a tap deeper need.
  */
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COMPACT_FORBIDDEN, sourceMatches, WARP_CODE } from '../src/pageSets.ts';
@@ -48,6 +49,16 @@ describe('the deck editor of a phone', () => {
     expect(bad.map((m) => r.get(m)!.join(' -> '))).toEqual([]);
     if (has) expect(r.has(`${EDITOR}${has}`)).toBe(true);
   });
+
+  it.each(['views/words/WordsPage.tsx', 'views/plans/PlanPage.tsx'])(
+    '%s uses no React.lazy: what cannot be loaded there would take the page and its words with it',
+    (page) => {
+      const bad = [...from(page).keys()]
+        .filter((f) => f.startsWith('apps/operator/src/'))
+        .filter((f) => /\blazy\(/.test(readFileSync(join(APP, '../..', f), 'utf8')));
+      expect(bad).toEqual([]);
+    },
+  );
 
   it('opens without the preset shapes', () => {
     expect(from('decks/phone/PhoneEditor.tsx').get(PRESETS)?.join(' -> ')).toBeUndefined();

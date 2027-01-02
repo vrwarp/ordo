@@ -55,7 +55,7 @@ export const PAGE_HELD_TEXT =
 export const SHOW_HELD_TEXT =
   'While you’re presenting, Decks won’t reload this page, so that your show goes on. Press “Try again” once you’ve ended it.';
 
-/** What of Decks an error stands for, when not a page of it: a window over one, or a page on its own (a link's). */
+/** What an error stands for, when not a page with the menu above it: a window over one, or a page on its own (a link's, a phone's editor). */
 export type PagePart = 'window' | 'alone';
 
 /** Decks has no menu to point to: a page's error leads back to the decks, where there is somewhere to go back to. */
@@ -91,7 +91,11 @@ export function PageError(props: { route: string; retry: () => void; held?: bool
               ? 'The sign-in page couldn’t be loaded. The screens aren’t affected. Check your connection, then press “Try again”.'
               : decks
                 ? decks.text
-                : 'This page couldn’t be shown. The screens and live controls aren’t affected. Use the menu above to continue.'}
+                : props.part === 'window'
+                  ? 'This window couldn’t be shown. The screens and live controls aren’t affected. Press “Try again”, or close it.'
+                  : props.part === 'alone'
+                    ? 'This page couldn’t be shown. The screens and live controls aren’t affected. Check your connection, then press “Try again”.'
+                    : 'This page couldn’t be shown. The screens and live controls aren’t affected. Use the menu above to continue.'}
         </span>
         {props.held && <span data-page-held>{decks ? SHOW_HELD_TEXT : PAGE_HELD_TEXT}</span>}
         <button type="button" className="small" onClick={props.retry}>

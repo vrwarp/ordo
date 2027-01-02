@@ -70,6 +70,16 @@ describe('ErrorBoundary', () => {
     const library = renderToStaticMarkup(createElement(PageError, { route: 'library', retry }));
     expect(library).toContain('Use the menu above to continue');
     expect(library).not.toContain('data-page-held');
+    // A window, and a phone's editor, have no menu over them.
+    for (const [part, says] of [
+      ['window', 'or close it'],
+      ['alone', 'Check your connection'],
+    ] as const) {
+      const over = renderToStaticMarkup(createElement(PageError, { route: 'words', retry, part }));
+      expect(over).toContain(says);
+      expect(over).toContain('The screens and live controls aren’t affected');
+      expect(over).not.toContain('menu');
+    }
   });
 
   it("a page's Try again held back during a service: the card says why and when it comes back", () => {

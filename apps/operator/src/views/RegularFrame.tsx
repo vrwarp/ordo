@@ -1,4 +1,4 @@
-import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { ConfirmHost } from '../components/Confirm.tsx';
 import { ContextMenuHost } from '../components/ContextMenu.tsx';
 import { DialogHost } from '../components/DialogHost.tsx';
@@ -11,13 +11,16 @@ import { useResetScroll } from '../hooks.ts';
 import type { Profile } from '../lib/capabilities.ts';
 import type { Layout } from '../lib/layout.ts';
 import type { Route } from '../lib/route.ts';
-import { PAGES } from '../pages.ts';
+import { chunk, PAGES } from '../pages.ts';
 import { useBand } from '../state/band.ts';
 import { LockCover } from './LockCover.tsx';
 import { Nav } from './Nav.tsx';
 import { AskRoom } from './rooms/RoomPicker.tsx';
 
-const CommandPalette = lazy(() => import('../components/CommandPalette.tsx'));
+/** Not React.lazy: one that cannot be loaded would take the whole window with it, since no boundary stands over it. */
+const PALETTE = chunk('../components/CommandPalette.tsx', () =>
+  import('../components/CommandPalette.tsx').then((m) => m.CommandPalette),
+);
 
 /** What App hands a frame: the session, the route and its decided body (design/28 §3.1). */
 export type FrameProps = {
@@ -76,9 +79,13 @@ export function RegularFrame({ role, route, profile, signedOut, fallback, body }
       </div>
       {!coarse && <StatusBar onLive={route.name === 'live'} />}
       {paletteOpen && !signedOut && (
-        <Suspense fallback={null}>
-          <CommandPalette role={role} profile={profile} onClose={() => setPaletteOpen(false)} />
-        </Suspense>
+        <DialogHost
+          chunk={PALETTE}
+          props={{ role, profile, onClose: () => setPaletteOpen(false) }}
+          name="palette"
+          title="Search"
+          loading={null}
+        />
       )}
       {after && !signedOut && (
         <DialogHost

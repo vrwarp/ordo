@@ -2133,7 +2133,10 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
   Done still saves. The phone's Home has the compact words in its top bar.
 - **What loads later never takes the page with it** (`components/lazyPart.tsx`): the text tools, Boxes, the shared photos and the version
   history are loaded when they are first opened. Where the hub is gone by then, the editor and what is being written stay, and the sheet says
-  that it could not be shown, with Try again. Booth's page for a deck's words does the same.
+  that it could not be shown, with Try again. Booth does the same on a phone: on the page of a song's words (Order, Version history,
+  the generated backgrounds), on that of a deck's words, which has a way back where it could not be loaded itself, and on a plan's page (its
+  sheets, its history). React.lazy is not used for these: it throws where there is no file, and keeps the failure, so that not even Try
+  again brings it.
 - **A sheet stands on the keyboard** (`viewport.ts`, `--ph-h`), here and in Booth, so what is searched for and the button
   below a field are never behind it.
 - **The field shows the line of its caret** when that is set by a tap on the slide (`showCaret`, `fieldSelection.ts`): browsers

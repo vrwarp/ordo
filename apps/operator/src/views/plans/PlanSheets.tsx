@@ -39,13 +39,13 @@ type Props = {
   /** `itemId`: the item's, or in a loop the entry's. */
   onBackground: (itemId: string, mediaId: string | undefined) => void;
   onSheet: (s: PlanSheet | undefined) => void;
+  onClose: () => void;
 };
 
 /** The sheets of the plan's page, loaded with the first one. */
 export default function PlanSheets(props: Props) {
-  const { sheet, plan, onSheet } = props;
+  const { sheet, plan, onClose: close } = props;
   const presentation = usePresentationLookup();
-  const close = () => onSheet(undefined);
   if (sheet.k === 'plan') return <PlanSheetView {...props} />;
   if (sheet.k === 'copy') return <CopySheet plan={plan} onClose={close} />;
   if (sheet.k === 'add') return <AddSheet onAdd={props.onAdd} onClose={close} />;

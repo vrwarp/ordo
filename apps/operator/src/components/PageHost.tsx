@@ -44,18 +44,23 @@ export function PageHost<P extends object>(host: {
   /** Decks' own Try again, which knows its shows (decks/pages.tsx); else `retryPage`. */
   retry?: (chunk: Chunk<unknown>) => Promise<boolean>;
   part?: PagePart;
+  /** Stands over the error, for a page whose own way back is in its module. */
+  above?: ReactNode;
 }) {
   const s = useChunk(host.chunk);
   const [held, setHeld] = useState(false);
   if (s.status === 'loaded' && s.value) return createElement(s.value as FunctionComponent<P>, host.props);
   if (s.status === 'failed')
     return (
-      <PageError
-        route={host.name}
-        held={held}
-        part={host.part}
-        retry={() => void (host.retry ?? retryPage)(host.chunk as Chunk<unknown>).then(setHeld)}
-      />
+      <>
+        {host.above}
+        <PageError
+          route={host.name}
+          held={held}
+          part={host.part}
+          retry={() => void (host.retry ?? retryPage)(host.chunk as Chunk<unknown>).then(setHeld)}
+        />
+      </>
     );
   if (host.loading !== undefined) return host.loading;
   return (
