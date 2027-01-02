@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { notChoosable } from '../src/views/editor/BackgroundPicker.tsx';
 import { lockShortcut, selectionShortcut } from '../src/views/editor/selectionKeys.ts';
 import {
+  givesKeysBack,
   canEditorClipboard,
   composing,
   historyKey,
@@ -278,5 +279,17 @@ describe('the letter of a shortcut (keyLetter)', () => {
     expect(key('л', 'KeyK', 75)).toBe('k');
     expect(key('Dead', 'KeyN', 229)).toBe('n');
     expect(key('*', 'Digit8', 56)).toBeUndefined();
+  });
+});
+
+describe('a bar clicked, then a key', () => {
+  const inBar = { closest: (sel: string) => (sel.includes('.gs-top') ? {} : null) } as unknown as EventTarget;
+  const beside = { closest: () => null } as unknown as EventTarget;
+  it('goes to the slide, but for the keys that press the control, and only after a click', () => {
+    for (const k of ['Delete', 'ArrowLeft', 'a', 'Backspace'])
+      expect(givesKeysBack(inBar, k, true), k).toBe(true);
+    for (const k of ['Enter', ' ', 'Tab', 'Escape']) expect(givesKeysBack(inBar, k, true), k).toBe(false);
+    expect(givesKeysBack(inBar, 'Delete', false)).toBe(false);
+    expect(givesKeysBack(beside, 'Delete', true)).toBe(false);
   });
 });

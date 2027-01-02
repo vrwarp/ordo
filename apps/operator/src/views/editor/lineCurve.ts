@@ -70,6 +70,7 @@ function extent(a: number, b: number, c: number, d: number): [number, number] {
   return [Math.min(...vals), Math.max(...vals)];
 }
 
+const tenth = (v: number) => Math.round(v * 10) / 10;
 const num = (v: number) => String(Math.round(v * 100) / 100);
 
 /** `o` drawn through `pts` (points in its own box): its box fitted to the curve, the curve where it was. */
@@ -233,10 +234,11 @@ function between(o: ShapeObject, a: Pt, b: Pt): ShapeObject {
   const { flipH: _h, flipV: _v, ...rest } = o;
   const box = (w: number, h: number, rotation: number) => ({
     ...o.box,
-    x: (a.x + b.x) / 2 - w / 2,
-    y: (a.y + b.y) / 2 - h / 2,
-    w,
-    h,
+    // To a tenth of a px, as a box is read in the panel.
+    x: tenth((a.x + b.x) / 2 - w / 2),
+    y: tenth((a.y + b.y) / 2 - h / 2),
+    w: tenth(w),
+    h: tenth(h),
     rotation,
   });
   if (!o.geom) {

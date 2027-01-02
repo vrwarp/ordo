@@ -73,6 +73,18 @@ export function keyPlace(
   return 'control';
 }
 
+/** The bars over the slide: Decks' menus and toolbar, the floating bar. */
+const BARS = '.gs-top, .ed-floating-inner';
+
+/**
+ * Whether a control that has the focus only because it was clicked gives a key back to the slide: one of the bars over
+ * it, for any key but those that press it or go on from it. A look picked in the toolbar, then Delete or an arrow, is
+ * meant for the object. (Reached with the keyboard, a control keeps its keys.)
+ */
+export function givesKeysBack(t: EventTarget | null, key: string, byPointer: boolean): boolean {
+  return byPointer && !/^(Enter| |Tab|Escape)$/.test(key) && !!(t as El | null)?.closest?.(BARS);
+}
+
 /** A control that lies on the canvas (a picture frame's "Add an image", a table's handles): Tab goes on from it as usual. */
 export function controlOnCanvas(t: EventTarget | null): boolean {
   return !!(t as El | null)?.closest?.('button, a[href], [tabindex]');

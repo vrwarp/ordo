@@ -18,6 +18,7 @@ const SHOTS = process.env.ORDO_SHOTS;
 
 type Obj = {
   ends?: { head?: unknown; tail?: unknown };
+  stroke?: { width: number };
   id: string;
   type: string;
   text?: string;
@@ -1966,6 +1967,41 @@ test('the toolbar draws: select, text box, shape from its menu, line', async ({ 
     await sweep([300, 1000], [800, 1000]);
     await expect.poll(async () => (await objects()).length).toBe(before + 5);
     for (const o of (await objects()).slice(-2)) expect(o.ends?.tail).toBeTruthy();
+
+    // Its weight and its ends are in the bar; the panel opens at them.
+    const pick = async (name: string, item: string) => {
+      await page.locator('.gs-tools').getByRole('button', { name, exact: true }).click();
+      await page
+        .getByRole('menuitemcheckbox', { name: item, exact: true })
+        .or(page.getByRole('menuitemradio', { name: item, exact: true }))
+        .or(page.getByRole('menuitem', { name: item, exact: true }))
+        .first()
+        .click();
+    };
+    await pick('Line weight', '12 px');
+    await pick('Line start', 'Oval');
+    await pick('Line end', 'None');
+    await expect
+      .poll(async () => {
+        const o = (await objects()).at(-1)!;
+        return [o.stroke?.width, o.ends?.head, o.ends?.tail];
+      })
+      .toEqual([12, { type: 'oval' }, undefined]);
+    await options.click();
+    await expect(page.getByLabel('Outline width').first()).toBeVisible();
+    await page.screenshot({ path: 'test-results/decks-line.png' });
+    await options.click();
+    // A look picked in the toolbar, then a key: the slide's, without a click on it first.
+    await pick('Dash', 'Dotted');
+    const x = (await objects()).at(-1)!.box.x;
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect.poll(async () => (await objects()).at(-1)!.box.x).toBe(x + 10);
+    await page.keyboard.press('Control+A');
+    await page.locator('.gs-tools').getByRole('button', { name: 'Group', exact: true }).click();
+    await expect(
+      page.locator('.gs-tools').getByRole('button', { name: 'Ungroup', exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
 
     await line.click();
     await select.click();

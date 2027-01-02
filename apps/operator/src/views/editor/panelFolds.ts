@@ -14,11 +14,17 @@ export const usePanelFolds = create<{ folds: Record<string, Folds> }>(() => ({ f
 
 /**
  * The group's first-shown state: Content open; Look open when its summary is non-empty and `imported` (the object
- * came from an imported file); Arrange and Advanced open when their summary is non-empty.
+ * came from an imported file), or when it is what the object is mostly changed by (`main`: a line's width, dash and
+ * heads); Arrange and Advanced open when their summary is non-empty.
  */
-export function foldDefault(group: SectionGroup, summary: readonly string[], imported = false): boolean {
+export function foldDefault(
+  group: SectionGroup,
+  summary: readonly string[],
+  imported = false,
+  main = false,
+): boolean {
   if (group === 'content') return true;
-  if (group === 'look') return imported && summary.length > 0;
+  if (group === 'look') return main || (imported && summary.length > 0);
   return summary.length > 0;
 }
 
@@ -57,9 +63,10 @@ export function useFoldState(
   group: SectionGroup,
   summary: readonly string[],
   imported = false,
+  main = false,
 ): boolean {
   const stored = usePanelFolds((s) => s.folds[id]?.[group]);
-  return stored ?? foldDefault(group, summary, imported);
+  return stored ?? foldDefault(group, summary, imported, main);
 }
 
 /**
