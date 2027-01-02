@@ -28,6 +28,7 @@ export const SETTINGS_PAGES = [
   'people',
   'teams',
   'booths',
+  'assistants',
   'access',
   'backups',
   'diagnostics',
@@ -120,6 +121,7 @@ export const EDIT_PROFILE_SETTINGS: readonly string[] = [
   'people',
   'teams',
   'booths',
+  'assistants',
   'access',
 ];
 

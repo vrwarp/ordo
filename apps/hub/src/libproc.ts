@@ -60,6 +60,7 @@ import { type LibraryApiCtx, roomIds } from './routeKit.ts';
 import type { LiveDiag } from './routes-live.ts';
 import { registerApiNotFound, registerLibraryApi } from './routes.ts';
 import { registerAccountRoutes } from './routes-accounts.ts';
+import { registerAssistantRoutes } from './routes-assistants.ts';
 import { registerBandRoutes } from './routes-band.ts';
 import { registerBoothRoutes } from './routes-booth.ts';
 import { registerShareRoutes } from './routes-shares.ts';
@@ -360,6 +361,7 @@ export async function createLibraryProcess(
   registerBoothRoutes(app, ctx);
   registerShareRoutes(app, ctx);
   registerBandRoutes(app, ctx);
+  registerAssistantRoutes(app, ctx);
   // Read-your-writes through the live process: every answer to a write carries the library sequence after
   // it, and the live proxy holds that answer until the live process has applied the changes up to it
   // (its context copy refreshed, the delta broadcast). A PUT /settings/looks followed at once by an

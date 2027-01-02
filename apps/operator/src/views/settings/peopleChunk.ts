@@ -10,6 +10,9 @@ export const PEOPLE_PAGES = {
   people: chunk('../people/index.ts', () => load().then((m) => m.PeoplePage)),
   teams: chunk('../people/index.ts', () => load().then((m) => m.TeamsPage)),
   access: chunk('../people/index.ts', () => load().then((m) => m.AccessLogPage)),
+  assistants: chunk('./AssistantsPage.tsx', () =>
+    import('./AssistantsPage.tsx').then((m) => m.AssistantsPage),
+  ),
   booths: chunk('./boothPages.ts', () => booth().then((m) => m.BoothComputersPage)),
 };
 /** A part of the PINs page (PinsPage.tsx). */

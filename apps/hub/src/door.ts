@@ -16,7 +16,7 @@ import type { Logger } from 'pino';
 import { type HubConfig, loadConfig } from './config.ts';
 import { createHttpApp, type RouteInfo, withTimeout } from './http.ts';
 import type { SocketMsg } from './ipc.ts';
-import { LIBRARY_APPLIED_WAIT_MS, localUrl, proxied, waitForPort } from './livepaths.ts';
+import { isAssistantMetadata, LIBRARY_APPLIED_WAIT_MS, localUrl, proxied, waitForPort } from './livepaths.ts';
 import { createLogger, LogRing } from './log.ts';
 import { createProxy, forwardHeaders, type Proxy as HubProxy } from './proxy.ts';
 import { noRoom, roomOf } from './roomof.ts';
@@ -63,7 +63,8 @@ export async function createFrontDoor(
     auth: () => undefined,
     serverFactory: (handler) =>
       createServer((req, res) => {
-        if (!(req.url ?? '').startsWith('/api/v1/')) return handler(req, res);
+        if (!(req.url ?? '').startsWith('/api/v1/') && !isAssistantMetadata(req.url))
+          return handler(req, res);
         // Known to be the live process's or perhaps so (a file): it passes on what it does not have.
         if (proxied(req.method, req.url, () => true)) return toLibrary(req, res);
         const id = roomOf(req, opts.ids);

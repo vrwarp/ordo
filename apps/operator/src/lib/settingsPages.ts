@@ -26,15 +26,16 @@ export const SETTINGS_PAGES: readonly [string, string, IconName][] = [
   ['people', 'People', 'user'],
   ['teams', 'Teams', 'users'],
   ['booths', 'Booth computers', 'lock'],
+  ['assistants', 'Assistants', 'link'],
   ['access', 'Access history', 'history'],
   ['backups', 'Backups', 'backup'],
   ['diagnostics', 'Diagnostics', 'activity'],
 ];
 
 /** Pages of a hub with accounts (design/34 §4, §5): they are not there without. */
-export const ACCOUNT_PAGES: readonly string[] = ['people', 'teams', 'booths', 'access'];
+export const ACCOUNT_PAGES: readonly string[] = ['people', 'teams', 'booths', 'assistants', 'access'];
 /** With accounts, for admins only; a PIN is never one. */
-export const ADMIN_PAGES: readonly string[] = ['people', 'teams', 'access', 'backups'];
+export const ADMIN_PAGES: readonly string[] = ['people', 'teams', 'assistants', 'access', 'backups'];
 
 /** The settings pages this device and this session have, in order. */
 export function settingsPages(

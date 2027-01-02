@@ -410,6 +410,12 @@ function endRestoredLinks(file: string, now: Here | undefined, print: (s: string
       print(
         `ended ${sessions} ${sessions === 1 ? 'session' : 'sessions'}: people will need to sign in again`,
       );
+    end('assistant_keys');
+    const assistants = end('assistants');
+    if (assistants)
+      print(
+        `ended ${assistants} ${assistants === 1 ? 'assistant' : 'assistants'}: people let theirs in again`,
+      );
     const invitations = end('invitations') + end('signin_links') + end('pending_joins');
     if (invitations)
       print(

@@ -694,6 +694,23 @@ CREATE TABLE IF NOT EXISTS band_devices (
   state TEXT NOT NULL DEFAULT '[]', gone INTEGER NOT NULL DEFAULT 0) STRICT;
 `,
   },
+  {
+    version: 35,
+    name: 'assistants',
+    // Assistants somebody let in (design/51 §6.2), and their keys as digests. An older build ignores both, and has no address
+    // where a key would count.
+    sql: `
+CREATE TABLE IF NOT EXISTS assistants (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, client TEXT NOT NULL, name TEXT NOT NULL, audience TEXT NOT NULL,
+  renew_hash TEXT NOT NULL, was_hash TEXT, renewed_at INTEGER NOT NULL, created_at INTEGER NOT NULL, last_used INTEGER,
+  ends_at INTEGER NOT NULL) STRICT;
+CREATE INDEX IF NOT EXISTS assistants_user ON assistants (user_id);
+CREATE INDEX IF NOT EXISTS assistants_renew ON assistants (renew_hash);
+CREATE TABLE IF NOT EXISTS assistant_keys (
+  hash TEXT PRIMARY KEY, assistant TEXT NOT NULL, until INTEGER NOT NULL) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS assistant_keys_of ON assistant_keys (assistant);
+`,
+  },
 ];
 
 /**

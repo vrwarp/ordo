@@ -2,6 +2,7 @@
  * The doors for guests of one library (design/34 §6): links to a deck, codes for room computers, drop-off links and the
  * passes of TVs. Whatever ends whoever opened them ends them all here, so that a new kind of door is not forgotten.
  */
+import { Assistants } from './assistants/store.ts';
 import { Casting } from './casting.ts';
 import { Dropoffs } from './dropoffs.ts';
 import type { Library } from './library.ts';
@@ -13,11 +14,13 @@ export class GuestDoors {
   readonly pairing: Pairing;
   readonly casting: Casting;
   private dropoffs: Dropoffs;
+  private assistants: Assistants;
   constructor(lib: Library) {
     this.sharing = new Sharing(lib);
     this.pairing = new Pairing(lib, this.sharing);
     this.casting = new Casting(lib);
     this.dropoffs = new Dropoffs(lib);
+    this.assistants = new Assistants(lib.db);
   }
 
   /** The edit PIN changed: what a PIN opened ends, as every phone does (ADR 0022). A person's own follow the person. */
@@ -34,6 +37,7 @@ export class GuestDoors {
     this.pairing.endOf(person);
     this.casting.endOf(person);
     this.dropoffs.endOf(person);
+    this.assistants.endOf(person);
   }
 }
 

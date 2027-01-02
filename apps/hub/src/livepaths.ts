@@ -46,6 +46,10 @@ export function localUrl(host: string, port: number): string {
 /** The longest the proxy holds the answer to a library write for the live process to apply it. */
 export const LIBRARY_APPLIED_WAIT_MS = 2500;
 
+/** What an assistant reads before it signs in (design/51): at the root of the site, where OAuth looks for it. */
+export const isAssistantMetadata = (url: string | undefined): boolean =>
+  /^\/\.well-known\/oauth-(?:protected-resource|authorization-server)(?:[/?]|$)/.test(url ?? '');
+
 /** Does a request go to the library process? */
 export function proxied(
   method: string | undefined,
@@ -55,6 +59,7 @@ export function proxied(
   const u = url ?? '/';
   const q = u.indexOf('?');
   const path = q < 0 ? u : u.slice(0, q);
+  if (isAssistantMetadata(path)) return true;
   if (!path.startsWith('/api/v1/')) return false;
   const sub = path.slice('/api/v1'.length);
   if (LIVE_API_PATHS.has(sub) || (method === 'POST' && LIVE_API_POSTS.has(sub))) return false;

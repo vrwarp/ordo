@@ -42,6 +42,7 @@ import { registerApiNotFound, registerLibraryApi } from './routes.ts';
 import { registerBandLive } from './bandlive.ts';
 import { BENCH_PAGE_ON, registerBenchPage } from './benchPage.ts';
 import { registerAccountRoutes } from './routes-accounts.ts';
+import { registerAssistantRoutes } from './routes-assistants.ts';
 import { registerBandRoutes } from './routes-band.ts';
 import { registerBoothRoutes } from './routes-booth.ts';
 import { registerShareRoutes } from './routes-shares.ts';
@@ -404,6 +405,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   registerBoothRoutes(app, libCtx);
   registerShareRoutes(app, libCtx);
   registerBandRoutes(app, libCtx);
+  registerAssistantRoutes(app, libCtx);
   registerApiNotFound(app);
   // d/svc 11 (`BENCH_PAGE_ON`): the venue bench page, operate sessions only; off, no route.
   if (cfg.benchPage ?? BENCH_PAGE_ON) registerBenchPage(app);

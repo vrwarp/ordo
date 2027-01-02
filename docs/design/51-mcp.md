@@ -1,10 +1,11 @@
 # Design 51: ordo for assistants (MCP)
 
-Status: **proposal (2027-01-02). Nothing is built.** It asks what Claude, ChatGPT and other assistants could do with Booth, Decks and the band's
-page over the Model Context Protocol (MCP), and what they must not do. §9 has what the owner decides.
+Status: **step 1 of §7 is built in part (2027-01-02): sign-in, the admin's switch, and three tools that read songs and plans.** §11 says what was built and what
+differs. The rest is a proposal. It asks what Claude, ChatGPT and other assistants could do with Booth, Decks and the band's page over the Model Context
+Protocol (MCP), and what they must not do. §9 has what the owner decides.
 
 How claims were checked: **[read]** in this repository or on the maker's own page; **[second-hand]** from somebody else's page or a search summary.
-Nothing was tried against a real assistant.
+Nothing was tried from a real assistant yet.
 
 ## 1. In short
 
@@ -14,9 +15,8 @@ Nothing was tried against a real assistant.
 - **It prepares; it never runs a service.** No Go live, GO, Clear, screens, stage messages, sharing, people or settings. Not behind a
   confirmation either: the tools do not exist.
 - **What only you would notice is changed at once. What others rely on becomes a suggestion** that a person applies in ordo.
-- **Licensed words stay on the hub.** The ESV's terms forbid any processing by AI, so ordo places a verse without showing it to the assistant.
-  The same is proposed for lyrics until CCLI says otherwise: its US
-  terms do not mention AI, and keep back whatever they do not grant.
+- **Licensed Bible words stay on the hub.** The ESV's terms forbid any processing by AI, so an assistant gets the same verses in the WEB-P, with a notice. Lyrics may be
+  read, with a switch to turn that off (owner, 2027-01-02).
 - **Most useful:** Booth for planning, then Decks for a first draft and a check. **Least:** the band's page, which is already the right tool on
   stage. There it is worth four small things (§5.3).
 - **Build first:** reading plans and songs, with sign-in. It is useful alone, and can break nothing on a Sunday.
@@ -84,10 +84,10 @@ Canva's documents could not be opened.
 
 | Words                | What is said                                                                                                                                                                                                                                       | So                                        |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| ESV                  | [May not be "used, accessed, or processed by any artificial intelligence (AI) system"](https://api.esv.org/) [read]                                                                                                                                 | Never sent                                |
+| ESV                  | [May not be "used, accessed, or processed by any artificial intelligence (AI) system"](https://api.esv.org/) [read]                                                                                                                                 | Never sent; the WEB-P instead             |
 | NIV, NLT, NIrV       | They come from API.Bible, whose [help page](https://care.api.bible/article/405-express-licensing-faqs) forbids sending copyrighted text to a model as context [read]. Biblica [is said](https://www.biblica.com/permissions/) to forbid it for the NIV too [second-hand] | Never sent                                |
 | WEB-P                | Public domain                                                                                                                                                                                                                                       | May be sent                               |
-| Lyrics, chord charts | **Not settled.** CCLI's US terms, as given to us on 2027-01-02, say nothing of AI [read]. Below                                                                                                                                                                 | Not sent, unless CCLI agrees in writing (§9) |
+| Lyrics, chord charts | **Not settled.** CCLI's US terms, as given to us on 2027-01-02, say nothing of AI [read]. Below | Sent, with a switch to turn it off (§9) |
 | PDFs of sheet music  | Bought, each under its own terms                                                                                                                                                                                                                    | Never sent; the name and key are          |
 
 **CCLI's terms, read by us and not by a lawyer.** They cover the Church Copyright License and SongSelect, for the US.
@@ -134,9 +134,12 @@ The last row is the clearest. A GO has 50 ms ([prd/01](../prd/01-overview.md)); 
    So suggestions are kept apart (§6.3).
 5. **Every change names the version it was made from.** If somebody changed the thing since, the tool says what is different and changes nothing.
 6. **History says who and with what:** "Grace, with Claude".
-7. **Licensed words are left out, and the answer says so:** `[Romans 8:31–39, ESV, 3 slides: words not shown to assistants]`. Boxes know their verses
-   (`passage.translation`, [design/33](33-decks-bible-verses.md) §8), so this is exact for verses ordo placed. **In previews they are blurred too**: a
-   picture of a verse is the verse. Text that somebody typed or pasted without ordo noticing cannot be told apart; the admin's page says so.
+7. **Licensed verses are exchanged for the WEB-P, and the answer says so** (owner, 2027-01-02): the same verses, and "the slide shows the ESV. Its license does not allow use with AI,
+   so the WEB-P is given here instead. The slide is unchanged." Boxes know their verses (`passage`, [design/33](33-decks-bible-verses.md) §8), and the WEB-P is on the hub.
+   - Where the verses are not known, or the WEB-P has none (Acts 8:37), only the reference is given. It never falls back to the licensed words.
+   - **For reading only.** The exchanged words must never be saved. `edit_deck` refuses to replace words in such a box; it can only put in another passage.
+   - **In previews the verses are blurred**: a picture of a verse is the verse.
+   - Text that somebody typed or pasted without ordo noticing cannot be told apart; the admin's page says so.
 8. **A stranger's text is kept out.** Drop-offs that nobody has accepted, and guests' comments, have no tool. Speaker notes come only when asked for:
    they hold what was not meant for the screen.
 9. **Small answers, plain errors.** At most about 2,000 tokens unless more is asked for. "Two songs are called 'Way Maker': `song_a1` in E, last sung in May, or `song_b7` in G,
@@ -145,7 +148,7 @@ The last row is the clearest. A GO has 50 ms ([prd/01](../prd/01-overview.md)); 
 
 ## 5. The tools
 
-Fifteen in all. A person gets only those of what they may open: a speaker seven, a musician six.
+Fifteen in all, and `read_songs`, which is built (words and chords of up to ten songs). Their names begin with `ordo_`, to stay clear beside other servers' tools. A person gets only those of what they may open: a speaker seven, a musician six.
 
 **Everybody:** `list_suggestions` (what of mine is waiting, applied or refused, with its link) and `undo_change` (take back a change this assistant made, if nobody changed the
 thing since).
@@ -156,7 +159,7 @@ Needs Booth: prepare or run. `get_plan` and `find_songs` are for Booth: view as 
 
 | Tool          | In                                                                                            | Out                                                                                                                                                                                                                |
 | ------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `find_songs`  | Up to 20 titles, CCLI numbers or lines **at once**; or key, tempo, tag, "not sung since"      | For each: title, author, CCLI number, key and usual key, tempo, time, last sung, times this year, chart or not, versions. No words; a line that was given finds its song on the hub                                 |
+| `find_songs`  | Up to 20 titles, CCLI numbers or lines **at once**; or key, tempo, tag, "not sung since"      | For each: title, author, CCLI number, key and usual key, tempo, time, last sung, times this year, chart or not, versions, and the line that was found                                 |
 | `get_plan`    | "next", a date or an ID. Optional: readiness, what the band has not been told                 | Items in order with key, song order (`v1 c v2 c b c`), leader, note. What is not ready, with **what to do and who can**                                                                                            |
 | `create_plan` | Date, name; empty or copied from a plan                                                       | The plan, and which keys came along                                                                                                                                                                                |
 | `update_plan` | Plan, its version, and a **list** of changes: add, move, remove, key, order, leader, note, "maybe". `dry_run` | The plan as it is or would be, and what it does to readiness. Applied, or the link to the suggestion                                                                                                 |
@@ -257,13 +260,12 @@ as before and after, with Apply, Apply some, and No. Apply is the ordinary save 
 
 | Step                     | What                                                                                                                       | Useful because                                    | Go on when                                                                                     |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| **0. Try**               | `find_songs` and `get_plan` in Claude Code on a developer's computer, with a copy of the library without lyrics            | Tells in days whether Grace would use it          | She plans one real Sunday with it and wants it again                                           |
 | **1. Read**              | Sign-in, the admin's switch, the record; `find_songs`, `get_plan`, `song_report`, `get_my_set`, `find_slides`, `read_deck` | "Is Sunday ready?", the CCLI list, planning ideas | The stranger test passes; a hostile deck gets nothing out (§8)                                 |
 | **2. Plan**              | `create_plan`, `update_plan`, `set_my_reading`, suggestions, `undo_change`                                                 | Planning in one conversation; Planning Center     | Four Sundays without a plan that had to be repaired                                            |
 | **3. Decks**             | Layouts in a package; `create_deck`, `edit_deck`, verses by reference, then `preview_slides`                               | From notes to a first draft                       | A speaker finishes a real talk in less time than from last week's copy                         |
 | **4. After the service** | `review_practice`, songs by suggestion, before and after in the chat                                                       | What practice taught is kept                      | –                                                                                              |
 
-Step 1 is the largest for what it shows, because of sign-in. Step 0 is there so that it is not built for nothing.
+A trial on a copy of the library was begun and dropped: built in and off until an admin turns it on is easier for everybody (owner, 2027-01-02).
 
 ## 8. Tests
 
@@ -277,12 +279,11 @@ Step 1 is the largest for what it shows, because of sign-in. Step 0 is there so 
 
 ## 9. For the owner to decide
 
-1. **Lyrics.** The terms do not settle it (§2.5). Proposed: no words, and ask CCLI in writing whether a licensed church may let an assistant read its songs' words
-   to plan and prepare its own services, with training turned off. If they agree, an admin's switch, off at first. _What it costs until then:_ no "which song fits the
-   sermon" from the words themselves. An assistant knows many songs by title, and tags help.
+1. **Lyrics: decided for the trial** (owner, 2027-01-02). CCLI probably has not worked this out yet, so the words may be read, and that can be changed later. The switch stays. Before this is given to
+   other churches, ask CCLI in writing; until they answer, it should be off at first there.
 2. **May a change to a plan that is being planned go in without a look?** Proposed: yes, with Undo. The careful answer is suggestions for everything, and then planning in a chat loses most of its point.
 3. **Which first, after reading:** plans (proposed) or decks? Plans need no pictures and no moving of code. If speakers ask for it more than Grace does, turn steps 2 and 3 around.
-4. **Is the church's hub open to the internet on port 443?** The deployment says so ([design/22](22-deployment.md)). Otherwise only step 0 works.
+4. **Is the church's hub open to the internet on port 443?** The deployment says so ([design/22](22-deployment.md)). Otherwise only Claude Code on a computer at church can reach it.
 5. **Which assistants does the church have?** Decides what is tried first, and whether its privacy settings (training off) need a line on the consent page.
 
 ## 10. Not known
@@ -290,5 +291,30 @@ Step 1 is the largest for what it shows, because of sign-in. Step 0 is there so 
 - Whether Chromium on the NAS can draw six slides in a few seconds.
 - How well assistants choose among these tools. The numbers in §2.3 are other people's.
 - How CIMD behaves in Claude and ChatGPT against a small server of one's own.
-- Whether a current MCP library fits the hub (Fastify, two processes, both versions of the protocol).
+- Whether the MCP library fits the hub's two processes. The official one serves both versions of the protocol, as the trial does over stdio, and has an adapter for Fastify, which is not tried.
 - The terms for the NLT and the NIV from the publishers themselves: their pages refused us.
+
+## 11. As built
+
+`apps/hub/src/routes-assistants.ts` and `apps/hub/src/assistants/`. The library process answers, at `https://op.<venue>/api/v1/mcp`, with the official MCP library, for both versions of the
+protocol. The tools: `ordo_find_songs`, `ordo_read_songs`, `ordo_read_plan`.
+
+- **Off until an admin turns it on**, in Settings → Assistants, with a second switch for the words of songs, which is on. Only on a hub with accounts. While it is off every address
+  answers as if it were not there. Turning it off ends every assistant.
+- **Which assistants may ask** is a list of makers in the code: claude.ai and chatgpt.com (`makers.ts`). So the hub fetches a document from nowhere else, and nobody can show a false
+  "Claude". An assistant of somebody else, or a gateway in front of several, needs an entry there.
+- **An assistant's key is no `Principal`.** Only the address of the tools looks at it, so to every other route it is nobody. That is stricter than the kind of caller that §6.2 proposed.
+- **One scope**, `read`. Switches for each kind of thing come with the first tool that changes something.
+- It ends with whoever let it in: signed out everywhere, suspended, removed, without Booth, or after 90 days; by that person in their account window, or by an admin. A backup that is put
+  back has none. A renewal key that comes a second time, more than a minute after the first, ends the assistant.
+- **Who**: everybody with Booth: view or more. What is read is what Booth has, and the same for all of them.
+- The search of the library moved from the operator app to `packages/domain/src/search.ts`.
+- **Not built:** `song_report`, `get_my_set`, `find_slides`, `read_deck`, and the jobs of §8 run on real assistants.
+- **Not tried:** Claude or ChatGPT against a hub on the internet. The hub read Claude's own document in a walk through the pages, and the tests use the official client. Which document
+  ChatGPT names was not found out.
+
+**To try it:** turn it on, copy the address into Claude under Settings → Connectors, and ask "Is Sunday ready?". For Claude Code:
+
+```bash
+claude mcp add --transport http ordo https://op.<venue>/api/v1/mcp
+```

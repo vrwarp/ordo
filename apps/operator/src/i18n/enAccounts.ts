@@ -147,4 +147,32 @@ export const enAccounts = {
   'acc.offline':
     'The hub can’t be reached right now. Your devices, your name, and Sign out will appear again once it reconnects.',
   'acc.close': 'Close',
+  'asst.title': 'Let {name} read ordo for you?',
+  'asst.as': 'You are signed in as {name} ({email}).',
+  'asst.reads': 'It can read',
+  'asst.readsWords': 'Booth’s songs with their words and chords, its plans, and when songs were sung.',
+  'asst.readsNoWords':
+    'Booth’s song titles and keys, its plans, and when songs were sung. Not the words of songs.',
+  'asst.changes': 'It cannot',
+  'asst.changesNot': 'Change anything, touch a running service, or open decks that Booth does not have.',
+  'asst.goesTo':
+    'What it reads goes to {maker}. Afterward this page returns to {to}. You can end this at any time in your account window.',
+  'asst.allow': 'Allow',
+  'asst.refuse': 'Don’t allow',
+  'asst.signIn': 'An assistant wants to read ordo for you. Sign in with your own account first.',
+  'asst.notNow': 'The assistant was not connected',
+  'asst.off':
+    'Assistants are turned off here. An admin can turn them on in Booth, under Settings → Assistants.',
+  'asst.unknown': 'ordo does not know this assistant. It accepts Claude and ChatGPT.',
+  'asst.bad': 'The assistant’s request could not be read. Start again from the assistant.',
+  'asst.busy': 'Too many requests right now. Start again from the assistant in a few minutes.',
+  'asst.old': 'This request has expired or was already answered. Start again from the assistant.',
+  'asst.toOrdo': 'Go to ordo',
+  'asst.yours': 'Your assistants',
+  'asst.yoursHint': 'They can read Booth’s songs and plans for you.',
+  'asst.used': 'last used {when}',
+  'asst.unused': 'not used yet',
+  'asst.end': 'Disconnect',
+  'asst.endLabel': 'Disconnect {name}',
+  'asst.ended': '{name} was disconnected.',
 } as const;

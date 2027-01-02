@@ -48,6 +48,7 @@ export function SettingsView({ page: asked, profile = 'full' }: { page: string; 
     case 'people':
     case 'teams':
     case 'booths':
+    case 'assistants':
     case 'access':
       body = <AccountsPage key={page} page={page as keyof typeof PEOPLE_PAGES} />;
       break;

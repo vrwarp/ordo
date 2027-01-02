@@ -23,6 +23,7 @@ implementation of [prd/09](../prd/09-security-and-remote-prep.md).
 | Person's session                  | Random 32 bytes, hashed, SQLite `user_sessions` (person, app, cap, device name)    | 90 days with "Keep me signed in", else 12 h; fixed, not renewed by use                      |
 | Booth computer's key              | Random 32 bytes, hashed, SQLite `booth_computers`; cookie `ordo_booth`             | Until retired; the cookie 400 days, renewed by use                                          |
 | Invitation, one-time sign-in link | Random 32 bytes, hashed; the page posts it, it is never in a URL the hub sees      | Address 90 days, link 14 days, QR code 10 minutes, sign-in link 10 minutes; each works once |
+| An assistant's keys               | Random 32 bytes, hashed, SQLite `assistant_keys`, `assistants` (design/51)         | One hour; the renewal key 90 days from the yes, new at each use                             |
 | Output token                      | Random 32 bytes, hashed per output                                                 | Until rotated                                                                               |
 
 - `POST /auth/pin` compares against both hashes and returns the matching role, so there is
@@ -112,6 +113,8 @@ the event loop (`Auth.soon`), so a GO never waits for a sign-in.
   the copy names and, for a commenting link, the comments on the slides it shows. With accounts a link ends when its maker could no
   longer make it, asked at every use. `apps/hub/test/sharing.test.ts` holds
   what a guest cannot reach.
+- An assistant (design/51) signs in by OAuth with PKCE, and only from the makers in `assistants/makers.ts`. Its key opens the tools at
+  `/mcp` and is no principal: every other route sees nobody. Off until an admin turns it on. `apps/hub/test/assistants.test.ts`.
 - Output tokens authorize `GET /files/*`, `GET /cache/manifest`, `GET /live` and the
   WebSocket as role `output`, nothing else. A token opens any file whose hash is known, also of a deck that Booth does not
   have (design/34): whoever ran services has seen the tokens, so they are renewed when somebody leaves (`deploy/README.md` section 6).

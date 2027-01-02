@@ -99,7 +99,7 @@ const nothing = () => undefined;
 beforeEach(() => session(me({ accounts, person: ruth })));
 
 describe('which pages there are', () => {
-  const NEW = ['people', 'teams', 'booths', 'access'];
+  const NEW = ['people', 'teams', 'booths', 'assistants', 'access'];
   const keys = (p: 'full' | 'edit', m: AuthMeRes) => settingsPages(p, m).map(([k]) => k);
 
   it('without accounts: the settings as before, whatever the address says', () => {

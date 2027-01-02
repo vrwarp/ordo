@@ -1,6 +1,12 @@
 import '../../i18n/accountStrings.ts';
 import { api } from '@ordo/client';
-import { ACCOUNT_ROUTES, type MePerson, type SessionRow } from '@ordo/protocol';
+import {
+  ACCOUNT_ROUTES,
+  ASSISTANT_ROUTES,
+  type AssistantRow,
+  type MePerson,
+  type SessionRow,
+} from '@ordo/protocol';
 import { useCallback, useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -79,6 +85,7 @@ export function AccountWindow({ onClose }: AccountWindowProps) {
           </section>
         )}
         <Devices />
+        {person.booth !== 'none' && <OwnAssistants />}
       </div>
     </Dialog>
   );
@@ -164,6 +171,60 @@ export function MayOpen({ person }: { person: Pick<MePerson, 'decks' | 'booth' |
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The assistants this person let in; nothing while there are none, or on an older hub. */
+function OwnAssistants() {
+  const [rows, setRows] = useState<AssistantRow[]>([]);
+  const [busy, setBusy] = useState(false);
+  const read = useCallback(
+    () =>
+      api<AssistantRow[]>(ASSISTANT_ROUTES.list).then(
+        (r) => setRows(Array.isArray(r) ? r : []),
+        () => setRows([]),
+      ),
+    [],
+  );
+  useEffect(() => void read(), [read]);
+  if (!rows.length) return null;
+  const end = async (r: AssistantRow) => {
+    setBusy(true);
+    try {
+      await api(`${ASSISTANT_ROUTES.list}/${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+      toast(t('asst.ended', { name: r.name }), 'ok');
+    } catch (e) {
+      toast(whyNot(e), 'error');
+    }
+    await read();
+    setBusy(false);
+  };
+  return (
+    <section data-own-assistants>
+      <h4>{t('asst.yours')}</h4>
+      <p className="muted small">{t('asst.yoursHint')}</p>
+      <ul className="account-devices">
+        {rows.map((r) => (
+          <li key={r.id}>
+            <span className="account-device">
+              <span>{r.name}</span>
+              <span className="muted small">
+                {r.lastUsed ? t('asst.used', { when: used(r.lastUsed) }) : t('asst.unused')}
+              </span>
+            </span>
+            <button
+              type="button"
+              className="small"
+              disabled={busy}
+              aria-label={t('asst.endLabel', { name: r.name })}
+              onClick={() => void end(r)}
+            >
+              {t('asst.end')}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

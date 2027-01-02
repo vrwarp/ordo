@@ -12,6 +12,8 @@ export type Arrival =
   | { kind: 'join'; secret?: string }
   | { kind: 'join-as' }
   | { kind: 'error'; code: string; email?: string }
+  /** An assistant asks to read ordo (design/51): the question, or why there is none. */
+  | { kind: 'assistant'; id: string }
   /** Opened from a page that must stay as it is (a running service): it signs in and says to go back. */
   | { kind: 'window' };
 
@@ -24,6 +26,8 @@ export function parseArrival(hash: string): Arrival | undefined {
     case 'signin':
     case 'join':
       return { kind, ...(/^[\w-]{10,200}$/.test(a) ? { secret: a } : {}) };
+    case 'assistant':
+      return { kind, id: /^[\w-]{1,60}$/.test(a) ? a : 'bad-request' };
     case 'join-as':
     case 'signin-window':
       return { kind: kind === 'join-as' ? kind : 'window' };
@@ -72,15 +76,17 @@ function noted(key: string): string | undefined {
   }
 }
 
+/** Is this a page to come back to after Google? A question of an assistant is: whoever answers it signs in first. */
+const isPlace = (hash: string) => (parseArrival(hash)?.kind ?? 'assistant') === 'assistant';
 const isStart = (hash: string) => hash === '' || hash === '#' || hash === '#/';
 /** On the way to Google: come back to where this page is now. */
 export function rememberPlace(): void {
-  if (!isStart(location.hash) && !parseArrival(location.hash)) note(PLACE, location.hash);
+  if (!isStart(location.hash) && isPlace(location.hash)) note(PLACE, location.hash);
 }
 function takePlace(): string {
   const p = noted(PLACE);
   note(PLACE, undefined);
-  return p?.startsWith('#/') && !parseArrival(p) ? p : '#/';
+  return p?.startsWith('#/') && isPlace(p) ? p : '#/';
 }
 /** "Keep me signed in", to have it as it was chosen when Google is asked again. */
 export const keepChoice = (): boolean | undefined => {
@@ -113,7 +119,10 @@ export function leaveArrival(): void {
 export function startArrivals(): () => void {
   let now = take();
   if (!now && noted(WINDOW)) now = { kind: 'window' };
-  else if (!now && isStart(location.hash) && noted(PLACE)) rewrite(takePlace());
+  else if (!now && isStart(location.hash) && noted(PLACE)) {
+    rewrite(takePlace());
+    now = take();
+  }
   useArrival.setState({ now });
   // A link pasted into a page that is open already. This listener is the first, so the page itself never sees the
   // address change: what is open stays open under the sign-in.

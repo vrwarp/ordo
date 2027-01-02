@@ -8,6 +8,7 @@ import { OrdoApp } from './account-names.ts';
 import { SessionCap } from './api.ts';
 
 export * from './account-names.ts';
+export * from './assistants.ts';
 
 /** What a person may do in Booth: nothing, what the edit PIN allows, or what the operate PIN allows. */
 export const BoothLevel = z.enum(['none', 'view', 'prepare', 'run']);

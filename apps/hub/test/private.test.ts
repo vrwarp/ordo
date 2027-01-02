@@ -110,6 +110,24 @@ const ASKS: Record<string, Asks> = {
   'POST /band/push': (t) => [{ json: { device: t.deck, sub: null } }],
   'GET /band/devices': nothing,
   'DELETE /band/devices/:id': on((t) => `/band/devices/${t.deck}`),
+  // ---- assistants: what their keys open has its own test (assistants.test.ts) ----
+  'GET /.well-known/oauth-protected-resource': nothing,
+  'GET /.well-known/oauth-protected-resource/mcp': nothing,
+  'GET /.well-known/oauth-authorization-server': nothing,
+  'GET /mcp': nothing,
+  'POST /mcp': () => [{ json: { jsonrpc: '2.0', id: 1, method: 'tools/list' } }],
+  'DELETE /mcp': nothing,
+  'GET /mcp/authorize': nothing,
+  'POST /mcp/token': (t) => [
+    { json: { grant_type: 'refresh_token', client_id: 'x', refresh_token: t.link } },
+  ],
+  'POST /mcp/revoke': (t) => [{ json: { client_id: 'x', token: t.link } }],
+  'GET /assistants': nothing,
+  'DELETE /assistants/:id': on((t) => `/assistants/${t.deck}`),
+  'GET /assistants/asks/:id': on((t) => `/assistants/asks/${t.deck}`),
+  'POST /assistants/asks/:id': on((t) => `/assistants/asks/${t.deck}`, { json: { allow: true } }),
+  'GET /assistants/settings': nothing,
+  'PUT /assistants/settings': () => [{ json: { enabled: false, lyrics: true } }],
   // ---- signing in, people, teams, booth computers ----
   'POST /auth/setup': () => [{ json: { operatePin: '333333', editPin: '444444' } }],
   'PUT /auth/pins': () => [{ json: {} }],
@@ -575,7 +593,11 @@ for (const [mode, start] of MODES)
     const send = async (c: Client | undefined, app: string, route: string, ask: Ask, method?: string) => {
       const [m, url] = route.split(' ') as [string, string];
       const path = ask.path ?? url;
-      const api = !path.startsWith('/bench') && !path.startsWith(INTERNAL) && url !== '/*';
+      const api =
+        !path.startsWith('/bench') &&
+        !path.startsWith('/.well-known/') &&
+        !path.startsWith(INTERNAL) &&
+        url !== '/*';
       const base =
         'base' in h ? (path.startsWith(INTERNAL) && url !== '/internal/diag' ? h.lib.url : h.base) : h.url;
       const headers = new Headers({ 'x-ordo': '1', 'x-ordo-app': app });
