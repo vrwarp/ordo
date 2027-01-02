@@ -4,7 +4,7 @@ import {
   dressedSlide,
   expandCues,
   type Media,
-  type Playlist,
+  type Plan,
   type Presentation,
   runningBackgrounds,
   shownBackground,
@@ -13,7 +13,7 @@ import {
 } from '@ordo/domain';
 import { THUMB_SIZE } from '@ordo/domain/thumbSize.ts';
 import { venueToday } from '../lib/planWords.ts';
-import { sortPlaylistsUpcoming } from '../lib/playlists.ts';
+import { sortPlansUpcoming } from '../lib/plans.ts';
 import { useBake } from '../state/bake.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
@@ -53,13 +53,13 @@ export const FILL = {
 type Wanted = { of: string; job: ThumbJob; here?: true };
 type Lib = Pick<
   ReturnType<typeof useLibrary.getState>['data'],
-  'presentations' | 'playlists' | 'media' | 'fonts' | 'settings' | 'access'
+  'presentations' | 'plans' | 'media' | 'fonts' | 'settings' | 'access'
 >;
 
 /** What is wanted, the most useful first: the next plan, a cover for each deck, then the rest, the newest deck first. */
 export function* wantedThumbs(
   lib: Lib,
-  next: Playlist | undefined,
+  next: Plan | undefined,
   skip: (p: Presentation) => boolean = () => false,
 ): Generator<Wanted> {
   const media = new Map(lib.media.map((m) => [m.id, m]));
@@ -91,16 +91,16 @@ export function* wantedThumbs(
 /** The slides of a plan as Booth's grid shows them, each over what runs behind it. */
 function* planThumbs(
   lib: Lib,
-  playlist: Playlist,
+  plan: Plan,
   media: ReadonlyMap<string, Media>,
   job: (p: Presentation, s: Slide, bg: string | undefined) => ThumbJob,
 ): Generator<Wanted> {
-  const ids = new Set(playlist.items.flatMap(decksOf).map((d) => d.presentationId));
+  const ids = new Set(plan.items.flatMap(decksOf).map((d) => d.presentationId));
   const presentations = Object.fromEntries(
     lib.presentations.filter((p) => ids.has(p.id)).map((p) => [p.id, shownDeck(p)]),
   );
-  const cues = expandCues({ playlist, presentations, media: Object.fromEntries(media) });
-  const behind = runningBackgrounds(cues, (id) => media.get(id), playlist.items);
+  const cues = expandCues({ plan, presentations, media: Object.fromEntries(media) });
+  const behind = runningBackgrounds(cues, (id) => media.get(id), plan.items);
   const slides = new Map(
     Object.values(presentations).flatMap((p) =>
       p.sections.flatMap((s) => s.slides.map((sl) => [`${p.id} ${sl.id}`, { p, sl }] as const)),
@@ -114,7 +114,7 @@ function* planThumbs(
 
 export type FillDeps = {
   lib(): Lib;
-  next(): Playlist | undefined;
+  next(): Plan | undefined;
   /** Why it must wait now; undefined: it may go on. */
   hold(): string | undefined;
   may(of: string): boolean;
@@ -258,7 +258,7 @@ export function startThumbFill(): () => void {
     lib: () => useLibrary.getState().data,
     next() {
       const { data } = useLibrary.getState();
-      return sortPlaylistsUpcoming(data.playlists, venueToday(data.settings.general.timeZone))[0];
+      return sortPlansUpcoming(data.plans, venueToday(data.settings.general.timeZone))[0];
     },
     hold,
     may: mayGive,
@@ -284,7 +284,7 @@ export function startThumbFill(): () => void {
     const b = was.data;
     if (
       a.presentations === b.presentations &&
-      a.playlists === b.playlists &&
+      a.plans === b.plans &&
       a.media === b.media &&
       a.fonts === b.fonts &&
       a.access === b.access
