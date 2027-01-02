@@ -10,6 +10,7 @@ import {
   withoutNoteLinks,
   withSongTitleSlide,
 } from '@ordo/domain';
+import { withMenuIcons } from './menuIcons.ts';
 import { shownBackground } from '@ordo/domain';
 import {
   Fragment,
@@ -154,7 +155,7 @@ function SlideItem(props: {
       onContextMenu={(e) => {
         // A click on one of several picked slides acts on them all.
         if (pickedWith(props.slide.id).length < 2) pickSlide(props.slide.id);
-        openContextMenu(e, slideMenu(props.p, props.slide, props.readOnly, props.songTools), {
+        openContextMenu(e, withMenuIcons(slideMenu(props.p, props.slide, props.readOnly, props.songTools)), {
           ariaLabel: `Slide ${props.number} actions`,
         });
       }}

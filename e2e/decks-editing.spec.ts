@@ -2214,6 +2214,19 @@ test('one click types in an empty box; the toolbar keeps to one row on a laptop,
           .getByRole('button', { name: 'Line', exact: true }),
       ).toBeVisible();
     }
+    // A table's cell, with the longest bar, does not push the slide down.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.keyboard.press('Escape');
+    await menu(page, 'Insert', 'Table');
+    await page.locator('[data-ctx-flyout]').getByRole('gridcell', { name: '3 by 2 table' }).click();
+    const table = async () => (await openSlide(page)).objects.at(-1)!.box;
+    await expect.poll(async () => (await openSlide(page)).objects.at(-1)!.type).toBe('shape');
+    const t = await table();
+    const cell = await canvasPoint(page, t.x + 40, t.y + 40);
+    await page.mouse.click(cell.x, cell.y);
+    await expect(page.locator('.gs-tools').getByRole('button', { name: 'Borders' }).first()).toBeVisible();
+    expect((await page.locator('.gs-tools').boundingBox())!.height).toBeLessThan(50);
+    await page.screenshot({ path: 'test-results/decks-cell.png' });
   } finally {
     hub.kill();
   }

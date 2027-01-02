@@ -351,6 +351,14 @@
   display: none;
 }
 /* A laptop's window: one row, this one's words in its tooltip. */
+@container gs-tools (max-width: 1480px) {
+  .gs-tools.full .gs-format > svg {
+    display: block;
+  }
+  .gs-tools.full .gs-format > span {
+    display: none;
+  }
+}
 @container gs-tools (max-width: 1240px) {
   .gs-format > svg {
     display: block;
