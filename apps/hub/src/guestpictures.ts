@@ -7,7 +7,7 @@
  * goes; the answer says how much is here, which is where the next one starts, also after a lost connection.
  */
 import { constants } from 'node:fs';
-import { copyFile, mkdir, open, readdir, rm, stat } from 'node:fs/promises';
+import { copyFile, type FileHandle, mkdir, open, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import type { Media } from '@ordo/domain';
@@ -55,6 +55,20 @@ export function renameMedia<T>(value: T, to: ReadonlyMap<string, string>): T {
       typeof v === 'string' && /mediaid$/i.test(k) ? (to.get(v) ?? v) : renameMedia(v, to),
     ]),
   ) as T;
+}
+
+/** The picture in a file, when it is one that a slide can show: looked at from its first bytes alone. */
+export async function pictureIn(
+  fh: FileHandle,
+): Promise<{ mime: string; ext: string; w: number; h: number } | undefined> {
+  const buf = Buffer.alloc(HEAD_BYTES);
+  const head = buf.subarray(0, (await fh.read(buf, 0, HEAD_BYTES, 0)).bytesRead);
+  const type = sniff(head);
+  const size = type && TYPES.has(type.mime) ? pictureSize(head) : undefined;
+  const side = DECODE_LIMITS.imageSide;
+  return type && size && size.w <= side && size.h <= side && size.w * size.h <= PIXELS_MAX
+    ? { mime: type.mime, ext: type.ext, w: size.w, h: size.h }
+    : undefined;
 }
 
 export class GuestPictures {
@@ -159,25 +173,15 @@ export class GuestPictures {
   private async look(link: string, hash: string): Promise<void> {
     const path = this.path(link, hash);
     const fh = await open(path, 'r');
-    let head: Buffer;
-    try {
-      const buf = Buffer.alloc(HEAD_BYTES);
-      head = buf.subarray(0, (await fh.read(buf, 0, HEAD_BYTES, 0)).bytesRead);
-    } finally {
-      await fh.close();
-    }
-    const type = sniff(head);
-    const size = type && TYPES.has(type.mime) ? pictureSize(head) : undefined;
-    const side = DECODE_LIMITS.imageSide;
-    const fits = size && size.w <= side && size.h <= side && size.w * size.h <= PIXELS_MAX;
-    if (!type || !fits || (await hashFile(path)).hash !== hash) {
+    const type = await pictureIn(fh).finally(() => fh.close());
+    if (!type || (await hashFile(path)).hash !== hash) {
       this.lib.db.prepare(`DELETE FROM guest_pictures WHERE dropoff_id = ? AND hash = ?`).run(link, hash);
       await rm(path, { force: true });
       throw new HttpError(400, 'bad_picture', 'This file is not a picture that a slide can show.');
     }
     this.lib.db
       .prepare(`UPDATE guest_pictures SET mime = ?, width = ?, height = ? WHERE dropoff_id = ? AND hash = ?`)
-      .run(type.mime, size.w, size.h, link, hash);
+      .run(type.mime, type.w, type.h, link, hash);
   }
 
   /** Refuses a submission that names a picture which did not come, or has gone since. */

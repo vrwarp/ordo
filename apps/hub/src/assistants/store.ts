@@ -2,7 +2,7 @@
  * Assistants somebody let in, and their keys (design/52 §6.2). Only digests are kept. An assistant is nobody's session: its key opens
  * the tools (routes-assistants.ts) and no route of the API.
  *
- * It ends with whoever let it in: signed out everywhere, suspended, removed or without Booth (`GuestDoors.endOf`, `use`); when an
+ * It ends with whoever let it in: signed out everywhere, suspended, removed or without what it works on (`GuestDoors.endOf`, `use`); when an
  * admin turns assistants off; and ninety days after the yes.
  */
 import { newId } from '@ordo/domain';
@@ -31,15 +31,24 @@ type GrantRow = {
   last_used: number | null;
   ends_at: number;
 };
-/** `decks`: the person said yes to work on their decks as well. */
-export type Grant = { id: string; person: { id: string; name: string }; name: string; decks: boolean };
+/** `songs`: the person opens Booth, whose songs and plans are read. `decks`: they said yes to work on their decks. One at least. */
+export type Grant = {
+  id: string;
+  person: { id: string; name: string };
+  name: string;
+  songs: boolean;
+  decks: boolean;
+};
 export type Keys = { access: string; renew: string; seconds: number };
 
 export class Assistants {
   private db: DB;
   private now: () => number;
-  constructor(db: DB, now: () => number = Date.now) {
+  /** Whether this hub lets assistants work on decks at all (on trial). */
+  private trial: boolean;
+  constructor(db: DB, now: () => number = Date.now, trial = false) {
     this.db = db;
+    this.trial = trial;
     this.now = now;
   }
 
@@ -67,19 +76,35 @@ export class Assistants {
     });
   }
 
-  /** Whether this person may let an assistant read for them: what the tools read is Booth's. */
-  private reader(id: string): { id: string; name: string } | undefined {
-    return this.db
-      .prepare(`SELECT id, name FROM users WHERE id = ? AND state = 'active' AND booth <> 'none'`)
-      .get(id) as { id: string; name: string } | undefined;
+  /** Somebody who can sign in, and what of theirs an assistant could work on. */
+  private reader(id: string): { id: string; name: string; songs: boolean; decks: boolean } | undefined {
+    const r = this.db
+      .prepare(
+        `SELECT id, name, booth <> 'none' AS songs, decks = 1 OR admin = 1 AS decks FROM users WHERE id = ? AND state = 'active'`,
+      )
+      .get(id) as { id: string; name: string; songs: number; decks: number } | undefined;
+    return r && { id: r.id, name: r.name, songs: !!r.songs, decks: this.trial && !!r.decks };
   }
-  mayDecks(person: string): boolean {
-    return !!this.db
-      .prepare(`SELECT 1 FROM users WHERE id = ? AND state = 'active' AND (decks = 1 OR admin = 1)`)
-      .get(person);
+  /** What an assistant of this person's may be let in for; undefined: nothing. */
+  offers(person: string): { songs: boolean; decks: boolean } | undefined {
+    const r = this.reader(person);
+    return r && (r.songs || r.decks) ? { songs: r.songs, decks: r.decks } : undefined;
   }
   mayLetIn(person: string): boolean {
-    return !!this.reader(person);
+    return !!this.offers(person);
+  }
+  /** One assistant as it may work now; undefined: it ended, or nothing is left of what it was let in for. */
+  private grant(r: GrantRow): Grant | undefined {
+    const p = this.settings().enabled && r.ends_at >= this.now() ? this.reader(r.user_id) : undefined;
+    if (!p) return undefined;
+    const decks = p.decks && !!this.db.prepare(`SELECT 1 FROM assistant_decks WHERE assistant = ?`).get(r.id);
+    if (!p.songs && !decks) return undefined;
+    return { id: r.id, person: { id: p.id, name: p.name }, name: r.name, songs: p.songs, decks };
+  }
+  /** Whether this assistant may work on decks now. */
+  onDecks(id: string): boolean {
+    const r = this.db.prepare(`SELECT * FROM assistants WHERE id = ?`).get(id) as GrantRow | undefined;
+    return !!r && !!this.grant(r)?.decks;
   }
 
   letIn(o: { person: string; client: string; name: string; audience: string; decks?: boolean }): Keys {
@@ -121,7 +146,7 @@ export class Assistants {
         this.end(`id = ?`, r.id);
         return undefined;
       }
-      if (!this.settings().enabled || !this.reader(r.user_id)) return undefined;
+      if (!this.grant(r)) return undefined;
       const renew = newSecret();
       this.db
         .prepare(`UPDATE assistants SET renew_hash = ?, was_hash = ?, renewed_at = ? WHERE id = ?`)
@@ -139,13 +164,10 @@ export class Assistants {
         `SELECT a.* FROM assistant_keys k JOIN assistants a ON a.id = k.assistant WHERE k.hash = ? AND k.until >= ? AND a.ends_at >= ?`,
       )
       .get(sha256(access), now, now) as GrantRow | undefined;
-    if (!r || r.audience !== audience || !this.settings().enabled) return undefined;
-    const person = this.reader(r.user_id);
-    if (!person) return undefined;
-    if (now - (r.last_used ?? 0) > SEEN_EVERY_MS)
+    const g = r && r.audience === audience ? this.grant(r) : undefined;
+    if (r && g && now - (r.last_used ?? 0) > SEEN_EVERY_MS)
       this.db.prepare(`UPDATE assistants SET last_used = ? WHERE id = ?`).run(now, r.id);
-    const decks = !!this.db.prepare(`SELECT 1 FROM assistant_decks WHERE assistant = ?`).get(r.id);
-    return { id: r.id, person, name: r.name, decks: decks && this.mayDecks(person.id) };
+    return g;
   }
 
   /** The assistant says itself that it is done. */

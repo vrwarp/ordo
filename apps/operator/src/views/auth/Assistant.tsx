@@ -3,9 +3,10 @@ import { type AssistantAnswerRes, type AssistantAsk, ASSISTANT_ROUTES } from '@o
 import { useCallback, useEffect, useState } from 'react';
 import { type MessageKey, t } from '../../i18n/index.ts';
 import { thisIsPhone } from '../../lib/layout.ts';
-import { useSession } from '../../state/session.ts';
+import { thisApp, useSession } from '../../state/session.ts';
 import { errorText } from '../../state/toasts.ts';
 import { leaveArrival } from './arrival.ts';
+import { appUrl } from './links.ts';
 import { AuthCard, SignIn } from './SignIn.tsx';
 
 /** Why the hub sent the browser here with no question (`AssistantError`). */
@@ -47,7 +48,12 @@ export function AssistantPage({ id }: { id: string }) {
         autoFocus
         notice={
           <div className="banner auth-note" role="status">
-            {t('asst.signIn')}
+            <span>{t('asst.signIn')}</span>
+            {thisApp() === 'booth' && (
+              <a href={appUrl('decks', `#/assistant/${id}`)} data-in-decks>
+                {t('asst.inDecks')}
+              </a>
+            )}
           </div>
         }
       />
@@ -78,10 +84,12 @@ export function AssistantPage({ id }: { id: string }) {
     <AuthCard name="assistant" title={t('asst.title', { name: ask.name })}>
       <p className="auth-text">{t('asst.as', { name: person.name, email: person.email })}</p>
       <ul className="auth-gives">
-        <li>
-          <b>{t('asst.reads')}</b>
-          <span className="muted">{t(ask.lyrics ? 'asst.readsWords' : 'asst.readsNoWords')}</span>
-        </li>
+        {ask.songs && (
+          <li>
+            <b>{t('asst.reads')}</b>
+            <span className="muted">{t(ask.lyrics ? 'asst.readsWords' : 'asst.readsNoWords')}</span>
+          </li>
+        )}
         {ask.decks && (
           <li>
             <b>{t('asst.makes')}</b>

@@ -10,6 +10,7 @@ import {
   type AssistantAnswerRes,
   type AssistantAsk,
   type AssistantError,
+  type AssistantPictureRes,
   ASSISTANT_ROUTES as R,
   type AssistantRow,
   AssistantSettings,
@@ -18,14 +19,16 @@ import {
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createHash } from 'node:crypto';
+import type { Readable } from 'node:stream';
 import { z } from 'zod';
 import { logAccess } from './accesslog.ts';
 import { Makers, mayReturnTo } from './assistants/makers.ts';
 import { SongBooks } from './assistants/source.ts';
+import { PICTURE_MAX } from './assistants/decks/pictures.ts';
 import { Workshop } from './assistants/decks/workshop.ts';
 import { Assistants, type Grant } from './assistants/store.ts';
 import { assistantServer } from './assistants/tools.ts';
-import { forbidden, gone, HttpError, notFound } from './errors.ts';
+import { badRequest, forbidden, gone, HttpError, notFound } from './errors.ts';
 import { appOrigin, appPage, atAppHost } from './google.ts';
 import { venueTimeZone } from './hub.ts';
 import { type LibraryApiCtx, params, routeFn } from './routeKit.ts';
@@ -92,12 +95,12 @@ class OAuthError extends Error {
 
 export function registerAssistantRoutes(app: FastifyInstance, ctx: LibraryApiCtx): void {
   const { lib, cfg, log } = ctx;
-  const store = new Assistants(lib.db);
+  const store = new Assistants(lib.db, Date.now, !!cfg.assistantDecks);
   const makers = new Makers(cfg.fetch);
   const books = new SongBooks(lib, () => venueTimeZone(lib.getSetting('general').timeZone, cfg.timeZone));
   const route = routeFn(app, { paced: true });
   /** Work on decks is on trial: only where whoever runs the hub turned it on. */
-  const shop = cfg.assistantDecks ? new Workshop(ctx) : undefined;
+  const shop = cfg.assistantDecks ? new Workshop(ctx, (id) => on() && store.onDecks(id)) : undefined;
   if (shop) app.addHook('onClose', () => shop.painter.close());
   const asks = new Map<string, Asked>();
   const codes = new Map<string, Code>();
@@ -214,12 +217,14 @@ export function registerAssistantRoutes(app: FastifyInstance, ctx: LibraryApiCtx
   };
   route('GET', `${R.asks}/:id`, 'person', 'view', 'none', async (req): Promise<AssistantAsk> => {
     const a = asked(req);
+    const o = store.offers(person(req));
     return {
       name: a.name,
       maker: a.maker,
       returnsTo: new URL(a.returnsTo).hostname,
       lyrics: store.settings().lyrics,
-      ...(shop && store.mayDecks(person(req)) ? { decks: true as const } : {}),
+      ...(o?.songs ? { songs: true as const } : {}),
+      ...(o?.decks ? { decks: true as const } : {}),
     };
   });
   route('POST', `${R.asks}/:id`, 'person', 'view', 'none', async (req): Promise<AssistantAnswerRes> => {
@@ -228,7 +233,9 @@ export function registerAssistantRoutes(app: FastifyInstance, ctx: LibraryApiCtx
     const a = asked(req);
     if (allow && !store.mayLetIn(who))
       throw forbidden(
-        'What assistants read is in Booth, and your account does not open Booth. Ask an admin.',
+        shop
+          ? 'There is nothing an assistant could do for you: your account opens neither Booth nor Decks. Ask an admin.'
+          : 'What assistants read is in Booth, and your account does not open Booth. Ask an admin.',
       );
     asks.delete(params(req).id!);
     if (!allow) return { to: back(a, { error: 'access_denied' }) };
@@ -306,7 +313,7 @@ export function registerAssistantRoutes(app: FastifyInstance, ctx: LibraryApiCtx
         client: c.client,
         name: c.name,
         audience: c.audience,
-        decks: !!shop && store.mayDecks(c.person),
+        decks: !!store.offers(c.person)?.decks,
       });
       const name = (lib.db.prepare(`SELECT name FROM users WHERE id = ?`).get(c.person) as { name: string })
         .name;
@@ -326,6 +333,7 @@ export function registerAssistantRoutes(app: FastifyInstance, ctx: LibraryApiCtx
       () =>
         assistantServer({
           lyrics: store.settings().lyrics,
+          songs: grant.songs,
           book: () => books.read(),
           ...(shop && grant.decks ? { decks: { shop, grant, host } } : {}),
           used: (tool, chars, ms) => log.info({ tool, chars, ms }, 'an assistant read'),
@@ -385,6 +393,39 @@ export function registerAssistantRoutes(app: FastifyInstance, ctx: LibraryApiCtx
       },
       { bodyLimit: TOOL_BODY_LIMIT },
     );
+
+  // ---------------- pictures for slides ----------------
+  // Whoever has the link sends them, with no sign-in. Any type of body, as the file says itself what it is; only here.
+  if (shop)
+    app.register(async (files) => {
+      files.addContentTypeParser('*', (_req, body, done) => done(null, body));
+      routeFn(files, { paced: true })(
+        'PUT',
+        `${R.pictures}/:key`,
+        'public',
+        'view',
+        'link',
+        async (req, reply): Promise<AssistantPictureRes> => {
+          mustBeOn();
+          reply.header('cache-control', 'no-store');
+          const { name } = req.query as { name?: unknown };
+          const body = req.body as Readable | undefined;
+          if (typeof body?.pipe !== 'function') throw badRequest('There is no picture in this request.');
+          const m = await shop.pictures.add(
+            params(req).key!,
+            typeof name === 'string' ? name.slice(0, 300) : '',
+            Number(req.headers['content-length']) || 0,
+            body,
+          );
+          return {
+            id: m.id,
+            name: m.name,
+            ...(m.width && m.height ? { width: m.width, height: m.height } : {}),
+          };
+        },
+        { bodyLimit: PICTURE_MAX },
+      );
+    });
 
   // ---------------- for people and admins ----------------
   const settings = (req: FastifyRequest): AssistantSettingsRes => ({

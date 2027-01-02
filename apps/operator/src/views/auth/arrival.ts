@@ -14,6 +14,8 @@ export type Arrival =
   | { kind: 'error'; code: string; email?: string }
   /** An assistant asks to read ordo (design/52): the question, or why there is none. */
   | { kind: 'assistant'; id: string }
+  /** A link an assistant gave: to add pictures for its slides. */
+  | { kind: 'picture'; secret?: string }
   /** Opened from a page that must stay as it is (a running service): it signs in and says to go back. */
   | { kind: 'window' };
 
@@ -25,6 +27,7 @@ export function parseArrival(hash: string): Arrival | undefined {
   switch (kind) {
     case 'signin':
     case 'join':
+    case 'picture':
       return { kind, ...(/^[\w-]{10,200}$/.test(a) ? { secret: a } : {}) };
     case 'assistant':
       return { kind, id: /^[\w-]{1,60}$/.test(a) ? a : 'bad-request' };
@@ -107,6 +110,12 @@ function take(back?: string): Arrival | undefined {
   if (a.kind === 'window') note(WINDOW, '1');
   return a;
 }
+
+/** The question of an assistant that this tab went to sign in for; it goes along to the other app. */
+export const askedBefore = (): string => {
+  const p = noted(PLACE);
+  return p && parseArrival(p)?.kind === 'assistant' ? p : '';
+};
 
 /** Done with it, signed in or not: the page goes on to where it was, or to its start. */
 export function leaveArrival(): void {

@@ -276,6 +276,7 @@ for (const [mode, start] of [
         maker: 'claude.ai',
         returnsTo: 'localhost',
         lyrics: true,
+        songs: true,
       });
       const pin = await pinIn(h, 'booth');
       expect((await pin.fetch(`/assistants/asks/${ask}`)).status).toBe(403);
@@ -439,10 +440,9 @@ for (const [mode, start] of [
       expect((await tool(k, 'ordo_find_songs', { queries: ['way maker'] })).text).toContain(
         '2 versions: ask which one',
       );
-      const f = (await tool(k, 'ordo_find_songs', { not_sung_since: '2020-01-01', keys: ['E', 'D'] })).text;
-      expect(f).toContain('way1');
-      expect(f).not.toContain('id well');
-      expect(await tool(k, 'ordo_find_songs', { keys: ['H7'] })).toMatchObject({ isError: true });
+      const f = (await tool(k, 'ordo_find_songs', { has_chords: true })).text;
+      expect(f).toContain('id well');
+      expect(f).not.toContain('way1');
       expect((await tool(k, 'ordo_read_songs', { ids: ['well'], chords: true })).text).toContain(
         'When [D]peace like a [G]river',
       );

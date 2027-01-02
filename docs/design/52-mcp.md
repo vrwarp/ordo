@@ -160,7 +160,7 @@ Needs Booth: prepare or run. `get_plan` and `find_songs` are for Booth: view as 
 
 | Tool          | In                                                                                                            | Out                                                                                                                                                   |
 | ------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `find_songs`  | Up to 20 titles, CCLI numbers or lines **at once**; or key, tempo, tag, "not sung since"                      | For each: title, author, CCLI number, key and usual key, tempo, time, last sung, times this year, chart or not, versions, and the line that was found |
+| `find_songs`  | Up to 20 titles, CCLI numbers or lines **at once**                                                            | For each: title, author, CCLI number, key and usual key, tempo, time, last sung, times this year, chart or not, versions, and the line that was found |
 | `get_plan`    | "next", a date or an ID. Optional: readiness, what the band has not been told                                 | Items in order with key, song order (`v1 c v2 c b c`), leader, note. What is not ready, with **what to do and who can**                               |
 | `create_plan` | Date, name; empty or copied from a plan                                                                       | The plan, and which keys came along                                                                                                                   |
 | `update_plan` | Plan, its version, and a **list** of changes: add, move, remove, key, order, leader, note, "maybe". `dry_run` | The plan as it is or would be, and what it does to readiness. Applied, or the link to the suggestion                                                  |
@@ -307,7 +307,7 @@ protocol. The tools: `ordo_find_songs`, `ordo_read_songs`, `ordo_read_plan`.
 - **One scope**, `read`. Switches for each kind of thing come with the first tool that changes something.
 - It ends with whoever let it in: signed out everywhere, suspended, removed, without Booth, or after 90 days; by that person in their account window, or by an admin. A backup that is put
   back has none. A renewal key that comes a second time, more than a minute after the first, ends the assistant.
-- **Who**: everybody with Booth: view or more. What is read is what Booth has, and the same for all of them.
+- **Who**: everybody with Booth: view or more, and where decks are on trial (§12) everybody with Decks. What is read is what Booth has, and the same for all of them.
 - The search of the library moved from the operator app to `packages/domain/src/search.ts`.
 - **Not built:** `song_report`, `get_my_set`, `find_slides`, `read_deck`, and the jobs of §8 run on real assistants.
 - **Not tried:** Claude or ChatGPT against a hub on the internet. The hub read Claude's own document in a walk through the pages, and the tests use the official client. Which document
@@ -321,7 +321,7 @@ claude mcp add --transport http ordo https://op.<venue>/api/v1/mcp
 
 ## 12. Decks on trial
 
-`apps/hub/src/assistants/decks/`, with the four tools of §5.2. **Only on a hub started with `ORDO_ASSISTANT_DECKS=1`**, on top of the switch of §11. The page where somebody says yes names it,
+`apps/hub/src/assistants/decks/`, with the tools of §5.2. **Only on a hub started with `ORDO_ASSISTANT_DECKS=1`**, on top of the switch of §11. The page where somebody says yes names it,
 and an assistant let in before has to be let in again.
 
 **How it was tried (2027-01-02).** Assistants did five jobs with nothing but the tools and a brief, on a hub of their own. For three of them another assistant did the same job with four fixed
@@ -342,12 +342,18 @@ a direction, and no measurement.
 font that is not there is refused, where it was drawn as Inter without a word. A passage takes marked words, and can leave out its verse numbers and its reference. A slide can be cleared, and
 can go on by itself. A word that breaks in the middle is found.
 
+**Added after the trial (2027-01-02)**
+
+- **QR codes**: an element `qr`, the same object that the editor makes (`packages/domain/src/qrObject.ts`), black on white and square.
+- **Pictures**: `ordo_add_pictures` gives a link for 15 minutes and 20 pictures. The person opens it and chooses files, or an assistant that can send files puts them there. They
+  become that person's own, and only PNG, JPEG, WebP and GIF are taken. The hub fetches nothing from an address that an assistant names.
+- **Decks without Booth**: the yes may be given in Decks, from a link on Booth's sign-in, and the assistant then gets the tools for decks alone.
+- **Fewer filters** (owner): `ordo_find_songs` takes `queries`, `has_chords` and `limit`.
+
 **Still missing**
 
 - A passage in the words of a licensed Bible; what is there stays, and new ones are in the WEB-P.
-- Pictures of the assistant's own, and a QR code.
 - Something on many slides changed once: the hill of the announcements is there seven times.
 - A picture that lies over words is not measured; the assistant has to see it.
-- Somebody with Decks and without Booth cannot let an assistant in: the yes is given in Booth.
 - Suggestions for decks that others rely on (§6.3): today it is a copy.
 - Transitions and builds were written and never watched. Spanish needs a reader who speaks it.

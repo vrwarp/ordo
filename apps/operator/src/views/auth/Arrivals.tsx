@@ -19,8 +19,9 @@ import { useLive } from '../../state/live.ts';
 import { refreshSession, roleNow, thisApp, useSession } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { hasAnyPendingWork } from '../../state/unsaved.ts';
+import { AddPictures } from './AddPictures.tsx';
 import { AssistantPage } from './Assistant.tsx';
-import { type Arrival, keepChoice, leaveArrival, rememberKeep, useArrival } from './arrival.ts';
+import { type Arrival, askedBefore, keepChoice, leaveArrival, rememberKeep, useArrival } from './arrival.ts';
 import { signInWith } from './google.ts';
 import { APP_NAME, appUrl, opens, otherApp } from './links.ts';
 import { Address, AuthCard, InAppNote, KeepTick, SignIn, useKeep } from './SignIn.tsx';
@@ -40,6 +41,7 @@ export function Arrivals({ over }: { over: boolean }) {
   if (a.kind === 'join') return <Invitation secret={a.secret} over={over} key={a.secret} />;
   if (a.kind === 'join-as') return <JoinAs over={over} />;
   if (a.kind === 'window') return <SecondWindow />;
+  if (a.kind === 'picture') return <AddPictures secret={a.secret} key={a.secret} />;
   if (a.kind === 'assistant') return <AssistantPage id={a.id} key={a.id} />;
   return <Failed {...a} over={over} />;
 }
@@ -454,7 +456,7 @@ function Failed({ code, email, over }: Extract<Arrival, { kind: 'error' }> & { o
             {email && <Address email={email} />}
           </Red>
           {other && (
-            <a className="btn primary big" href={appUrl(other)}>
+            <a className="btn primary big" href={appUrl(other, askedBefore())}>
               {t('acc.openApp', { app: APP_NAME[other] })}
             </a>
           )}

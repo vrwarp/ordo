@@ -22,7 +22,8 @@ import { Bible } from '../../bible.ts';
 import { writeTx } from '../../db.ts';
 import { checkNames, openNew } from '../../enforce.ts';
 import { HttpError } from '../../errors.ts';
-import { appPage } from '../../google.ts';
+import { API_PREFIX, ASSISTANT_ROUTES } from '@ordo/protocol';
+import { appOrigin, appPage } from '../../google.ts';
 import { planHub } from '../../pptx/shared.ts';
 import { planOnSave } from '../../prerenderplan.ts';
 import { makerScope } from '../../reqctx.ts';
@@ -49,6 +50,7 @@ import {
   Wrong,
 } from './format.ts';
 import { Painter, type Preview } from './painter.ts';
+import { PictureLinks } from './pictures.ts';
 import { findingWords } from './preview-job.ts';
 
 /** Pictures in one answer: more slides are looked at in turns. */
@@ -133,8 +135,10 @@ export class Workshop {
   readonly painter: Painter;
   private ctx: LibraryApiCtx;
   private bible: Bible;
-  constructor(ctx: LibraryApiCtx) {
+  readonly pictures: PictureLinks;
+  constructor(ctx: LibraryApiCtx, still: (grant: string) => boolean) {
     this.ctx = ctx;
+    this.pictures = new PictureLinks(ctx, still);
     this.bible = new Bible(ctx.lib);
     this.painter = new Painter(ctx);
   }
@@ -213,7 +217,8 @@ export class Workshop {
             m.kind !== 'audio' &&
             words.every((w) => `${m.name} ${m.tags.join(' ')}`.toLowerCase().includes(w)) &&
             lib.access.may(v, 'media', m.id, 'view'),
-        );
+        )
+        .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
       const rows = all
         .slice(0, 40)
         .map(
@@ -294,6 +299,19 @@ export class Workshop {
       ].join('\n'),
     );
     return [head, ...shown].join('\n\n');
+  }
+
+  // ---------------- pictures ----------------
+  addPictures(g: Grant, host: string): Said {
+    const key = this.pictures.make(g);
+    const { cfg } = this.ctx;
+    return {
+      text: [
+        `For the person: ${appPage(cfg, 'decks', host)}#/picture/${key}`,
+        `To send a file yourself: curl -T photo.jpg "${appOrigin(cfg, 'decks', host)}${API_PREFIX}${ASSISTANT_ROUTES.pictures}/${key}?name=photo.jpg" (PNG, JPEG, WebP or GIF, up to 25 MB). The answer has the id.`,
+        'Both are good for 15 minutes. Once the person says that the pictures are in, ordo_find_decks what:"pictures" lists them, the newest first.',
+      ].join('\n'),
+    };
   }
 
   // ---------------- looking ----------------

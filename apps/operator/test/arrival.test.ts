@@ -6,6 +6,7 @@
 import type { AuthMeRes } from '@ordo/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  askedBefore,
   keepChoice,
   leaveArrival,
   parseArrival,
@@ -234,5 +235,21 @@ describe('links', () => {
     expect(inAppBrowser('Mozilla/5.0 (Linux; Android 15; Pixel 8 Build/AP3A; wv) Chrome/140.0')).toBe(true);
     expect(inAppBrowser(`${iphone} Version/18.5 Mobile/15E148 Safari/604.1`)).toBe(false);
     expect(inAppBrowser('Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0 Safari/537.36')).toBe(false);
+  });
+});
+
+describe('an assistant', () => {
+  it('gives a link for pictures, whose key leaves the address', () => {
+    load(`#/picture/${SECRET}`);
+    expect(useArrival.getState().now).toEqual({ kind: 'picture', secret: SECRET });
+    expect(written.join()).not.toContain(SECRET);
+  });
+  it('is not forgotten where Google brings somebody back who opens only the other app', () => {
+    load('#/assistant/abc-123');
+    rememberPlace();
+    load('#/signin-error/no_booth');
+    expect(askedBefore()).toBe('#/assistant/abc-123');
+    leaveArrival();
+    expect(askedBefore()).toBe('');
   });
 });

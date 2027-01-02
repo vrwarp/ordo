@@ -6,7 +6,6 @@ import {
   type Lack,
   lacksOf,
   orderText,
-  parseKey,
   type PlanFinding,
   type Playlist,
   type PlaylistItem,
@@ -31,11 +30,6 @@ const tight = (s: string) => normalize(s).replaceAll(' ', '');
 
 export type SongQuery = {
   queries?: string[];
-  keys?: string[];
-  tempo_min?: number;
-  tempo_max?: number;
-  tag?: string;
-  not_sung_since?: string;
   has_chords?: boolean;
   limit?: number;
 };
@@ -80,22 +74,9 @@ function songRow(s: Song, lib: SongBook, query: string | undefined, o: Options):
 }
 
 export function findSongs(lib: SongBook, q: SongQuery, o: Options): string {
-  if (q.not_sung_since && !DAY.test(q.not_sung_since))
-    throw new Ask('not_sung_since is a day, like 2026-10-01.');
-  for (const k of q.keys ?? [])
-    if (!parseKey(k)) throw new Ask(`"${k}" is not a key. Write them like G, Bb, F#m.`);
-  const tag = q.tag && normalize(q.tag);
-  const from = [...lib.songs.values()].filter((s) => {
-    const m = s.p.meta;
-    return (
-      (!q.keys?.length || q.keys.some((k) => sameKey(k, m.key))) &&
-      (q.tempo_min === undefined || (m.tempo ?? 0) >= q.tempo_min) &&
-      (q.tempo_max === undefined || (!!m.tempo && m.tempo <= q.tempo_max)) &&
-      (!tag || m.tags.some((t) => normalize(t) === tag)) &&
-      (!q.not_sung_since || !s.sung || dayAt(s.sung.last, lib.timeZone) < q.not_sung_since) &&
-      (q.has_chords === undefined || hasChords(s.band) === q.has_chords)
-    );
-  });
+  const from = [...lib.songs.values()].filter(
+    (s) => q.has_chords === undefined || hasChords(s.band) === q.has_chords,
+  );
   const queries = q.queries?.filter((x) => x.trim()) ?? [];
   const most = q.limit ?? (queries.length > 1 ? 3 : 15);
   const list = (songs: Song[], query?: string) => {

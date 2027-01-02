@@ -22,7 +22,8 @@ ELEMENTS. Px of 1920 x 1080; colors "#rrggbb" or "#rrggbbaa". All have type, x, 
 - text: text (**bold**, *italic*, \\n), size, font (ordo_find_decks what:"fonts" lists them; Inter is always there), weight 100-900, italic, color, align left|center|right, valign top|middle|bottom, line_height 1.2, letter_spacing px, uppercase, bullets true|"number"|"–", paragraph_gap px, spans [{"find":"grace","color","size","weight","font","italic","underline","strike","highlight"}], text_shadow true|{x,y,blur,color}, outline {color,width}, text_gradient, padding, fill and radius (behind the box), shrink true (until it fits)
 - passage: ref "Psalm 46:10-11", translation "WEB-P" (default), numbers false, reference false or reference_size (the line that says where it is from), spans; and the looks of text, without its bullets
 - shape: shape "rect|ellipse|line" or a PowerPoint preset (triangle, roundRect, star5, heart, chevron, rightArrow, arc, donut, cloud, wave ...), or path "M0 0L100 50Z" with view [100,100] (any SVG path, filled even-odd; for icons, art, curves); fill, gradient, stroke {color,width,dash}, radius, shadow, glow {color,radius}, soft_edge, flip_h, flip_v. A line is level, across the middle of its box.
-- image: media (id from ordo_find_decks what:"pictures"), fit cover|contain|stretch, radius, shape (cut to it), brightness -1 to 1, shadow
+- image: media (id from ordo_add_pictures, or ordo_find_decks what:"pictures"), fit cover|contain|stretch, radius, shape (cut to it), brightness -1 to 1, shadow
+- qr: text (the link it opens). Always black on white with its edge, and square; 300 px and more, so that the last row can scan it
 - table: rows [["a","b"]], header, columns [widths], size, font, color, align, header_fill, header_color, fill, stripe, line
 - chart: kind column|bar|line|area|pie|doughnut, categories, series [{"name","values","color"}], colors (one for each bar or slice), stacked, values, legend, axis false, size, font, color
 gradient: {"colors":["#000","#fff"] or [["#000",0],["#fff",0.4]],"angle":90 (top to bottom)} or {"radial":true,"center":[0.5,0.5],...}
@@ -82,6 +83,22 @@ export function deckTools(
       inputSchema: z.object({ deck: z.string().max(200), slides: z.array(which).min(1).max(6) }),
     },
     async (q) => answer('ordo_see_slides', () => shop.see(grant, q)),
+  );
+  server.registerTool(
+    'ordo_add_pictures',
+    {
+      title: 'Add pictures',
+      description: `Gives a link, good for 15 minutes and 20 pictures, that adds photos or other pictures to the person's own library in Decks, for image elements and backgrounds. Give it to the person, who opens it and chooses files. If you can send files yourself, the answer says how.
+For shapes, icons and drawings use the shape element, and for QR codes the qr element.`,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.object({}),
+    },
+    async () => answer('ordo_add_pictures', () => shop.addPictures(grant, host)),
   );
   server.registerTool(
     'ordo_edit_deck',

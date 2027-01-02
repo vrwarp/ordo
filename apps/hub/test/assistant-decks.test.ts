@@ -1,12 +1,19 @@
 /** Assistants at work on decks (design/52 §5.2, on trial): what they may change, what they may not see, and what a picture is. */
 import { DEFAULT_THEME, lyricSlide, newId, Presentation, type Slide, type TextObject } from '@ordo/domain';
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { findChromium } from '../../../tools/find-chromium.ts';
 import { ElementIn, made, patched, said, Wrong } from '../src/assistants/decks/format.ts';
 import { Painter, veiled } from '../src/assistants/decks/painter.ts';
 import { plainPath } from '../src/assistants/decks/path.ts';
 import { Assistants } from '../src/assistants/store.ts';
-import { accountsHub, addPerson, type PersonClient } from './accounts-helpers.ts';
+import {
+  accountsHub,
+  accountsTwoProcesses,
+  addPerson,
+  type PersonClient,
+  placeOf,
+} from './accounts-helpers.ts';
 import type { TestHub } from './helpers.ts';
 
 const CHROMIUM = await findChromium();
@@ -412,6 +419,45 @@ describe('on a hub where decks are on trial', () => {
     expect(q!.runs!.at(-1)!.sizeScale! * 50).toBeCloseTo(36);
   });
 
+  it('puts a QR code on a slide as the editor makes it', async () => {
+    const at = { type: 'qr', id: 'code', x: 1300, y: 300, w: 500, h: 420 };
+    const r = await tool('ordo_edit_deck', {
+      title: 'Sign up',
+      look: false,
+      changes: [add('s1', { ...at, text: 'church.example/retreat' })],
+    });
+    const id = deckOf(r.text);
+    const code = async () =>
+      (await maria.json<Presentation>(`/presentations/${id}`)).sections[0]!.slides[0]!.objects[1]!;
+    expect(await code()).toMatchObject({
+      id: 'code',
+      qr: 'https://church.example/retreat',
+      alt: 'QR code for church.example/retreat',
+      // A square, whatever was asked for.
+      box: { x: 1300, y: 300, w: 420, h: 420 },
+      decor: { parts: [{}, {}] },
+    });
+    const t = (await tool('ordo_read_slides', { deck: id, slides: [1] })).text;
+    expect(t).toContain('"type":"qr"');
+    expect(t).toContain('"text":"https://church.example/retreat"');
+    const set = (o: object) =>
+      tool('ordo_edit_deck', {
+        deck: id,
+        look: false,
+        changes: [{ do: 'change', slide: 1, set: [{ id: 'code', ...o }] }],
+      });
+    await set({ text: 'https://church.example/new' });
+    expect(await code()).toMatchObject({ qr: 'https://church.example/new' });
+    expect(await set({ fill: '#ff0000' })).toMatchObject({
+      refused: true,
+      text: expect.stringContaining('black on white'),
+    });
+    expect(await set({ text: 'x'.repeat(400) })).toMatchObject({
+      refused: true,
+      text: expect.stringContaining('too long'),
+    });
+  });
+
   it.skipIf(!CHROMIUM)(
     'draws every picture 640 x 360, and says what somebody in the room would notice',
     async () => {
@@ -476,3 +522,131 @@ it('has no such tools where the trial is off', async () => {
   expect(await r.text()).not.toContain('ordo_edit_deck');
   await h.cleanup();
 });
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==',
+  'base64',
+);
+for (const [mode, start] of [
+  ['one process', accountsHub],
+  ['two processes', accountsTwoProcesses],
+] as const)
+  describe(`somebody with Decks and without Booth, ${mode}`, () => {
+    const CLAUDE = 'https://claude.ai/oauth/mcp-oauth-client-metadata';
+    const BACK = 'https://claude.ai/api/mcp/auth_callback';
+    let h: Awaited<ReturnType<typeof start>>;
+    let dora: PersonClient;
+    let base: string;
+    let key: string;
+    const mcp = async (method: string, params: object) => {
+      const r = await fetch(`${base}/api/v1/mcp`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${key}`,
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      });
+      const body = await r.text();
+      return {
+        status: r.status,
+        result: r.ok
+          ? JSON.parse(body.startsWith('{') ? body : /^data: (.*)$/m.exec(body)![1]!).result
+          : undefined,
+      };
+    };
+    const say = async (name: string, args: object = {}) =>
+      (await mcp('tools/call', { name, arguments: args })).result.content[0].text as string;
+    const sendTo = async () => /curl -T photo.jpg "([^"]+)"/.exec(await say('ordo_add_pictures'))![1]!;
+    /** As curl -T does: no type is said. */
+    const put = (url: string, body: Buffer) => fetch(url, { method: 'PUT', body: new Uint8Array(body) });
+    const db = () => placeOf(h).db;
+
+    beforeAll(async () => {
+      h = await start({
+        assistantDecks: true,
+        fetch: (async () =>
+          Response.json({ client_id: CLAUDE, client_name: 'Claude', redirect_uris: [BACK] })) as never,
+      });
+      base = placeOf(h).url.replace('127.0.0.1', 'localhost');
+      new Assistants(db()).save({ enabled: true, lyrics: true });
+      dora = addPerson(h, { name: 'Dora', booth: 'none' });
+    });
+    afterAll(() => ('cleanup' in h ? h.cleanup() : h.close()));
+
+    it('lets an assistant in, for decks alone', async () => {
+      const verifier = 'v'.repeat(50);
+      const q = new URLSearchParams({
+        client_id: CLAUDE,
+        redirect_uri: BACK,
+        response_type: 'code',
+        code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+        code_challenge_method: 'S256',
+      });
+      const r = await fetch(`${base}/api/v1/mcp/authorize?${q}`, { redirect: 'manual' });
+      const ask = r.headers.get('location')!.split('#/assistant/')[1]!;
+      const shown = await dora.json<object>(`/assistants/asks/${ask}`);
+      expect(shown).toMatchObject({ decks: true });
+      expect(shown).not.toHaveProperty('songs');
+      const { to } = await dora.json<{ to: string }>(`/assistants/asks/${ask}`, {
+        method: 'POST',
+        json: { allow: true },
+      });
+      const t = await fetch(`${base}/api/v1/mcp/token`, {
+        method: 'POST',
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          client_id: CLAUDE,
+          redirect_uri: BACK,
+          code_verifier: verifier,
+          code: new URL(to).searchParams.get('code')!,
+        }),
+      });
+      key = ((await t.json()) as { access_token: string }).access_token;
+      const { tools } = (await mcp('tools/list', {})).result as { tools: { name: string }[] };
+      expect(tools.map((x) => x.name)).toEqual([
+        'ordo_find_decks',
+        'ordo_read_slides',
+        'ordo_see_slides',
+        'ordo_add_pictures',
+        'ordo_edit_deck',
+      ]);
+    });
+
+    it('takes a picture through a link, as the person’s own', async () => {
+      const r = await put(`${(await sendTo()).split('?')[0]}?name=Our%20church.png`, PNG);
+      expect(r.status).toBe(200);
+      const m = (await r.json()) as { id: string; name: string };
+      expect(m.name).toBe('Our church');
+      expect((await dora.fetch(`/media/${m.id}`)).status).toBe(200);
+      const other = addPerson(h, { name: 'Ben' });
+      expect((await other.fetch(`/media/${m.id}`)).status).toBe(404);
+      const made = await say('ordo_edit_deck', {
+        title: 'With a photo',
+        look: false,
+        changes: [{ do: 'add', elements: [{ type: 'image', media: m.id, x: 0, y: 0, w: 1920, h: 1080 }] }],
+      });
+      expect(made).toContain('Made "With a photo"');
+    });
+
+    it('takes nothing but pictures, and nothing without a link that still counts', async () => {
+      const url = await sendTo();
+      expect(
+        (await put(url, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>'))).status,
+      ).toBe(415);
+      expect((await put(url, Buffer.from('hello'))).status).toBe(415);
+      expect((await put(url.replace(/pictures\/[\w-]+/, `pictures/${'x'.repeat(43)}`), PNG)).status).toBe(
+        404,
+      );
+      expect((await put(url, Buffer.alloc(26 * 1024 * 1024, PNG))).status).toBe(413);
+      // It ends with the assistant that asked for it.
+      db().prepare(`UPDATE users SET decks = 0 WHERE id = ?`).run(dora.id);
+      expect((await put(url, PNG)).status).toBe(404);
+      expect((await mcp('tools/list', {})).status).toBe(401);
+      db().prepare(`UPDATE users SET decks = 1 WHERE id = ?`).run(dora.id);
+      expect((await put(url, PNG)).status).toBe(200);
+      new Assistants(db()).endOf(dora.id);
+      expect((await put(url, PNG)).status).toBe(404);
+    });
+  });

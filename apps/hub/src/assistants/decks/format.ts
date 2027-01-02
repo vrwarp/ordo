@@ -27,6 +27,7 @@ import {
 } from '@ordo/domain';
 import { z } from 'zod';
 import { PRESET_GEOMS as PRESETS } from '@ordo/renderer/geom/presets.gen.ts';
+import { isQr, newQr, qrRefusal, withQr } from '@ordo/domain/qrObject.ts';
 import { plainPath } from './path.ts';
 
 const W = 1920;
@@ -242,8 +243,16 @@ const ChartIn = z
     color: Hex.optional(),
   })
   .strict();
+const QrIn = z
+  .object({
+    type: z.literal('qr'),
+    ...place,
+    text: z.string().min(1).max(1000).optional().describe('what it opens: a link'),
+  })
+  .strict();
 export const ElementIn = z.discriminatedUnion('type', [
   TextIn,
+  QrIn,
   PassageIn,
   ShapeIn,
   ImageIn,
@@ -745,6 +754,13 @@ export async function made(e: ElementIn, verses: Verses): Promise<SlideObject> {
         ),
         e,
       );
+    case 'qr': {
+      const why = qrRefusal(e.text ?? '');
+      if (why) throw new Wrong(why);
+      // Always a square: a phone does not read another.
+      const side = Math.min(e.w!, e.h!);
+      return placed({ ...newQr(e.text!), id }, { ...e, w: side, h: side });
+    }
     case 'table':
       return placed(tableOf(id, e), e);
     case 'chart':
@@ -774,6 +790,15 @@ export async function patched(o: SlideObject, e: PatchIn, verses: Verses): Promi
     return textOf(at, e);
   }
   if (at.type === 'image') return imageOf(at, e);
+  if (isQr(at)) {
+    const why = e.text === undefined ? undefined : qrRefusal(e.text);
+    if (why) throw new Wrong(why);
+    if (e.fill !== undefined || e.gradient !== undefined || e.color !== undefined)
+      throw new Wrong(`${o.id} is a QR code: it stays black on white, or phones do not read it.`);
+    const side = Math.min(at.box.w, at.box.h);
+    const now = { ...at, box: { ...at.box, w: side, h: side } };
+    return e.text === undefined ? now : withQr(now, e.text);
+  }
   if (at.table || at.chart) {
     if (e.rows || e.series || e.categories || e.kind)
       throw new Wrong(`To change what is in ${o.id}, remove it and add a new one in its place.`);
@@ -905,6 +930,7 @@ export function said(o: SlideObject): Record<string, unknown> {
       ...(o.play ? { also: ['plays a clip'] } : {}),
       ...locked,
     };
+  if (isQr(o)) return { type: 'qr', ...at, text: o.qr };
   if (o.table) return { type: 'table', ...at, rows: rowsOf(o.table) };
   if (o.chart)
     return {

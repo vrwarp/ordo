@@ -12,6 +12,8 @@ export const ASSISTANT_ROUTES = {
   /** GET one's own (an admin: everybody's, with `?all=1`), DELETE one of them. */
   list: '/assistants',
   settings: '/assistants/settings',
+  /** PUT a picture for an assistant's slides, with the key of a link it was given: `#/picture/<key>`. */
+  pictures: '/assistants/pictures',
 } as const;
 
 /** Off until an admin turns it on. `lyrics`: whether the words and chords of songs may be read. */
@@ -32,11 +34,15 @@ export type AssistantAsk = {
   /** Where the browser goes back to. */
   returnsTo: string;
   lyrics: boolean;
+  /** It may read songs and plans: this person opens Booth. */
+  songs?: true;
   /** It may also make decks, and change those nobody else has (on trial). */
   decks?: true;
 };
 export const AssistantAnswer = z.object({ allow: z.boolean() }).strict();
 export type AssistantAnswerRes = { to: string };
+/** A picture that came through a link. */
+export type AssistantPictureRes = { id: string; name: string; width?: number; height?: number };
 
 export type AssistantRow = {
   id: string;

@@ -166,6 +166,7 @@ export const enAccounts = {
   'asst.allow': 'Allow',
   'asst.refuse': 'Don’t allow',
   'asst.signIn': 'An assistant wants to read ordo for you. Sign in with your own account first.',
+  'asst.inDecks': 'I use Decks, not Booth',
   'asst.notNow': 'The assistant was not connected',
   'asst.off':
     'Assistants are turned off here. An admin can turn them on in Booth, under Settings → Assistants.',
@@ -175,10 +176,18 @@ export const enAccounts = {
   'asst.old': 'This request has expired or was already answered. Start again from the assistant.',
   'asst.toOrdo': 'Go to ordo',
   'asst.yours': 'Your assistants',
-  'asst.yoursHint': 'They can read Booth’s songs and plans for you.',
+  'asst.yoursHint': 'They read or work on ordo for you, as you allowed.',
   'asst.used': 'last used {when}',
   'asst.unused': 'not used yet',
   'asst.end': 'Disconnect',
   'asst.endLabel': 'Disconnect {name}',
   'asst.ended': '{name} was disconnected.',
+  'pics.title': 'Add pictures for your slides',
+  'pics.text':
+    'Your assistant can use the pictures you choose here. They are added to your own library in Decks.',
+  'pics.choose': 'Choose pictures',
+  'pics.more': 'Choose more',
+  'pics.sending': 'Adding…',
+  'pics.added': 'Added: {names}. You can go back to your assistant.',
+  'pics.again': 'Open the link from your assistant again. If it no longer works, ask for a new one.',
 } as const;

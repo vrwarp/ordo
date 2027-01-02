@@ -116,7 +116,8 @@ the event loop (`Auth.soon`), so a GO never waits for a sign-in.
 - An assistant (design/52) signs in by OAuth with PKCE, and only from the makers in `assistants/makers.ts`. Its key opens the tools at
   `/mcp` and is no principal: every other route sees nobody. Off until an admin turns it on. `apps/hub/test/assistants.test.ts`.
   With `ORDO_ASSISTANT_DECKS=1` it may also make decks and change those of its person that are shared with nobody. Slides are checked as any save is, the previews are drawn in
-  the page the importers use, which has no network, and words of a licensed Bible are neither told nor drawn. `apps/hub/test/assistant-decks.test.ts`.
+  the page the importers use, which has no network, and words of a licensed Bible are neither told nor drawn. Pictures come through a link of 15 minutes
+  with a 32-byte key, kept in memory as its digest: the key is looked at before the body, and the link ends with the assistant. `apps/hub/test/assistant-decks.test.ts`.
 - Output tokens authorize `GET /files/*`, `GET /cache/manifest`, `GET /live` and the
   WebSocket as role `output`, nothing else. A token opens any file whose hash is known, also of a deck that Booth does not
   have (design/34): whoever ran services has seen the tokens, so they are renewed when somebody leaves (`deploy/README.md` section 6).
