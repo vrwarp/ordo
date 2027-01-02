@@ -1,5 +1,5 @@
 import { type APIRequestContext, type BrowserContext, expect, type Page } from '@playwright/test';
-import type { LiveState, Look, Playlist, ServicePart } from '../packages/domain/src/index.ts';
+import type { LiveState, Look, Plan, ServicePart } from '../packages/domain/src/index.ts';
 import { json, type OutputRec } from './helpers.ts';
 import { openBooth } from './roomshelpers.ts';
 
@@ -180,8 +180,8 @@ export const CUE = {
 /** A Sunday with five kinds of sections, one of them twice. */
 export async function sunday(
   api: APIRequestContext,
-  change: (items: Playlist['items']) => unknown[] = (x) => x,
-): Promise<Playlist> {
+  change: (items: Plan['items']) => unknown[] = (x) => x,
+): Promise<Plan> {
   const of = async (id: string, title: string, slides: string[]) => ({
     id,
     kind: 'presentation' as const,
@@ -207,9 +207,9 @@ export async function sunday(
     await of('response', 'Response song', ['Take my life']),
     part('h-after', 'Post-service', 'part-after'),
     await of('bye', 'Goodbye', ['See you next week']),
-  ] as Playlist['items'];
-  return json<Playlist>(
-    api.post('playlists', { data: { name: 'Sunday', serviceTime: '23:59', items: change(items) } }),
+  ] as Plan['items'];
+  return json<Plan>(
+    api.post('plans', { data: { name: 'Sunday', serviceTime: '23:59', items: change(items) } }),
   );
 }
 
@@ -271,5 +271,5 @@ export async function choose(
   await page.getByRole('option', { name: to, exact: true }).click();
 }
 
-/** A row of the running playlist, by its name. */
+/** A row of the running plan, by its name. */
 export const liveRow = (booth: Page, name: string) => booth.locator('.pl-item', { hasText: name }).first();

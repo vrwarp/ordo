@@ -1,13 +1,13 @@
-import type { GoLiveInputs as DomainGoLiveInputs, Output, SurfaceSettings, Playlist } from '@ordo/domain';
+import type { GoLiveInputs as DomainGoLiveInputs, Output, SurfaceSettings, Plan } from '@ordo/domain';
 import type { Library } from './library.ts';
 import type { FixJob, SavedFixes } from './liveaside.ts';
 import {
   type WhyLeftOut,
-  playlistPresentationIds,
-  servicePlaylist,
+  planPresentationIds,
+  servicePlan,
   boothRows,
   carried,
-  type ServicePlaylist,
+  type ServicePlan,
 } from './liveview.ts';
 
 export class LiveRejection extends Error {}
@@ -25,32 +25,32 @@ export type LiveSettings = { outputs: Output[]; surfaces: Pick<SurfaceSettings, 
  */
 export interface LiveSource {
   /**
-   * A remote source (the live process): the playlist's goLive bundle as the JSON bytes the library sent,
+   * A remote source (the live process): the plan's goLive bundle as the JSON bytes the library sent,
    * fetched beside the running service (design/29 §2.3 M8), or a cached copy with the reason the goLive
-   * carries. Undefined: the playlist does not exist. Throws LiveRejection when there is nothing to go live
+   * carries. Undefined: the plan does not exist. Throws LiveRejection when there is nothing to go live
    * from. With it, a goLive is checked in golive-worker.ts and enters the queue only once prepared.
    */
-  bundle?(playlistId: string, opts: BundleOptions): Promise<RawBundle | undefined>;
-  /** A goLive of this playlist was applied: the source may persist its copy now. */
-  applied?(playlistId: string): void;
-  /** When the source's saved copy of a playlist was taken (W41's "Go live from the copy saved ..."). */
-  savedAt?(playlistId: string): number | undefined;
+  bundle?(planId: string, opts: BundleOptions): Promise<RawBundle | undefined>;
+  /** A goLive of this plan was applied: the source may persist its copy now. */
+  applied?(planId: string): void;
+  /** When the source's saved copy of a plan was taken (W41's "Go live from the copy saved ..."). */
+  savedAt?(planId: string): number | undefined;
   /**
    * Which of these decks a service must go without as things are now, and why (design/34 §4.4): asked at the moment of
    * Go live, whenever and from whichever copy the goLive was prepared. Never throws; none when it cannot be told.
    */
-  leftSince?(decks: readonly string[], playlistId: string): ReadonlyMap<string, WhyLeftOut>;
+  leftSince?(decks: readonly string[], planId: string): ReadonlyMap<string, WhyLeftOut>;
   /** A remote source: the bundle of a few rows, for a running service that takes them (design/42 step 7). */
-  part?(playlist: Playlist): Promise<RawBundle>;
+  part?(plan: Plan): Promise<RawBundle>;
   /** The in-process source: the same as inputs. */
-  partInputs?(playlist: Playlist): GoLiveInputs;
+  partInputs?(plan: Plan): GoLiveInputs;
   /** The in-process source: the inputs, resolved on the loop (`resolve`). */
-  goLiveInputs(playlistId: string): GoLiveInputs | undefined;
+  goLiveInputs(planId: string): GoLiveInputs | undefined;
   /**
-   * The in-process source: bring the playlist's presentations' picture key rows up to date before a goLive resolves
+   * The in-process source: bring the plan's presentations' picture key rows up to date before a goLive resolves
    * (`PrerenderKeys.fillNow`); a presentation still dirty after it lists no picture rows.
    */
-  ready?(playlistId: string): Promise<void> | undefined;
+  ready?(planId: string): Promise<void> | undefined;
   settings(): LiveSettings;
   /** Puts changes into the library while the service runs on; the versions it made. Rejects when it cannot. */
   saveFixes?(job: FixJob): Promise<SavedFixes>;
@@ -81,24 +81,24 @@ export type KeysState = {
 export function librarySource(lib: Library, keys?: () => KeysState | undefined): LiveSource {
   const dirty = (id: string) => keys?.()?.dirty(id) ?? false;
   return {
-    // undefined (no wait at all, the goLive applies in order on this turn) when nothing of the playlist is dirty
-    ready(playlistId) {
+    // undefined (no wait at all, the goLive applies in order on this turn) when nothing of the plan is dirty
+    ready(planId) {
       const k = keys?.();
-      const ids = k ? playlistPresentationIds(servicePlaylist(lib, playlistId)?.playlist) : [];
+      const ids = k ? planPresentationIds(servicePlan(lib, planId)?.plan) : [];
       if (!k || !ids.some((id) => k.dirty(id))) return undefined;
       return k.fillNow(ids).then(() => undefined);
     },
-    partInputs: (playlist) => inputsOf(boothRows(lib, carried(playlist, lib))),
-    goLiveInputs(playlistId) {
-      const service = servicePlaylist(lib, playlistId);
+    partInputs: (plan) => inputsOf(boothRows(lib, carried(plan, lib))),
+    goLiveInputs(planId) {
+      const service = servicePlan(lib, planId);
       return service && inputsOf(service);
     },
     settings: () => ({ outputs: lib.getSetting('outputs'), surfaces: lib.getSetting('surfaces') }),
   };
-  function inputsOf(service: ServicePlaylist): GoLiveInputs {
+  function inputsOf(service: ServicePlan): GoLiveInputs {
     const s = lib.getSettings();
     return {
-      playlist: service.playlist,
+      plan: service.plan,
       ...(service.leftOut.length ? { leftOut: service.leftOut } : {}),
       presentation: (id) => lib.presentations.get(id),
       media: (id) => lib.media.get(id),

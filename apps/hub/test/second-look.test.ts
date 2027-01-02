@@ -13,7 +13,7 @@ import type {
   BoothComputerRow,
   Job,
   LibrarySnapshot,
-  PlaylistCheckRes,
+  PlanCheckRes,
   RevisionInfo,
 } from '@ordo/protocol';
 import Database from 'better-sqlite3';
@@ -179,20 +179,20 @@ describe('what a hub with accounts says of others', () => {
     expect(await add(await pinIn(hub, 'decks', EDIT_PIN))).toBe(202);
   });
 
-  it('the playlist check names whose a deck is that Booth has no more, never which', async () => {
+  it('the plan check names whose a deck is that Booth has no more, never which', async () => {
     const own = await make(ben, 'Bens own', {}, '');
     hub.lib.access.setOwner('presentation', own.id, ben.id);
     const [hers, gone] = [await make(maria, 'Her secret title'), await make(maria, 'Soon deleted')];
     for (const d of [hers, gone]) await share(maria, d.id, BOOTH, 'view');
     const row = (d: Presentation) => ({ id: `row-${d.id}`, kind: 'presentation', presentationId: d.id });
-    const pl = await ben.json<{ id: string }>('/playlists', {
+    const pl = await ben.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [hers, gone, own].map(row) },
     });
     hub.lib.access.share('presentation', own.id, BOOTH as never, null);
     await share(maria, hers.id, BOOTH, null);
     await maria.fetch(`/presentations/${gone.id}`, { method: 'DELETE' });
-    const check = (c: Client) => c.json<PlaylistCheckRes>(`/playlists/${pl.id}/check`);
+    const check = (c: Client) => c.json<PlanCheckRes>(`/plans/${pl.id}/check`);
     const line = (d: Presentation, o: object) => ({ itemId: `row-${d.id}`, ...o });
     const hersAndGone = [line(hers, { why: 'not_shared', owner: 'Maria' }), line(gone, { why: 'trash' })];
     expect(await check(ben)).toEqual({
@@ -498,7 +498,7 @@ describe('ordo.db is lost, and the service goes live from the saved copy', () =>
     const [church, hers] = [await make(ben, 'Church'), await make(maria, 'Hers')];
     await share(maria, hers.id, BOOTH, 'view');
     const items = [church, hers].map((d) => ({ id: `r${d.id}`, kind: 'presentation', presentationId: d.id }));
-    const pl = await ben.json<{ id: string }>('/playlists', {
+    const pl = await ben.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items },
     });
@@ -507,19 +507,19 @@ describe('ordo.db is lost, and the service goes live from the saved copy', () =>
       Object.values((await c.json<{ state: LiveState }>('/live')).state.resolved!.presentations)
         .map((p) => p.title)
         .sort();
-    await say(ben, { k: 'goLive', playlistId: pl.id });
+    await say(ben, { k: 'goLive', planId: pl.id });
     await say(ben, { k: 'endService', at: Date.now() });
-    // both were deleted, and the playlist: this library remembers, and they stay away
+    // both were deleted, and the plan: this library remembers, and they stay away
     const { lib, db } = h.lib;
     for (const d of [church, hers]) lib.presentations.delete(d.id);
-    lib.playlists.delete(pl.id);
+    lib.plans.delete(pl.id);
     h.live.setLibrary(undefined, 'failed');
-    await say(ben, { k: 'goLive', playlistId: pl.id });
+    await say(ben, { k: 'goLive', planId: pl.id });
     expect(await titles(ben)).toEqual([]);
     await say(ben, { k: 'endService', at: Date.now() });
     // a new one remembers nothing
     db.prepare(`DELETE FROM gone_items`).run();
-    await say(ben, { k: 'goLive', playlistId: pl.id });
+    await say(ben, { k: 'goLive', planId: pl.id });
     expect(await titles(ben)).toEqual(['Church', 'Hers']);
     await h.close();
   });

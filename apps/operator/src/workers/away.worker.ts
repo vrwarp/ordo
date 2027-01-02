@@ -5,7 +5,7 @@
  * for the hub. Files go into this computer's file store, where the screens find them.
  */
 import { CacheApiStore } from '@ordo/cache';
-import type { Font, Media, Playlist, Presentation } from '@ordo/domain';
+import type { Font, Media, Plan, Presentation } from '@ordo/domain';
 import { handle, setLocalHub } from '@ordo/local-hub';
 import type { LibrarySnapshot } from '@ordo/protocol';
 import type { LibPatch } from '../core/protocol.ts';
@@ -32,11 +32,11 @@ const docs = new Map<string, unknown>();
 
 const KEYS = [
   ['presentations', 'presentation'],
-  ['playlists', 'playlist'],
+  ['plans', 'plan'],
   ['media', 'media'],
   ['fonts', 'font'],
 ] as const;
-/** Every deck, playlist, media item and font the library has held: anything else in a save is new. */
+/** Every deck, plan, media item and font the library has held: anything else in a save is new. */
 const seen = new WeakSet<object>();
 const see = () => {
   for (const [k] of KEYS) for (const x of lib[k]) seen.add(x);
@@ -49,10 +49,10 @@ setLocalHub({
   // Another request may have saved something while this one worked, so only what is new in `next` is taken from it.
   save: async (next) => {
     for (const [k, what] of KEYS) {
-      const fresh = (next[k] as (Presentation | Playlist | Media | Font)[]).filter((x) => !seen.has(x));
+      const fresh = (next[k] as (Presentation | Plan | Media | Font)[]).filter((x) => !seen.has(x));
       if (!fresh.length) continue;
       const by = new Map(fresh.map((x) => [x.id, x]));
-      const list = lib[k] as (Presentation | Playlist | Media | Font)[];
+      const list = lib[k] as (Presentation | Plan | Media | Font)[];
       const had = new Set(list.map((x) => x.id));
       lib = {
         ...lib,

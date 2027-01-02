@@ -15,8 +15,8 @@ import {
   goodData,
   mayPut,
   newId,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   pdfFiles,
   Presentation,
   zonedParts,
@@ -118,7 +118,7 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
   /** What Booth no longer sees has no name here either (design/34 §6). */
   const seen = (kind: 'presentation' | 'media', id: string) =>
     lib.access.may({ kind: lib.access.on ? 'pin' : 'all' }, kind, id, 'view');
-  const titleOf = (it: PlaylistItem): string | null => {
+  const titleOf = (it: PlanItem): string | null => {
     if (it.kind === 'presentation') {
       const r = lib.db.prepare(`SELECT title, kind FROM presentations WHERE id = ?`).get(it.presentationId) as
         | { title: string; kind: string }
@@ -130,16 +130,16 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
       return seen('media', it.mediaId) ? (lib.media.get(it.mediaId)?.name ?? '') : '';
     return 'title' in it && typeof it.title === 'string' ? it.title : 'name' in it ? String(it.name) : '';
   };
-  const plansFor = (c: BandCaller): Playlist[] => {
-    if (c.guest) return [lib.playlists.get(c.code?.plan ?? '')].filter((p) => p !== undefined);
+  const plansFor = (c: BandCaller): Plan[] => {
+    if (c.guest) return [lib.plans.get(c.code?.plan ?? '')].filter((p) => p !== undefined);
     const since = Date.now() - OLD_PLANS_MS;
     const day = dayOf(since, zone());
     const ids = lib.db
       .prepare(
-        `SELECT id FROM playlists WHERE COALESCE(json_extract(json, '$.serviceDate') >= ?, updated_at >= ?)`,
+        `SELECT id FROM plans WHERE COALESCE(json_extract(json, '$.serviceDate') >= ?, updated_at >= ?)`,
       )
       .all(day, new Date(since).toISOString()) as { id: string }[];
-    return ids.flatMap(({ id }) => lib.playlists.get(id) ?? []);
+    return ids.flatMap(({ id }) => lib.plans.get(id) ?? []);
   };
   const songsOf = (plans: readonly BandPlan[]) =>
     new Set(
@@ -275,7 +275,7 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
   route('POST', BAND_ROUTES.plan, 'public', 'view', 'link', async (req) => {
     member(caller(req));
     const { plan, changes } = validate(BandPlanBody, req.body);
-    const cur = lib.playlists.get(plan);
+    const cur = lib.plans.get(plan);
     if (!cur) throw gone('set');
     const by = new Map(changes.map((c) => [c.item, c]));
     const items = cur.items.map((it) => {
@@ -293,8 +293,8 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
         ...(left ? { skipped: true } : {}),
       };
     });
-    const saved = lib.playlists.update(plan, { ...cur, items }, cur.rev, savedBy(req));
-    lib.emit([{ kind: 'playlist', id: plan, rev: saved.rev, entity: saved }]);
+    const saved = lib.plans.update(plan, { ...cur, items }, cur.rev, savedBy(req));
+    lib.emit([{ kind: 'plan', id: plan, rev: saved.rev, entity: saved }]);
     return { rev: saved.rev };
   });
 
@@ -306,7 +306,7 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
   route('POST', BAND_ROUTES.records, 'public', 'view', 'link', async (req, reply) => {
     member(caller(req));
     const { plan, record } = validate(BandRecordBody, req.body);
-    const p = lib.playlists.get(plan);
+    const p = lib.plans.get(plan);
     if (!p) throw gone('set');
     const id = `led:${newId()}`;
     band.record(
@@ -346,7 +346,7 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
 
   // ---- codes ----
   /** A guest's code ends with the day of its set; one for a set without a date, twelve hours from now. */
-  const guestUntil = (p: Playlist): number => {
+  const guestUntil = (p: Plan): number => {
     const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(p.serviceDate ?? '');
     const end = m ? zonedToMs(zone(), Number(m[1]), Number(m[2]), Number(m[3]), 23, 59) : 0;
     return Math.max(end, Date.now() + SPARE_DAY_MS);
@@ -361,7 +361,7 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
     let until = Date.now() + SHARED_MS;
     let name = b.name || (b.kind === 'guest' ? 'Guest' : 'iPad of the church');
     if (b.kind === 'guest') {
-      const p = lib.playlists.get(b.plan ?? '');
+      const p = lib.plans.get(b.plan ?? '');
       if (!p) throw gone('set');
       until = guestUntil(p);
     } else if (b.kind === 'spare') {
@@ -440,7 +440,7 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
   });
   /** The last word to the band of each plan that was passed on, by its time. */
   const passed = new Map<string, string>();
-  const tellAll = async (p: Playlist) => {
+  const tellAll = async (p: Plan) => {
     const at = p.band?.told?.at;
     // One that was told before this hub began, or was copied along with a plan, is no news.
     if (!p.band?.ready || !at || passed.get(p.id) === at || Date.now() - Date.parse(at) > TOLD_NEWS_MS)
@@ -466,7 +466,7 @@ export function registerBandRoutes(app: FastifyInstance, ctx: LibraryApiCtx): vo
   };
   lib.onChange((changes) => {
     for (const c of changes)
-      if (c.kind === 'playlist' && !c.deleted && c.entity) void tellAll(c.entity as Playlist).catch(() => {});
+      if (c.kind === 'plan' && !c.deleted && c.entity) void tellAll(c.entity as Plan).catch(() => {});
   });
 
   // ---- devices ----

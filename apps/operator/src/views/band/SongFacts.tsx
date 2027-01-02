@@ -166,7 +166,7 @@ export function CompareSongs({
 }
 
 /**
- * What a list to choose songs from shows beside each (PLAN-4, PLAN-8), for "Add to playlist" and for Live's "Add": key and
+ * What a list to choose songs from shows beside each (PLAN-4, PLAN-8), for "Add to plan" and for Live's "Add": key and
  * tempo to narrow by, each song's facts, and its versions together. Nothing of it while no song has a chart.
  */
 export function useSongChoice<T extends { id: string }>(

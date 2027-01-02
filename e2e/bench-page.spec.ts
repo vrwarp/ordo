@@ -36,12 +36,12 @@ test('the operator opens the bench page; it measures the machine, slides and the
     const a = await hubApi(PORT);
     const song = await (await a.post('import/songselect', { data: { text: SONG } })).json();
     const pl = await (
-      await a.post('playlists', {
+      await a.post('plans', {
         data: { name: 'Bench', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
       })
     ).json();
     expect(
-      (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: pl.id } } })).ok(),
+      (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', planId: pl.id } } })).ok(),
     ).toBe(true);
     const op = `http://op.localhost:${PORT}`;
     await login(page, op);

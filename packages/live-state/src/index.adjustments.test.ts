@@ -7,7 +7,7 @@ import {
   type LiveState,
   type Media,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type Slide,
 } from '@ordo/domain';
 import { actionToEvent } from './actions.ts';
@@ -62,7 +62,7 @@ function song(id: string, sections: { id: string; label: string; slides: Slide[]
   };
 }
 
-function makeFixture(): ResolvedPlaylist {
+function makeFixture(): ResolvedPlan {
   const prayer = song('prayer', [{ id: 'p-s0', label: 'P', slides: [textSlide('p1', 'Prayer')] }]);
   const s1 = song('s1', [
     { id: 's1-v1', label: 'V1', slides: [textSlide('s1-1', 'Verse 1'), textSlide('s1-2', 'Verse 1b')] },
@@ -74,7 +74,7 @@ function makeFixture(): ResolvedPlaylist {
     { id: 's2-c', label: 'C', slides: [textSlide('s2-3', 'Song 2 Chorus')] },
   ]);
   return {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'Sunday',
@@ -128,7 +128,7 @@ describe('ADR 0015 closed-manifest live adjustments', () => {
     // Cannot skip currently active item i0
     const before = s;
     s = reduce(s, { k: 'item.skip', itemId: 'i0', skipped: true });
-    expect((s.resolved?.playlist.items[0] as { skipped?: boolean } | undefined)?.skipped).toBeUndefined();
+    expect((s.resolved?.plan.items[0] as { skipped?: boolean } | undefined)?.skipped).toBeUndefined();
     expect(s.cues[0]?.skipped).toBeUndefined();
     expect(s.seq).toBe(before.seq + 1);
 
@@ -137,7 +137,7 @@ describe('ADR 0015 closed-manifest live adjustments', () => {
     expect(checkInvariants(s)).toEqual([]);
     expect(s.live).toBe(1);
     expect(s.cues[1]?.skipped).toBeUndefined();
-    expect((s.resolved?.playlist.items[1] as { skipped?: boolean } | undefined)?.skipped).toBeUndefined();
+    expect((s.resolved?.plan.items[1] as { skipped?: boolean } | undefined)?.skipped).toBeUndefined();
     expect(s.armed).toBe(2);
   });
 
@@ -259,7 +259,7 @@ describe('ADR 0015 closed-manifest live adjustments', () => {
     const t = slide0.objects[0]!;
     if (t.type !== 'text') throw new Error('text expected');
     const marked = { ...t, style: { ...t.style, autofit: 'shrink' as const, fitHold: true } };
-    const resolved: ResolvedPlaylist = {
+    const resolved: ResolvedPlan = {
       ...fx,
       presentations: {
         ...fx.presentations,
@@ -297,7 +297,7 @@ describe('ADR 0015 closed-manifest live adjustments', () => {
     const s1 = fx.presentations.s1!;
     const pictured = { ...s1.sections[0]!.slides[0]!, prerender: { why: ['chosen'], live: [] } } as Slide;
     const key = (n: number) => n.toString(16).padStart(64, '0');
-    const resolved: ResolvedPlaylist = {
+    const resolved: ResolvedPlan = {
       ...fx,
       presentations: {
         ...fx.presentations,

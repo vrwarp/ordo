@@ -1,9 +1,9 @@
-import type { Playlist, Presentation } from '@ordo/domain';
+import type { Plan, Presentation } from '@ordo/domain';
 import type { DraftRow } from '@ordo/protocol';
 import { create } from 'zustand';
 import { same } from '../lib/jsonEqual.ts';
 import { journalDrop, journalLeftBehind, ownKey, type StoredDraft } from './draftJournal.ts';
-import { restorePlaylistDraftFromJournal, usePlaylistOutbox } from './playlistOutbox.ts';
+import { restorePlanDraftFromJournal, usePlanOutbox } from './planOutbox.ts';
 
 /**
  * What an earlier page load left unsaved on this phone. A phone loads its page again after a lock or another app, and
@@ -31,21 +31,21 @@ export const takenUp = (id: string): void =>
 export async function takeUpPlan(id: string, person: string | undefined): Promise<void> {
   await askDraftsHere();
   const mine = (useDraftsHere.getState().left ?? [])
-    .filter((d) => d.entry.kind === 'playlist' && d.entry.id === id && !(d.entry.by && d.entry.by !== person))
+    .filter((d) => d.entry.kind === 'plan' && d.entry.id === id && !(d.entry.by && d.entry.by !== person))
     .sort((a, b) => b.entry.updatedAt - a.entry.updatedAt)[0];
   // Changed on this page meanwhile: that draft is the newer one, and the older one stays told.
-  if (mine?.entry.kind !== 'playlist' || usePlaylistOutbox.getState().entries[id]) return;
+  if (mine?.entry.kind !== 'plan' || usePlanOutbox.getState().entries[id]) return;
   const { baseRev, draft, base, sent } = mine.entry;
-  restorePlaylistDraftFromJournal(id, baseRev, draft, base, sent);
+  restorePlanDraftFromJournal(id, baseRev, draft, base, sent);
   journalDrop(mine);
   useDraftsHere.setState((s) => ({ left: s.left?.filter((d) => d !== mine) }));
 }
 
-const content = (x: Presentation | Playlist) => {
+const content = (x: Presentation | Plan) => {
   const { rev: _r, createdAt: _c, updatedAt: _u, ...rest } = x as Presentation & Record<string, unknown>;
   return rest;
 };
-const isSaved = (saved: Presentation | Playlist | undefined, draft: Presentation | Playlist): boolean =>
+const isSaved = (saved: Presentation | Plan | undefined, draft: Presentation | Plan): boolean =>
   !!saved && same(content(saved), content(draft));
 
 type Known = {
@@ -54,7 +54,7 @@ type Known = {
   /** Their drafts on the hub; undefined: it has not said. */
   rows: Record<string, DraftRow> | undefined;
   presentations: readonly Presentation[];
-  playlists: readonly Playlist[];
+  plans: readonly Plan[];
 };
 
 /**
@@ -63,7 +63,7 @@ type Known = {
  */
 export function waitingHere(
   left: readonly StoredDraft[] | undefined,
-  { person, rows, presentations, playlists }: Known,
+  { person, rows, presentations, plans: saves }: Known,
 ): { decks: Record<string, string>; plans: Record<string, string> } {
   const decks: Record<string, string> = {};
   const plans: Record<string, string> = {};
@@ -74,10 +74,10 @@ export function waitingHere(
       if (isSaved(saved, entry.draft)) continue;
       if (rows && !rows[entry.id] && entry.hub?.same && entry.hub.rev) continue;
       decks[entry.id] = saved?.title ?? entry.draft.title;
-    } else if (entry.kind === 'playlist') {
-      const saved = playlists.find((p) => p.id === entry.id);
+    } else if (entry.kind === 'plan') {
+      const saved = saves.find((p) => p.id === entry.id);
       // One that was deleted has nothing to put it into; without a library it may still be there.
-      if (!saved && playlists.length) continue;
+      if (!saved && saves.length) continue;
       if (!isSaved(saved, entry.draft)) plans[entry.id] = saved?.name ?? entry.draft.name;
     }
   }

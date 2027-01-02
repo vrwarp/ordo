@@ -1,11 +1,11 @@
-import type { LiveEvent, LiveState, Media, Presentation, ResolvedPlaylist, Slide } from '@ordo/domain';
+import type { LiveEvent, LiveState, Media, Presentation, ResolvedPlan, Slide } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { actionToEvent } from './actions.ts';
 import { initialState, reduce, reduceAll } from './index.ts';
 import { checkInvariants } from './invariants.ts';
 
 /**
- * Item-entry effects (review 2026-11-13): entering a playlist item starts the item's service countdown, on
+ * Item-entry effects (review 2026-11-13): entering a plan item starts the item's service countdown, on
  * whichever cue the GO enters the item by: a hidden first slide skipped by Next, Next item, a go-to-item key or
  * MIDI jump, a click on a later slide, Prev back into an earlier item, a loop started part-way. Moving within the
  * item does not. The running background is not among them: an item without one leaves it on, however it is
@@ -49,7 +49,7 @@ const COUNTDOWN = { kind: 'countdownTo' as const, timeOfDay: '10:00', label: 'Se
  *   7 c/c1  8 c/c2                    item 'C': background 'bg2'
  *   9 l/l1 10 l/l2 11 l/l3            item 'L': a loop, no background, countdown
  */
-function fixture(): ResolvedPlaylist {
+function fixture(): ResolvedPlan {
   const a = deck('a', [shown('a1'), shown('a2'), shown('a3')], { backgroundMediaId: 'bg' });
   const b = deck('b', [hidden('h'), shown('b1'), shown('b2'), shown('b3')]);
   const c = deck('c', [shown('c1'), shown('c2')], { backgroundMediaId: 'bg2' });
@@ -58,7 +58,7 @@ function fixture(): ResolvedPlaylist {
     loop: { defaultSlideMs: 5000 },
   });
   return {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'Sunday',

@@ -30,16 +30,16 @@ hot fallback. Reliability requirements are therefore measurable, not aspirationa
 
 ## Service cache
 
-- When a playlist goes live, the hub publishes a manifest of every asset the playlist
+- When a plan goes live, the hub publishes a manifest of every asset the plan
   needs: media delivery files, posters, fonts, theme assets, logo, holding slides.
-- Outputs cache everything in OPFS; the operator caches the manifest, playlist, and all
+- Outputs cache everything in OPFS; the operator caches the manifest, plan, and all
   presentations in IndexedDB and media in the Cache API. The foot of the operator's page
   shows progress and blocks nothing; the operator may start before 100%.
 - Cached assets are addressed by content hash so re-caching is incremental.
 - A cache integrity check runs at Launch (and Relaunch): once every launched window has
   reported and its fill has stopped moving, the operator sees "n files are not on <screen> yet",
   or a confirmation that every window holds the whole manifest. The result also
-  appears in the Diagnostics panel. Nothing is checked while no playlist is live.
+  appears in the Diagnostics panel. Nothing is checked while no plan is live.
 
 ## Recovery UX
 
@@ -50,11 +50,11 @@ hot fallback. Reliability requirements are therefore measurable, not aspirationa
 - A printed one-page runbook, generated from the docs, with: start of service steps, what
   each health color means, Relaunch, and the ProPresenter switch procedure (close the
   ordo output windows with Ctrl+Shift+Q or Relaunch, open ProPresenter, which already has
-  the same playlist prepared).
+  the same plan prepared).
 
 ## Measurement before a live service
 
-- A soak test runs the full live playlist automatically for at least 60 minutes with
+- A soak test runs the full live plan automatically for at least 60 minutes with
   motion backgrounds and a GO every 10 s, and must report zero missed frames and zero
   long tasks on every output ([design/23](../design/23-testing.md)).
 - The rehearsal before each milestone gate runs with telemetry recorded and reviewed.

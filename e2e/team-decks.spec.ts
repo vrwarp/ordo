@@ -302,9 +302,9 @@ test('team decks: they live with a team or with Booth, are moved, shared, delete
       await shot(omar, 'd07-c', card(omar, quiz.id));
     });
 
-    await test.step('D8 on the booth computer a deck of today’s playlist is deleted, and restored there', async () => {
+    await test.step('D8 on the booth computer a deck of today’s plan is deleted, and restored there', async () => {
       const show = (deck: string) => ({ id: `item-${deck}`, kind: 'presentation', presentationId: deck });
-      await ask(ruth, 'POST', 'playlists', {
+      await ask(ruth, 'POST', 'plans', {
         name: 'Sunday 10 am',
         items: [show(welcome.id), show(lastSunday.id)],
       });
@@ -321,7 +321,7 @@ test('team decks: they live with a team or with Booth, are moved, shared, delete
       await shot(vic, 'd08-a', dialog(vic));
       await press(vic, 'Delete');
       await expect(toast(vic, 'is in the trash for 30 days')).toBeVisible();
-      await vic.goto(`${BOOTH}/#/playlists`);
+      await vic.goto(`${BOOTH}/#/plans`);
       await vic.getByText('Sunday 10 am').first().click();
       await expect(vic.getByText('In the trash').first()).toBeVisible();
       await shot(vic, 'd08-b', vic.getByText('In the trash'));

@@ -1,4 +1,4 @@
-import { Font, LiveFixes, Media, Playlist, Presentation, Theme } from '@ordo/domain';
+import { Font, LiveFixes, Media, Plan, Presentation, Theme, withPlanNames } from '@ordo/domain';
 import { HeldService } from '@ordo/protocol';
 import { sha256Blob } from '@ordo/importers/sha256.ts';
 import type { LibraryData } from '../lib/libraryData.ts';
@@ -15,12 +15,13 @@ import { isSave, type RecordChange, type SaveChange, type Waiting } from './wait
  */
 
 const MAGIC = 'ORDOWEEK';
-const VERSION = 1;
+/** 2: a playlist is called a plan. A file of version 1 is read as well. */
+const VERSION = 2;
 const HEAD = MAGIC.length + 4 + 64;
 const MAX_HEADER = 256 * 1024 * 1024;
 
 /** What of the library goes along. */
-export const WEEKEND_KEYS = ['presentations', 'playlists', 'media', 'fonts', 'themes', 'folders'] as const;
+export const WEEKEND_KEYS = ['presentations', 'plans', 'media', 'fonts', 'themes', 'folders'] as const;
 export type WeekendLibrary = Pick<LibraryData, (typeof WEEKEND_KEYS)[number]>;
 
 type Header = {
@@ -72,8 +73,8 @@ export async function openWeekend(file: Blob): Promise<Weekend> {
   if (n > MAX_HEADER || file.size < HEAD + n) throw damaged();
   const body = file.slice(HEAD, HEAD + n);
   if ((await sha256Blob(body)) !== (await file.slice(MAGIC.length + 4, HEAD).text())) throw damaged();
-  const h = JSON.parse(await body.text()) as Header;
-  if (h.v !== VERSION)
+  const h = withPlanNames(JSON.parse(await body.text()) as Header);
+  if (h.v !== VERSION && h.v !== 1)
     throw new WeekendError(
       'This file is from a newer version of Booth. Update this computer first. Nothing was changed.',
     );
@@ -83,7 +84,7 @@ export async function openWeekend(file: Blob): Promise<Weekend> {
     const l = h.library;
     library = {
       presentations: l.presentations.map((x) => Presentation.parse(x)),
-      playlists: l.playlists.map((x) => Playlist.parse(x)),
+      plans: l.plans.map((x) => Plan.parse(x)),
       media: l.media.map((x) => Media.parse(x)),
       fonts: l.fonts.map((x) => Font.parse(x)),
       themes: l.themes.map((x) => Theme.parse(x)),
@@ -110,7 +111,7 @@ const parsedFolder = (f: { id: string; name: string }) => {
   return f;
 };
 
-const ENTITY = { presentation: Presentation, playlist: Playlist, media: Media, font: Font };
+const ENTITY = { presentation: Presentation, plan: Plan, media: Media, font: Font };
 /** The hub's own schema, which has the copy: one that has been sent here has none any more. */
 function parsedRecord(r: RecordChange['record']): RecordChange['record'] {
   if (r.copy) return HeldService.parse(r);

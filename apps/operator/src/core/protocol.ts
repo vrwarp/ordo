@@ -1,5 +1,5 @@
 import type { BudgetRow, ClientMessageBody, RtcSignalIn } from '@ordo/client';
-import type { LiveState, ResolvedPlaylist } from '@ordo/domain';
+import type { LiveState, ResolvedPlan } from '@ordo/domain';
 import type {
   ItemAccess,
   Job,
@@ -22,7 +22,7 @@ import type { SavedHere, WaitingItem } from './waiting.ts';
  * worker (hub socket, live state, fallback-bus authority, library, cache fill, budgets). design/25.
  *
  * The worker posts a view model in slices, and only the slices that changed. Big immutable objects (the
- * resolved playlist, library entities) are posted once and referenced by revision afterwards, so a GO
+ * resolved plan, library entities) are posted once and referenced by revision afterwards, so a GO
  * costs the main thread one small structured clone.
  */
 
@@ -76,9 +76,9 @@ export type CallName =
   | 'activateFallback'
   /** Go live from this PC with the hub unreachable (design/17 "Going live without the hub"). */
   | 'goLiveLocal'
-  /** Check whether a playlist can be run from this PC: answers with a ui `offlineCheck` event. */
+  /** Check whether a plan can be run from this PC: answers with a ui `offlineCheck` event. */
   | 'offlineCheck'
-  /** Download a playlist's media and fonts to this PC so it can go live without the hub. */
+  /** Download a plan's media and fonts to this PC so it can go live without the hub. */
   | 'offlineDownload'
   | 'offlineCancel'
   /** W41's button: go live from the hub's saved copy instead of waiting for the library (design/29 M8). */
@@ -105,8 +105,8 @@ export type StageTimerCall =
 
 /** A Go live being prepared on the hub (design/29 M8): W41's toast. */
 export type GoLivePrepare = {
-  playlistId: string;
-  /** The playlist's name, as W41 quotes it. */
+  planId: string;
+  /** The plan's name, as W41 quotes it. */
   title: string;
   pct: number;
   /** A service is live: the screens keep showing it until the new one is ready. */
@@ -115,22 +115,15 @@ export type GoLivePrepare = {
   savedAgo?: string;
 };
 
-export type LibKey =
-  | 'presentations'
-  | 'playlists'
-  | 'media'
-  | 'fonts'
-  | 'themes'
-  | 'folders'
-  | 'playlistFolders';
+export type LibKey = 'presentations' | 'plans' | 'media' | 'fonts' | 'themes' | 'folders' | 'planFolders';
 export const LIB_KEYS: readonly LibKey[] = [
   'presentations',
-  'playlists',
+  'plans',
   'media',
   'fonts',
   'themes',
   'folders',
-  'playlistFolders',
+  'planFolders',
 ];
 
 /** Changes to the library since the last post (entities by reference identity on the worker side). */
@@ -268,7 +261,7 @@ export type LiveSlice = {
   alone: boolean;
 };
 
-/** A playlist's files on this PC (Download for offline use). */
+/** A plan's files on this PC (Download for offline use). */
 export type OfflineEntry = {
   state: 'downloading' | 'ready' | 'partial' | 'failed';
   ready: number;
@@ -281,9 +274,9 @@ export type OfflineEntry = {
   error?: string;
 };
 
-/** The answer to `offlineCheck`: whether the playlist resolves from the cached library, and what is missing. */
+/** The answer to `offlineCheck`: whether the plan resolves from the cached library, and what is missing. */
 export type OfflineCheck = {
-  playlistId: string;
+  planId: string;
   ok: boolean;
   /** Why it cannot go live from this PC (a missing presentation, media still processing). */
   error?: string;
@@ -316,8 +309,8 @@ export type CoreStats = {
 export type ViewModelMsg = {
   t: 'vm';
   live?: LiveSlice;
-  /** Posted only when the resolved playlist object changes. */
-  resolved?: { rev: number; value: ResolvedPlaylist | undefined };
+  /** Posted only when the resolved plan object changes. */
+  resolved?: { rev: number; value: ResolvedPlan | undefined };
   /** Posted only when the cue list object changes. */
   cues?: { rev: number; value: LiveState['cues'] };
   health?: Record<string, OutputHealthEntry>;
@@ -336,16 +329,16 @@ export type ViewModelMsg = {
   kept?: KeptDecks;
   /** What was done here and the hub has not got yet, or got lately. Posted when it changes. */
   waiting?: WaitingItem[];
-  /** Playlists downloaded (or downloading) for offline use, by playlist id. */
+  /** Plans downloaded (or downloading) for offline use, by plan id. */
   offline?: Record<string, OfflineEntry>;
 };
 
 export type UiEvent =
   /** A service that ended here goes on at the hub, used by somebody since; without `open` nothing is left to decide. */
-  | { k: 'endedUsed'; open?: true; playlist?: string }
+  | { k: 'endedUsed'; open?: true; plan?: string }
   | { k: 'clearAllUntil'; until?: number }
   /** A hand-back conflict to decide; without `open` the dialog is closed (nothing left to decide). */
-  | { k: 'conflict'; open?: true; hubPlaylist?: string; localPlaylist?: string }
+  | { k: 'conflict'; open?: true; hubPlan?: string; localPlan?: string }
   | { k: 'goLiveError'; reason: string }
   /** W41's progress toast; without `p` it is closed and no Go live is on its way (it was sent, or given up). */
   | { k: 'goLivePrepare'; p?: GoLivePrepare }

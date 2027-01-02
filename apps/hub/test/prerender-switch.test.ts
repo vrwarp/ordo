@@ -4,7 +4,7 @@
  * about what it DOES (the picture route, the keys job, goLive). One hub per setting: `startHub({ prerender })`.
  * Before the release's switch commit `auto` is the 0.10.0 hub (the store open, operators told off).
  */
-import { degradedKind, newId, type Presentation, type ResolvedPlaylist } from '@ordo/domain';
+import { degradedKind, newId, type Presentation, type ResolvedPlan } from '@ordo/domain';
 import { PRERENDER_ON } from '@ordo/domain/prerender.ts';
 import type { HubCapabilities } from '@ordo/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -382,7 +382,7 @@ describe('goLive on an off hub (PS5, PS6, PS7)', () => {
         )
         .run(p.id, p.rev, f.standIn.id, f.key, f.standbyId, 's', Date.now());
     }
-    const pl = await ed.json<{ id: string }>('/playlists', {
+    const pl = await ed.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
@@ -391,7 +391,7 @@ describe('goLive on an off hub (PS5, PS6, PS7)', () => {
       : h.live;
     return { h, pl, r: live.resolve(pl.id), p };
   }
-  const pictureLines = (r: ResolvedPlaylist) =>
+  const pictureLines = (r: ResolvedPlan) =>
     (r.degraded ?? []).filter((d) => degradedKind(d.reason) === 'picture');
 
   it('PS5: an off hub resolves with no picture rows, no key set and no picture line', async () => {
@@ -411,7 +411,7 @@ describe('goLive on an off hub (PS5, PS6, PS7)', () => {
     const h = await startHub({ prerender: prerenderConfig(undefined, false) });
     hubs.push(h);
     const { ed, p } = await withPreSlide(h);
-    const pl = await ed.json<{ id: string }>('/playlists', {
+    const pl = await ed.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
@@ -437,7 +437,7 @@ describe('goLive on an off hub (PS5, PS6, PS7)', () => {
         json: presentationOf([f.standIn]),
       });
       expect((await putPicture(ed, p.id, f.key, 1920, png(1920, 1080))).status).toBe(201);
-      const pl = await ed.json<{ id: string }>('/playlists', {
+      const pl = await ed.json<{ id: string }>('/plans', {
         method: 'POST',
         json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
       });
@@ -446,9 +446,9 @@ describe('goLive on an off hub (PS5, PS6, PS7)', () => {
       });
       const bundle = ENC.encode(JSON.stringify(await res.json()));
       const run = (extra: { pictures?: boolean; prerenderOn?: boolean }) => {
-        const out = prepareGoLive({ playlistId: pl.id, bundle, takenAt: 1, ...extra });
+        const out = prepareGoLive({ planId: pl.id, bundle, takenAt: 1, ...extra });
         if (!out.ok) throw new Error(out.reason);
-        return JSON.parse(DEC.decode(out.buffer)) as ResolvedPlaylist;
+        return JSON.parse(DEC.decode(out.buffer)) as ResolvedPlan;
       };
       const none = run({ pictures: false, prerenderOn: false });
       expect(none.prerenders).toBeUndefined();

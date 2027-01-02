@@ -262,7 +262,7 @@ export function stageLayout(look: Look | undefined): StageLayout {
   };
 }
 
-/** The look a stage window uses: its output's look from config, then the live playlist's looks, then default. */
+/** The look a stage window uses: its output's look from config, then the live plan's looks, then default. */
 export function resolveStageLook(lookId: string | undefined, ...sources: (Look[] | undefined)[]): Look {
   if (lookId) {
     for (const list of sources) {
@@ -356,7 +356,7 @@ function loopTextOf(s: LiveState, content: SlideContent | null): StageText | 'no
       ? live
       : undefined;
   if (cue?.autoAdvanceMs === undefined) return null;
-  const item = s.resolved?.playlist.items[cue.itemIndex];
+  const item = s.resolved?.plan.items[cue.itemIndex];
   if (item?.kind === 'loop' && item.part === 'after') return 'nothing';
   const deck = s.resolved?.presentations[cue.presentationId ?? '']?.title;
   const label =

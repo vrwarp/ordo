@@ -267,7 +267,7 @@ function Shell({
     const t = setTimeout(() => setTimedOut(true), 3000);
     return () => clearTimeout(t);
   }, []);
-  // Global unload guard across every editor, theme, settings page, and in-flight playlist save, regardless of active tab,
+  // Global unload guard across every editor, theme, settings page, and in-flight plan save, regardless of active tab,
   // and for a service that is live on a page that runs it (lib/leaveGuard.ts).
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -362,7 +362,7 @@ function Shell({
     const keysOn =
       (!signedOut || fallback) &&
       coreRole === 'operate' &&
-      (route.name === 'live' || route.name === 'playlists' || route.name === 'library');
+      (route.name === 'live' || route.name === 'plans' || route.name === 'library');
     OPERATE.get()?.surfaces()?.setKeyboard(keysOn);
   }, [coreRole, route.name, signedOut, fallback]);
   // What this route shows (lib/route.ts pageFor): on the compact layout, on a phone (either layout) or in a
@@ -460,7 +460,7 @@ function Shell({
       );
     else if (decision.page === 'library')
       page = decision.props.tab === 'media' ? <C.MediaP0 /> : <C.LibraryP0 />;
-    else if (decision.page === 'playlists') page = <C.PlansP0 id={decision.props.id} />;
+    else if (decision.page === 'plans') page = <C.PlansP0 id={decision.props.id} />;
     else if (decision.page === 'view') page = <C.ViewPage {...decision.props} />;
     // A link to a song's words, for someone who may only read them.
     else if (decision.page === 'words' && looks) page = <C.ViewPage id={decision.props.id} />;
@@ -494,8 +494,8 @@ function Shell({
       case 'edit':
         body = <PageHost name="edit" chunk={PAGES.edit} props={decision.props} key={decision.props.id} />;
         break;
-      case 'playlists':
-        body = <PageHost name="playlists" chunk={PAGES.playlists} props={decision.props} />;
+      case 'plans':
+        body = <PageHost name="plans" chunk={PAGES.plans} props={decision.props} />;
         break;
       case 'settings':
         body = <PageHost name="settings" chunk={PAGES.settings} props={{ ...decision.props, profile }} />;

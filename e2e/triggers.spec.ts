@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { type APIRequestContext, type BrowserContext, expect, type Page, test } from '@playwright/test';
-import type { Playlist, PlaylistItem, TriggerItem } from '../packages/domain/src/index.ts';
+import type { Plan, PlanItem, TriggerItem } from '../packages/domain/src/index.ts';
 import { json } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
@@ -69,7 +69,7 @@ test('a desk that only takes "next scene": one for each section, and none on the
         it.id === 'h-response' && it.kind === 'header' ? { ...it, part: { typeId: 'part-worship' } } : it,
       ),
     );
-    await send(api, { k: 'goLive', playlistId: plan.id });
+    await send(api, { k: 'goLive', planId: plan.id });
     await shown(booth);
     const strip = booth.getByRole('region', { name: 'Lights' });
 
@@ -123,7 +123,7 @@ test('a booth that is loaded again or loses its hub sends nothing twice, and not
   test.setTimeout(180_000);
   await withHub(PORTS.link, context, STEPPING, async ({ hub, api, booth }) => {
     const plan = await sunday(api);
-    await send(api, { k: 'goLive', playlistId: plan.id });
+    await send(api, { k: 'goLive', planId: plan.id });
     await shown(booth);
     await go(api, CUE.welcome);
     await go(api, CUE.praise);
@@ -162,7 +162,7 @@ test('a rehearsal: the service after it does everything anew', async ({ context 
     (own) => own,
     async ({ api, booth }) => {
       const plan = await sunday(api);
-      await send(api, { k: 'goLive', playlistId: plan.id });
+      await send(api, { k: 'goLive', planId: plan.id });
       await shown(booth);
       await send(api, { k: 'rehearse', on: true, at: Date.now() });
       await go(api, CUE.praise);
@@ -177,7 +177,7 @@ test('a rehearsal: the service after it does everything anew', async ({ context 
   );
 });
 
-test('a custom trigger: made in the playlist, a stop of its own, or done as the next item starts', async ({
+test('a custom trigger: made in the plan, a stop of its own, or done as the next item starts', async ({
   context,
 }) => {
   test.setTimeout(150_000);
@@ -187,18 +187,18 @@ test('a custom trigger: made in the playlist, a stop of its own, or done as the 
     (own) => own,
     async ({ api, booth }) => {
       const plan = await sunday(api, (items) => items.filter((it) => it.id === 'news' || it.id === 'talk'));
-      const items = async () => (await json<Playlist>(api.get(`playlists/${plan.id}`))).items;
+      const items = async () => (await json<Plan>(api.get(`plans/${plan.id}`))).items;
       await booth.evaluate((id) => {
-        location.hash = `#/playlists/${id}`;
+        location.hash = `#/plans/${id}`;
       }, plan.id);
-      await booth.locator('[data-playlist-item="news"]').click();
-      await booth.getByRole('button', { name: 'Add to playlist' }).first().click();
+      await booth.locator('[data-plan-item="news"]').click();
+      await booth.getByRole('button', { name: 'Add to plan' }).first().click();
       await booth.getByRole('button', { name: 'More', exact: true }).click();
       await booth.getByRole('menuitem', { name: 'Custom trigger' }).click();
       await expect.poll(async () => (await items()).map((it) => it.kind)).toContain('trigger');
       const settings = booth.locator('[data-trigger-settings]');
       const made = (await items()).find((it) => it.kind === 'trigger')!;
-      const row = booth.locator(`[data-playlist-item="${made.id}"]`);
+      const row = booth.locator(`[data-plan-item="${made.id}"]`);
       await expect(row).toContainText('Does nothing yet');
       if (!(await settings.isVisible())) {
         await row.click();
@@ -228,15 +228,15 @@ test('a custom trigger: made in the playlist, a stop of its own, or done as the 
 
       // Between the two, as it runs in a service: a stop of its own that takes the words off.
       const [news, talk] = ['news', 'talk'].map((id) => plan.items.find((it) => it.id === id)!);
-      const now = await json<Playlist>(api.get(`playlists/${plan.id}`));
+      const now = await json<Plan>(api.get(`plans/${plan.id}`));
       const trigger = now.items.find((it) => it.id === made.id)!;
-      await json(api.put(`playlists/${plan.id}`, { data: { ...now, items: [news, trigger, talk] } }));
+      await json(api.put(`plans/${plan.id}`, { data: { ...now, items: [news, trigger, talk] } }));
       const stage = await openStage(context, api, PORTS.row);
       await booth.bringToFront();
       await booth.evaluate(() => {
         location.hash = '#/live';
       });
-      await send(api, { k: 'goLive', playlistId: plan.id });
+      await send(api, { k: 'goLive', planId: plan.id });
       await expect(liveRow(booth, 'The good shepherd')).toBeVisible({ timeout: 20_000 });
       await booth.keyboard.press('ArrowRight');
       await expect(stage.locator('.current')).toContainText('Camp in July');
@@ -252,7 +252,7 @@ test('a custom trigger: made in the playlist, a stop of its own, or done as the 
 
       // Without a stop: the next item does it as it starts. An item cannot take words off, so that goes first.
       await booth.evaluate((id) => {
-        location.hash = `#/playlists/${id}`;
+        location.hash = `#/plans/${id}`;
       }, plan.id);
       await row.click();
       if (!(await settings.isVisible())) await booth.getByRole('button', { name: 'Item options' }).click();
@@ -268,7 +268,7 @@ test('a custom trigger: made in the playlist, a stop of its own, or done as the 
           ['news', undefined],
           ['talk', 2],
         ]);
-      await send(api, { k: 'goLive', playlistId: plan.id });
+      await send(api, { k: 'goLive', planId: plan.id });
       await go(api, 0);
       await deskGot(booth, ['house']);
       await go(api, 1);
@@ -297,15 +297,15 @@ test('MIDI that is off: said before the service, and nothing is sent when it com
       const plan = await sunday(api);
       await midi(false);
       await booth.evaluate((id) => {
-        location.hash = `#/playlists/${id}`;
+        location.hash = `#/plans/${id}`;
       }, plan.id);
-      await expect(booth.locator('[data-playlist-item="h-talk"]')).toBeVisible({ timeout: 15_000 });
+      await expect(booth.locator('[data-plan-item="h-talk"]')).toBeVisible({ timeout: 15_000 });
       await booth.evaluate(() => {
         location.hash = '#/live';
       });
       await expect(booth.locator('[data-readiness]')).toContainText('MIDI is off on this computer');
       await shot(booth, 'midi-off');
-      await send(api, { k: 'goLive', playlistId: plan.id });
+      await send(api, { k: 'goLive', planId: plan.id });
       await shown(booth);
       await go(api, CUE.praise);
       await expect.poll(async () => (await ran(api))['h-worship']).toBe(1);
@@ -317,13 +317,13 @@ test('MIDI that is off: said before the service, and nothing is sent when it com
   );
 });
 
-test('a playlist from before sections opens, is saved and goes live, without its old lights', async ({
+test('a plan from before sections opens, is saved and goes live, without its old lights', async ({
   context,
 }) => {
   test.setTimeout(120_000);
   await withHub(PORTS.old, context, undefined, async ({ hub, api, booth }) => {
     const plan = await sunday(api, (items) => items.filter((it) => it.kind !== 'header').slice(0, 3));
-    const [welcome, praise] = plan.items as (PlaylistItem & { presentationId: string })[];
+    const [welcome, praise] = plan.items as (PlanItem & { presentationId: string })[];
     // As 0.47 stored them, written past the API as an old database has them.
     hub.kill();
     await expect
@@ -342,7 +342,7 @@ test('a playlist from before sections opens, is saved and goes live, without its
       change(doc);
       db.prepare(`UPDATE ${table} SET json = ? WHERE id = ?`).run(JSON.stringify(doc), id);
     };
-    rewrite('playlists', plan.id, (p) => {
+    rewrite('plans', plan.id, (p) => {
       p.items = [
         { ...welcome, ...old, music: { fade: true } },
         { id: 'act', kind: 'action', action: 'midiPreset', arg: 'house' },
@@ -359,17 +359,17 @@ test('a playlist from before sections opens, is saved and goes live, without its
     await hub.start();
     await booth.reload();
     await booth.evaluate((id) => {
-      location.hash = `#/playlists/${id}`;
+      location.hash = `#/plans/${id}`;
     }, plan.id);
-    await expect(booth.locator('[data-playlist-item="praise"]')).toBeVisible({ timeout: 30_000 });
-    await expect(booth.locator('[data-playlist-item="act"]')).toHaveCount(0);
-    const now = await json<Playlist>(api.get(`playlists/${plan.id}`));
+    await expect(booth.locator('[data-plan-item="praise"]')).toBeVisible({ timeout: 30_000 });
+    await expect(booth.locator('[data-plan-item="act"]')).toHaveCount(0);
+    const now = await json<Plan>(api.get(`plans/${plan.id}`));
     expect(now.items.map((it) => it.id)).toEqual(['welcome', 'praise', 'grace']);
-    await json(api.put(`playlists/${plan.id}`, { data: { ...now, name: 'Sunday again' } }));
+    await json(api.put(`plans/${plan.id}`, { data: { ...now, name: 'Sunday again' } }));
     await booth.evaluate(() => {
       location.hash = '#/live';
     });
-    await send(api, { k: 'goLive', playlistId: plan.id });
+    await send(api, { k: 'goLive', planId: plan.id });
     await go(api, 0);
     await go(api, 2);
     await expect.poll(async () => (await live(api)).live).toBe(2);

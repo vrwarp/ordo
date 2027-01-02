@@ -4,7 +4,7 @@ import {
   type Font,
   lyricSlide,
   type Media,
-  type Playlist,
+  type Plan,
   type Presentation,
   type TextObject,
 } from '@ordo/domain';
@@ -166,9 +166,9 @@ describe('a save that waits', () => {
 });
 
 describe('sending it to the hub', () => {
-  it('sends pictures first, then decks with their files, then playlists', async () => {
+  it('sends pictures first, then decks with their files, then plans', async () => {
     const l = list();
-    const pl = { id: 'pl', rev: 1, name: 'Sat', items: [] } as unknown as Playlist;
+    const pl = { id: 'pl', rev: 1, name: 'Sat', items: [] } as unknown as Plan;
     const m = {
       id: 'm',
       rev: 1,
@@ -181,7 +181,7 @@ describe('sending it to the hub', () => {
       loop: false,
     } as unknown as Media;
     const now = Date.now();
-    await l.update((x, id) => addedSave(x, { what: 'playlist', entity: pl }, undefined, now, id));
+    await l.update((x, id) => addedSave(x, { what: 'plan', entity: pl }, undefined, now, id));
     await save(l, { ...deck('new', 1, 'n'), source: { kind: 'pptx', fileId: FILE } } as never);
     await l.update((x, id) => addedSave(x, { what: 'media', entity: m }, undefined, now, id));
     const t = sender(l);
@@ -193,7 +193,7 @@ describe('sending it to the hub', () => {
       'POST /files/have',
       'POST /files/kept',
       'POST /presentations?atLeast=1',
-      'POST /playlists?atLeast=1',
+      'POST /plans?atLeast=1',
     ]);
     expect(l.list.every((w) => w.state === 'confirmed')).toBe(true);
     expect(t.took).toHaveLength(3);

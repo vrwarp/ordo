@@ -12,7 +12,7 @@ import {
   type Viewer,
 } from '../src/access.ts';
 import type { Person, Principal } from '../src/auth.ts';
-import { type DB, LIBRARY_FORMAT, NEEDS_FORMAT, openDb, refuseNewerDb } from '../src/db.ts';
+import { type DB, LIBRARY_FORMAT, NEEDS_FORMAT, NOT_PRIVATE, openDb, refuseNewerDb } from '../src/db.ts';
 import { type Change, Library } from '../src/library.ts';
 import { type Maker, makerScope } from '../src/reqctx.ts';
 
@@ -300,7 +300,7 @@ describe('the records', () => {
     const all = lib.snapshot({ withTokens: false });
     expect(all.presentations.length).toBe(3);
     expect(all.access).toBeUndefined();
-    // Decks only: no playlists, no outputs
+    // Decks only: no plans, no outputs
     const decks = lib.snapshot({ withTokens: false, viewer: ben });
     expect(decks.settings.outputs).toEqual([]);
     expect(decks.settings.general).toEqual(all.settings.general);
@@ -502,6 +502,8 @@ describe('the records', () => {
   });
 
   it('a team’s deck keeps out the builds that know only people as owners', () => {
+    // As in a library from before its playlists were plans: that mark alone keeps all of them out.
+    db.prepare(`DELETE FROM meta WHERE key IN (?, ?)`).run(NEEDS_FORMAT, NOT_PRIVATE);
     deck(MARIA);
     expect(() => refuseNewerDb(db, 1)).not.toThrow();
     deck({ owner: 'team:youth', booth: false, everyone: false });

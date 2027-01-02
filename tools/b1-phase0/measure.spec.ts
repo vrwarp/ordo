@@ -113,13 +113,13 @@ test('B1 phase 0: live-draw cost and worker load at 1080 on a photo-heavy deck',
     const deck = await apiJson<{ id: string }>(a, 'presentations', {
       post: presentationBody('Phase 0 photos', slides),
     });
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'Phase 0', items: [{ id: 'photos', kind: 'presentation', presentationId: deck.id }] },
     });
     let evN = 0;
     const event = (e: Record<string, unknown>) =>
       apiJson(a, 'live/events', { post: { id: `p0-${Date.now()}-${evN++}`, event: e } });
-    await event({ k: 'goLive', playlistId: pl.id });
+    await event({ k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const o = outs.find((x) => x.hostIndex === 1 && x.kind !== 'stage')!;
     const p = await roleWindow(

@@ -246,7 +246,7 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
 
   // Go live on the hub (it prepares the service first), launch the outputs: the output follows the hub's socket.
   await page.evaluate(() => {
-    location.hash = '#/playlists';
+    location.hash = '#/plans';
   });
   await page.getByText('Sample service').first().click();
   await page.getByRole('button', { name: 'Go live', exact: true }).click();
@@ -363,12 +363,12 @@ test('the Pages demo runs the real hub in the browser: resume, relay, save, live
         live: [],
       });
     else expect(slides[3]!.prerender, 'a video keeps a slide out (moving off)').toBeUndefined();
-    const pl = await hubCall<{ id: string }>(page, 'playlists', {
+    const pl = await hubCall<{ id: string }>(page, 'plans', {
       method: 'POST',
       body: { name: 'Heavy deck', items: [{ id: 'deck', kind: 'presentation', presentationId: deckId }] },
     });
     await page.evaluate((id) => {
-      location.hash = `#/playlists/${id}`;
+      location.hash = `#/plans/${id}`;
     }, pl.id);
     await page.getByRole('button', { name: 'Go live', exact: true }).click();
     await expect

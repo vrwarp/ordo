@@ -7,7 +7,7 @@ import {
   DEFAULT_LYRIC_STYLE,
   type Font,
   type Media,
-  type Playlist,
+  type Plan,
   type Presentation,
   type ShapeObject,
   type Slide,
@@ -554,7 +554,7 @@ describe('the order presentations are made in (P9)', () => {
   ];
   const list = (focus: Parameters<typeof orderPresentations>[1]) =>
     orderPresentations(ps, focus).map((p) => p.id);
-  const playlist = {
+  const plan = {
     id: 'pl',
     items: [
       { id: 'i1', kind: 'presentation', presentationId: 'mid' },
@@ -562,14 +562,14 @@ describe('the order presentations are made in (P9)', () => {
       { id: 'i3', kind: 'presentation', presentationId: 'old' },
       { id: 'i4', kind: 'presentation', presentationId: 'mid' },
     ],
-  } as unknown as Playlist;
+  } as unknown as Plan;
 
   it('newest first, then by id, with nothing named', () => {
     expect(list({})).toEqual(['new', 'mid', 'tie-a', 'tie-b', 'old']);
   });
 
-  it('the focus playlist first in its item order, then the open one, then the rest', () => {
-    expect(list({ focus: { playlistId: 'pl' }, playlists: [playlist], openId: 'new' })).toEqual([
+  it('the focus plan first in its item order, then the open one, then the rest', () => {
+    expect(list({ focus: { planId: 'pl' }, plans: [plan], openId: 'new' })).toEqual([
       'mid',
       'old',
       'new',
@@ -580,11 +580,11 @@ describe('the order presentations are made in (P9)', () => {
     expect(list({ focus: { presentationId: 'old' } })).toEqual(['old', 'new', 'mid', 'tie-a', 'tie-b']);
   });
 
-  it('a focus naming a missing playlist changes nothing; the order is stable', () => {
-    expect(list({ focus: { playlistId: 'gone' }, playlists: [playlist] })).toEqual(list({}));
+  it('a focus naming a missing plan changes nothing; the order is stable', () => {
+    expect(list({ focus: { planId: 'gone' }, plans: [plan] })).toEqual(list({}));
     expect(list({ openId: 'ghost' })).toEqual(list({}));
-    expect(list({ focus: { playlistId: 'pl' }, playlists: [playlist] })).toEqual(
-      list({ focus: { playlistId: 'pl' }, playlists: [playlist] }),
+    expect(list({ focus: { planId: 'pl' }, plans: [plan] })).toEqual(
+      list({ focus: { planId: 'pl' }, plans: [plan] }),
     );
   });
 });

@@ -2,18 +2,18 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   addFixes,
-  adjustedPlaylist,
+  adjustedPlan,
   DEFAULT_THEME,
   fixedDeck,
-  fixedPlaylist,
+  fixedPlan,
   fixedTexts,
   type FixedText,
   type LiveFixes,
   liveFixesOf,
   lyricSlide,
-  type Playlist,
+  type Plan,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   shownDeck,
   type TextObject,
 } from './index.ts';
@@ -125,7 +125,7 @@ describe('fixedTexts', () => {
   });
 });
 
-const list = (items: object[], rev = 1) => ({ id: 'pl', rev, name: 'Sunday', items }) as unknown as Playlist;
+const list = (items: object[], rev = 1) => ({ id: 'pl', rev, name: 'Sunday', items }) as unknown as Plan;
 const item = (id: string, over = {}) => ({ id, kind: 'presentation', presentationId: 'p', ...over });
 const state = (id: string, skipped = false, deck: object = {}) => ({
   id,
@@ -134,7 +134,7 @@ const state = (id: string, skipped = false, deck: object = {}) => ({
   decks: [{ id, ...deck }],
 });
 
-describe('adjustedPlaylist', () => {
+describe('adjustedPlan', () => {
   it('takes what was changed live, field by field, and keeps what was changed in the library since', () => {
     const base = list([item('a'), item('b'), item('c', { sections: ['v1'] })]);
     const now = list([
@@ -147,7 +147,7 @@ describe('adjustedPlaylist', () => {
       state('b', true, { hiddenSlides: ['x'] }),
       state('c', false, { sections: ['v3'] }),
     ];
-    expect(adjustedPlaylist(now, live, base)!.items).toEqual([
+    expect(adjustedPlan(now, live, base)!.items).toEqual([
       { ...item('b', { note: 'slow' }), skipped: true, hiddenSlides: ['x'] },
       item('a', { skipped: true }),
       item('c', { sections: ['v2'] }),
@@ -155,22 +155,22 @@ describe('adjustedPlaylist', () => {
   });
   it('is undefined when nothing was changed live, or when it is saved already', () => {
     const base = list([item('a')]);
-    expect(adjustedPlaylist(base, [state('a')], base)).toBeUndefined();
-    expect(adjustedPlaylist(list([item('a', { skipped: true })]), [state('a', true)], base)).toBeUndefined();
+    expect(adjustedPlan(base, [state('a')], base)).toBeUndefined();
+    expect(adjustedPlan(list([item('a', { skipped: true })]), [state('a', true)], base)).toBeUndefined();
   });
 });
 
 describe('liveFixesOf', () => {
-  const resolved = (p: Presentation, playlist = list([item('a')])) =>
-    ({ playlist, presentations: { p } }) as unknown as ResolvedPlaylist;
+  const resolved = (p: Presentation, plan = list([item('a')])) =>
+    ({ plan, presentations: { p } }) as unknown as ResolvedPlan;
   it('says only what was changed, and nothing when nothing was', () => {
     const p = pres('one');
-    const was = { playlist: list([item('a')]), deck: () => p };
+    const was = { plan: list([item('a')]), deck: () => p };
     expect(liveFixesOf(resolved(p), was)).toBeUndefined();
     expect(liveFixesOf(resolved(pres('won')), was)).toEqual({
       decks: [{ id: 'p', rev: 3, texts: [{ slideId: 'sl', objectId: 't', text: 'won', place: 1 }] }],
     });
-    expect(liveFixesOf(resolved(p, list([item('a', { skipped: true })])), was)?.playlist).toMatchObject({
+    expect(liveFixesOf(resolved(p, list([item('a', { skipped: true })])), was)?.plan).toMatchObject({
       id: 'pl',
       rev: 1,
       items: [{ id: 'a', skipped: true }],
@@ -179,7 +179,7 @@ describe('liveFixesOf', () => {
   it('says everything when it is not known what the service began with', () => {
     const out = liveFixesOf(resolved(pres('one')), { deck: () => undefined })!;
     expect(out.decks[0]!.texts).toHaveLength(1);
-    expect(out.playlist?.items).toHaveLength(1);
+    expect(out.plan?.items).toHaveLength(1);
   });
 });
 
@@ -256,17 +256,17 @@ describe('fixes that wait for the hub', () => {
       rev: 1,
       name: 'Sunday',
       items: [{ id: 'a', kind: 'presentation', presentationId: 'p' }],
-    } as unknown as Playlist;
+    } as unknown as Plan;
     const skip = (skipped: boolean) => [{ id: 'a', kind: 'presentation', skipped, decks: [{ id: 'a' }] }];
-    const one = addFixes([], { playlist: { id: 'pl', rev: 1, items: skip(true) }, decks: [] });
-    const saved = fixedPlaylist(base, one);
+    const one = addFixes([], { plan: { id: 'pl', rev: 1, items: skip(true) }, decks: [] });
+    const saved = fixedPlan(base, one);
     expect(saved.items[0]!.skipped).toBe(true);
-    const two = addFixes(one, { playlist: { id: 'pl', rev: 1, items: skip(false) }, decks: [] });
+    const two = addFixes(one, { plan: { id: 'pl', rev: 1, items: skip(false) }, decks: [] });
     expect(two).toHaveLength(1);
     // The library may have taken the first already.
-    const p = two[0]!.playlist!;
-    expect(adjustedPlaylist({ ...saved, rev: 2 }, p.items, base, p.was)!.items[0]!.skipped).toBeUndefined();
-    expect(fixedPlaylist(base, two)).toBe(base);
+    const p = two[0]!.plan!;
+    expect(adjustedPlan({ ...saved, rev: 2 }, p.items, base, p.was)!.items[0]!.skipped).toBeUndefined();
+    expect(fixedPlan(base, two)).toBe(base);
   });
 
   it('T1.2 keeps the newest words of ours, or somebody else’s, and never older ones of ours', () => {

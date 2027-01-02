@@ -41,12 +41,12 @@ test('a volunteer builds a service in the UI, goes live, launches outputs and ru
     await expect(page.getByRole('button', { name: 'Upload media' })).toBeVisible();
     await expect(page.locator('[data-page-loading]')).toHaveCount(0);
 
-    // Playlist: create, add the song, go live.
-    await page.getByRole('link', { name: 'Playlists' }).click();
-    await page.getByPlaceholder('New playlist name').fill('Sunday');
-    await page.getByPlaceholder('New playlist name').press('Enter');
-    // Open the Add to playlist popover to add the song.
-    await page.locator('[data-add-to-playlist]').click();
+    // Plan: create, add the song, go live.
+    await page.getByRole('link', { name: 'Plans' }).click();
+    await page.getByPlaceholder('New plan name').fill('Sunday');
+    await page.getByPlaceholder('New plan name').press('Enter');
+    // Open the Add to plan popover to add the song.
+    await page.locator('[data-add-to-plan]').click();
     const songRow = page.locator('.add-items .vrow', { hasText: 'Amazing Test Song' }).first();
     await expect(songRow).toBeVisible({ timeout: 15_000 });
     await songRow.getByRole('button', { name: 'Add Amazing Test Song' }).click();

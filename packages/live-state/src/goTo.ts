@@ -1,10 +1,4 @@
-import {
-  isHiddenCue,
-  isSkippedCue,
-  type LayerState,
-  type LiveState,
-  type ResolvedPlaylist,
-} from '@ordo/domain';
+import { isHiddenCue, isSkippedCue, type LayerState, type LiveState, type ResolvedPlan } from '@ordo/domain';
 import { changedCues, nextManualCue } from './cues.ts';
 import { letGo } from './carry.ts';
 import { musicReach } from './music.ts';
@@ -23,11 +17,11 @@ import { countdownUp, onCountdown, shouldAutoClearCountdown } from './countdown.
 function putAside(s: LiveState): LiveState {
   const { back, ...rest } = s;
   if (!back || !s.resolved) return rest;
-  const { playlist } = s.resolved;
-  const items = playlist.items.map((it) =>
+  const { plan } = s.resolved;
+  const items = plan.items.map((it) =>
     it.id === back.itemId && it.kind !== 'header' ? { ...it, skipped: true as const } : it,
   );
-  const resolved = { ...s.resolved, playlist: { ...playlist, items } };
+  const resolved = { ...s.resolved, plan: { ...plan, items } };
   return { ...rest, resolved, cues: changedCues(s, resolved) };
 }
 
@@ -43,15 +37,15 @@ export function goTo(s: LiveState, index: number, at: number): LiveState {
   }
   // Explicitly jumping into a skipped item auto-unskips it so sequential Next continues cleanly (ADR 0015).
   if (cue.skipped && base.resolved) {
-    const items = base.resolved.playlist.items;
+    const items = base.resolved.plan.items;
     const cur = items[cue.itemIndex];
     if (cur && cur.kind !== 'header' && cur.skipped) {
       const unskipped = { ...cur, skipped: undefined };
       delete unskipped.skipped;
-      const nextResolved: ResolvedPlaylist = {
+      const nextResolved: ResolvedPlan = {
         ...base.resolved,
-        playlist: {
-          ...base.resolved.playlist,
+        plan: {
+          ...base.resolved.plan,
           items: items.map((it, i) => (i === cue!.itemIndex ? unskipped : it)),
         },
       };
@@ -116,7 +110,7 @@ export function goTo(s: LiveState, index: number, at: number): LiveState {
       // that has none, in its item and in the next, until a slide replaces it or something clears it.
       const countdownEnds = !cue.backgroundMediaId && onCountdown(base);
       if (cue.clearBackground || countdownEnds) {
-        // The slide clears the running background (its own playlist item or presentation background
+        // The slide clears the running background (its own plan item or presentation background
         // would otherwise have been in backgroundMediaId; a clear wins only over what is running).
         if (layers.background.content)
           layers.background = { content: null, at, seq, transition: cue.transition };

@@ -5,7 +5,7 @@
  * before; the same bodies from the iPad (an uncapped edit session) are saved.
  */
 import { readFileSync } from 'node:fs';
-import type { Media, Playlist, Presentation } from '@ordo/domain';
+import type { Media, Plan, Presentation } from '@ordo/domain';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fixtures } from './fixtures.ts';
 import { type Client, EDIT_PIN, login, song, startHub, type TestHub } from './helpers.ts';
@@ -146,7 +146,7 @@ describe('per-field caps', () => {
   });
 
   it("a plan item's countdown and music are refused; a stale plan rev is 409", async () => {
-    const pl = await ipad.json<Playlist>('/playlists', {
+    const pl = await ipad.json<Plan>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: 'i1', kind: 'presentation', presentationId: p.id }] },
     });
@@ -159,29 +159,29 @@ describe('per-field caps', () => {
       [{ countdownTimer: timer }, 'countdownTimer'],
       [{ audioMediaId: 'm1' }, 'audioMediaId'],
     ] as const) {
-      const res = await ph.fetch(`/playlists/${pl.id}`, { method: 'PUT', json: add(extra) });
+      const res = await ph.fetch(`/plans/${pl.id}`, { method: 'PUT', json: add(extra) });
       expect(res.status).toBe(403);
       expect(await refusal(res)).toMatchObject({ code: 'cap', field, itemId: 'i1' });
     }
-    const newPlan = await ph.fetch('/playlists', {
+    const newPlan = await ph.fetch('/plans', {
       method: 'POST',
       json: { name: 'Timer', items: [{ id: 't', kind: 'timer', timer }] },
     });
     expect(await refusal(newPlan)).toMatchObject({ code: 'cap', field: 'item.timer' });
     // Reorder and add a song: allowed.
-    const ok = await ph.fetch(`/playlists/${pl.id}`, {
+    const ok = await ph.fetch(`/plans/${pl.id}`, {
       method: 'PUT',
       json: { ...pl, items: [...pl.items, { id: 'i2', kind: 'presentation', presentationId: p.id }] },
     });
     expect(ok.status).toBe(200);
-    const stale = await ph.fetch(`/playlists/${pl.id}`, {
+    const stale = await ph.fetch(`/plans/${pl.id}`, {
       method: 'PUT',
       json: add({ countdownTimer: timer }),
     });
     expect(stale.status).toBe(409);
     expect(
       (
-        await ipad.fetch(`/playlists/${pl.id}`, {
+        await ipad.fetch(`/plans/${pl.id}`, {
           method: 'PUT',
           json: { ...add({ countdownTimer: timer }), rev: pl.rev + 1 },
         })

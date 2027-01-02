@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { expandCues } from './cues.ts';
 import type { Cue } from './live.ts';
 import { runningBackgrounds } from './runningBackground.ts';
-import { type Media, Playlist, type PlaylistItem, Presentation } from './schemas.ts';
+import { type Media, Plan, type PlanItem, Presentation } from './schemas.ts';
 
 const media = Object.fromEntries(
   ['sea', 'hills', 'clock', 'clip'].map((id) => [
@@ -40,20 +40,20 @@ const show = (presentationId: string, over: object = {}) => ({
   presentationId,
   ...over,
 });
-const playlistOf = (items: object[]) =>
-  Playlist.parse({ id: 'p', name: 'P', items: items.map((it, i) => ({ id: `i${i}`, ...it })) });
+const planOf = (items: object[]) =>
+  Plan.parse({ id: 'p', name: 'P', items: items.map((it, i) => ({ id: `i${i}`, ...it })) });
 const cuesOf = (...items: object[]): Cue[] =>
   expandCues({
-    playlist: playlistOf(items),
+    plan: planOf(items),
     presentations: decks,
     media,
   });
 const run = (...items: object[]) =>
-  runningBackgrounds(cuesOf(...items), (id) => media[id], playlistOf(items).items);
+  runningBackgrounds(cuesOf(...items), (id) => media[id], planOf(items).items);
 const loop = (...entries: object[]): object => ({
   kind: 'loop',
   defaultSlideMs: 5000,
-  entries: entries.map((e, i) => ({ id: `e${i}`, ...e })) as unknown as PlaylistItem[],
+  entries: entries.map((e, i) => ({ id: `e${i}`, ...e })) as unknown as PlanItem[],
 });
 
 describe('runningBackgrounds', () => {

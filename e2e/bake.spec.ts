@@ -245,14 +245,12 @@ test('E4 never during a service: nothing is made, the hub refuses a picture, and
   browser,
 }) => {
   test.setTimeout(MAKE_MS + 90_000);
-  const { playlistId } = await makeService(api);
+  const { planId } = await makeService(api);
   const { context, page, puts } = await operator(browser);
   try {
     await until(page, 'gate ready', (s) => s.gate === 'ready', 60_000);
     // a service is live before the second heavy slide exists, so no sweep can slip in between
-    await json(
-      api.post('live/events', { data: { id: `gl-${Date.now()}`, event: { k: 'goLive', playlistId } } }),
-    );
+    await json(api.post('live/events', { data: { id: `gl-${Date.now()}`, event: { k: 'goLive', planId } } }));
     await until(page, 'the hold is "service"', (s) => s.hold === 'service', 30_000);
     const s2 = heavySlide('s2', { label: 'Second slide', mediaIds: [imageId] });
     const p = await json<{ id: string }>(
@@ -295,7 +293,7 @@ test('E5 Go live stops a picture that is being made, on the spot, and nothing is
 }) => {
   test.setTimeout(240_000);
   const media = await uploadColourPngs(api, 100);
-  const { playlistId } = await makeService(api);
+  const { planId } = await makeService(api);
   const context: BrowserContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   // every file read is slow, the worker's included (a context route reaches a worker's fetches), so that the
   // picture lasts long enough for the press of Go live to land in it
@@ -317,7 +315,7 @@ test('E5 Go live stops a picture that is being made, on the spot, and nothing is
     const t0 = Date.now();
     await page.evaluate(
       (id) => (window as unknown as { __ordo: { ctl: { goLive(id: string): void } } }).__ordo.ctl.goLive(id),
-      playlistId,
+      planId,
     );
     await until(page, 'the picture stopped', (s) => !s.running && s.workers === 0, 500);
     console.log(`E5 picture stopped ${Date.now() - t0} ms after the press of Go live`);

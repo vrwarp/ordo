@@ -10,7 +10,7 @@ import { GoLivePrepareToast, GoLivePrepareView, goLivePrepareText } from '../src
 
 describe("W41: Getting 'Sunday service' ready to go live", () => {
   it('says the progress and, while live, that the screens keep the current service', () => {
-    const p = { playlistId: 'pl', title: 'Sunday service', pct: 40, live: true };
+    const p = { planId: 'pl', title: 'Sunday service', pct: 40, live: true };
     expect(goLivePrepareText(p)).toBe(
       'Getting “Sunday service” ready to go live (40%). The screens keep showing the current service until then.',
     );
@@ -18,7 +18,7 @@ describe("W41: Getting 'Sunday service' ready to go live", () => {
   });
 
   it('shows the progress, and the saved-copy button once offered', () => {
-    const p = { playlistId: 'pl', title: 'Sunday service', pct: 40, live: true };
+    const p = { planId: 'pl', title: 'Sunday service', pct: 40, live: true };
     let html = renderToStaticMarkup(createElement(GoLivePrepareView, { p }));
     expect(html).toContain('data-golive-prepare="40"');
     expect(html).toContain('role="status"');

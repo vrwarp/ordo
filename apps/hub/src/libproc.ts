@@ -6,14 +6,14 @@
  *
  * Internal endpoints for the live process (`/internal/*`, secret required):
  * - GET /internal/context: every setting (with output tokens), the output-config fonts, the logo media.
- * - GET /internal/golive/:playlistId: the stored playlist, its stored presentations (unvalidated: the live
+ * - GET /internal/golive/:planId: the stored plan, its stored presentations (unvalidated: the live
  *   process validates and quarantines), the media they reference, the geometry files their shapes name
  *   (`ShapeGeom.ref`), fonts, looks and general settings.
  * - POST /internal/seen: which of the running service's decks a person without Booth may see.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { isGeomFileRef, LiveFixes, MAIN_ROOM, type Playlist } from '@ordo/domain';
+import { isGeomFileRef, LiveFixes, MAIN_ROOM, type Plan } from '@ordo/domain';
 import { BoothLevel } from '@ordo/protocol';
 import type { FastifyInstance, RouteHandlerMethod } from 'fastify';
 import type { Logger } from 'pino';
@@ -50,8 +50,8 @@ import {
   carried,
   type LiveView,
   mediaIdsIn,
-  playlistPresentationIds,
-  servicePlaylist,
+  planPresentationIds,
+  servicePlan,
 } from './liveview.ts';
 import { goLiveExtras, PrerenderStore } from './prerenders.ts';
 import { SlideFiles } from './slidefiles.ts';
@@ -257,13 +257,13 @@ export async function createLibraryProcess(
     presentations: new Set(m.presentations),
     media: new Set(m.media),
     fonts: new Set(Array.isArray(m.fonts) ? m.fonts : []),
-    ...(m.playlists ? { playlists: new Set(m.playlists) } : {}),
+    ...(m.plans ? { plans: new Set(m.plans) } : {}),
   });
   let lockSets = setsOf(locks);
   // Known once the supervisor has said so (a restarted library is told with ORDO_LIVE_LOCKS), not before.
   let known = !!opts.initialLocks;
   const liveView: LiveView = {
-    locks: () => ({ playlistId: locks.playlistId, ...lockSets }),
+    locks: () => ({ planId: locks.planId, ...lockSets }),
     mode: () => locks.mode,
     known: () => known,
   };
@@ -406,7 +406,7 @@ export async function createLibraryProcess(
    * A song fixed live in one room is fixed for the other (design/39 S2): what was changed in the services that run elsewhere
    * is saved before a Go live reads these decks. For as long as `SAVE_ELSEWHERE_MS`: Go live waits for no other room.
    */
-  const saveElsewhere = async (room: string, playlistId: string, decks: readonly string[]) => {
+  const saveElsewhere = async (room: string, planId: string, decks: readonly string[]) => {
     const urls = [...liveUrls].filter(([id]) => id !== room);
     if (locks.mode !== 'live') return;
     await Promise.all(
@@ -415,7 +415,7 @@ export async function createLibraryProcess(
           const res = await fetch(`${url}/internal/save-fixes`, {
             method: 'POST',
             headers: { [HEADER_INTERNAL]: opts.secret, 'content-type': 'application/json' },
-            body: JSON.stringify({ playlistId, decks }),
+            body: JSON.stringify({ planId, decks }),
             signal: AbortSignal.timeout(SAVE_ELSEWHERE_MS),
           });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -430,18 +430,18 @@ export async function createLibraryProcess(
     '/internal/golive',
     async (req) =>
       goLiveBundle(
-        boothRows(lib, carried(req.body as Playlist, lib)),
+        boothRows(lib, carried(req.body as Plan, lib)),
         roomNamed(req.raw) ?? MAIN_ROOM,
         new Set(),
       ),
     'POST',
   );
-  route('/internal/golive/:playlistId', async (req) => {
-    const id = (req.params as { playlistId: string }).playlistId;
-    // Go live fills the playlist's presentations' key rows first, at most FILL_NOW_DEADLINE_MS: a font
+  route('/internal/golive/:planId', async (req) => {
+    const id = (req.params as { planId: string }).planId;
+    // Go live fills the plan's presentations' key rows first, at most FILL_NOW_DEADLINE_MS: a font
     // upload just before Go live must not leave the old picture serving as the slide's own. During a service (a
-    // second playlist prepared, W67) nothing is filled: the rows of a dirty presentation are just not listed.
-    const presIds = playlistPresentationIds(servicePlaylist(lib, id)?.playlist);
+    // second plan prepared, W67) nothing is filled: the rows of a dirty presentation are just not listed.
+    const presIds = planPresentationIds(servicePlan(lib, id)?.plan);
     const stillDirty = new Set(
       locks.mode === 'live'
         ? presIds.filter((i) => prerenderKeys.dirty(i))
@@ -455,22 +455,22 @@ export async function createLibraryProcess(
     // Decks that are not shared with Booth are left out here, before anything of theirs is read (design/34 §4.4).
     const room = roomNamed(req.raw) ?? MAIN_ROOM;
     await saveElsewhere(room, id, presIds);
-    const service = servicePlaylist(lib, id);
-    if (!service) throw gone('playlist');
+    const service = servicePlan(lib, id);
+    if (!service) throw gone('plan');
     return goLiveBundle(service, room, stillDirty);
   });
   function goLiveBundle(
-    { playlist, leftOut }: NonNullable<ReturnType<typeof servicePlaylist>>,
+    { plan, leftOut }: NonNullable<ReturnType<typeof servicePlan>>,
     room: string,
     stillDirty: ReadonlySet<string>,
   ) {
     const presentations: Record<string, unknown> = {};
-    for (const deck of playlistPresentationIds(playlist)) {
+    for (const deck of planPresentationIds(plan)) {
       const p = lib.presentations.get(deck);
       if (p) presentations[deck] = p;
     }
     const settings = lib.getSettings(room);
-    const ids = mediaIdsIn([playlist, presentations, settings.looks, settings.general]);
+    const ids = mediaIdsIn([plan, presentations, settings.looks, settings.general]);
     const media: Record<string, unknown> = {};
     for (const mid of ids) {
       const m = lib.media.get(mid);
@@ -489,7 +489,7 @@ export async function createLibraryProcess(
     });
     Object.assign(files, extras.files);
     return {
-      playlist,
+      plan,
       ...(leftOut.length ? { leftOut } : {}),
       presentations,
       media,

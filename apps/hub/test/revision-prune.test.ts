@@ -96,7 +96,10 @@ describe('migration 16: the index that answers saved_at without a revision row',
     ).toEqual(['presentation_id', 'saved_at', 'rev']);
     const before = db.prepare(`SELECT name, sql FROM sqlite_master ORDER BY name`).all();
     expect(migrate(db)).toBe(MIGRATIONS.at(-1)!.version);
-    for (const x of MIGRATIONS) db.exec(x.sql);
+    for (const x of MIGRATIONS) {
+      db.exec(x.sql);
+      x.after?.(db);
+    }
     expect(db.prepare(`SELECT name, sql FROM sqlite_master ORDER BY name`).all()).toEqual(before);
     db.close();
   });

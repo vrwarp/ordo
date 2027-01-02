@@ -178,7 +178,7 @@ describe('pro7FontReport', () => {
 
 const empty = (o: Partial<Pro7Result> = {}): Pro7Result => ({
   presentations: [],
-  playlists: [],
+  plans: [],
   media: [],
   log: [{ level: 'info', message: 'proto' }],
   protoVersion: 'test',
@@ -191,7 +191,7 @@ describe('importPro7Batched', () => {
     const r = await importPro7Batched(files(), {
       batch: 1,
       run: async (_f, o) =>
-        o.phase === 'playlists' ? empty() : empty({ fonts: [font('Avenir', ['Avenir-Book'], 5)] }),
+        o.phase === 'plans' ? empty() : empty({ fonts: [font('Avenir', ['Avenir-Book'], 5)] }),
     });
     expect(r.fonts).toEqual([font('Avenir', ['Avenir-Book'], 15, 3)]);
   });
@@ -338,7 +338,7 @@ describe("the demo's service-worker hub", () => {
       fonts: [{ family: 'Liberation Sans' }, { family: 'Jost', scope: 'another-deck' }] as Font[],
       media: [],
       presentations: [],
-      playlists: [],
+      plans: [],
       settings: { general: {} },
     };
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ snapshot, files: [] })));

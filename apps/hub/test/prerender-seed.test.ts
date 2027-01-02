@@ -82,11 +82,11 @@ describe('the pictures seeding helper of the e2e suite', () => {
     const { ed, op, api, add } = await setup();
     const live = await add('big', 'Live');
     const other = await add('other', 'Other');
-    const pl = await ed.json<{ id: string }>('/playlists', {
+    const pl = await ed.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: live.id }] },
     });
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     expect((await seedPicture(api, live.id, { size: 1920 })).ok).toBe(true);
     const paused = await seedPicture(api, other.id, { size: 1920 });
     expect(paused).toMatchObject({ ok: false, status: 503, code: 'paused_during_service' });

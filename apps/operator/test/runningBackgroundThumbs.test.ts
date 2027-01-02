@@ -1,9 +1,9 @@
-import { expandCues, type Media, Playlist, Presentation } from '@ordo/domain';
+import { expandCues, type Media, Plan, Presentation } from '@ordo/domain';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-/** The slides of an item without a background are drawn over the one that runs before it in the playlist. */
+/** The slides of an item without a background are drawn over the one that runs before it in the plan. */
 const asked: (string | undefined)[] = [];
 vi.mock('../src/services/thumbs.ts', async (orig) => {
   const real = await orig<typeof import('../src/services/thumbs.ts')>();
@@ -39,7 +39,7 @@ const decks = {
 };
 const file = { hash: 'sea-file', bytes: 1, mime: 'image/png', path: 'p' };
 const sea = { id: 'sea', name: 'sea', kind: 'image', original: file, delivery: file } as Media;
-const playlist = Playlist.parse({
+const plan = Plan.parse({
   id: 'p',
   name: 'Sunday',
   items: [
@@ -64,23 +64,23 @@ beforeEach(() => {
 
 it('in the live grid', async () => {
   const { SlideGrid } = await import('../src/views/live/SlideGrid.tsx');
-  const cues = expandCues({ playlist, presentations: decks, media: { sea } });
-  const op = { playlist, live: false, cues, media, presentation: (id: 'song') => decks[id] };
+  const cues = expandCues({ plan, presentations: decks, media: { sea } });
+  const op = { plan, live: false, cues, media, presentation: (id: 'song') => decks[id] };
   renderToStaticMarkup(createElement(SlideGrid, { op, viewItem: 0 } as never));
   const once = ['sea-file', 'sea-file', undefined];
   expect(asked).toEqual([...once, ...once]);
 });
 
-it("in the playlist's preview of an item", async () => {
-  const { SelectedItemSlidePreview } = await import('../src/views/playlists/PlaylistEditor.tsx');
+it("in the plan's preview of an item", async () => {
+  const { SelectedItemSlidePreview } = await import('../src/views/plans/PlanEditor.tsx');
   const at = (i: number) => {
     asked.length = 0;
     renderToStaticMarkup(
       createElement(SelectedItemSlidePreview, {
-        item: playlist.items[i]!,
-        before: playlist.items.slice(0, i),
-        playlistId: 'p',
-        playlistName: playlist.name,
+        item: plan.items[i]!,
+        before: plan.items.slice(0, i),
+        planId: 'p',
+        planName: plan.name,
         op: {
           media,
           presentation: (id: string) => decks[id as 'song'],
@@ -100,8 +100,8 @@ it("in the playlist's preview of an item", async () => {
 });
 
 it('a slide that shows the next slide’s background is drawn over what follows its item', async () => {
-  const { SelectedItemSlidePreview } = await import('../src/views/playlists/PlaylistEditor.tsx');
-  const lead = Playlist.parse({
+  const { SelectedItemSlidePreview } = await import('../src/views/plans/PlanEditor.tsx');
+  const lead = Plan.parse({
     id: 'q',
     name: 'Sunday',
     items: [
@@ -116,8 +116,8 @@ it('a slide that shows the next slide’s background is drawn over what follows 
       createElement(SelectedItemSlidePreview, {
         item: lead.items[0]!,
         after: lead.items.slice(1, after),
-        playlistId: 'q',
-        playlistName: lead.name,
+        planId: 'q',
+        planName: lead.name,
         op: {
           media,
           presentation: (id: string) => decks[id as 'song'],
@@ -135,8 +135,8 @@ it('a slide that shows the next slide’s background is drawn over what follows 
   expect(drawn(1)).toEqual([undefined]);
   // And in the live grid, which has the whole service.
   const { SlideGrid } = await import('../src/views/live/SlideGrid.tsx');
-  const cues = expandCues({ playlist: lead, presentations: decks, media: { sea } });
-  const op = { playlist: lead, live: false, cues, media, presentation: (id: 'song') => decks[id] };
+  const cues = expandCues({ plan: lead, presentations: decks, media: { sea } });
+  const op = { plan: lead, live: false, cues, media, presentation: (id: 'song') => decks[id] };
   asked.length = 0;
   renderToStaticMarkup(createElement(SlideGrid, { op, viewItem: 0 } as never));
   expect(asked).toEqual(['sea-file', 'sea-file']);

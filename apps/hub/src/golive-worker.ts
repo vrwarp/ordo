@@ -4,7 +4,7 @@
  *
  * The worker gets the bundle's JSON bytes as the library sent them (a SharedArrayBuffer view, so nothing is
  * copied on the loop), parses them, checks and quarantines every presentation (`quarantinePresentation`,
- * through `resolvePlaylist`), resolves, serialises the resolved copy once and hashes that buffer: the
+ * through `resolvePlan`), resolves, serialises the resolved copy once and hashes that buffer: the
  * SHA-256 is the copy's `resolvedId` (M2, live-by-ref). It sends back the buffer (transferred); the live
  * loop then parses it once and applies the goLive.
  *
@@ -28,16 +28,16 @@ import {
   type Media,
   type PrerenderRow,
   expandCues,
-  resolvePlaylist,
+  resolvePlan,
 } from '@ordo/domain';
 import { type DeckSpan, partedCues, spannedCopy } from './copybytes.ts';
-import { playlistPresentationIds, type WhyLeftOut, withoutDecks } from './liveview.ts';
+import { planPresentationIds, type WhyLeftOut, withoutDecks } from './liveview.ts';
 import { type Named, namedIn } from './services.ts';
 import { letWorkerLimitsHold } from './worker-heap.ts';
 
 /** What the library process sends for one goLive (`GET /internal/golive/<id>`), plus when it was taken. */
 export type GoLiveBundle = {
-  playlist: unknown;
+  plan: unknown;
   presentations: Record<string, unknown>;
   media: Record<string, Media>;
   /** The geometry files the presentations' shapes name (`ShapeGeom.ref`); absent in a copy saved before them. */
@@ -54,12 +54,12 @@ export type GoLiveBundle = {
   general: GeneralSettings;
   themes?: import('@ordo/domain').Theme[];
   midiPresets?: import('@ordo/domain').MidiPreset[];
-  /** Rows of the playlist taken out of it, their decks not shared with Booth or gone (`servicePlaylist`). */
+  /** Rows of the plan taken out of it, their decks not shared with Booth or gone (`servicePlan`). */
   leftOut?: GoLiveInputs['leftOut'];
   takenAt: number;
 };
 
-/** A bundle as goLive inputs (the playlist and presentations still unvalidated). */
+/** A bundle as goLive inputs (the plan and presentations still unvalidated). */
 export function bundleInputs(
   b: Omit<GoLiveBundle, 'takenAt'>,
   extra: { takenAt?: number; cachedCopy?: string } = {},
@@ -73,7 +73,7 @@ export function bundleInputs(
   const rows = obj<PrerenderRow[]>(b.prerenders);
   const keys = obj<string[]>(b.prerenderKeys);
   return {
-    playlist: b.playlist,
+    plan: b.plan,
     ...(Array.isArray(b.leftOut) ? { leftOut: b.leftOut } : {}),
     presentation: (id) => (Object.hasOwn(presentations, id) ? presentations[id] : undefined),
     media: (id) => (Object.hasOwn(media, id) ? media[id] : undefined),
@@ -102,7 +102,7 @@ export function manifestDigest(parts: string[]): string {
 }
 
 export type PrepareInput = {
-  playlistId: string;
+  planId: string;
   /** The bundle's JSON bytes (without `takenAt`). */
   bundle: Uint8Array;
   takenAt: number;
@@ -154,7 +154,7 @@ export type PrepareOutput =
       named: Named;
       /** The font match files a saved copy names, all there when it was prepared; the hub looks again before it starts. */
       matchFiles?: string[];
-      /** The decks the playlist names: the hub asks once more whether Booth has them before it starts. */
+      /** The decks the plan names: the hub asks once more whether Booth has them before it starts. */
       decks: string[];
       /** Time in the worker: parse, check and resolve, serialise and hash (ms). */
       ms: { parse: number; resolve: number; serialise: number };
@@ -187,14 +187,14 @@ export function prepareGoLive(input: PrepareInput): PrepareOutput {
   } catch {
     return {
       ok: false,
-      reason: 'The library sent a damaged copy of this playlist; try Go live again',
+      reason: 'The library sent a damaged copy of this plan; try Go live again',
       warnings,
     };
   }
   if (!bundle || typeof bundle !== 'object')
     return {
       ok: false,
-      reason: 'The library sent a damaged copy of this playlist; try Go live again',
+      reason: 'The library sent a damaged copy of this plan; try Go live again',
       warnings,
     };
   const t1 = performance.now();
@@ -206,14 +206,14 @@ export function prepareGoLive(input: PrepareInput): PrepareOutput {
     bundle = { ...bundle, fonts };
   }
   if (input.leaveOut?.size) {
-    const { playlist, leftOut } = withoutDecks(bundle.playlist, (id) => input.leaveOut!.get(id));
+    const { plan, leftOut } = withoutDecks(bundle.plan, (id) => input.leaveOut!.get(id));
     const before = Array.isArray(bundle.leftOut) ? bundle.leftOut : [];
-    bundle = { ...bundle, playlist, leftOut: [...before, ...leftOut] };
+    bundle = { ...bundle, plan, leftOut: [...before, ...leftOut] };
   }
   try {
-    const resolved = resolvePlaylist(
+    const resolved = resolvePlan(
       bundleInputs(bundle, { takenAt: input.takenAt, cachedCopy: input.cachedCopy }),
-      input.playlistId,
+      input.planId,
       {
         digest: manifestDigest,
         warn: (message, detail) => warnings.push({ message, detail }),
@@ -244,7 +244,7 @@ export function prepareGoLive(input: PrepareInput): PrepareOutput {
       resolvedId,
       named: namedIn(resolved, utf8.decode(buffer)),
       ...(matchFiles.length ? { matchFiles } : {}),
-      decks: playlistPresentationIds(bundle.playlist),
+      decks: planPresentationIds(bundle.plan),
       ms: { parse: t1 - t0, resolve: t2 - t1, serialise: t3 - t2 },
       warnings,
     };

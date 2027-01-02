@@ -1,6 +1,6 @@
 import { isHiddenCue, isSkippedCue } from './cues.ts';
 import type { Cue } from './live.ts';
-import type { Media, PlaylistItem } from './schemas.ts';
+import type { Media, PlanItem } from './schemas.ts';
 import { actionsOf, headerIndexOf } from './triggers.ts';
 
 /** The background on the screens, and the cue that was shown last. */
@@ -23,9 +23,9 @@ function behind(c: Cue, was: Shown, media: (id: string) => Media | undefined): s
 }
 
 /** Whether what begins with cue `c`, its section or its item, clears the background that ran before (design/47). */
-function cleared(items: readonly PlaylistItem[], was: Cue | undefined, c: Cue): boolean {
+function cleared(items: readonly PlanItem[], was: Cue | undefined, c: Cue): boolean {
   if (was?.itemIndex === c.itemIndex) return false;
-  const clears = (it: PlaylistItem | undefined) =>
+  const clears = (it: PlanItem | undefined) =>
     actionsOf(it).some((a) => a.do === 'clear' && (a.what === 'background' || a.what === 'all'));
   const here = headerIndexOf(items, c.itemIndex);
   const before = was ? headerIndexOf(items, was.itemIndex) : -1;
@@ -33,14 +33,14 @@ function cleared(items: readonly PlaylistItem[], was: Cue | undefined, c: Cue): 
 }
 
 /**
- * The background media behind each cue when the playlist is played in order, for previews: a slide without one of its own
+ * The background media behind each cue when the plan is played in order, for previews: a slide without one of its own
  * shows what ran before it, in its item or in the one before. A hidden slide or a skipped item shows what a jump to it from
  * there would, and leaves nothing for what comes after it. One pass; the result is in the order of `cues`.
  */
 export function runningBackgrounds(
   cues: readonly Cue[],
   media: (id: string) => Media | undefined,
-  items: readonly PlaylistItem[],
+  items: readonly PlanItem[],
 ): (string | undefined)[] {
   let shown: Shown = {};
   /** Within a skipped item: what its own slides leave. */

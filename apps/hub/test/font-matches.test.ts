@@ -9,7 +9,7 @@ import {
   FONT_MATCHES,
   type Font,
   newId,
-  type Playlist,
+  type Plan,
   type Presentation,
   type TextObject,
 } from '@ordo/domain';
@@ -89,18 +89,18 @@ async function upload(family: string, bytes = `real ${family}`, weight = 400): P
 const onDisk = (f: Font) => existsSync(hub.store.abs(f.file.path));
 
 /** A song whose text is in `family`, and a plan of it. */
-async function plan(family: string): Promise<Playlist> {
+async function plan(family: string): Promise<Plan> {
   const s = song();
   for (const sl of s.sections[0]!.slides)
     for (const o of sl.objects) if (o.type === 'text') (o as TextObject).style.fontFamily = family;
   const p = await op.json<Presentation>('/presentations', { method: 'POST', json: s });
-  return op.json<Playlist>('/playlists', {
+  return op.json<Plan>('/plans', {
     method: 'POST',
     json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
   });
 }
-const goLive = (pl: Playlist) =>
-  op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+const goLive = (pl: Plan) =>
+  op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
 const endService = () =>
   op.json('/live/events', { method: 'POST', json: { k: 'endService', at: Date.now() } });
 
@@ -626,7 +626,7 @@ describe('two processes: a Go live prepared before the match was removed', () =>
     op = await login(two.base, OPERATE_PIN);
   }
   /** Avenir's match, in use by a plan. */
-  async function ready(dataDir = tempDir(), fontReleaseMs?: number): Promise<Playlist> {
+  async function ready(dataDir = tempDir(), fontReleaseMs?: number): Promise<Plan> {
     await open(dataDir, fontReleaseMs);
     await ask('Avenir');
     await two!.lib.jobs.idle();
@@ -635,11 +635,11 @@ describe('two processes: a Go live prepared before the match was removed', () =>
     return plan('Avenir');
   }
   /** Prepared as the operator does it: an answer that is still 'preparing' is only progress, asked again. */
-  const prepare = async (pl: Playlist, saved = false) => {
+  const prepare = async (pl: Plan, saved = false) => {
     const ask = () =>
       op.json<{ state: string }>('/live/prepare', {
         method: 'POST',
-        json: { playlistId: pl.id, ...(saved ? { saved } : {}) },
+        json: { planId: pl.id, ...(saved ? { saved } : {}) },
       });
     let s = await ask();
     for (const t0 = Date.now(); s.state === 'preparing' && Date.now() - t0 < 10_000; ) s = await ask();

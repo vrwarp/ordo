@@ -13,7 +13,7 @@ import {
   isGeomFileRef,
   localDigest,
   type Presentation,
-  resolvePlaylist,
+  resolvePlan,
   type ShapeObject,
   type Slide,
 } from '@ordo/domain';
@@ -144,13 +144,13 @@ describe('a DecorFile on the hub', () => {
 
     // goLive lists it with the geometry files, and the live process serves it.
     expect([...geomRefsIn({ [p.id]: p })]).toEqual([f.hash]);
-    const pl = hub.lib.playlists.insert({
+    const pl = hub.lib.plans.insert({
       id: 'pl-decor',
       rev: 1,
       name: 'Decorated',
       items: [{ id: 'i1', kind: 'presentation', presentationId: p.id }],
     });
-    const r = resolvePlaylist(librarySource(hub.lib).goLiveInputs(pl.id), pl.id, { digest: localDigest });
+    const r = resolvePlan(librarySource(hub.lib).goLiveInputs(pl.id), pl.id, { digest: localDigest });
     expect(r.geoms?.map((g) => g.hash)).toEqual([f.hash]);
     expect(r.files.some((x) => x.hash === f.hash)).toBe(true);
     expect(liveFiles(r, undefined).has(f.hash)).toBe(true);

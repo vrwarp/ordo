@@ -32,12 +32,12 @@ the code.
 | GO, Clear, timers, messages, loops            | Yes                     | Yes, partly with code of its own  | Yes, with the hub's code                                         | 0, 7 |
 | Screens and stage display on its own computer | Yes                     | Yes                               | Yes                                                              |      |
 | Add to a running service, replace a deck      | No                      | No                                | Yes, and the hub too                                             | 7    |
-| A song or verse that is not in the playlist   | No                      | No                                | Yes, and the hub too                                             | 8    |
+| A song or verse that is not in the plan       | No                      | No                                | Yes, and the hub too                                             | 8    |
 | iPads follow                                  | Yes                     | No                                | Yes, those that opened the stage page before                     | 12   |
-| Another computer takes the service over       | Yes                     | No                                | From a file, starting the playlist again at the right slide      | 6    |
+| Another computer takes the service over       | Yes                     | No                                | From a file, starting the plan again at the right slide          | 6    |
 | **Content**                                   |                         |                                   |                                                                  |      |
 | Live fixes reach the library                  | Yes                     | Later, with F1 and F2             | Yes, and count here at once                                      | 1    |
-| Edit decks, songs, playlists                  | Yes                     | Drafts that Go live does not use  | Yes                                                              | 5    |
+| Edit decks, songs, plans                      | Yes                     | Drafts that Go live does not use  | Yes                                                              | 5    |
 | Import PowerPoint                             | Yes                     | No; the demo does, without videos | Yes, with videos. LibreOffice's pictures come later from the hub | 4, 5 |
 | Import ProPresenter and SongSelect files      | Yes                     | No; the demo does                 | Yes, the same importers                                          | 5    |
 | Convert video                                 | Everything ffmpeg reads | Only for uploads to the hub       | What the browser can decode; not WMV, AVI or MPG                 | 10   |
@@ -57,7 +57,7 @@ over a second time.
 
 ### The three parts
 
-**1. A shared live core.** The reducer (`packages/live-state`), `resolvePlaylist` (`packages/domain`) and the messages (`packages/protocol`) are shared already. What wraps them is written
+**1. A shared live core.** The reducer (`packages/live-state`), `resolvePlan` (`packages/domain`) and the messages (`packages/protocol`) are shared already. What wraps them is written
 twice, and differs:
 
 | Rule                             | Hub (`live.ts`)                                            | Booth (`liveCore.ts`)            | In the end        |
@@ -76,7 +76,7 @@ type LiveCorePorts = {
   timer(fn: () => void, ms: number): () => void; // returns its cancel
   keep(event: LiveEvent, state: LiveState): void; // the hub: SQLite; Booth: IndexedDB
   tell(delta: LiveDelta, state: LiveState): void; // the hub: sockets; Booth: the fallback bus
-  resolve(playlistId: string): Promise<ResolvedPlaylist> | ResolvedPlaylist;
+  resolve(planId: string): Promise<ResolvedPlan> | ResolvedPlan;
 };
 ```
 
@@ -95,7 +95,7 @@ type Waiting = {
 } & (
   | { kind: 'fixes'; fixes: LiveFixes } // step 1
   | { kind: 'ended'; service: string; seq: number } // step 1
-  | { kind: 'save'; what: 'presentation' | 'playlist' | 'media' | 'font'; entity; base?; given? } // steps 5, 9, 10
+  | { kind: 'save'; what: 'presentation' | 'plan' | 'media' | 'font'; entity; base?; given? } // steps 5, 9, 10
   | { kind: 'record'; record: HeldService } // step 11
 );
 ```
@@ -126,7 +126,7 @@ devices join at the retreat, more than two iPads, or decks that only LibreOffice
 | J5  | **The set changes.** A song is added, or its words are typed in                      | It can go live at once                                                    | 5    |
 | J6  | **The laptop dies.** A spare takes over                                              | Lyrics are back within 3 minutes, at most one session's changes lost      | 6    |
 | J7  | **Late slides**, or a rewritten talk, while worship runs                             | They join the running service and the lyrics never flicker                | 7    |
-| J8  | **"Let's sing that other one."** A song or verse that is not in the playlist         | On screen within 20 seconds                                               | 8    |
+| J8  | **"Let's sing that other one."** A song or verse that is not in the plan             | On screen within 20 seconds                                               | 8    |
 | J9  | **The internet drops** in the middle of a session                                    | The same slide stays, control returns within 10 seconds                   | 2    |
 | J10 | **It comes and goes** all day                                                        | The screens never change by themselves                                    | 1, 2 |
 | J11 | **It returns on Monday** in the middle of the last session                           | Nothing changes until End service, and what ended on Sunday stays ended   | 1    |
@@ -183,7 +183,7 @@ too large), so the rule exists and is only not used here.
 - A service left open on Saturday refuses Sunday's Go live [ran]. That is right, but the message does not say which service.
 - Without "Keep me signed in" the library is kept on the computer only while a service runs from it [read]. A laptop that is restarted between two sessions
   then has nothing to run.
-- Playlists are downloaded one at a time, and starting one cancels another [read].
+- Plans are downloaded one at a time, and starting one cancels another [read].
 - An offline edit stays a draft, and Go live does not use it [read].
 
 ## 5. The steps
@@ -224,7 +224,7 @@ _Done when_ a baseline spec passes on today's code: go live, cut, GO, restore, h
 - One pure function in `packages/domain` puts waiting changes on top of the hub's copy: `withWaiting(library, waiting)`. `resolveLocal`, `offlineCheck` and the
   previews use its result. The hub's own copy is kept beside it, because fixes are always worked out against that.
 - One waiting fix for each text box: the version it began from, the newest words, and **the words in between** (`was: string[]`, optional in `LiveFixes`).
-- `fixedTexts` takes a fix where the library has the first words **or one of `was`**. The playlist's skipped items, order and hidden slides follow the same rule.
+- `fixedTexts` takes a fix where the library has the first words **or one of `was`**. The plan's skipped items, order and hidden slides follow the same rule.
 - `POST /service-fixes` answers with what it left out. Booth shows it with the words, and lets the operator take them or drop them.
 
 **1b. What ended here (F3)**
@@ -280,14 +280,14 @@ service: GO works before it is answered.
 
 ### Step 3. "Get ready to run without the hub" (medium)
 
-- One button for the room: it downloads what every upcoming playlist needs, one after the other, and goes on after an interruption.
+- One button for the room: it downloads what every upcoming plan needs, one after the other, and goes on after an interruption.
 - One list by session: ready, what is missing, or changed since. It also checks "Keep me signed in", free space, and that the browser may not throw the copy away
   (`navigator.storage.persist`).
 - While the hub is there, it runs again by itself after End service. Its line reads "Ready without the hub until Session 5".
 
 | Test | Level   | What it proves                                                                                             |
 | ---- | ------- | ---------------------------------------------------------------------------------------------------------- |
-| T3.1 | **e2e** | Three playlists, one button, cut, power off, cold start: each of them goes live with its pictures          |
+| T3.1 | **e2e** | Three plans, one button, cut, power off, cold start: each of them goes live with its pictures              |
 | T3.2 | **e2e** | Cut in the middle of the download: it says which session is not ready, and goes on by itself when restored |
 | T3.3 | **e2e** | `church` adds a picture to a song afterwards: "ready" becomes "changed", and names the session             |
 | T3.4 | unit    | Shared files count once; too little space is said before the download starts                               |
@@ -313,21 +313,21 @@ In the demo's no-server mode, which already imports PowerPoint in the browser. I
 
 ### Step 5. Import and edit without the hub (large, three pull requests)
 
-**5a. A list of waiting changes.** The store of step 1 learns "new" and "changed" for decks, songs, playlists and media, each with an id of its own. `withWaiting` already
+**5a. A list of waiting changes.** The store of step 1 learns "new" and "changed" for decks, songs, plans and media, each with an id of its own. `withWaiting` already
 puts them on top. Booth's Save goes there when the hub is away; the drafts and the merge of today are used, not replaced.
 
 **5b. Import.** "Import PowerPoint" works without the hub: the worker's parse, step 4's clips, pictures and the original file in this computer's store, the problems by slide.
 Typing in a song or pasting its words works the same way.
 
-**5c. Sending home, the basic part.** In order: files, media, decks and songs, playlists, live fixes. Each has its id, so sending twice makes one. It waits while a service
+**5c. Sending home, the basic part.** In order: files, media, decks and songs, plans, live fixes. Each has its id, so sending twice makes one. It waits while a service
 runs. Nothing is removed here before the hub has confirmed it.
 
 - **The deck keeps its ids and its edits.** The hub gets the deck as it was run, together with the original file. It must not import the original as a new deck: the
-  playlist, the hidden slides and the live fixes all name the slides of the first. Its own tools (LibreOffice, ffmpeg) then improve only slides nobody has edited.
+  plan, the hidden slides and the live fixes all name the slides of the first. Its own tools (LibreOffice, ffmpeg) then improve only slides nobody has edited.
 
 | Test | Level   | What it proves                                                                                                                                                  |
 | ---- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T5.1 | **e2e** | **Saturday morning:** cold, cut; import a deck with a video, a missing font and a picture ordo cannot draw; read the three problems; into the playlist; go live |
+| T5.1 | **e2e** | **Saturday morning:** cold, cut; import a deck with a video, a missing font and a picture ordo cannot draw; read the three problems; into the plan; go live     |
 | T5.2 | **e2e** | The same after a power off between import and Go live                                                                                                           |
 | T5.3 | **e2e** | A song typed in, one changed, one moved: all in the next service                                                                                                |
 | T5.4 | **e2e** | An upload that is cut at 60 %: the import is made here from the same file, and the hub has one deck at the end                                                  |
@@ -381,7 +381,7 @@ The new events are `take` (a newer copy of what runs, with an item more or a dec
 
 A search over songs and verses that puts the result on the screens over the current item, and goes back to it afterwards. The Bible text (WEB) is kept on this computer; it needs the hub today.
 
-T8.1 **e2e**: in a service without the hub, find a song that is not in the playlist, two GOs, back to the slide from before. T8.2 **e2e**: the same with a verse. A verse is shown from the **Bible** button since 0.50.0 ([design/49](49-live-bible-passage.md)).
+T8.1 **e2e**: in a service without the hub, find a song that is not in the plan, two GOs, back to the slide from before. T8.2 **e2e**: the same with a verse. A verse is shown from the **Bible** button since 0.50.0 ([design/49](49-live-bible-passage.md)).
 
 ### Step 9. Sending home, the rest (medium)
 
@@ -461,7 +461,7 @@ Friday to Monday.
 | Mon 10:40   | **Restored in the middle of Session 5**, with an expired sign-in                      | The screen changes, or a sign-in covers the page               | 1, 2 |
 | Mon noon    | End, sign in, send home                                                               | **Session 3 is live anywhere**; anything is doubled or missing | 5, 9 |
 
-The last row compares by content: every song, deck, playlist, video and fix that the test made, against what the hub has, one to one. Then the spare comes home with its copy of Saturday,
+The last row compares by content: every song, deck, plan, video and fix that the test made, against what the hub has, one to one. Then the spare comes home with its copy of Saturday,
 sends it as well, and nothing on the hub changes.
 
 The journeys and this test found two faults that no test of a single step had: a weekend file with a finished service in it could not be opened, and a spare that sent the same video saved it once more.

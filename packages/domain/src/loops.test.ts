@@ -1,13 +1,13 @@
-/** design/37: a loop in the playlist, and the move over to it from library loops. */
+/** design/37: a loop in the plan, and the move over to it from library loops. */
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { expandCues, LOOP_VIDEO_GRACE_MS, LOOP_VIDEO_UNKNOWN_MS } from './cues.ts';
-import { validatePlaylist } from './goLive.ts';
-import { loopedItem, loopedPlaylist, loopTimeOf, unlooped } from './loopUpgrade.ts';
-import { changeDeck, deckIdsOf, decksOf, findDeck, loopTitle, mapDecks } from './playlistDecks.ts';
-import { applyPlaylistOp, copiedPlaylist, planReadiness, undoPlaylistOp } from './playlistOps.ts';
+import { validatePlan } from './goLive.ts';
+import { loopedItem, loopedPlan, loopTimeOf, unlooped } from './loopUpgrade.ts';
+import { changeDeck, deckIdsOf, decksOf, findDeck, loopTitle, mapDecks } from './planDecks.ts';
+import { applyPlanOp, copiedPlan, planReadiness, undoPlanOp } from './planOps.ts';
 import { referencedMediaIds } from './resolve.ts';
-import { type Media, type Playlist, PlaylistItem, type Presentation } from './schemas.ts';
+import { type Media, type Plan, PlanItem, type Presentation } from './schemas.ts';
 
 const deck = (id: string, slides: string[], over: Partial<Presentation> = {}): Presentation => ({
   id,
@@ -34,7 +34,7 @@ const file = (id: string, kind: Media['kind'], over: Partial<Media> = {}): Media
   isBackground: false,
   ...over,
 });
-const loop = PlaylistItem.parse({
+const loop = PlanItem.parse({
   id: 'L',
   kind: 'loop',
   defaultSlideMs: 5000,
@@ -55,10 +55,10 @@ const media = {
   pic: file('pic', 'image'),
 };
 const presentations = { a: deck('a', ['a1', 'a2']), b: deck('b', ['b1', 'b2']) };
-const playlist = (items: PlaylistItem[]): Playlist => ({ id: 'pl', rev: 1, name: 'P', items });
+const plan = (items: PlanItem[]): Plan => ({ id: 'pl', rev: 1, name: 'P', items });
 
 describe('expandCues of a loop', () => {
-  const cues = expandCues({ playlist: playlist([loop]), presentations, media });
+  const cues = expandCues({ plan: plan([loop]), presentations, media });
   it('gives the cues of every entry to the one item', () => {
     expect(cues.map((c) => [c.itemId, c.entryId, c.slideId ?? c.mediaId])).toEqual([
       ['L', 'e1', 'a1'],
@@ -94,11 +94,11 @@ describe('expandCues of a loop', () => {
     const quiet = {
       ...loop,
       entries: [{ id: 'e', kind: 'media', mediaId: 'talkie', audio: { gainDb: -100 } }],
-    } as PlaylistItem;
-    expect(expandCues({ playlist: playlist([quiet]), presentations, media })[0]!.holdsMusic).toBeUndefined();
+    } as PlanItem;
+    expect(expandCues({ plan: plan([quiet]), presentations, media })[0]!.holdsMusic).toBeUndefined();
   });
   it('every file it uses is in the manifest', () => {
-    expect([...referencedMediaIds(playlist([loop]), presentations)].sort()).toEqual([
+    expect([...referencedMediaIds(plan([loop]), presentations)].sort()).toEqual([
       'music',
       'pic',
       'silent',
@@ -106,14 +106,14 @@ describe('expandCues of a loop', () => {
     ]);
   });
   it('an empty loop, and one whose decks are gone, has no cues', () => {
-    const empty = { ...loop, entries: [] } as PlaylistItem;
-    expect(expandCues({ playlist: playlist([empty]), presentations, media })).toEqual([]);
-    expect(expandCues({ playlist: playlist([loop]), presentations: {}, media: {} })).toEqual([]);
+    const empty = { ...loop, entries: [] } as PlanItem;
+    expect(expandCues({ plan: plan([empty]), presentations, media })).toEqual([]);
+    expect(expandCues({ plan: plan([loop]), presentations: {}, media: {} })).toEqual([]);
   });
 });
 
-describe('decks of a playlist', () => {
-  const byHand: PlaylistItem = { id: 'p', kind: 'presentation', presentationId: 'a' };
+describe('decks of a plan', () => {
+  const byHand: PlanItem = { id: 'p', kind: 'presentation', presentationId: 'a' };
   it('finds them in loops and out of them', () => {
     expect(decksOf(loop).map((d) => d.presentationId)).toEqual(['a', 'b']);
     expect(deckIdsOf({ items: [byHand, loop] })).toEqual(['a', 'b']);
@@ -130,7 +130,7 @@ describe('decks of a playlist', () => {
     const one = {
       ...loop,
       entries: [{ id: 'e', kind: 'presentation', presentationId: 'a' }],
-    } as PlaylistItem;
+    } as PlanItem;
     expect(mapDecks(one, () => undefined)).toBeUndefined();
     expect(mapDecks(loop, (d) => d)).toBe(loop);
     expect(changeDeck([byHand, loop], 'e1', (d) => ({ ...d, hiddenSlides: ['a1'] }))[0]).toBe(byHand);
@@ -142,8 +142,8 @@ describe('decks of a playlist', () => {
   });
 });
 
-describe('playlist changes to a loop', () => {
-  const p = playlist([loop]);
+describe('plan changes to a loop', () => {
+  const p = plan([loop]);
   it('hides slides, sets a background and reorders by entry, and each undoes', () => {
     for (const op of [
       { k: 'hide', itemId: 'e1', hiddenSlides: ['a2'] },
@@ -151,16 +151,16 @@ describe('playlist changes to a loop', () => {
       { k: 'arrangement', itemId: 'e1', sections: ['a-s', 'a-s'] },
       { k: 'entries', itemId: 'L', order: ['e5', 'e1', 'e2', 'e3', 'e4'] },
     ] as const) {
-      const q = applyPlaylistOp(p, op as never);
+      const q = applyPlanOp(p, op as never);
       expect(q).not.toEqual(p);
-      const back = applyPlaylistOp(q, undoPlaylistOp(p, op as never)!);
-      expect(expandCues({ playlist: back, presentations, media })).toEqual(
-        expandCues({ playlist: p, presentations, media }),
+      const back = applyPlanOp(q, undoPlanOp(p, op as never)!);
+      expect(expandCues({ plan: back, presentations, media })).toEqual(
+        expandCues({ plan: p, presentations, media }),
       );
     }
   });
   it('a copy has ids of its own and shows every slide again', () => {
-    const [it] = copiedPlaylist(p, { name: 'Copy' }).items as Extract<PlaylistItem, { kind: 'loop' }>[];
+    const [it] = copiedPlan(p, { name: 'Copy' }).items as Extract<PlanItem, { kind: 'loop' }>[];
     const ids = [it!.id, ...it!.entries.map((e) => e.id)];
     expect(ids.some((id) => ['L', 'e1', 'e2', 'e3', 'e4', 'e5'].includes(id))).toBe(false);
     expect(new Set(ids).size).toBe(6);
@@ -173,16 +173,14 @@ describe('playlist changes to a loop', () => {
     };
     const lines = planReadiness(p, from as never);
     expect(lines.some((l) => l.what === 'deck_missing' && l.level === 'stop')).toBe(true);
-    expect(planReadiness(playlist([{ ...loop, entries: [] } as PlaylistItem]), from as never)).toContainEqual(
-      {
-        level: 'check',
-        itemId: 'L',
-        what: 'loop_empty',
-      },
-    );
+    expect(planReadiness(plan([{ ...loop, entries: [] } as PlanItem]), from as never)).toContainEqual({
+      level: 'check',
+      itemId: 'L',
+      what: 'loop_empty',
+    });
   });
-  it('is kept by validatePlaylist', () => {
-    expect(validatePlaylist(p)).toMatchObject({ playlist: { items: [loop] }, problems: [] });
+  it('is kept by validatePlan', () => {
+    expect(validatePlan(p)).toMatchObject({ plan: { items: [loop] }, problems: [] });
   });
 });
 
@@ -209,29 +207,29 @@ describe('moving over from library loops', () => {
           { requiredKeys: [] },
         ),
         (over) => {
-          const item = { id: 'i', kind: 'presentation', presentationId: 'w', ...over } as PlaylistItem;
+          const item = { id: 'i', kind: 'presentation', presentationId: 'w', ...over } as PlanItem;
           const now = loopedItem(item, former);
-          expect(PlaylistItem.safeParse(now).success).toBe(true);
+          expect(PlanItem.safeParse(now).success).toBe(true);
           const strip = (cues: ReturnType<typeof expandCues>) =>
             cues.map(({ entryId: _e, slideAudio: a, ...c }) => ({
               ...c,
               music: a?.mediaId,
               until: a?.untilCue,
             }));
-          const before = expandCues({ playlist: playlist([item]), presentations: { w: old }, media });
-          const after = expandCues({ playlist: playlist([now]), presentations: { w: unlooped(old) }, media });
+          const before = expandCues({ plan: plan([item]), presentations: { w: old }, media });
+          const after = expandCues({ plan: plan([now]), presentations: { w: unlooped(old) }, media });
           expect(strip(after)).toEqual(strip(before));
         },
       ),
     );
   });
   it('leaves everything else alone, and a second time changes nothing', () => {
-    const other: PlaylistItem = { id: 'o', kind: 'presentation', presentationId: 'a', clicks: true };
-    const p = playlist([other, { id: 'i', kind: 'presentation', presentationId: 'w' }]);
-    const q = loopedPlaylist(p, former);
+    const other: PlanItem = { id: 'o', kind: 'presentation', presentationId: 'a', clicks: true };
+    const p = plan([other, { id: 'i', kind: 'presentation', presentationId: 'w' }]);
+    const q = loopedPlan(p, former);
     expect(q.items[0]).toBe(other);
     expect(q.items[1]!.kind).toBe('loop');
-    expect(loopedPlaylist(q, former)).toBe(q);
+    expect(loopedPlan(q, former)).toBe(q);
     expect(unlooped(old)).toMatchObject({ kind: 'slides', sections: old.sections });
     expect('loop' in unlooped(old)).toBe(false);
     expect(unlooped(presentations.a)).toBe(presentations.a);

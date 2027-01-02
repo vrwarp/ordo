@@ -110,10 +110,10 @@ for (const mode of ['one process', 'two processes'] as const)
       const maria = addPerson(h, { name: 'Maria C' });
       const ws = await socket(maria);
       await ws.next(byType('welcome'));
-      expect((await maria.fetch('/playlists')).status).toBe(403);
+      expect((await maria.fetch('/plans')).status).toBe(403);
       const r = await put(ruth, maria.id, { booth: 'prepare' });
       expect(await r.json()).toMatchObject({ id: maria.id, booth: 'prepare', decks: true });
-      expect((await maria.fetch('/playlists')).status).toBe(200);
+      expect((await maria.fetch('/plans')).status).toBe(200);
       expect(await ws.next(byType('bye'))).toMatchObject({ reason: 'access' });
       expect(await lastLog()).toMatchObject({
         who: 'Ruth',

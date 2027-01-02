@@ -68,7 +68,7 @@ describe('one encoded live state a seq (step 2)', () => {
     const spy = stringifySpy(carriesCopy);
     // a second service goes live beside the first (the take-over): its delta is the one broadcast
     const seqBefore = hub.live.state.seq;
-    svc.op.send({ t: 'live.event', id: 'again', event: { k: 'goLive', playlistId: 'pl' } });
+    svc.op.send({ t: 'live.event', id: 'again', event: { k: 'goLive', planId: 'pl' } });
     await waitFor(
       () => watcher.of('live.delta').some((d) => d.event?.k === 'goLive'),
       30_000,
@@ -179,7 +179,7 @@ describe('the state by name (step 5)', () => {
       const s = await rawSocket(hub, cookie, resolvedId === undefined ? {} : { resolvedId });
       await waitFor(() => stateFrames(s).length > 0);
       const m = lastState(s).msg;
-      expect(m.state.resolved?.playlist?.id).toBe('pl');
+      expect(m.state.resolved?.plan?.id).toBe('pl');
       expect(m.resolvedId).toBe(id);
       s.close();
     }
@@ -236,12 +236,12 @@ describe('the state by name (step 5)', () => {
     const { hub, cookie } = svc;
     const r1 = liveId(svc);
     const hub2 = hub.live as unknown as { source: { bundle: unknown } };
-    // the second service: the same playlist with one presentation's title changed (the copy's bytes differ)
+    // the second service: the same plan with one presentation's title changed (the copy's bytes differ)
     const { bigBundle, bundleBytes, bundleSource } = await import('./byref-helpers.ts');
     const b = bigBundle(1) as { presentations: Record<string, { title: string }> };
     const second = bundleBytes(b);
     hub2.source.bundle = bundleSource({ pl: second }).bundle;
-    svc.op.send({ t: 'live.event', id: 'take-over', event: { k: 'goLive', playlistId: 'pl' } });
+    svc.op.send({ t: 'live.event', id: 'take-over', event: { k: 'goLive', planId: 'pl' } });
     await waitFor(() => svc!.op.of('live.ack').some((a) => a.id === 'take-over'), 30_000, 'the take-over');
     const r2 = liveId(svc);
     expect(r2).not.toBe(r1);
@@ -261,7 +261,7 @@ describe('the state by name (step 5)', () => {
     const old = await rawSocket(hub, cookie, { resolvedId: idOld });
     await waitFor(() => stateFrames(old).length > 0);
     const incoming = JSON.parse(JSON.stringify(hub.live.state));
-    incoming.resolved.playlist.name = 'Adopted from the operator';
+    incoming.resolved.plan.name = 'Adopted from the operator';
     incoming.seq = hub.live.state.seq + 5;
     const before = stateFrames(old).length;
     svc.op.send({ t: 'live.adopt', state: incoming, force: true });
@@ -270,7 +270,7 @@ describe('the state by name (step 5)', () => {
     const idNew = liveId(svc);
     expect(idNew).not.toBe(idOld);
     expect(m.resolvedId).toBe(idNew);
-    expect(m.state.resolved?.playlist?.name).toBe('Adopted from the operator');
+    expect(m.state.resolved?.plan?.name).toBe('Adopted from the operator');
     const again = await rawSocket(hub, cookie, { resolvedId: idNew });
     await waitFor(() => stateFrames(again).length > 0);
     expect(lastState(again).msg.state.resolved).toBeUndefined();
@@ -302,7 +302,7 @@ describe('the state by name (step 5)', () => {
     }).bundle;
     mine!.needsState = true;
     const n1 = stateFrames(s).length;
-    svc.op.send({ t: 'live.event', id: 'again-2', event: { k: 'goLive', playlistId: 'pl' } });
+    svc.op.send({ t: 'live.event', id: 'again-2', event: { k: 'goLive', planId: 'pl' } });
     await waitFor(() => svc!.op.of('live.ack').some((a) => a.id === 'again-2'), 30_000, 'the goLive');
     s.send({ t: 'time.ping', c: 2 });
     await waitFor(() => stateFrames(s).length > n1, 10_000, 'the recovery state');

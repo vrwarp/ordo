@@ -1,5 +1,5 @@
 import { HubConnection, OutputLink } from '@ordo/client';
-import { LOOK_MAIN, LOOK_STAGE, type LiveEvent, type LiveState, type ResolvedPlaylist } from '@ordo/domain';
+import { LOOK_MAIN, LOOK_STAGE, type LiveEvent, type LiveState, type ResolvedPlan } from '@ordo/domain';
 import { checkInvariants, initialState, reduce } from '@ordo/live-state';
 import type { OutputConfigRes } from '@ordo/protocol';
 import { type AssetJob, SRC_VIDEO, type ToAsset, type ToRender, planFrame } from '@ordo/renderer';
@@ -642,7 +642,7 @@ describe('link worker: a slide sound that starts on click', () => {
     vi.useRealTimers();
   });
 
-  // Cue 0: playlist audio 'bed'; cue 1: a slide whose sound 'sfx' starts on click.
+  // Cue 0: plan audio 'bed'; cue 1: a slide whose sound 'sfx' starts on click.
   const sfx = {
     ...media.vid!,
     id: 'sfx',
@@ -650,10 +650,10 @@ describe('link worker: a slide sound that starts on click', () => {
     delivery: { hash: 'a7', bytes: 10, mime: 'audio/mp4', path: 'files/a7' },
   };
   const bed = { ...sfx, id: 'bed', delivery: { ...sfx.delivery, hash: 'a8', path: 'files/a8' } };
-  const r: ResolvedPlaylist = {
+  const r: ResolvedPlan = {
     ...withClips,
-    playlist: {
-      ...withClips.playlist,
+    plan: {
+      ...withClips.plan,
       items: [
         { id: 'b', kind: 'media', mediaId: 'bed', loop: true },
         { id: 's', kind: 'presentation', presentationId: 'snd' },
@@ -676,7 +676,7 @@ describe('link worker: a slide sound that starts on click', () => {
     media: { ...withClips.media, sfx, bed },
   };
 
-  it('the audio master preloads it paused while the playlist audio plays on, and F8 plays it', async () => {
+  it('the audio master preloads it paused while the plan audio plays on, and F8 plays it', async () => {
     const t = setup();
     await t.core.start();
     t.core.applyConfig(config(true));
@@ -692,7 +692,7 @@ describe('link worker: a slide sound that starts on click', () => {
     expect(sfxLoad!.slot).not.toBe(bedLoad!.slot);
     for (const l of [bedLoad!, sfxLoad!]) t.core.onMediaEvent({ k: 'loaded', slot: l.slot, key: l.key });
     await tick();
-    // Only the playlist audio plays; the waiting sound gets no transport yet.
+    // Only the plan audio plays; the waiting sound gets no transport yet.
     expect(
       t
         .cmds('apply')
@@ -746,8 +746,8 @@ describe('link worker: music fades', () => {
   // Cue 0: the loop's deck, 1: its video with sound; 2: a deck; 3: a slide with its own sound.
   const r = {
     ...withClips,
-    playlist: {
-      ...withClips.playlist,
+    plan: {
+      ...withClips.plan,
       items: [
         {
           id: 'loop',
@@ -765,7 +765,7 @@ describe('link worker: music fades', () => {
     },
     presentations: { ann: plain('ann'), worship: plain('worship'), noise: plain('noise', 'sfx') },
     media: { ...withClips.media, bed: track('bed'), sfx: track('sfx') },
-  } as unknown as ResolvedPlaylist;
+  } as unknown as ResolvedPlan;
 
   async function playing(musicFadeMs?: number) {
     const t = setup();
@@ -871,9 +871,9 @@ describe('link worker: GO then a quick Prev between two clip slides', () => {
       },
     ],
   });
-  const r: ResolvedPlaylist = {
+  const r: ResolvedPlan = {
     ...withClips,
-    playlist: { ...withClips.playlist, items: [{ id: 'x', kind: 'presentation', presentationId: 'two' }] },
+    plan: { ...withClips.plan, items: [{ id: 'x', kind: 'presentation', presentationId: 'two' }] },
     presentations: {
       two: {
         ...withClips.presentations.clips!,

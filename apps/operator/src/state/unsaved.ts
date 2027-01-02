@@ -2,10 +2,10 @@ import type { Presentation } from '@ordo/domain';
 import { create } from 'zustand';
 import type { Route } from '../lib/route.ts';
 
-export type UnsavedKind = 'presentation' | 'theme' | 'settings' | 'playlist';
+export type UnsavedKind = 'presentation' | 'theme' | 'settings' | 'plan';
 
 export type UnsavedItem = {
-  /** Stable unique key (`pres:<id>`, `theme:<id>`, `settings:<key>`, `playlist:<id>`). */
+  /** Stable unique key (`pres:<id>`, `theme:<id>`, `settings:<key>`, `plan:<id>`). */
   key: string;
   kind: UnsavedKind;
   /** Entity id or settings key. */
@@ -17,10 +17,10 @@ export type UnsavedItem = {
   /** Settings sub-page slug (`outputs`, `looks`, `messages`, `midi`, etc.) when `kind === 'settings'`. */
   settingsPage?: string;
   saving?: boolean;
-  /** True when saving is blocked (e.g. presentation is locked by the live playlist). */
+  /** True when saving is blocked (e.g. presentation is locked by the live plan). */
   locked?: boolean;
   /**
-   * True while an auto-saved item (a playlist) is inside its normal 600 ms typing debounce:
+   * True while an auto-saved item (a plan) is inside its normal 600 ms typing debounce:
    * hidden from the Nav pill so typing does not flicker, while still guarded by `beforeunload` and `Go live`.
    */
   debouncePending?: boolean;
@@ -64,7 +64,7 @@ export function clearUnsavedRegistryForTests(): void {
   useUnsaved.setState({ items: {} });
 }
 
-/** Items surfaced in the top Nav "● N unsaved" pill and Sign-out prompt (excludes quiet playlist debounces). */
+/** Items surfaced in the top Nav "● N unsaved" pill and Sign-out prompt (excludes quiet plan debounces). */
 export function visibleUnsavedItems(
   items: Record<string, UnsavedItem> = useUnsaved.getState().items,
 ): UnsavedItem[] {
@@ -76,7 +76,7 @@ export function hasAnyPendingWork(items: Record<string, UnsavedItem> = useUnsave
   return Object.keys(items).length > 0;
 }
 
-/** Flush any auto-saved playlist items that are still waiting on their debounce timer. */
+/** Flush any auto-saved plan items that are still waiting on their debounce timer. */
 export async function flushDebouncedItems(): Promise<boolean> {
   const debounced = Object.values(useUnsaved.getState().items).filter((it) => it.debouncePending);
   let allOk = true;

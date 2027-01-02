@@ -1,7 +1,7 @@
 import {
   type DeckUse,
-  type Playlist,
-  Playlist as PlaylistSchema,
+  type Plan,
+  Plan as PlanSchema,
   type Presentation,
   Presentation as PresentationSchema,
 } from '@ordo/domain';
@@ -12,22 +12,22 @@ import {
   type Pro7Existing,
   pro7Item,
   placePro7Presentation,
-  updatedPro7Playlist,
+  updatedPro7Plan,
 } from '@ordo/importers';
-import { type Folder, type LibrarySnapshot, PLAYLIST_FOLDER_DEPTH, type Pro7Again } from '@ordo/protocol';
+import { type Folder, type LibrarySnapshot, PLAN_FOLDER_DEPTH, type Pro7Again } from '@ordo/protocol';
 
 /**
- * ProPresenter files imported again, and the folders of playlists, as the hub does them (design/40; apps/hub/src/imports.ts,
- * playlistfolders.ts), on the library the demo keeps in the browser. Pure. The demo has no trash and no accounts, so an
+ * ProPresenter files imported again, and the folders of plans, as the hub does them (design/40; apps/hub/src/imports.ts,
+ * planfolders.ts), on the library the demo keeps in the browser. Pure. The demo has no trash and no accounts, so an
  * id is only ever taken by what an import made.
  */
 
 /** What the last import brought (the hub's `pro7_imports`). */
-export type Pro7Kept = { presentations: Record<string, Pro7Brought>; playlists: Record<string, Playlist> };
-export const NOTHING_KEPT: Pro7Kept = { presentations: {}, playlists: {} };
+export type Pro7Kept = { presentations: Record<string, Pro7Brought>; plans: Record<string, Plan> };
+export const NOTHING_KEPT: Pro7Kept = { presentations: {}, plans: {} };
 
-type Lib = Pick<LibrarySnapshot, 'presentations' | 'playlists' | 'playlistFolders'>;
-type Brought = { presentations: Presentation[]; playlists: Playlist[]; playlistFolders?: Folder[] };
+type Lib = Pick<LibrarySnapshot, 'presentations' | 'plans' | 'planFolders'>;
+type Brought = { presentations: Presentation[]; plans: Plan[]; planFolders?: Folder[] };
 
 const nth = (id: string, n: number): string => (n === 1 ? id : `${id}-again-${n}`);
 
@@ -47,19 +47,19 @@ export function importAgain(
   log: string[];
 } {
   const presentations = new Map(lib.presentations.map((p) => [p.id, p]));
-  const playlists = new Map(lib.playlists.map((p) => [p.id, p]));
-  const keep: Pro7Kept = { presentations: { ...kept.presentations }, playlists: { ...kept.playlists } };
+  const plans = new Map(lib.plans.map((p) => [p.id, p]));
+  const keep: Pro7Kept = { presentations: { ...kept.presentations }, plans: { ...kept.plans } };
   const again: Pro7Again = {
     here: 0,
     overwritten: 0,
     arrangements: [],
     copies: [],
     shortened: [],
-    playlists: [],
+    plans: [],
   };
   const before: Presentation[] = [];
   const log: string[] = [];
-  const used = arrangementsUsed(lib.playlists);
+  const used = arrangementsUsed(lib.plans);
   const into = new Map<string, string>();
   for (const p of r.presentations) {
     const ours: { is: Presentation; brought?: Pro7Brought }[] = [];
@@ -98,41 +98,37 @@ export function importAgain(
     const to = presentations.get(into.get(d.presentationId) ?? d.presentationId);
     return from && to ? pro7DeckRef(d, from, to, keep.presentations[to.id]?.arrangements ?? []) : d;
   };
-  let folders = lib.playlistFolders ?? [];
+  let folders = lib.planFolders ?? [];
   const make = (id: string, depth = 0): string | undefined => {
     if (folders.some((f) => f.id === id)) return id;
-    const f = r.playlistFolders?.find((x) => x.id === id);
-    if (!f || depth > PLAYLIST_FOLDER_DEPTH) return undefined;
+    const f = r.planFolders?.find((x) => x.id === id);
+    if (!f || depth > PLAN_FOLDER_DEPTH) return undefined;
     const parentId = f.parentId && make(f.parentId, depth + 1);
     folders = [...folders, { id, name: f.name, ...(parentId ? { parentId } : {}) }];
     return id;
   };
-  for (const { folderId, ...p } of r.playlists) {
-    const next: Playlist = { ...p, items: p.items.map((it) => pro7Item(it, deckOf)) };
-    const is = playlists.get(p.id);
+  for (const { folderId, ...p } of r.plans) {
+    const next: Plan = { ...p, items: p.items.map((it) => pro7Item(it, deckOf)) };
+    const is = plans.get(p.id);
     if (is) {
-      const u = updatedPro7Playlist(is, next, keep.playlists[p.id]);
-      if (u.changed)
-        playlists.set(p.id, PlaylistSchema.parse({ ...u.playlist, rev: is.rev + 1, updatedAt: now }));
+      const u = updatedPro7Plan(is, next, keep.plans[p.id]);
+      if (u.changed) plans.set(p.id, PlanSchema.parse({ ...u.plan, rev: is.rev + 1, updatedAt: now }));
       if (u.lost) {
-        again.playlists.push(p.name);
+        again.plans.push(p.name);
         log.push(
-          `[warn] playlist "${p.name}": changed both here and in ProPresenter; what was changed here stays`,
+          `[warn] plan "${p.name}": changed both here and in ProPresenter; what was changed here stays`,
         );
       }
     } else {
       const at = folderId && make(folderId);
-      playlists.set(
-        p.id,
-        PlaylistSchema.parse({ ...next, ...(at ? { folderId: at } : {}), rev: 1, updatedAt: now }),
-      );
+      plans.set(p.id, PlanSchema.parse({ ...next, ...(at ? { folderId: at } : {}), rev: 1, updatedAt: now }));
     }
-    keep.playlists[p.id] = next;
+    keep.plans[p.id] = next;
   }
   return {
     presentations: [...presentations.values()],
-    playlists: [...playlists.values()],
-    playlistFolders: folders,
+    plans: [...plans.values()],
+    planFolders: folders,
     kept: keep,
     again,
     ids: [...into.values()],
@@ -148,14 +144,13 @@ export function withFolder(folders: readonly Folder[], f: Folder): Folder[] | st
     above.push(at);
   if (f.parentId && !folders.some((x) => x.id === f.parentId)) return 'This folder is not there any more.';
   if (above.includes(f.id)) return 'A folder cannot go into itself.';
-  if (above.length >= PLAYLIST_FOLDER_DEPTH)
-    return `Folders can be ${PLAYLIST_FOLDER_DEPTH} levels deep at most.`;
+  if (above.length >= PLAN_FOLDER_DEPTH) return `Folders can be ${PLAN_FOLDER_DEPTH} levels deep at most.`;
   return folders.some((x) => x.id === f.id) ? folders.map((x) => (x.id === f.id ? f : x)) : [...folders, f];
 }
 
 /** A folder deleted: what is in it moves up one level. */
-export function withoutFolder(lib: Lib, id: string): Pick<Required<Lib>, 'playlists' | 'playlistFolders'> {
-  const up = lib.playlistFolders?.find((f) => f.id === id)?.parentId;
+export function withoutFolder(lib: Lib, id: string): Pick<Required<Lib>, 'plans' | 'planFolders'> {
+  const up = lib.planFolders?.find((f) => f.id === id)?.parentId;
   const raise = <T extends { parentId?: string } | { folderId?: string }>(
     x: T,
     key: 'parentId' | 'folderId',
@@ -165,7 +160,7 @@ export function withoutFolder(lib: Lib, id: string): Pick<Required<Lib>, 'playli
     return { ...rest, ...(up ? { [key]: up } : {}) } as unknown as T;
   };
   return {
-    playlists: lib.playlists.map((p) => raise(p, 'folderId')),
-    playlistFolders: (lib.playlistFolders ?? []).filter((f) => f.id !== id).map((f) => raise(f, 'parentId')),
+    plans: lib.plans.map((p) => raise(p, 'folderId')),
+    planFolders: (lib.planFolders ?? []).filter((f) => f.id !== id).map((f) => raise(f, 'parentId')),
   };
 }

@@ -29,12 +29,12 @@ test('the Live page keeps its keys after its controls are used, and its countdow
       page.request.post(`${api}/import/songselect`, { data: { text: SONG } }),
     );
     const pl = await json<{ id: string }>(
-      page.request.post(`${api}/playlists`, {
+      page.request.post(`${api}/plans`, {
         data: { name: 'Keys', items: [{ id: 'it-1', kind: 'presentation', presentationId: song.id }] },
       }),
     );
     const went = await page.request.post(`${api}/live/events`, {
-      data: { id: `keys-golive-${Date.now()}`, event: { k: 'goLive', playlistId: pl.id } },
+      data: { id: `keys-golive-${Date.now()}`, event: { k: 'goLive', planId: pl.id } },
     });
     expect(went.ok(), await went.text()).toBe(true);
 
@@ -45,7 +45,7 @@ test('the Live page keeps its keys after its controls are used, and its countdow
     await page.evaluate(() => {
       location.hash = '#/live';
     });
-    const thumbs = page.locator('[data-playlist-item-index="0"] .thumb');
+    const thumbs = page.locator('[data-plan-item-index="0"] .thumb');
     await expect(thumbs.nth(0)).toHaveClass(/armed/, { timeout: 15_000 });
     const liveCue = async () =>
       (await json<{ state: { live?: number } }>(page.request.get(`${api}/live`))).state.live;

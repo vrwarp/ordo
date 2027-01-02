@@ -5,7 +5,7 @@
  * quarter of the whole frame, and one that holds nothing the whole state. (3) The hub is killed and started again on
  * the same data: every window is back on the hub without a reload, cue 3 still shown; a raw screen holding the copy
  * gets the restored state by name. (4) 20 more screens say hello at once while a GO is sent every 1.2 s: every GO is
- * applied within 1,000 ms and the Audience windows flip on time. (5) A second playlist goes live beside the first
+ * applied within 1,000 ms and the Audience windows flip on time. (5) A second plan goes live beside the first
  * (the take-over): a GO sent 20 ms after it applies within 250 ms, every window shows the new service's first cue,
  * a screen that reconnects holding the OLD copy is sent the new one whole. (6) The hub is killed again during that
  * service: the new service is restored. All three windows are served by the one hub: its port is the one of
@@ -99,7 +99,7 @@ async function service(a: APIRequestContext, name: string, mib: number): Promise
     const p = (await (await a.post('presentations', { data: presentation(i) })).json()) as { id: string };
     items.push({ id: `i${i}`, kind: 'presentation', presentationId: p.id });
   }
-  const pl = (await (await a.post('playlists', { data: { name, items } })).json()) as { id: string };
+  const pl = (await (await a.post('plans', { data: { name, items } })).json()) as { id: string };
   return pl.id;
 }
 
@@ -109,7 +109,7 @@ const event = async (a: APIRequestContext, ev: Record<string, unknown>) => {
   });
   expect(r.ok(), await r.text()).toBe(true);
 };
-type HubLive = { seq: number; live?: number; resolved?: { playlist: { id: string } } };
+type HubLive = { seq: number; live?: number; resolved?: { plan: { id: string } } };
 const hubLive = async (a: APIRequestContext) =>
   ((await (await a.get('live')).json()) as { state: HubLive }).state;
 const lateFlips = (p: Page) =>
@@ -237,8 +237,8 @@ test('the service by reference: small records per GO, a restart that sends it by
     const stageRec = outRecs.find((o) => o.kind === 'stage')!;
     const first = await service(a, 'First service', 6);
     const second = await service(a, 'Second service', 2);
-    await event(a, { k: 'goLive', playlistId: first });
-    await expect.poll(async () => (await hubLive(a)).resolved?.playlist.id, { timeout: 60_000 }).toBe(first);
+    await event(a, { k: 'goLive', planId: first });
+    await expect.poll(async () => (await hubLive(a)).resolved?.plan.id, { timeout: 60_000 }).toBe(first);
 
     // the two Audience windows (3840 x 2160, Canvas 2D) and the Stage on it
     const size = { width: 1280, height: 720 };
@@ -350,12 +350,12 @@ test('the service by reference: small records per GO, a restart that sends it by
     const oldHolder = await rawScreen(port, cookie2, id);
     await oldHolder.state();
     const before = (await hubLive(a2)).seq;
-    await event(a2, { k: 'goLive', playlistId: second, replaces: first });
+    await event(a2, { k: 'goLive', planId: second, replaces: first });
     await page.waitForTimeout(20);
     const press = Date.now();
     await event(a2, { k: 'next', at: Date.now() });
     await expect
-      .poll(async () => (await hubLive(a2)).resolved?.playlist.id, { timeout: 60_000, intervals: [20] })
+      .poll(async () => (await hubLive(a2)).resolved?.plan.id, { timeout: 60_000, intervals: [20] })
       .toBe(second);
     await expect
       .poll(async () => (await hubLive(a2)).seq, { timeout: 5_000, intervals: [10] })
@@ -377,7 +377,7 @@ test('the service by reference: small records per GO, a restart that sends it by
     await hub.start();
     const a3 = await hubApi(port);
     await expect
-      .poll(async () => (await hubLive(a3)).resolved?.playlist.id, { timeout: 60_000, intervals: [250] })
+      .poll(async () => (await hubLive(a3)).resolved?.plan.id, { timeout: 60_000, intervals: [250] })
       .toBe(second);
   } finally {
     const t0 = Date.now();

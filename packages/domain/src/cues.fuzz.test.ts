@@ -1,6 +1,6 @@
 /**
  * Fuzzing of cue expansion, arrangement resolution and the colour helpers (design/25 "Fuzzing"): random
- * playlists that reference missing presentations, sections, arrangements and media must expand to a
+ * plans that reference missing presentations, sections, arrangements and media must expand to a
  * consistent cue list; colour helpers must always return valid CSS / channel values.
  */
 import fc from 'fast-check';
@@ -15,7 +15,7 @@ import {
   prevShownCue,
   sectionsOfItem,
 } from './cues.ts';
-import type { Media, Playlist, Presentation } from './schemas.ts';
+import type { Media, Plan, Presentation } from './schemas.ts';
 
 const LONE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 const wellFormed = (s: string) => !LONE.test(s);
@@ -124,8 +124,8 @@ const resolvedArb = fc
         kind: id === 'c' ? 'video' : id === 'e' ? 'audio' : 'image',
         loop: false,
       } as unknown as Media;
-    const playlist = { id: 'pl', rev: 1, name: 'p', items } as unknown as Playlist;
-    return { playlist, presentations, media };
+    const plan = { id: 'pl', rev: 1, name: 'p', items } as unknown as Plan;
+    return { plan, presentations, media };
   });
 
 describe('expandCues / arrangedSections (fuzz)', () => {
@@ -138,7 +138,7 @@ describe('expandCues / arrangedSections (fuzz)', () => {
           expect(c.index).toBe(i);
           expect(c.itemIndex).toBeGreaterThanOrEqual(lastItem);
           lastItem = c.itemIndex;
-          expect(c.itemIndex).toBeLessThan(r.playlist.items.length);
+          expect(c.itemIndex).toBeLessThan(r.plan.items.length);
           expect(c.label.length).toBeLessThanOrEqual(80);
           expect(wellFormed(c.label)).toBe(true);
           if (c.kind === 'slide') {
@@ -146,7 +146,7 @@ describe('expandCues / arrangedSections (fuzz)', () => {
             expect(p).toBeDefined();
             const secs = arrangedSections(
               p,
-              (r.playlist.items[c.itemIndex] as { arrangementId?: string }).arrangementId,
+              (r.plan.items[c.itemIndex] as { arrangementId?: string }).arrangementId,
             );
             expect(c.arrangementPos).toBeLessThan(secs.length);
             const slide = secs[c.arrangementPos!]!.slides[c.slideIndexInSection!]!;
@@ -157,7 +157,7 @@ describe('expandCues / arrangedSections (fuzz)', () => {
               expect(Number.isFinite(c.autoAdvanceMs)).toBe(true);
               expect(c.autoAdvanceMs).toBeGreaterThanOrEqual(500);
             }
-            // A slide's own media is a known video, and its sound stops within its own playlist item.
+            // A slide's own media is a known video, and its sound stops within its own plan item.
             if (c.mediaId !== undefined) {
               expect(r.media[c.mediaId]?.kind).toBe('video');
               expect(c.mediaObjectId).toBeDefined();
@@ -216,7 +216,7 @@ describe('expandCues / arrangedSections (fuzz)', () => {
         arrangements: [],
       } as unknown as Presentation;
       const cues = expandCues({
-        playlist: {
+        plan: {
           id: 'pl',
           rev: 1,
           name: 'p',
@@ -246,7 +246,7 @@ describe('expandCues / arrangedSections (fuzz)', () => {
       arrangements: [],
     } as unknown as Presentation;
     const cues = expandCues({
-      playlist: {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'p',

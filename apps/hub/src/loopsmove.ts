@@ -1,9 +1,9 @@
 import {
   type FormerLoops,
   LOOP_DEFAULT_MS,
-  loopedPlaylist,
+  loopedPlan,
   loopTimeOf,
-  type Playlist,
+  type Plan,
   type Presentation,
   unlooped,
 } from '@ordo/domain';
@@ -16,12 +16,12 @@ import { repairPhoneBoxes } from './phoneboxes.ts';
 import { moveStageTimers } from './stagetimersmove.ts';
 
 /*
- * The library's announcement loops become decks, and what showed them in playlists loops that hold those decks
+ * The library's announcement loops become decks, and what showed them in plans loops that hold those decks
  * (design/37 §6). Once for a library, after a backup of its own, and never while a service is live.
  */
 
-/** `meta` key: this library's loops are in its playlists. */
-const MOVED = 'loops_in_playlists';
+/** `meta` key: this library's loops are in its plans. */
+const MOVED = 'loops_in_plans';
 
 /** Whether the library has no loops of its own any more. One without any (a new one) never had to be moved. */
 export function loopsMoved(db: DB): boolean {
@@ -33,7 +33,7 @@ export function loopsMoved(db: DB): boolean {
 const noteMoved = (db: DB) =>
   db.prepare(`INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)`).run(MOVED, new Date().toISOString());
 
-/** The loops of the library, those in the trash too: a playlist goes on naming a deck that is there. */
+/** The loops of the library, those in the trash too: a plan goes on naming a deck that is there. */
 function libraryLoops(db: DB): Map<string, number> {
   const out = new Map<string, number>();
   const add = (id: string, ms: number | null) =>
@@ -58,36 +58,34 @@ function libraryLoops(db: DB): Map<string, number> {
 }
 
 /** The move itself, all of it or nothing. What has changed is told to everyone afterwards. */
-export function moveLoops(lib: Library): { decks: number; playlists: number } {
+export function moveLoops(lib: Library): { decks: number; plans: number } {
   const { db } = lib;
   const changes: Change[] = [];
   const n = writeTx(db, () => {
     const former: FormerLoops = libraryLoops(db);
-    let playlists = 0;
+    let plans = 0;
     if (former.size) {
-      const versions = db.prepare(`SELECT playlist_id AS id, rev, json FROM playlist_revisions`).all() as {
+      const versions = db.prepare(`SELECT plan_id AS id, rev, json FROM plan_revisions`).all() as {
         id: string;
         rev: number;
         json: string;
       }[];
-      const setVersion = db.prepare(
-        `UPDATE playlist_revisions SET json = ? WHERE playlist_id = ? AND rev = ?`,
-      );
+      const setVersion = db.prepare(`UPDATE plan_revisions SET json = ? WHERE plan_id = ? AND rev = ?`);
       for (const v of versions) {
-        const was = JSON.parse(v.json) as Playlist;
-        const now = loopedPlaylist(was, former);
+        const was = JSON.parse(v.json) as Plan;
+        const now = loopedPlan(was, former);
         if (now !== was) setVersion.run(JSON.stringify(now), v.id, v.rev);
       }
-      // Written past the schema: a playlist with something in it that no save would take keeps it.
-      const set = db.prepare(`UPDATE playlists SET json = ?, rev = rev + 1 WHERE id = ?`);
-      for (const r of db.prepare(`SELECT id, json FROM playlists`).all() as { id: string; json: string }[]) {
-        const was = JSON.parse(r.json) as Playlist;
-        const now = loopedPlaylist(was, former);
+      // Written past the schema: a plan with something in it that no save would take keeps it.
+      const set = db.prepare(`UPDATE plans SET json = ?, rev = rev + 1 WHERE id = ?`);
+      for (const r of db.prepare(`SELECT id, json FROM plans`).all() as { id: string; json: string }[]) {
+        const was = JSON.parse(r.json) as Plan;
+        const now = loopedPlan(was, former);
         if (now === was) continue;
         set.run(JSON.stringify(now), r.id);
-        playlists++;
-        const entity = lib.playlists.must(r.id);
-        changes.push({ kind: 'playlist', id: r.id, rev: entity.rev, entity });
+        plans++;
+        const entity = lib.plans.must(r.id);
+        changes.push({ kind: 'plan', id: r.id, rev: entity.rev, entity });
       }
       lib.loopsMoved = true;
       const at = db.prepare(`UPDATE presentations SET updated_at = ? WHERE id = ?`);
@@ -102,7 +100,7 @@ export function moveLoops(lib: Library): { decks: number; playlists: number } {
       }
     }
     noteMoved(db);
-    return { decks: former.size, playlists };
+    return { decks: former.size, plans };
   });
   lib.loopsMoved = true;
   if (changes.length) lib.emit(changes);
@@ -164,8 +162,8 @@ export class LoopsMove {
 
   private stageTimers(): void {
     try {
-      const playlists = moveStageTimers(this.lib);
-      if (playlists) this.opts.log.info({ playlists }, 'countdowns have a stage timer of their own now');
+      const plans = moveStageTimers(this.lib);
+      if (plans) this.opts.log.info({ plans }, 'countdowns have a stage timer of their own now');
     } catch (e) {
       this.opts.log.error({ err: errorMessage(e) }, 'stage timers could not be added; tried again later');
     }
@@ -181,12 +179,12 @@ export class LoopsMove {
       // A service began while the backup was made: when it ends.
       if (!ready()) return;
       const n = moveLoops(this.lib);
-      this.opts.log.info({ ...n, backup: file }, "the library's loops are in its playlists now");
+      this.opts.log.info({ ...n, backup: file }, "the library's loops are in its plans now");
       this.setRight();
     } catch (e) {
       this.opts.log.error(
         { err: errorMessage(e) },
-        'loops could not be moved to the playlists; tried again later',
+        'loops could not be moved to the plans; tried again later',
       );
     } finally {
       this.running = false;

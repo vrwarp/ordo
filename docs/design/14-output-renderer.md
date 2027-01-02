@@ -390,7 +390,7 @@ copy stays.
   layer's last of its role (live, armed), and a warm job's until the next warm job (`holdUnits`, `keepUnits`):
   the live, armed and warmed cues hold at most three frames (100 MB at 4K).
 - **When they are made.** An armed or warmed cue's units are made by its slide or warm job, so its GO does no
-  unit work and never waits; the live playlist's slides are warmed ahead too ("Late units" below). A GO never
+  unit work and never waits; the live plan's slides are warmed ahead too ("Late units" below). A GO never
   waits for them (owner decision 2026-11-13): a jump (a cue neither armed nor warmed) is drawn and shown at
   once with the units not ready as their legacy copies, and a GO while the cue's armed or warm job is still
   making them stops that wait; the units are made in a late job and fade in ("Late units"). Cold, the leaf
@@ -585,7 +585,7 @@ drawn this time, and the parts fade in when they are made (`apps/output/src/late
   on an output is not counted: E has 65 whose warm draw passes 50 ms in the harness, and the leaf slide redraws
   slower on an output than in the harness (35-50 ms), so more do; live-frame and render-bounds take the slowest off
   the screens.
-- **Warm-up.** When the live playlist changes, the link sends the slides this look draws as authored, in cue order
+- **Warm-up.** When the live plan changes, the link sends the slides this look draws as authored, in cue order
   from the live cue (the rest after it, then those before; each slide once, at most 200) in one `warmUnits` job;
   the asset worker makes their units in bulk work (`RANK.bulk`), unpinned, until its unit cache holds two thirds
   of `UNIT_CACHE_BYTES` (128 MB), touching the nearer cues' units last so they are evicted last, and says per cue
@@ -652,7 +652,7 @@ objects under it: made once in slices, kept as one unit, copied 1:1 under the di
   `unitsReady` fades it in, as every late unit. A GO never waits for it: a live job stops before its first unit, an arm
   waits at most `UNIT_WAIT_MS`, a hurry stops a frame between turns and it resumes.
 - **The asset worker** (`asset.worker.ts` `frameOf`): one function computes the split and the key for the slide job,
-  the late job, a remake, a warm job and the playlist warm-up, so every path asks for the same key. The one exception is
+  the late job, a remake, a warm job and the plan warm-up, so every path asks for the same key. The one exception is
   the live slide job (a jump to a slide neither armed nor warmed, the first cue of a window): its split is cut by the
   counts (a)-(d) alone (`splitFrame` `area: false`), because rule (e) plans every unit of the direct part (about 150 ms
   of a crowded line-art slide cold) and a GO never waits for planning; a slide that fits the counts is drawn as it always
@@ -960,12 +960,12 @@ A WebGPU device lost three times in a minute stays on Canvas 2D for the session.
 The editor's 'Send to preview' control was removed from the UI in the editor rework (#7, the owner's
 choice; prd/03); the path below remains and is tested, unused by the UI.
 
-While no playlist is live, the hub relays the operator's `preview` message to one output
+While no plan is live, the hub relays the operator's `preview` message to one output
 (protocol `PreviewMsg`). The output plans a frame from the presentation it carries
 (`planPreview`): the named slide, or the first, under the output's own look, with the
 presentation's background when the look shows backgrounds and the media is known (the
 message may embed the media records as `presentation.media`), else the look's holding
-slide. `clear` returns the output to idle. The message is ignored while a playlist is live
+slide. `clear` returns the output to idle. The message is ignored while a plan is live
 and a Go live discards any preview. The operator sends only the previewed slide's section
 with the presentation-level fields (`previewSlice`, design/27 §3.4): the slide after it
 travels too for the next-slide band, and a section over 1 MB is cut to those two slides.
@@ -1007,7 +1007,7 @@ inside the lead, else now), so no caller can flip the layer back to the previous
 text; and the tick's delay is never zero (`propsTickDelay`), so there is no busy loop.
 
 Deferred (prd/04 gap): the lower-third look's per-item "show media" option needs a field on
-playlist items and on the look's media rule; the `Look` schema strips unknown keys, so it is
+plan items and on the look's media rule; the `Look` schema strips unknown keys, so it is
 not a renderer-only change and is left for the domain model.
 
 ## Startup and recovery

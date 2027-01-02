@@ -460,13 +460,13 @@ for (const mode of ['one process', 'two processes'] as const)
     it('where the PIN counts is not narrowed during a service, which it may be running', async () => {
       const c = from(LAN);
       await signIn(c);
-      const list = await c.json<{ id: string }>('/playlists', {
+      const list = await c.json<{ id: string }>('/plans', {
         method: 'POST',
         json: { id: newId(), rev: 1, name: 'Sunday', items: [] },
       });
       const live = (json: object) => c.json('/live/events', { method: 'POST', json });
       const put = (json: object) => admin().fetch('/booth-pin', { method: 'PUT', json });
-      await live({ k: 'goLive', playlistId: list.id });
+      await live({ k: 'goLive', planId: list.id });
       try {
         const res = await put({ anywhere: false, churchNetwork: false });
         expect(res.status).toBe(423);

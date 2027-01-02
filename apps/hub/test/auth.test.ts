@@ -145,7 +145,7 @@ describe('auth', () => {
     expect(byUrl('/live/events')?.access).toBe('operate');
     expect(byUrl('/actions')?.access).toBe('operate');
     expect(byUrl('/presentations')?.access).toBe('decks');
-    expect(byUrl('/playlists')?.access).toBe('edit');
+    expect(byUrl('/plans')?.access).toBe('edit');
     expect(byUrl('/files/:hash', 'GET')?.access).toBe('any');
   });
 

@@ -28,7 +28,7 @@ measured rehearsal (see [milestones.md](../milestones.md)).
 | User                                     | Needs from the prototype                                                                                                                                                                                                                                         |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Volunteer operator, alone                | Open Chrome, launch outputs with one click, run the service with Space and arrows or a Stream Deck, clear text between songs, send messages and timers to the stage, recover from any fault without touching the OS, and switch to ProPresenter as a last resort |
-| Worship lead, from home                  | Sign in through the public hostname with the edit PIN, build next Sunday's playlist, import SongSelect files, pick arrangements, place backgrounds                                                                                                               |
+| Worship lead, from home                  | Sign in through the public hostname with the edit PIN, build next Sunday's plan, import SongSelect files, pick arrangements, place backgrounds                                                                                                                   |
 | Team members, on their phones            | Outside the service: look up the library and plans with previews as the Audience, Bottom-Third Stream and Stage screens show them, and make light changes; never live control ([prd/10](10-mobile.md))                                                           |
 | Speaker or sermon author                 | Drop a PPTX or PDF into the library and have it appear as image slides, optionally editable                                                                                                                                                                      |
 | Band and speakers                        | Stage screen with current and next lyrics, a clock, a stage timer, elapsed time, and operator messages                                                                                                                                                           |
@@ -42,7 +42,7 @@ measured rehearsal (see [milestones.md](../milestones.md)).
 2. GO latency: a keypress or Stream Deck press changes every output within two frames of
    each other and within 50 ms of the press when the cue is armed.
 3. The service continues if the WAN drops, and continues if the hub drops, from the
-   moment the playlist is made live.
+   moment the plan is made live.
 4. A volunteer can run a service from a one-page checklist with no developer present.
 5. Everything a ProPresenter operator does weekly at this venue (lyrics, backgrounds,
    sermon slides, videos, lower thirds, stage messages) has an equivalent.

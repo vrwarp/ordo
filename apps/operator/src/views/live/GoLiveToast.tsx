@@ -28,7 +28,7 @@ export function GoLivePrepareView({ p }: { p: GoLivePrepare }) {
           type="button"
           className="small"
           data-golive-saved
-          onClick={() => controller()?.goLiveFromSaved(p.playlistId)}
+          onClick={() => controller()?.goLiveFromSaved(p.planId)}
         >
           {`Go live from the copy saved ${p.savedAgo}`}
         </button>

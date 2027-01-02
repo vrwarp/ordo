@@ -65,7 +65,7 @@ export function registerBandLive(app: FastifyInstance, ctx: LiveApiCtx): void {
       return {
         id: r.id,
         name: r.name,
-        ...(l ? { runs: { name: l.name, ...(l.playlistId ? { plan: l.playlistId } : {}) } } : {}),
+        ...(l ? { runs: { name: l.name, ...(l.planId ? { plan: l.planId } : {}) } } : {}),
       };
     });
     return {
@@ -118,9 +118,9 @@ export function registerBandLive(app: FastifyInstance, ctx: LiveApiCtx): void {
 
   /** What somebody said for everyone becomes part of the running service, slides and all (LIVE-1, LIVE-2). */
   const take = async (w: Extract<BandWord, { k: 'change' }>, req: FastifyRequest) => {
-    const playlist = live.state.mode === 'live' ? live.state.resolved?.playlist : undefined;
-    if (playlist?.id !== w.run || room.tookOf(w.id)) return;
-    const it = playlist.items.find((x) => x.id === w.item);
+    const plan = live.state.mode === 'live' ? live.state.resolved?.plan : undefined;
+    if (plan?.id !== w.run || room.tookOf(w.id)) return;
+    const it = plan.items.find((x) => x.id === w.item);
     if (it?.kind !== 'presentation')
       return say({ k: 'took', of: w.id, no: 'This song is not in the service.' });
     const { sections, skipped, ...said } = w.change;

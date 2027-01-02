@@ -1,0 +1,148 @@
+import type { Plan } from '@ordo/domain';
+import { useEffect, useState } from 'react';
+import { type MissingDeck, missingHint } from '../../lib/leftOut.ts';
+import { holdOwnDecks, loadOwnDecks, shareable, shareWithBooth, useOwnDecks } from '../../state/ownDecks.ts';
+import { askPlanCheck } from '../../state/planCheck.ts';
+import { refusedItems, refusedText, updatePlanDraft, usePlanOutbox } from '../../state/planOutbox.ts';
+
+/*
+ * What to do about plan items whose deck Booth does not have (design/34 §4.4), shared by the plan editor and the
+ * live view's plan pane.
+ */
+
+/** In place of the slides and settings of an item without its deck. */
+export function MissingDeckNote({
+  planId,
+  deck,
+  missing,
+  onRemove,
+}: {
+  planId: string;
+  deck: string;
+  missing: MissingDeck;
+  onRemove: () => void;
+}) {
+  const sharing = useOwnDecks((s) => !!s.sharing[deck]);
+  const { why, yours } = missing;
+  const [restoring, setRestoring] = useState(false);
+  const can = yours || missing.may;
+  // Which one it is, for its owner and whoever can edit it only: Booth itself never has the title of a deck that is not shared with it.
+  const title = useOwnDecks((s) => (can ? shareable(s, deck)?.title : undefined));
+  useEffect(() => {
+    if (!can) return;
+    const letGo = holdOwnDecks();
+    if (!useOwnDecks.getState().list) void loadOwnDecks();
+    return letGo;
+  }, [can]);
+  return (
+    <div className="col" style={{ gap: 10, padding: 16, maxWidth: 460 }} data-missing-deck={why ?? 'unknown'}>
+      <b>
+        {why === 'gone'
+          ? 'This deck was deleted.'
+          : why === 'trash'
+            ? 'This deck is in the trash.'
+            : why === 'not_shared'
+              ? 'This deck is not shared with Booth.'
+              : 'Booth does not have this deck. It is not shared with Booth, or it was deleted.'}
+      </b>
+      <span className="muted small">
+        Go live leaves this item out and starts the rest of the plan.
+        {why && !can ? ` ${missingHint(missing)}.` : ''}
+        {can
+          ? ` ${yours ? 'This deck is yours' : `You can edit this deck${missing.owner ? ` of ${missing.owner}` : ''}`}${title ? `: “${title}”` : ''}. Share it with Booth, and it is in the plan again.`
+          : ''}
+      </span>
+      <div className="row wrap" style={{ gap: 6 }}>
+        {missing.restore && (
+          <button
+            type="button"
+            className="primary small"
+            disabled={restoring}
+            data-restore-deck
+            onClick={() => {
+              setRestoring(true);
+              void import('../../services/trash.ts')
+                .then((t) => t.restore(missing.restore!))
+                .then(() => askPlanCheck(planId))
+                .finally(() => setRestoring(false));
+            }}
+          >
+            {restoring ? 'Restoring…' : 'Restore'}
+          </button>
+        )}
+        {can && (
+          <button
+            type="button"
+            className="primary small"
+            disabled={sharing}
+            data-share-with-booth
+            onClick={() => void shareWithBooth(deck).then(() => askPlanCheck(planId))}
+          >
+            {sharing ? 'Sharing…' : 'Share with Booth'}
+          </button>
+        )}
+        <button type="button" className="small" onClick={onRemove}>
+          Take it out of the plan
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The hub refused to save the plan because of decks that are not shared with Booth: which items, and what can be done.
+ * A line on the page and not a dialog: a service may be running on this computer while a plan is edited.
+ */
+export function RefusedItems({ plan }: { plan: Plan }) {
+  const entry = usePlanOutbox((s) => s.entries[plan.id]);
+  const own = useOwnDecks((s) => s.list);
+  const others = useOwnDecks((s) => s.asks);
+  const sharing = useOwnDecks((s) => Object.keys(s.sharing).length > 0);
+  const items = refusedItems(entry);
+  // Whether one of them is the reader's own, and so theirs to share.
+  const asks = items.map((l) => l.deck).join(' ');
+  const any = !!asks;
+  useEffect(() => (any ? holdOwnDecks() : undefined), [any]);
+  useEffect(() => {
+    if (asks) void loadOwnDecks();
+  }, [asks]);
+  if (!items.length) return null;
+  const mine = new Set([...(own ?? []), ...(others ?? []).filter((d) => d.may)].map((d) => d.id));
+  const yours = [...new Set(items.map((l) => l.deck))].filter((d) => mine.has(d));
+  const out = new Set(items.map((l) => l.itemId));
+  return (
+    <div
+      className="banner"
+      role="status"
+      style={{ margin: 6, padding: '6px 8px', fontSize: 11.5 }}
+      data-refused-items
+    >
+      <div>{refusedText(items)}</div>
+      <div className="row wrap" style={{ gap: 6, marginTop: 6 }}>
+        {yours.length > 0 && (
+          <button
+            type="button"
+            className="primary small"
+            disabled={sharing}
+            onClick={() =>
+              void (async () => {
+                for (const d of yours) if (!(await shareWithBooth(d))) return;
+              })()
+            }
+          >
+            {`Share ${yours.every((d) => own?.some((x) => x.id === d)) ? 'your' : 'the'} deck${yours.length === 1 ? '' : 's'} with Booth`}
+          </button>
+        )}
+        <button
+          type="button"
+          className="small"
+          onClick={() =>
+            updatePlanDraft(plan, (p) => ({ ...p, items: p.items.filter((it) => !out.has(it.id)) }))
+          }
+        >
+          {items.length === 1 ? 'Take it out and save' : 'Take them out and save'}
+        </button>
+      </div>
+    </div>
+  );
+}

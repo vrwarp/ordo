@@ -61,7 +61,7 @@ export const SlideSound = z.object({
   loop: z.boolean().optional(),
   gainDb: z.number().min(-100).max(100).optional(),
   muted: z.boolean().optional(),
-  /** PowerPoint's numSld: plays across this many shown slides of the same playlist item. */
+  /** PowerPoint's numSld: plays across this many shown slides of the same plan item. */
   slides: z.number().int().min(1).max(999).optional(),
 });
 export type SlideSound = z.infer<typeof SlideSound>;

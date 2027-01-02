@@ -65,7 +65,7 @@ function bigBundle(mib: number): Uint8Array {
     k++;
   }
   const b = {
-    playlist: { id: 'pl', rev: 1, name: 'Sunday service', items },
+    plan: { id: 'pl', rev: 1, name: 'Sunday service', items },
     presentations,
     media: {},
     files: {},
@@ -116,7 +116,7 @@ async function once(bytes: Uint8Array): Promise<Run> {
     const url = await hub.listen(0);
     const source = (hub.live as unknown as { source: LiveSource }).source;
     source.bundle = async (id) => (id === 'pl' ? { bytes, takenAt: 1 } : undefined);
-    await hub.live.submitQueued({ k: 'goLive', playlistId: 'pl' }, { role: 'operate' });
+    await hub.live.submitQueued({ k: 'goLive', planId: 'pl' }, { role: 'operate' });
     const res = await fetch(`${url}/api/v1/auth/pin`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-ordo': '1' },

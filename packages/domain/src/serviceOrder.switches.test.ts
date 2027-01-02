@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 const root = new URL('../../../', import.meta.url);
 const HOMES: [string, string, boolean][] = [
-  ['packages/domain/src/serviceOrder.ts', 'PLAYLIST_HEADERS_ON', true],
+  ['packages/domain/src/serviceOrder.ts', 'PLAN_HEADERS_ON', true],
   ['packages/domain/src/serviceOrder.ts', 'ITEM_MEDIA_ON', true],
   ['packages/domain/src/serviceOrder.ts', 'PRO7_KEEP_ON', true],
   ['packages/domain/src/serviceOrder.ts', 'HOTKEYS_ON', false],

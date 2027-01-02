@@ -282,7 +282,7 @@ test('(C) while a service is live the editor keeps the lighter drawing, and draw
   test.setTimeout(240_000);
   const a = await hubApi(PORT);
   const ref = await referenceOf(page);
-  // A second, small presentation in a playlist that goes live.
+  // A second, small presentation in a plan that goes live.
   const small = await create('Service', {
     id: 'sv',
     objects: [
@@ -297,10 +297,10 @@ test('(C) while a service is live the editor keeps the lighter drawing, and draw
       },
     ],
   } as Slide);
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: { name: 'Service', items: [{ id: 'service', kind: 'presentation', presentationId: small }] },
   });
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
   try {
     await openEditor(page, PORT, await fullOf());
     // The editor knows a service is live, draws nothing whole and says why.

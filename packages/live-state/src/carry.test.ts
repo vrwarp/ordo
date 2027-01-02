@@ -5,7 +5,7 @@ import {
   type LiveState,
   type Media,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type Slide,
   type SlideObject,
   shownPresentations,
@@ -80,7 +80,7 @@ const slide = ({ id, v = 1, hidden, clip, song, bg, clicks = 0, ms }: Spec): Sli
   ...(bg ? { backgroundMediaId: 'hill' } : {}),
 });
 /** The deck of these slides as version `rev`; only the files it uses, as a show is resolved. */
-function show(rev: number, specs: Spec[]): ResolvedPlaylist {
+function show(rev: number, specs: Spec[]): ResolvedPlan {
   const deck: Presentation = {
     id: 'talk',
     rev,
@@ -97,7 +97,7 @@ function show(rev: number, specs: Spec[]): ResolvedPlaylist {
     hill: specs.some((s) => s.bg),
   };
   return {
-    playlist: {
+    plan: {
       id: 'show:talk',
       rev: 1,
       name: 'talk',

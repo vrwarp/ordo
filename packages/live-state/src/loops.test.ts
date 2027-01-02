@@ -1,5 +1,5 @@
 /** design/37 §4: a loop of decks, videos and pictures in the reducer. */
-import type { LiveEvent, LiveState, Media, PlaylistItem, Presentation, ResolvedPlaylist } from '@ordo/domain';
+import type { LiveEvent, LiveState, Media, PlanItem, Presentation, ResolvedPlan } from '@ordo/domain';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { autoAdvance, initialState, reduce } from './index.ts';
@@ -51,10 +51,10 @@ const LOOP = {
     { id: 'e3', kind: 'media', mediaId: 'pic' },
     { id: 'e4', kind: 'presentation', presentationId: 'b' },
   ],
-} as PlaylistItem;
-const resolved = (items: PlaylistItem[]): ResolvedPlaylist =>
+} as PlanItem;
+const resolved = (items: PlanItem[]): ResolvedPlan =>
   ({
-    playlist: { id: 'pl', rev: 1, name: 'P', items },
+    plan: { id: 'pl', rev: 1, name: 'P', items },
     presentations: { a: deck('a', 2, { backgroundMediaId: 'bg' }), b: deck('b', 1) },
     media: {
       music: file('music', 'audio'),
@@ -63,8 +63,8 @@ const resolved = (items: PlaylistItem[]): ResolvedPlaylist =>
       pic: file('pic', 'image'),
     },
     manifestId: 'm',
-  }) as unknown as ResolvedPlaylist;
-const live = (items: PlaylistItem[] = [LOOP, { id: 'p', kind: 'presentation', presentationId: 'a' }]) =>
+  }) as unknown as ResolvedPlan;
+const live = (items: PlanItem[] = [LOOP, { id: 'p', kind: 'presentation', presentationId: 'a' }]) =>
   reduce(initialState(), { k: 'goLive', resolved: resolved(items), at: 1 } as LiveEvent);
 const run = (s: LiveState, ...es: LiveEvent[]): LiveState =>
   es.reduce((x, e) => {
@@ -98,7 +98,7 @@ describe('a loop going round', () => {
     expect(autoAdvance(on)?.dueAt).toBe(33_000);
   });
   it('a loop of one video plays it again, and a late report of the round before changes nothing', () => {
-    const one = { ...LOOP, entries: [{ id: 'e', kind: 'media', mediaId: 'film' }] } as PlaylistItem;
+    const one = { ...LOOP, entries: [{ id: 'e', kind: 'media', mediaId: 'film' }] } as PlanItem;
     const s = run(live([one]), go(0, 1000), { k: 'media.ended', cueIndex: 0, at: 21_000, startedAt: 1000 });
     expect(s.layers.media.content).toMatchObject({ state: 'playing', startedAt: 21_000 });
     const late = run(s, { k: 'media.ended', cueIndex: 0, at: 21_100, startedAt: 1000 });
@@ -111,7 +111,7 @@ describe('a loop going round', () => {
         (LOOP as never as { entries: unknown[] }).entries[0],
         { id: 'e', kind: 'media', mediaId: 'film' },
       ],
-    } as PlaylistItem;
+    } as PlanItem;
     const s = run(live([last]), go(2, 1000), { k: 'media.ended', cueIndex: 2, at: 21_000 });
     expect(s.live).toBe(0);
   });

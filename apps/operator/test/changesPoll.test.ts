@@ -177,7 +177,7 @@ describe('LibraryStore.catchUp', () => {
   const snap = (seq: number, presentations: Presentation[]): LibrarySnapshot => ({
     seq,
     presentations,
-    playlists: [],
+    plans: [],
     media: [],
     fonts: [],
     themes: [],

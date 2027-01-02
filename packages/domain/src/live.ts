@@ -10,8 +10,8 @@ import {
   type MediaOnEnd,
   type MidiCue,
   MidiPreset,
-  Playlist,
-  PlaylistItem,
+  Plan,
+  PlanItem,
   Presentation,
   Slide,
   CountdownLength,
@@ -68,11 +68,11 @@ export const ManifestFile = z.object({ hash: z.string(), bytes: z.number().int()
 export type ManifestFile = z.infer<typeof ManifestFile>;
 
 /**
- * The frozen copy of a playlist made live, with everything an output needs to render any cue
+ * The frozen copy of a plan made live, with everything an output needs to render any cue
  * without asking the hub again.
  */
-export const ResolvedPlaylist = z.object({
-  playlist: Playlist,
+export const ResolvedPlan = z.object({
+  plan: Plan,
   presentations: z.record(z.string(), Presentation),
   media: z.record(z.string(), Media),
   fonts: z.array(Font),
@@ -106,7 +106,7 @@ export const ResolvedPlaylist = z.object({
   /**
    * Content that failed validation at goLive and was quarantined (design/25): a bad slide is replaced by an
    * empty slide, a damaged presentation is reset. One entry per affected cue; `cueIndex` is -1 when the bad
-   * content produced no cue (a skipped playlist item, an unreadable presentation). Absent when all is well.
+   * content produced no cue (a skipped plan item, an unreadable presentation). Absent when all is well.
    */
   degraded: z
     .array(
@@ -115,14 +115,14 @@ export const ResolvedPlaylist = z.object({
         reason: z.string().max(500),
         presentationId: Id.optional(),
         slideId: Id.optional(),
-        /** The playlist's row a left-out deck had (`GoLiveInputs.leftOut`): it is not in this copy's playlist. */
+        /** The plan's row a left-out deck had (`GoLiveInputs.leftOut`): it is not in this copy's plan. */
         itemId: Id.optional(),
       }),
     )
     .max(1000)
     .optional(),
 });
-export type ResolvedPlaylist = z.infer<typeof ResolvedPlaylist>;
+export type ResolvedPlan = z.infer<typeof ResolvedPlan>;
 
 /** `trigger`: a row that only does something (design/47); what it does is in its item. */
 export type CueKind = 'slide' | 'media' | 'timer' | 'trigger';
@@ -147,12 +147,12 @@ export type Cue = {
   hotKey?: string;
   /** 0.16.0 SO-3: the section's hot key (`Section.hotKey`). */
   sectionHotKey?: string;
-  /** 0.16.0 SO-2: the item asks its media to show on looks that allow it (`PlaylistItem.showMedia`). */
+  /** 0.16.0 SO-2: the item asks its media to show on looks that allow it (`PlanItem.showMedia`). */
   showMedia?: true;
   slideIndexInSection?: number;
   backgroundMediaId?: Id;
   /**
-   * `backgroundMediaId` is the playlist item's Background override (the slide has no background picture of
+   * `backgroundMediaId` is the plan item's Background override (the slide has no background picture of
    * its own): the slide is drawn without its backdrops (`withoutBackdrops`: the imported solid or gradient
    * background under its objects, a ProPresenter slide's or presentation's colour), so the override shows.
    */
@@ -175,7 +175,7 @@ export type Cue = {
   onEnd?: z.infer<typeof MediaOnEnd>;
   audio?: { pairId?: Id; gainDb?: number };
   /**
-   * A timer cue's timer, or on every slide cue of an item its countdown (`PlaylistItem.countdownTimer`),
+   * A timer cue's timer, or on every slide cue of an item its countdown (`PlanItem.countdownTimer`),
    * started by the GO that enters the item, whichever cue that is.
    */
   timerId?: Id;
@@ -192,7 +192,7 @@ export type Cue = {
    */
   hidden?: boolean;
   /**
-   * The cue belongs to a skipped playlist item (ADR 0015): sequential navigation steps over it; an explicit GO
+   * The cue belongs to a skipped plan item (ADR 0015): sequential navigation steps over it; an explicit GO
    * into the item auto-unskips it.
    */
   skipped?: true;
@@ -269,7 +269,7 @@ export type AudioContent = {
   untilCue?: number;
   /** A loop's music (`Cue.slideAudio.fromCue`): its range begins here, not at `cueIndex`. */
   fromCue?: number;
-  /** The music playlist (`Playlist.music`) that a trigger started: it goes on, whatever is shown. */
+  /** The music playlist (`Plan.music`) that a trigger started: it goes on, whatever is shown. */
   list?: Id;
   /** Paused by a video with sound, not by the operator: it goes on with what comes next. */
   waits?: true;
@@ -372,7 +372,7 @@ export const LIGHT_STEP_IDS = { next: 'light-step-next', prev: 'light-step-prev'
 export type LiveState = {
   seq: number;
   mode: 'idle' | 'live';
-  resolved?: ResolvedPlaylist;
+  resolved?: ResolvedPlan;
   cues: Cue[];
   live?: number;
   armed?: number;
@@ -481,7 +481,7 @@ const CLIENT_EVENTS = [
   z
     .object({
       k: z.literal('goLive'),
-      resolved: ResolvedPlaylist,
+      resolved: ResolvedPlan,
       keep: z.literal(true).optional(),
       at: at.optional(),
       /** With `keep`: this item of `resolved` goes on the screens now (`LiveState.back`). */
@@ -570,7 +570,7 @@ const CLIENT_EVENTS = [
   z.object({ k: z.literal('message.clear') }).strict(),
   /** design/29 §1.7: the operator's "Use the picture for this slide during this service" (operate role). */
   z.object({ k: z.literal('prerender.use'), presentationId: Id, slideId: Id }).strict(),
-  /** ADR 0015: skip or unskip an off-air playlist item while live. */
+  /** ADR 0015: skip or unskip an off-air plan item while live. */
   z.object({ k: z.literal('item.skip'), itemId: Id, skipped: z.boolean() }).strict(),
   /** ADR 0015: set or clear per-service section order on an off-air presentation item while live. */
   z.object({ k: z.literal('item.arrange'), itemId: Id, sections: z.array(Id).max(500).nullable() }).strict(),
@@ -614,7 +614,7 @@ export const LiveEvent = z.discriminatedUnion('k', [...CLIENT_EVENTS, PrerenderA
 export type LiveEvent = z.infer<typeof LiveEvent>;
 
 /**
- * Commands the operator submits. Identical to events except goLive, which carries only the playlist id (the
+ * Commands the operator submits. Identical to events except goLive, which carries only the plan id (the
  * hub resolves it into a goLive event; a client-sent goLive with `resolved` is rejected by the hub), and
  * `prerender.add`, which only the hub applies (design/29 §1.11): a protocol `live.event` or a POST /live/events
  * carrying it is refused at its parse.
@@ -626,7 +626,7 @@ export type LiveEvent = z.infer<typeof LiveEvent>;
 export const Take = z
   .object({
     items: z
-      .array(z.object({ item: PlaylistItem, after: Id.optional() }).strict())
+      .array(z.object({ item: PlanItem, after: Id.optional() }).strict())
       .max(100)
       .optional(),
     decks: z.array(Id).max(100).optional(),
@@ -638,10 +638,10 @@ export type Take = z.infer<typeof Take>;
 export const GoLiveCommand = z
   .object({
     k: z.literal('goLive'),
-    playlistId: Id,
-    /** The playlist this one takes the place of. While another one is live, going live is refused without its id. */
+    planId: Id,
+    /** The plan this one takes the place of. While another one is live, going live is refused without its id. */
     replaces: Id.optional(),
-    /** The playlist is live, and only this is taken into it: what is on the screens stays until the next GO. */
+    /** The plan is live, and only this is taken into it: what is on the screens stays until the next GO. */
     take: Take.optional(),
   })
   .strict();

@@ -3,7 +3,7 @@
  * resolved before (quarantine included), and its resolvedId names the copy exactly (M2).
  */
 import { createHash } from 'node:crypto';
-import { expandCues, type Media, newId, type ResolvedPlaylist, resolvePlaylist } from '@ordo/domain';
+import { expandCues, type Media, newId, type ResolvedPlan, resolvePlan } from '@ordo/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   bundleInputs,
@@ -42,7 +42,7 @@ function bundle() {
   // A slide that fails the schema keeps its id and is shown empty (quarantine, design/25).
   (b.sections[0]!.slides[1] as unknown as { objects: unknown }).objects = 'not a list';
   return {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 3,
       name: 'Sunday',
@@ -60,9 +60,9 @@ function bundle() {
   };
 }
 
-const parse = (out: PrepareOutput): ResolvedPlaylist => {
+const parse = (out: PrepareOutput): ResolvedPlan => {
   if (!out.ok) throw new Error(out.reason);
-  return JSON.parse(dec.decode(out.buffer)) as ResolvedPlaylist;
+  return JSON.parse(dec.decode(out.buffer)) as ResolvedPlan;
 };
 
 let worker: GoLiveWorker | undefined;
@@ -74,7 +74,7 @@ afterEach(async () => {
 describe('golive-worker (design/29 M8)', () => {
   it('resolves, in its thread, exactly what the live loop resolved, quarantine included', async () => {
     const b = bundle();
-    const onLoop = resolvePlaylist(
+    const onLoop = resolvePlan(
       bundleInputs(b as unknown as Parameters<typeof bundleInputs>[0], { takenAt: 1 }),
       'pl',
       {
@@ -83,19 +83,19 @@ describe('golive-worker (design/29 M8)', () => {
     );
     expect(onLoop.degraded?.some((d) => /slide 2 is invalid/.test(d.reason))).toBe(true);
     worker = new GoLiveWorker();
-    const out = await worker.run({ playlistId: 'pl', bundle: enc.encode(JSON.stringify(b)), takenAt: 1 });
+    const out = await worker.run({ planId: 'pl', bundle: enc.encode(JSON.stringify(b)), takenAt: 1 });
     expect(worker.inline).toBe(false);
     expect(parse(out)).toEqual(JSON.parse(JSON.stringify(onLoop)));
     // A cached copy carries its reason as the first degraded entry, as on the loop.
     const cached = await worker.run({
-      playlistId: 'pl',
+      planId: 'pl',
       bundle: enc.encode(JSON.stringify(b)),
       takenAt: 1,
-      cachedCopy: 'Went live from the copy of this playlist saved 3 days ago',
+      cachedCopy: 'Went live from the copy of this plan saved 3 days ago',
     });
     expect(parse(cached).degraded?.[0]).toEqual({
       cueIndex: -1,
-      reason: 'Went live from the copy of this playlist saved 3 days ago',
+      reason: 'Went live from the copy of this plan saved 3 days ago',
     });
   });
 
@@ -104,15 +104,15 @@ describe('golive-worker (design/29 M8)', () => {
     const missing = { ...b, presentations: {} };
     worker = new GoLiveWorker();
     const out = await worker.run({
-      playlistId: 'pl',
+      planId: 'pl',
       bundle: enc.encode(JSON.stringify(missing)),
       takenAt: 1,
     });
     expect(out).toMatchObject({
       ok: false,
-      reason: expect.stringMatching(/Item 1 of the playlist was deleted from the library/),
+      reason: expect.stringMatching(/Item 1 of the plan was deleted from the library/),
     });
-    const damaged = prepareGoLive({ playlistId: 'pl', bundle: enc.encode('{"playlist":'), takenAt: 1 });
+    const damaged = prepareGoLive({ planId: 'pl', bundle: enc.encode('{"plan":'), takenAt: 1 });
     expect(damaged).toMatchObject({ ok: false, reason: expect.stringMatching(/damaged copy/) });
   });
 
@@ -120,7 +120,7 @@ describe('golive-worker (design/29 M8)', () => {
     const b = bundle();
     worker = new GoLiveWorker();
     const run = (x: unknown) =>
-      worker!.run({ playlistId: 'pl', bundle: enc.encode(JSON.stringify(x)), takenAt: 1 });
+      worker!.run({ planId: 'pl', bundle: enc.encode(JSON.stringify(x)), takenAt: 1 });
     const one = await run(b);
     const two = await run(b);
     if (!one.ok || !two.ok) throw new Error('not prepared');
@@ -142,14 +142,14 @@ describe('golive-worker (design/29 M8)', () => {
     for (let i = 0; i < 400; i++) {
       const p = song(`Song ${i}`);
       big.presentations[p.id] = p;
-      big.playlist.items.push({ id: newId(), kind: 'presentation', presentationId: p.id });
+      big.plan.items.push({ id: newId(), kind: 'presentation', presentationId: p.id });
     }
     const err = await worker
-      .run({ playlistId: 'pl', bundle: enc.encode(JSON.stringify(big)), takenAt: 1 }, 1)
+      .run({ planId: 'pl', bundle: enc.encode(JSON.stringify(big)), takenAt: 1 }, 1)
       .catch((e: Error) => e);
     expect(String(err)).toMatch(/took longer than/);
     const out = await worker.run({
-      playlistId: 'pl',
+      planId: 'pl',
       bundle: enc.encode(JSON.stringify(bundle())),
       takenAt: 1,
     });
@@ -165,12 +165,12 @@ describe('golive-worker (design/29 M8)', () => {
       [head]: { hash: head, bytes: 10, mime: 'application/json', path: `media/bb/${head}.json` },
     };
     const out = prepareGoLive({
-      playlistId: 'pl',
+      planId: 'pl',
       bundle: enc.encode(JSON.stringify({ ...b, files })),
       takenAt: 1,
     });
     if (!out.ok) throw new Error(out.reason);
-    const r = JSON.parse(dec.decode(out.buffer)) as ResolvedPlaylist;
+    const r = JSON.parse(dec.decode(out.buffer)) as ResolvedPlan;
     expect(r.geoms?.map((g) => g.hash)).toContain(head);
     expect(r.prerenders ?? []).toEqual([]);
     expect(r.prerenderKeys ?? []).toEqual([]);
@@ -183,7 +183,7 @@ describe('d/svc 10a: the cue list in the worker (CUES_IN_WORKER_ON)', () => {
   });
 
   it('on: the worker gives the reducer’s cue list as bytes and their SHA-256; off: none', () => {
-    const input = { playlistId: 'pl', bundle: enc.encode(JSON.stringify(bundle())), takenAt: 1 };
+    const input = { planId: 'pl', bundle: enc.encode(JSON.stringify(bundle())), takenAt: 1 };
     const out = prepareGoLive({ ...input, cuesOn: true });
     if (!out.ok) throw new Error(out.reason);
     // The reducer builds state.cues from the copy it parsed (live-state goLive: expandCues(e.resolved)).

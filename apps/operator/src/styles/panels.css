@@ -506,7 +506,7 @@ tr.rev-row-selected td {
   touch-action: pan-y;
 }
 
-/* 10. Shared Song Order Strip (Booth Live, Playlists, Song Script, Decks) */
+/* 10. Shared Song Order Strip (Booth Live, Plans, Song Script, Decks) */
 .order-strip {
   display: flex;
   flex-wrap: wrap;

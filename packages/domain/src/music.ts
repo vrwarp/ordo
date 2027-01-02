@@ -1,19 +1,19 @@
-import type { LoopItem } from './playlistDecks.ts';
-import type { MusicPlaylist, Playlist, ServicePart } from './schemas.ts';
+import type { LoopItem } from './planDecks.ts';
+import type { MusicPlaylist, Plan, ServicePart } from './schemas.ts';
 import { actionsOf, withParts } from './triggers.ts';
 
 /**
- * A stored playlist with the songs of its loops in it (design/41): what a service runs from is a copy, and a music
+ * A stored plan with the songs of its loops in it (design/41): what a service runs from is a copy, and a music
  * playlist changed on Sunday morning changes the next one. A music playlist that is gone leaves its loop without music.
  * `music` has all of them: which ones are started, its triggers say (`musicStarts`).
- * Never throws: the playlist may be as it was stored, not yet validated.
+ * Never throws: the plan may be as it was stored, not yet validated.
  */
-export function withMusic<T>(playlist: T, lists: readonly MusicPlaylist[] | undefined): T {
-  const items = (playlist as { items?: unknown } | null | undefined)?.items;
-  if (!Array.isArray(items)) return playlist;
+export function withMusic<T>(plan: T, lists: readonly MusicPlaylist[] | undefined): T {
+  const items = (plan as { items?: unknown } | null | undefined)?.items;
+  if (!Array.isArray(items)) return plan;
   let any = false;
-  const { music: had, ...plain } = playlist as T & { music?: unknown };
-  const own = lists?.length ? { ...plain, music: lists } : had !== undefined ? plain : playlist;
+  const { music: had, ...plain } = plan as T & { music?: unknown };
+  const own = lists?.length ? { ...plain, music: lists } : had !== undefined ? plain : plan;
   const out = (items as unknown[]).map((it) => {
     const x = it as Partial<LoopItem> | null;
     if (typeof x !== 'object' || x?.kind !== 'loop' || !(x.musicId || x.music)) return it;
@@ -25,15 +25,15 @@ export function withMusic<T>(playlist: T, lists: readonly MusicPlaylist[] | unde
   return (any ? { ...own, items: out } : own) as T;
 }
 
-/** What of the settings a service has a copy of in its playlist: the songs of its music, and what its sections do. */
+/** What of the settings a service has a copy of in its plan: the songs of its music, and what its sections do. */
 export type CarriedSettings = { music?: MusicPlaylist[]; serviceParts?: ServicePart[] };
-/** A stored playlist as a service runs from it. */
-export const withCarried = <T>(playlist: T, settings: CarriedSettings): T =>
-  withParts(withMusic(playlist, settings.music), settings.serviceParts);
+/** A stored plan as a service runs from it. */
+export const withCarried = <T>(plan: T, settings: CarriedSettings): T =>
+  withParts(withMusic(plan, settings.music), settings.serviceParts);
 
-/** The music playlists that the triggers of a playlist start, with where; a header's once its actions are in (`withParts`). */
-export function musicStarts(playlist: Pick<Playlist, 'items'>): { play: string; itemId: string }[] {
-  return playlist.items.flatMap((it) =>
+/** The music playlists that the triggers of a plan start, with where; a header's once its actions are in (`withParts`). */
+export function musicStarts(plan: Pick<Plan, 'items'>): { play: string; itemId: string }[] {
+  return plan.items.flatMap((it) =>
     actionsOf(it).flatMap((a) =>
       a.do === 'music' && a.play !== undefined ? [{ play: a.play, itemId: it.id }] : [],
     ),

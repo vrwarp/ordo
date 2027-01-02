@@ -96,7 +96,7 @@ function Words({ p }: { p: Presentation }) {
   const saving = useEditor((s) => s.saving);
   const notYours = useEditor((s) => s.notYours);
   const slideId = useEditor((s) => s.slideId);
-  const plans = useLibrary((s) => s.data.playlists.filter((x) => showsDeck(x, id)).length);
+  const plans = useLibrary((s) => s.data.plans.filter((x) => showsDeck(x, id)).length);
   const [busy, setBusy] = useState(false);
   const [savedText, flashSaved] = useSavedBanner();
   const [confirmMode, setConfirmMode] = useState<DraftModalMode>();

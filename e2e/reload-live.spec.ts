@@ -87,7 +87,7 @@ test('reloaded during a service with a draft unsaved, the restore prompt waits f
   try {
     const a = await hubApi(port);
     await liveService(a, 1);
-    // a song that is not in the live playlist (its editor is the plain case): its edit stays a draft
+    // a song that is not in the live plan (its editor is the plain case): its edit stays a draft
     const other = await (
       await a.post('import/songselect', { data: { text: 'Draft Song\n\nVerse 1\nA line to keep\n' } })
     ).json();
@@ -111,7 +111,7 @@ test('reloaded during a service with a draft unsaved, the restore prompt waits f
     page.once('dialog', (d) => void d.accept());
     await page.reload();
     await expect(page.getByRole('button', { name: 'End service' })).toBeEnabled({ timeout: 30_000 });
-    const thumbs = page.locator('[data-playlist-item-index="0"] .thumb');
+    const thumbs = page.locator('[data-plan-item-index="0"] .thumb');
     await expect(thumbs.nth(0)).toHaveClass(/live/, { timeout: 15_000 });
     // the library and the live state have both arrived: give a prompt that wanted to open every chance to
     await page.waitForTimeout(3000);

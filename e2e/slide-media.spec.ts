@@ -28,7 +28,7 @@ test.use({ launchOptions: webgpuLaunch() });
  * on WebGPU (SwiftShader, `?renderer=webgpu`) and the audio master, Audience 2 on Canvas 2D and not the
  * audio master.
  *
- * Playlist (cue indices in brackets):
+ * Plan (cue indices in brackets):
  * - "Media deck": [0] a boxed autoplay looping clip (a 6 s hue sweep, red to cyan) turned 8°, rounded corners,
  *   fit cover (the source is cropped to the 2:1 box), under an overlapping title band; [1] a click-start
  *   magenta clip with onEnd 'advance'; [2] a text slide; [3] an autoplay blue clip.
@@ -384,7 +384,7 @@ test.describe('video and sound playing in place in a slide', () => {
       }),
     );
     const pl = await json<{ id: string }>(
-      api.post('playlists', {
+      api.post('plans', {
         data: {
           name: `Slide media ${Date.now()}`,
           items: [deck, loopA, loopB, lateDeck].map((p, i) => {

@@ -1,7 +1,7 @@
 import type { JsonStore } from '@ordo/cache';
 import type { HubConnection } from '@ordo/client';
 import { joinSaved, loadCopy, saveCopy, slimState } from '@ordo/client/savedLive.ts';
-import type { Cue, LiveState, ResolvedPlaylist } from '@ordo/domain';
+import type { Cue, LiveState, ResolvedPlan } from '@ordo/domain';
 import { checkInvariants, initialState, isLiveEventShape, isLiveStateShape } from '@ordo/live-state';
 import type { Authority, Began, PendingCommand, Taken } from '../lib/liveCore.ts';
 import { withTimeout } from '../lib/withTimeout.ts';
@@ -23,7 +23,7 @@ export type CoreSnapshot = {
   at: number;
   /** A service this PC started without the hub (resumed as the authority whatever its age). */
   held?: boolean;
-  /** A held service the hub has an older copy of: its playlist (`LiveCore.staleOnHub`, design/27 §3.4). */
+  /** A held service the hub has an older copy of: its plan (`LiveCore.staleOnHub`, design/27 §3.4). */
   staleOnHub?: string;
   /** Held by choice (`LiveCore.alone`). */
   alone?: boolean;
@@ -70,7 +70,7 @@ export class SavedCore {
   private brokenLogged = false;
   /** The copy of the service saved on this PC (or loaded from it) and the save wanted next (see `slim`). */
   private copySavedId?: string;
-  private copyWanted?: { id: string; resolved: ResolvedPlaylist; cues: Cue[] };
+  private copyWanted?: { id: string; resolved: ResolvedPlan; cues: Cue[] };
   private copyCtl?: AbortController;
   /** The id whose save is under way: a GO that names it again must not restart (abort) it. */
   private copySavingId?: string;

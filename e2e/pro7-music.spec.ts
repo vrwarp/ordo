@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
-import type { LiveState, MusicPlaylist, Playlist } from '../packages/domain/src/index.ts';
+import type { LiveState, MusicPlaylist, Plan } from '../packages/domain/src/index.ts';
 import { type Pro7Doc, pro7Settings, proPlaylist } from '../packages/importers/src/pro7-file.test-util.ts';
 import { json } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
@@ -79,8 +79,7 @@ async function bring(page: Page, name: string, bytes: Uint8Array) {
   return card;
 }
 const music = () => json<MusicPlaylist[]>(api.get('settings/music'));
-const plan = async () =>
-  (await json<Playlist[]>(api.get('playlists'))).find((p) => p.name === 'December 20')!;
+const plan = async () => (await json<Plan[]>(api.get('plans'))).find((p) => p.name === 'December 20')!;
 const live = async () => (await json<{ state: LiveState }>(api.get('live'))).state;
 const event = (e: object) =>
   json(api.post('live/events', { data: { id: `e-${Date.now()}-${Math.random()}`, event: e } }));
@@ -171,7 +170,7 @@ test('the music and the loops of a ProPresenter service', async ({ page }) => {
     musicCarries: true,
     countdownTimer: { kind: 'countdownTo', timeOfDay: '09:30' },
   });
-  await shot(page, '4-the-playlist');
+  await shot(page, '4-the-plan');
 
   // Imported again, they stay, and are not offered a second time.
   const again = await bring(
@@ -188,7 +187,7 @@ test('the music and the loops of a ProPresenter service', async ({ page }) => {
       timeout: 60_000,
     })
     .toBe(true);
-  await event({ k: 'goLive', playlistId: (await plan()).id });
+  await event({ k: 'goLive', planId: (await plan()).id });
   await event({ k: 'go', cueIndex: 0, at: Date.now() });
   const playing = async () => names.get((await live()).audio.content?.mediaId ?? '');
   await expect.poll(playing).toBe('Silent Night');

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { drawnGeomRefs, drawnMediaIds, fromImport, referencePicture, slideContent } from './content.ts';
 import { CONTENT_CASES, contentCase } from './content.test-util.ts';
 import { DEFAULT_GENERAL, DEFAULT_LOOKS } from './defaults.ts';
-import { localDigest, resolvePlaylist } from './goLive.ts';
+import { localDigest, resolvePlan } from './goLive.ts';
 import { referencedMediaIds } from './resolve.ts';
 import { type Media, Presentation, Slide } from './schemas.ts';
 
@@ -74,8 +74,8 @@ const media = (id: string, state: Media['state'] = 'ready'): Media => ({
   isBackground: false,
 });
 
-/** One presentation holding every case, in one playlist item. */
-function playlistOf(slides: Slide[], extra: Partial<Presentation> = {}) {
+/** One presentation holding every case, in one plan item. */
+function planOf(slides: Slide[], extra: Partial<Presentation> = {}) {
   const deck = Presentation.parse({
     id: 'deck',
     rev: 1,
@@ -85,28 +85,28 @@ function playlistOf(slides: Slide[], extra: Partial<Presentation> = {}) {
     arrangements: [{ id: 'arr', name: 'Default', sectionIds: ['s'] }],
     ...extra,
   });
-  const playlist = {
+  const plan = {
     id: 'pl',
     rev: 1,
     name: 'Sunday',
     items: [{ id: 'i', kind: 'presentation' as const, presentationId: 'deck' }],
   };
-  return { deck, playlist };
+  return { deck, plan };
 }
 
 describe('the media a goLive ships follow the rule (design/27 §5, §8)', () => {
   it('referencedMediaIds names exactly the pictures each slide draws', () => {
     for (const c of CONTENT_CASES) {
-      const { deck, playlist } = playlistOf([c.slide]);
-      expect([...referencedMediaIds(playlist, { deck })].sort(), c.name).toEqual([...c.pictures].sort());
+      const { deck, plan } = planOf([c.slide]);
+      expect([...referencedMediaIds(plan, { deck })].sort(), c.name).toEqual([...c.pictures].sort());
     }
   });
 
   const resolve = (slides: Slide[], have: (id: string) => Media | undefined) => {
-    const { deck, playlist } = playlistOf(slides);
-    return resolvePlaylist(
+    const { deck, plan } = planOf(slides);
+    return resolvePlan(
       {
-        playlist,
+        plan,
         presentation: (id) => (id === 'deck' ? deck : undefined),
         media: have,
         fonts: () => [],
@@ -205,7 +205,7 @@ describe('drawnGeomRefs (ShapeGeom.ref, M6 round 2)', () => {
   });
 });
 
-describe('resolvePlaylist: geometry files (M6 round 2)', () => {
+describe('resolvePlan: geometry files (M6 round 2)', () => {
   const ref = 'c'.repeat(64);
   const lost = 'd'.repeat(64);
   const p = Presentation.parse({
@@ -235,7 +235,7 @@ describe('resolvePlaylist: geometry files (M6 round 2)', () => {
   }
   const file = { hash: ref, bytes: 120, mime: 'application/json', path: `media/cc/${ref}.json` };
   const base = {
-    playlist: { id: 'pl', name: 'x', items: [{ id: 'i', kind: 'presentation', presentationId: 'p' }] },
+    plan: { id: 'pl', name: 'x', items: [{ id: 'i', kind: 'presentation', presentationId: 'p' }] },
     presentation: (id: string) => (id === 'p' ? p : undefined),
     media: () => undefined,
     fonts: () => [],
@@ -244,7 +244,7 @@ describe('resolvePlaylist: geometry files (M6 round 2)', () => {
   };
 
   it('lists each file the slides draw in the manifest and for the live process, and notes the missing ones', () => {
-    const r = resolvePlaylist({ ...base, file: (h) => (h === ref ? file : undefined) }, 'pl', {
+    const r = resolvePlan({ ...base, file: (h) => (h === ref ? file : undefined) }, 'pl', {
       digest: localDigest,
     });
     expect(r.files).toEqual([{ hash: ref, bytes: 120, mime: 'application/json' }]);
@@ -257,7 +257,7 @@ describe('resolvePlaylist: geometry files (M6 round 2)', () => {
 
   it('lists each file by name without a file index (the operator PC resolving from its cache, design/29 §1.7)', () => {
     // The operator's offline download and the direct link fetch them by name; nothing is judged missing.
-    const r = resolvePlaylist(base, 'pl', { digest: localDigest });
+    const r = resolvePlan(base, 'pl', { digest: localDigest });
     expect(r.files).toEqual([
       { hash: ref, bytes: 0, mime: 'application/json' },
       { hash: lost, bytes: 0, mime: 'application/json' },

@@ -8,18 +8,13 @@ import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
 import { loadOwnDecks, shareWithBooth } from '../state/ownDecks.ts';
 import {
-  askPlaylistCheck,
-  askPlaylistDrafts,
+  askPlanCheck,
+  askPlanDrafts,
   missingDeck,
-  usePlaylistChecks,
-  usePlaylistDrafts,
-} from '../state/playlistCheck.ts';
-import {
-  flushPlaylist,
-  refusedItems,
-  updatePlaylistDraft,
-  usePlaylistOutbox,
-} from '../state/playlistOutbox.ts';
+  usePlanChecks,
+  usePlanDrafts,
+} from '../state/planCheck.ts';
+import { flushPlan, refusedItems, updatePlanDraft, usePlanOutbox } from '../state/planOutbox.ts';
 import { useSession } from '../state/session.ts';
 import { useUi } from '../state/ui.ts';
 import { type UnsavedItem, useUnsaved } from '../state/unsaved.ts';
@@ -30,11 +25,11 @@ import { waitingLines } from './waitingDrafts.ts';
 import { tellLeftOut } from './whoseService.ts';
 import { goLiveWithout, type LeftOutItem, leftOutItems, leftOutLine } from './leftOut.ts';
 
-/** Collect dirty drafts that directly affect going live with `playlistId`. */
-export function serviceRelevantUnsaved(playlistId: string): UnsavedItem[] {
+/** Collect dirty drafts that directly affect going live with `planId`. */
+export function serviceRelevantUnsaved(planId: string): UnsavedItem[] {
   const items = useUnsaved.getState().items;
   const lib = useLibrary.getState().data;
-  const playlist = lib.playlists.find((p) => p.id === playlistId);
+  const plan = lib.plans.find((p) => p.id === planId);
   const relevant: UnsavedItem[] = [];
   const seen = new Set<string>();
   const add = (it: UnsavedItem | undefined) => {
@@ -44,12 +39,12 @@ export function serviceRelevantUnsaved(playlistId: string): UnsavedItem[] {
     }
   };
 
-  add(items[`playlist:${playlistId}`]);
+  add(items[`plan:${planId}`]);
 
-  if (playlist) {
+  if (plan) {
     const defaultThemeId = defaultTheme(lib.themes, lib.settings.general).id;
     let hasTitleSlide = false;
-    for (const item of playlist.items.flatMap(decksOf)) {
+    for (const item of plan.items.flatMap(decksOf)) {
       const p = lib.presentations.find((x) => x.id === item.presentationId);
       // A deck taken out of Booth is left out of the service, and its title is no longer Booth's to show.
       if (p || !lib.access) add(items[`pres:${item.presentationId}`]);
@@ -84,19 +79,19 @@ const shareAll = async (items: readonly LeftOutItem[]): Promise<boolean> => {
 };
 
 /**
- * The hub refused the last change of the playlist, because of decks that are not shared with Booth (design/34 §4.4), so
+ * The hub refused the last change of the plan, because of decks that are not shared with Booth (design/34 §4.4), so
  * what is saved is not what is on the page. False: cancelled, or still not saved.
  */
-async function settleRefused(playlistId: string): Promise<boolean> {
-  const stored = useLibrary.getState().data.playlists.find((p) => p.id === playlistId);
-  const items = refusedItems(usePlaylistOutbox.getState().entries[playlistId]);
+async function settleRefused(planId: string): Promise<boolean> {
+  const stored = useLibrary.getState().data.plans.find((p) => p.id === planId);
+  const items = refusedItems(usePlanOutbox.getState().entries[planId]);
   if (!stored || !items.length) return true;
   const own = new Set((await soon(loadOwnDecks(), []))?.map((d) => d.id));
   const yours = items.every((l) => own.has(l.deck));
   const one = items.length === 1;
   const choice = await choiceDialog<Answer>({
-    title: 'The playlist is not saved',
-    text: `${one ? 'This item is' : 'These items are'} not shared with Booth, so the playlist could not be saved with ${
+    title: 'The plan is not saved',
+    text: `${one ? 'This item is' : 'These items are'} not shared with Booth, so the plan could not be saved with ${
       one ? 'it' : 'them'
     }:\n${items.map((l) => `• ${leftOutLine(l)}`).join('\n')}`,
     cancelValue: 'cancel',
@@ -111,12 +106,12 @@ async function settleRefused(playlistId: string): Promise<boolean> {
     if (!(await shareAll(items))) return false;
   } else {
     const out = new Set(items.map((l) => l.itemId));
-    updatePlaylistDraft(stored, (p) => ({
+    updatePlanDraft(stored, (p) => ({
       ...p,
       items: p.items.flatMap((it) => mapDecks(it, (d) => (out.has(d.id) ? undefined : d)) ?? []),
     }));
   }
-  return flushPlaylist(playlistId);
+  return flushPlan(planId);
 }
 
 /** The answer if it comes in time, else `instead`. */
@@ -125,20 +120,20 @@ const soon = <T>(answer: Promise<T>, instead: T): Promise<T> =>
 
 /**
  * Items whose deck Booth does not have are left out of the service: say which, by their place, and let it go on (§4.4).
- * Nothing is asked on a hub without accounts, which refuses such a playlist as before. False: cancelled.
+ * Nothing is asked on a hub without accounts, which refuses such a plan as before. False: cancelled.
  */
-async function agreeToLeaveOut(playlistId: string): Promise<boolean> {
+async function agreeToLeaveOut(planId: string): Promise<boolean> {
   const left = () => {
     const lib = useLibrary.getState().data;
-    const playlist = lib.playlists.find((p) => p.id === playlistId);
-    if (!lib.access || !playlist) return [];
-    const entry = usePlaylistChecks.getState()[playlistId];
-    return leftOutItems(playlist, lib.presentations, (deck) => missingDeck(deck, entry)).filter(
+    const plan = lib.plans.find((p) => p.id === planId);
+    if (!lib.access || !plan) return [];
+    const entry = usePlanChecks.getState()[planId];
+    return leftOutItems(plan, lib.presentations, (deck) => missingDeck(deck, entry)).filter(
       (l) => !l.skipped,
     );
   };
   if (!left().length) return true;
-  await soon(askPlaylistCheck(playlistId), undefined);
+  await soon(askPlanCheck(planId), undefined);
   const items = left();
   if (!items.length) return true;
   const mine = items.filter((l) => l.missing.yours);
@@ -160,13 +155,11 @@ async function agreeToLeaveOut(playlistId: string): Promise<boolean> {
  * Someone's changes to a deck are still waiting (design/28 §17.4): the service shows the deck without them, and they
  * cannot go in before it ends. Said, and never in the way. False: cancelled.
  */
-async function agreeToWaiting(playlistId: string, asked: Promise<void>): Promise<boolean> {
+async function agreeToWaiting(planId: string, asked: Promise<void>): Promise<boolean> {
   await asked;
   const lib = useLibrary.getState().data;
-  const playlist = lib.playlists.find((p) => p.id === playlistId);
-  const lines = playlist
-    ? waitingLines(playlist, lib.presentations, usePlaylistDrafts.getState()[playlistId])
-    : [];
+  const plan = lib.plans.find((p) => p.id === planId);
+  const lines = plan ? waitingLines(plan, lib.presentations, usePlanDrafts.getState()[planId]) : [];
   if (!lines.length) return true;
   return confirmDialog(
     'Go live without these changes?',
@@ -269,38 +262,34 @@ async function connection(): Promise<void> {
 }
 
 /**
- * Every Go live button goes through here. Flushes any pending save for `playlistId` and prompts if
- * presentations/themes in `playlistId` or Screens/Looks/Audio settings have unsaved edits (going live uses
+ * Every Go live button goes through here. Flushes any pending save for `planId` and prompts if
+ * presentations/themes in `planId` or Screens/Looks/Audio settings have unsaved edits (going live uses
  * the hub's saved versions). Resolves `true` when service launch
  * proceeded, `false` when cancelled or a save failed. `by`: who runs the service, where the church has rooms (design/39 §4);
  * by default what is usual in this one. `rehearse`: with the band, and the audience sees nothing (prd/16 REH-1).
  */
-export async function startService(
-  playlistId: string,
-  by?: Room['usual'],
-  rehearse = false,
-): Promise<boolean> {
-  // Live shows this playlist from the press on: the one picked there before would still offer its own Go live.
-  const before = useUi.getState().selectedPlaylistId;
-  useUi.setState({ selectedPlaylistId: playlistId });
-  useLive.setState({ goingLive: playlistId });
+export async function startService(planId: string, by?: Room['usual'], rehearse = false): Promise<boolean> {
+  // Live shows this plan from the press on: the one picked there before would still offer its own Go live.
+  const before = useUi.getState().selectedPlanId;
+  useUi.setState({ selectedPlanId: planId });
+  useLive.setState({ goingLive: planId });
   let started = false;
   try {
-    started = await askAndStart(playlistId, by, rehearse);
+    started = await askAndStart(planId, by, rehearse);
   } finally {
     if (!started) {
-      if (useLive.getState().goingLive === playlistId) useLive.setState({ goingLive: undefined });
-      if (useUi.getState().selectedPlaylistId === playlistId) useUi.setState({ selectedPlaylistId: before });
+      if (useLive.getState().goingLive === planId) useLive.setState({ goingLive: undefined });
+      if (useUi.getState().selectedPlanId === planId) useUi.setState({ selectedPlanId: before });
     }
   }
   return started;
 }
 
-async function askAndStart(playlistId: string, by: Room['usual'] | undefined, rehearse: boolean) {
-  rehearseNext(rehearse ? playlistId : undefined);
-  await flushPlaylist(playlistId);
-  if (!(await settleRefused(playlistId))) return false;
-  const relevant = serviceRelevantUnsaved(playlistId);
+async function askAndStart(planId: string, by: Room['usual'] | undefined, rehearse: boolean) {
+  rehearseNext(rehearse ? planId : undefined);
+  await flushPlan(planId);
+  if (!(await settleRefused(planId))) return false;
+  const relevant = serviceRelevantUnsaved(planId);
   if (relevant.length > 0) {
     const choice = await choiceDialog<'save' | 'discard' | 'cancel'>({
       title: 'Unsaved changes',
@@ -327,10 +316,10 @@ async function askAndStart(playlistId: string, by: Room['usual'] | undefined, re
   await connection();
   const asksHub = useLive.getState().hubConnected && !demoWithoutHub();
   // Asked while the question before it is answered: a silent hub holds Go live up once, not twice.
-  const drafts = asksHub ? soon(askPlaylistDrafts(playlistId), undefined) : undefined;
+  const drafts = asksHub ? soon(askPlanDrafts(planId), undefined) : undefined;
   // Without the hub the question is part of the one about going live from this PC (LocalGoLiveDialog).
-  if ((demoWithoutHub() || asksHub) && !(await agreeToLeaveOut(playlistId))) return false;
-  if (drafts && !(await agreeToWaiting(playlistId, drafts))) return false;
+  if ((demoWithoutHub() || asksHub) && !(await agreeToLeaveOut(planId))) return false;
+  if (drafts && !(await agreeToWaiting(planId, drafts))) return false;
 
   if (!(await agreeToShare())) return false;
 
@@ -339,15 +328,15 @@ async function askAndStart(playlistId: string, by: Room['usual'] | undefined, re
   const s = useLive.getState();
   // The GitHub Pages demo without its VM hub: every service runs in the browser, without asking.
   if (demoWithoutHub()) {
-    controller()?.goLiveLocal(playlistId);
+    controller()?.goLiveLocal(planId);
     return true;
   }
   const alone = (by ?? thisRoom()?.usual) === 'computer';
   if (s.hubConnected && !alone) {
-    controller()?.goLive(playlistId);
+    controller()?.goLive(planId);
     return true;
   }
-  useLive.setState({ localGoLive: playlistId, localAlone: alone, goingLive: undefined });
-  controller()?.offlineCheck(playlistId);
+  useLive.setState({ localGoLive: planId, localAlone: alone, goingLive: undefined });
+  controller()?.offlineCheck(planId);
   return true;
 }

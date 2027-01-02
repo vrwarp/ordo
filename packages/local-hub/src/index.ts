@@ -4,11 +4,11 @@ import { answersAway, AWAY_CAPABILITIES } from './away.ts';
 import type { HubCapabilities } from '@ordo/protocol';
 import { ZodError } from 'zod';
 import { answerDecks } from './answerDecks.ts';
-import { answerFolders, answerPlaylistFolders } from './answerFolders.ts';
+import { answerFolders, answerPlanFolders } from './answerFolders.ts';
 import { answerFonts } from './answerFonts.ts';
 import { answerImports } from './answerImports.ts';
 import { answerFiles, answerMedia } from './answerMedia.ts';
-import { answerPlaylists } from './answerPlaylists.ts';
+import { answerPlans } from './answerPlans.ts';
 import { answerOutput, answerSettings } from './answerSettings.ts';
 import { answerThemes } from './answerThemes.ts';
 import {
@@ -107,9 +107,9 @@ export async function handle(req: Request): Promise<Res> {
     const answer =
       (await answerSettings(withLibrary)) ??
       (await answerDecks(withLibrary)) ??
-      (await answerPlaylists(withLibrary)) ??
+      (await answerPlans(withLibrary)) ??
       (await answerThemes(withLibrary)) ??
-      (await answerPlaylistFolders(withLibrary)) ??
+      (await answerPlanFolders(withLibrary)) ??
       (await answerFolders(withLibrary)) ??
       (await answerMedia(withLibrary)) ??
       (await answerFonts(withLibrary)) ??

@@ -281,12 +281,12 @@ test('the screen holds through library and live process crashes, a stall, a corr
       ).ok(),
     ).toBe(true);
     const pl = await (
-      await a.post('playlists', {
+      await a.post('plans', {
         data: { name: 'Chaos', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
       })
     ).json();
     expect(
-      (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: pl.id } } })).ok(),
+      (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', planId: pl.id } } })).ok(),
     ).toBe(true);
     expect(hub.children().library.state).toBe('up');
     await login(page, op);
@@ -334,7 +334,7 @@ test('the screen holds through library and live process crashes, a stall, a corr
     let backMs = 0;
     await libWatch.until(async () => {
       const ok =
-        (await a.get('playlists').catch(() => undefined))?.status() === 200 &&
+        (await a.get('plans').catch(() => undefined))?.status() === 200 &&
         hub.children().library.restarts === 1;
       if (ok && !backMs) backMs = Date.now() - killedAt;
       return ok;
@@ -476,7 +476,7 @@ test('the screen holds through library and live process crashes, a stall, a corr
     console.log(`library failed after ${kills} kills`);
     expect(kills).toBe(6);
     expect((await health())?.library).toBe('failed');
-    const proxiedCall = await a.get('playlists');
+    const proxiedCall = await a.get('plans');
     expect(proxiedCall.status()).toBe(503);
     expect((await proxiedCall.json()).error.code).toBe('library_unavailable');
     await goTo(1);
@@ -514,12 +514,12 @@ test('a stalled library process is restarted by its watchdog while the screen ho
       ).ok(),
     ).toBe(true);
     const pl = await (
-      await a.post('playlists', {
+      await a.post('plans', {
         data: { name: 'Stall', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
       })
     ).json();
     expect(
-      (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: pl.id } } })).ok(),
+      (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', planId: pl.id } } })).ok(),
     ).toBe(true);
     await login(page, `http://op.localhost:${port}`);
     const [out] = await launchOutputs(page, context, 1);
@@ -536,7 +536,7 @@ test('a stalled library process is restarted by its watchdog while the screen ho
     await expect.poll(() => hub.children().library.state, { timeout: 30_000 }).toBe('up');
     // The library's routes answer again, and GO still works.
     await expect
-      .poll(async () => (await a.get('playlists').catch(() => undefined))?.ok() ?? false, { timeout: 30_000 })
+      .poll(async () => (await a.get('plans').catch(() => undefined))?.ok() ?? false, { timeout: 30_000 })
       .toBe(true);
     await go(page);
     await expectCue([out!], 2, 30_000);

@@ -1,10 +1,10 @@
 import { demoWithoutHub, type HubConnection } from '@ordo/client';
 import type { FileStore } from '@ordo/cache';
-import { liveFixesOf, newId, type ResolvedPlaylist } from '@ordo/domain';
+import { liveFixesOf, newId, type ResolvedPlan } from '@ordo/domain';
 import { settleTextEdits } from '@ordo/live-state';
 import type { LibraryData } from '../lib/libraryData.ts';
 import type { EndedHere, LiveCore, Taken } from '../lib/liveCore.ts';
-import { itemTitle } from '../lib/playlistItems.ts';
+import { itemTitle } from '../lib/planItems.ts';
 import type { LibraryStore } from './libraryStore.ts';
 import { ownCacheFiles } from './localResolve.ts';
 import type { Log, Toast } from './parts.ts';
@@ -48,8 +48,8 @@ export type ChangesHereDeps = {
   /** A service runs, here or on the hub. */
   runsLive(): boolean;
   files(): FileStore;
-  /** Throws when the playlist cannot go live from here. */
-  resolveLocal(playlistId: string): ResolvedPlaylist;
+  /** Throws when the plan cannot go live from here. */
+  resolveLocal(planId: string): ResolvedPlan;
   now: () => number;
   log: Log;
   toast: Toast;
@@ -104,10 +104,10 @@ export class ChangesHere {
     return out;
   }
 
-  private readonly titleOf = (kind: 'deck' | 'playlist', id: string): string =>
+  private readonly titleOf = (kind: 'deck' | 'plan', id: string): string =>
     (kind === 'deck'
       ? this.d.lib.data.presentations.find((p) => p.id === id)?.title
-      : this.d.lib.data.playlists.find((p) => p.id === id)?.name) ?? '';
+      : this.d.lib.data.plans.find((p) => p.id === id)?.name) ?? '';
 
   private onWaiting(): void {
     if (this.waiting.failed && !this.saidFailed) {
@@ -134,7 +134,7 @@ export class ChangesHere {
       ...(s.taken ? { taken: s.taken } : {}),
     });
     this.d.toast(
-      `“${s.state.resolved.playlist.name}” was never ended on this computer. It is over now, and what was changed in it is kept.`,
+      `“${s.state.resolved.plan.name}” was never ended on this computer. It is over now, and what was changed in it is kept.`,
       'info',
     );
   }
@@ -156,7 +156,7 @@ export class ChangesHere {
     const { packWeekend, hashesIn } = await import('./weekendFile.ts');
     const want = new Set<string>();
     const sessions: string[] = [];
-    for (const p of sessionsToCome(this.data.playlists, this.d.now())) {
+    for (const p of sessionsToCome(this.data.plans, this.d.now())) {
       try {
         for (const f of ownCacheFiles(this.d.resolveLocal(p.id))) want.add(f.hash);
         sessions.push(p.name);
@@ -205,7 +205,7 @@ export class ChangesHere {
    */
   keptHere(op: LibOp): boolean {
     if (op.k === 'settings') return false;
-    const what = (['presentation', 'playlist', 'media', 'font'] as const).find((w) => listOf(w) === op.key);
+    const what = (['presentation', 'plan', 'media', 'font'] as const).find((w) => listOf(w) === op.key);
     if (!what) return false;
     if (op.k === 'upsert') return !!openSave(this.waiting.list, what, op.entity.id);
     const { id } = op;
@@ -236,16 +236,14 @@ export class ChangesHere {
       list.find((x) => x.id === id && x.rev === rev);
     const service = taken?.service ?? began.id;
     const fixes = liveFixesOf(snap, {
-      playlist: at(data.playlists, snap.playlist.id, snap.playlist.rev),
+      plan: at(data.plans, snap.plan.id, snap.plan.rev),
       deck: (id) => at(data.presentations, id, snap.presentations[id]?.rev ?? -1),
       rehearsal: !!rehearsal,
     });
     const full = fixes && {
       ...fixes,
       ...(service ? { service } : {}),
-      ...(fixes.playlist
-        ? { playlist: { ...fixes.playlist, ...(began.items ? { was: [began.items] } : {}) } }
-        : {}),
+      ...(fixes.plan ? { plan: { ...fixes.plan, ...(began.items ? { was: [began.items] } : {}) } } : {}),
       decks: fixes.decks.map((d) => ({
         ...d,
         texts: d.texts.map((t) => {
@@ -263,7 +261,7 @@ export class ChangesHere {
             at: now,
             state: 'waiting',
             kind: 'record',
-            title: snap.playlist.name,
+            title: snap.plan.name,
             ...room,
             record: { id: service, startedAt: began.at ?? now, endedAt: now, copy: snap },
           },
@@ -280,7 +278,7 @@ export class ChangesHere {
               at: now,
               state: 'waiting',
               kind: 'ended',
-              title: snap.playlist.name,
+              title: snap.plan.name,
               ...room,
               ...taken,
             },

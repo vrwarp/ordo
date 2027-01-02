@@ -1,13 +1,13 @@
 import { fileUrl } from '@ordo/client';
-import { deckIdsOf, type Media, type Playlist, type Presentation } from '@ordo/domain';
+import { deckIdsOf, type Media, type Plan, type Presentation } from '@ordo/domain';
 import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
-import { useLivePlaylistId, useMediaLookup, usePresentationLookup } from '../../hooks.ts';
+import { useLivePlanId, useMediaLookup, usePresentationLookup } from '../../hooks.ts';
 import { formatDate, t } from '../../i18n/index.ts';
 import { toCheck, venueToday } from '../../lib/planWords.ts';
-import { type FolderNode, folderPath, playlistTree } from '../../lib/playlistFolders.ts';
-import { serviceItemCount } from '../../lib/playlistItems.ts';
-import { extractPlaylistTiles, type PreviewTile, tilesOverRunning } from '../../lib/playlistTiles.ts';
-import { isPastServiceDate, sortPlaylistsUpcoming } from '../../lib/playlists.ts';
+import { type FolderNode, folderPath, planTree } from '../../lib/planFolders.ts';
+import { serviceItemCount } from '../../lib/planItems.ts';
+import { extractPlanTiles, type PreviewTile, tilesOverRunning } from '../../lib/planTiles.ts';
+import { isPastServiceDate, sortPlansUpcoming } from '../../lib/plans.ts';
 import { stillHash, tileHash, useThumb } from '../../services/thumbs.ts';
 import { KEPT_KEY } from '../../state/copies.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -21,7 +21,7 @@ const NewPlanSheet = lazy(() =>
 );
 
 /** "Sun 22 Nov · 10:00 · 6 items" (just the count for a plan without a date). */
-function planMeta(p: Playlist): string {
+function planMeta(p: Plan): string {
   // SO-1: headers are dividers, not items.
   const items = t('plans.items', { n: serviceItemCount(p.items) });
   if (!p.serviceDate) return items;
@@ -80,7 +80,7 @@ function PlanRow({
   mediaMap,
 }: {
   find: Find | undefined;
-  p: Playlist;
+  p: Plan;
   live: boolean;
   checked: boolean;
   past: boolean;
@@ -97,7 +97,7 @@ function PlanRow({
     [find, checked, p, presentation, media, fonts],
   );
   const tiles = useMemo(
-    () => tilesOverRunning(extractPlaylistTiles(p, presMap, mediaMap), p, presMap, mediaMap),
+    () => tilesOverRunning(extractPlanTiles(p, presMap, mediaMap), p, presMap, mediaMap),
     [p, presMap, mediaMap],
   );
 
@@ -105,7 +105,7 @@ function PlanRow({
     <li>
       <a
         className={`compact-row compact-plan-card${live ? ' is-live' : ''}`}
-        href={`#/playlists/${encodeURIComponent(p.id)}`}
+        href={`#/plans/${encodeURIComponent(p.id)}`}
       >
         <span className="compact-plan-header">
           <span className="compact-row-text">
@@ -154,9 +154,9 @@ function PlanRow({
   );
 }
 
-/** The plans in the venue PC's order (PlaylistsView): the next service first, those that are over folded away below. */
-function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string | undefined }) {
-  const folders = useLibrary((s) => s.data.playlistFolders);
+/** The plans in the venue PC's order (PlansView): the next service first, those that are over folded away below. */
+function PlanList({ plans, liveId }: { plans: Plan[]; liveId: string | undefined }) {
+  const folders = useLibrary((s) => s.data.planFolders);
   const presentations = useLibrary((s) => s.data.presentations);
   const mediaList = useLibrary((s) => s.data.media);
   const zone = useLibrary((s) => s.data.settings.general.timeZone);
@@ -181,7 +181,7 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
     const t = setTimeout(() => void import('../../services/keepOffline.ts').then((m) => m.keepNext()), 3000);
     return () => clearTimeout(t);
   }, [connected]);
-  const sorted = useMemo(() => sortPlaylistsUpcoming(playlists, today), [playlists, today]);
+  const sorted = useMemo(() => sortPlansUpcoming(plans, today), [plans, today]);
   const query = q.trim().toLowerCase();
   const filtered = useMemo(() => {
     if (!query) return sorted;
@@ -216,10 +216,10 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
         <Suspense>{creating && <NewPlanSheet onClose={() => setCreating(false)} />}</Suspense>
       </div>
     );
-  const over = (p: Playlist) => p.id !== liveId && isPastServiceDate(p.serviceDate, today);
+  const over = (p: Plan) => p.id !== liveId && isPastServiceDate(p.serviceDate, today);
   const now = filtered.filter((p) => !over(p));
   const past = filtered.filter(over);
-  const rows = (list: Playlist[], inFolder = false) => (
+  const rows = (list: Plan[], inFolder = false) => (
     <ul className="compact-list compact-plan-list">
       {list.map((p) => (
         <PlanRow
@@ -243,10 +243,8 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
           {n.folder.name} ({n.count})
         </summary>
         {n.folders.length > 0 && <ul className="compact-list">{n.folders.map(folder)}</ul>}
-        {n.playlists.length > 0 && rows(n.playlists, true)}
-        {!n.folders.length && !n.playlists.length && (
-          <p className="compact-empty">{t('plans.emptyFolder')}</p>
-        )}
+        {n.plans.length > 0 && rows(n.plans, true)}
+        {!n.folders.length && !n.plans.length && <p className="compact-empty">{t('plans.emptyFolder')}</p>}
       </details>
     </li>
   );
@@ -279,7 +277,7 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
       {!query && folders.length > 0 && (
         <details className="compact-past" data-plan-folders>
           <summary>{t('plans.folders')}</summary>
-          <ul className="compact-list">{playlistTree(playlists, folders, today).folders.map(folder)}</ul>
+          <ul className="compact-list">{planTree(plans, folders, today).folders.map(folder)}</ul>
         </details>
       )}
       <Suspense>{creating && <NewPlanSheet onClose={() => setCreating(false)} />}</Suspense>
@@ -293,9 +291,9 @@ function PlanList({ playlists, liveId }: { playlists: Playlist[]; liveId: string
  * (views/plans/), where it is changed too.
  */
 export function PlansP0({ id }: { id?: string }) {
-  const playlists = useLibrary((s) => s.data.playlists);
+  const plans = useLibrary((s) => s.data.plans);
   const loaded = useLibrary((s) => s.loaded);
-  const liveId = useLivePlaylistId();
+  const liveId = useLivePlanId();
   if (!loaded)
     return (
       <div className="compact-body">
@@ -304,8 +302,8 @@ export function PlansP0({ id }: { id?: string }) {
         </p>
       </div>
     );
-  if (!id) return <PlanList playlists={playlists} liveId={liveId} />;
-  const plan = playlists.find((p) => p.id === id);
+  if (!id) return <PlanList plans={plans} liveId={liveId} />;
+  const plan = plans.find((p) => p.id === id);
   if (!plan)
     return (
       <div className="compact-body">

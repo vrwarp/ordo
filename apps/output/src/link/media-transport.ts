@@ -85,7 +85,7 @@ export class MediaTransport {
   /** Ended reports (replayed by the host) that arrived before the live plan was known. */
   private pendingEnded: { key: string; at: number }[] = [];
   private wasBlack = false;
-  /** The music (a loop's or the playlist's, no slide's own sound) that played at the last sync, by its key. */
+  /** The music (a loop's or the plan's, no slide's own sound) that played at the last sync, by its key. */
   private musicOn = '';
   /** The music that a video made wait and that fades or has faded: no transport until it goes on. */
   private musicFaded = '';

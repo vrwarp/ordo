@@ -10,7 +10,7 @@ import {
   type Laptop,
   onHub,
   pause,
-  playlist,
+  plan,
   rewrite,
   songs,
   Venue,
@@ -94,16 +94,16 @@ async function weekend(info: TestInfo, k: number, online: boolean): Promise<void
     });
     const id = {} as Record<Session, string>;
     for (const [key, [name, serviceDate, list]] of Object.entries(LIST)) {
-      const made = await playlist(
+      const made = await plan(
         a,
         name,
         list.map((t) => deck[t]!),
       );
-      const p = await json<object>(a.get(`playlists/${made}`));
-      await json(a.put(`playlists/${made}`, { data: { ...p, serviceDate } }));
+      const p = await json<object>(a.get(`plans/${made}`));
+      await json(a.put(`plans/${made}`, { data: { ...p, serviceDate } }));
       id[key as Session] = made;
     }
-    const sunday = await playlist(a, 'English Sunday', [deck[GRACE_IN]!]);
+    const sunday = await plan(a, 'English Sunday', [deck[GRACE_IN]!]);
     await json(a.post('rooms', { data: { name: 'English', first: 'Youth' } }));
     await roomsUp(hub, ['english']);
     const english = await apiIn(hub, 'english');
@@ -126,7 +126,7 @@ async function weekend(info: TestInfo, k: number, online: boolean): Promise<void
 
     await test.step('Friday 6:30: switched on, and the welcome', async () => {
       out = await onAgain(l);
-      await l.openPlaylist(id.friday);
+      await l.openPlan(id.friday);
       await l.goLive(from);
       await next(l, out, 0);
       await next(l, out, 1);
@@ -137,17 +137,17 @@ async function weekend(info: TestInfo, k: number, online: boolean): Promise<void
       const says = await l.importDeck(talk());
       // On the hub the old film is made playable; here it is named by its slide.
       if (!online) expect(says).toContain('slide 3: the video could not be imported');
-      await l.addToPlaylist(id.s1, TALK.title);
+      await l.addToPlan(id.s1, TALK.title);
     });
 
     await test.step('Saturday 9:30: rehearse, then run', async () => {
-      await l.openPlaylist(id.s1);
+      await l.openPlan(id.s1);
       await l.goLive(from);
       await l.slideMenu(2, /^Skip slide/);
       await expect(l.slide(2)).toHaveClass(/hidden-slide/);
       await l.fixWords(1, 'Lord God of might');
       await l.endService();
-      await l.openPlaylist(id.s1);
+      await l.openPlan(id.s1);
       await l.goLive(from);
       expect(await l.wordsOf(1)).toBe('Lord God of might');
       await expect(l.slide(2)).toHaveClass(/hidden-slide/);
@@ -175,7 +175,7 @@ async function weekend(info: TestInfo, k: number, online: boolean): Promise<void
     });
 
     await test.step('Saturday 7:40 PM: the power goes in a song', async () => {
-      await l.openPlaylist(id.s2);
+      await l.openPlan(id.s2);
       await l.goLive(from);
       await next(l, out, 0);
       await next(l, out, 1);
@@ -189,7 +189,7 @@ async function weekend(info: TestInfo, k: number, online: boolean): Promise<void
     });
 
     await test.step('Sunday 10:25: the internet goes in the middle of Session 3', async () => {
-      await l.openPlaylist(id.s3);
+      await l.openPlan(id.s3);
       await l.goLive(from);
       await l.fixWords(1, 'That saved a soul like me');
       await next(l, out, 0);
@@ -206,7 +206,7 @@ async function weekend(info: TestInfo, k: number, online: boolean): Promise<void
     });
 
     await test.step('Sunday 10:30, church: English runs its service, and somebody works on a song', async () => {
-      await atChurch(english, { k: 'goLive', playlistId: sunday });
+      await atChurch(english, { k: 'goLive', planId: sunday });
       await atChurch(english, { k: 'next', at: Date.now() });
       await rewrite(a, deck[GRACE_IN]!, 0, 'Amazing grace! How sweet the sound');
       expect(await onHub(english)).toMatchObject({ mode: 'live', live: 0 });
@@ -225,7 +225,7 @@ async function weekend(info: TestInfo, k: number, online: boolean): Promise<void
     await test.step('Sunday 7:00 PM: Session 4, and five short connections', async () => {
       out = await onAgain(l);
       expect(await cueOn(out)).toBeNull();
-      await l.openPlaylist(id.s4);
+      await l.openPlan(id.s4);
       await l.goLive('here');
       await next(l, out, 0);
       await watchScreen(out);
@@ -239,7 +239,7 @@ async function weekend(info: TestInfo, k: number, online: boolean): Promise<void
     });
 
     await test.step('Monday 10:40: it returns in the middle of Session 5, and the sign-in has ended', async () => {
-      await l.openPlaylist(id.s5);
+      await l.openPlan(id.s5);
       await l.goLive('here');
       await next(l, out, 0);
       await watchScreen(out);
@@ -299,7 +299,7 @@ async function everything(a: APIRequestContext) {
     (await json<Named[]>(a.get(what))).map((x) => `${x.title ?? x.name} ${x.id} ${x.rev}`).sort();
   return {
     decks: await of('presentations'),
-    playlists: await of('playlists'),
+    plans: await of('plans'),
     media: await of('media'),
     services: JSON.stringify(await json(a.get('services'))).length,
   };
@@ -323,13 +323,13 @@ async function compare(
   expect(await words(a, deck[FOUNT_IN]!)).toEqual(FOUNT);
   expect(await words(a, deck[WELL_IN]!)).toEqual(WELL);
 
-  const playlists = await json<Named[]>(a.get('playlists'));
-  expect(playlists.map((p) => p.name).sort()).toEqual(
+  const plans = await json<Named[]>(a.get('plans'));
+  expect(plans.map((p) => p.name).sort()).toEqual(
     [...Object.values(LIST).map(([name]) => name), 'English Sunday'].sort(),
   );
   const titles = async (list: string) => {
     const p = await json<{ items: { presentationId: string; hiddenSlides?: string[] }[] }>(
-      a.get(`playlists/${list}`),
+      a.get(`plans/${list}`),
     );
     return p.items.map((i) => decks.find((d) => d.id === i.presentationId)?.title);
   };

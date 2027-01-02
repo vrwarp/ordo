@@ -97,7 +97,7 @@ export class Notices {
       case 'conflict':
         this.d.post({
           t: 'ui',
-          e: { k: 'conflict', open: true, hubPlaylist: n.hubPlaylist, localPlaylist: n.localPlaylist },
+          e: { k: 'conflict', open: true, hubPlan: n.hubPlan, localPlan: n.localPlan },
         });
         return;
       case 'ended-used':
@@ -107,20 +107,20 @@ export class Notices {
           e: {
             k: 'endedUsed',
             open: true,
-            playlist: this.d.waiting().find((w) => w.kind === 'ended' && w.service === n.service)?.title,
+            plan: this.d.waiting().find((w) => w.kind === 'ended' && w.service === n.service)?.title,
           },
         });
         return;
       case 'local-live':
         if (n.alone) {
-          this.d.log('info', `went live on this computer only: ${n.playlist}`);
+          this.d.log('info', `went live on this computer only: ${n.plan}`);
           void this.d.persist();
           return;
         }
-        this.d.log('warn', `went live from this computer without the hub: ${n.playlist}`);
+        this.d.log('warn', `went live from this computer without the hub: ${n.plan}`);
         if (!demoWithoutHub())
           this.d.toast(
-            `Running from this computer: ${n.playlist}. The screens follow this computer until End service.`,
+            `Running from this computer: ${n.plan}. The screens follow this computer until End service.`,
             'warn',
             10_000,
           );

@@ -3,9 +3,9 @@ import { expandCues } from './cues.ts';
 import { musicStarts } from './music.ts';
 import { actionsOf } from './triggers.ts';
 import { newId } from './ids.ts';
-import { type ManifestFile, PRERENDERS_MAX, type PrerenderSize, type ResolvedPlaylist } from './live.ts';
+import { type ManifestFile, PRERENDERS_MAX, type PrerenderSize, type ResolvedPlan } from './live.ts';
 import { withSongTitleSlide } from './lyrics.ts';
-import { decksOf } from './playlistDecks.ts';
+import { decksOf } from './planDecks.ts';
 import { drawnShapeFileRefs } from './m9-readers.ts';
 import { type MissingKind, missingKinds, missingLabel } from './missing.ts';
 import { PRERENDER_ANCHORED, PRERENDER_ON, resolveDraw, SCREEN_PICTURE_MAX } from './prerender.ts';
@@ -24,8 +24,8 @@ import {
   type Look,
   type Media,
   type MidiPreset,
-  Playlist,
-  PlaylistItem,
+  Plan,
+  PlanItem,
   Presentation,
   Section,
   Slide,
@@ -34,8 +34,8 @@ import {
 import { resolvedBytes, resolvedSizeRefusal, resolvedSizeWarning } from './size.ts';
 
 /**
- * Turning a playlist into the frozen copy a goLive carries (design/25 "quarantine"). Shared by the hub
- * (the normal authority) and the operator PC, which resolves a playlist itself when it goes live without
+ * Turning a plan into the frozen copy a goLive carries (design/25 "quarantine"). Shared by the hub
+ * (the normal authority) and the operator PC, which resolves a plan itself when it goes live without
  * the hub (design/17 "Going live without the hub"). Pure: no I/O, no clock; the manifest digest is given.
  */
 
@@ -43,8 +43,8 @@ export class GoLiveRejection extends Error {}
 
 /** What a goLive needs from the library (read lazily; may be unvalidated). */
 export type GoLiveInputs = {
-  /** The stored playlist, not yet validated. */
-  playlist: unknown;
+  /** The stored plan, not yet validated. */
+  plan: unknown;
   /** A stored presentation, not yet validated; undefined when it does not exist. */
   presentation(id: string): unknown;
   media(id: string): Media | undefined;
@@ -82,8 +82,8 @@ export type GoLiveInputs = {
    */
   cachedCopy?: string;
   /**
-   * Rows of the playlist whose deck this service goes without, on a hub with accounts (design/34 §4.4): not shared with
-   * Booth, or gone from the library. The hub took them out of `playlist` already; each is a `degraded` line that names the
+   * Rows of the plan whose deck this service goes without, on a hub with accounts (design/34 §4.4): not shared with
+   * Booth, or gone from the library. The hub took them out of `plan` already; each is a `degraded` line that names the
    * row and never the deck. `not_here`: the operator PC went live by itself, and cannot tell which of the two it is.
    */
   leftOut?: readonly { itemId: string; why: keyof typeof LEFT_OUT_REASON }[];
@@ -96,7 +96,7 @@ export const LEFT_OUT_REASON = {
   not_here: 'Not shared with Booth or deleted; left out of this service.',
 } as const;
 
-export type Degraded = NonNullable<ResolvedPlaylist['degraded']>[number];
+export type Degraded = NonNullable<ResolvedPlan['degraded']>[number];
 
 /** A picture the hub keeps of a pre-rendered slide (design/29 §1.3 `prerenders`), as goLive reads it. */
 export type PrerenderRow = {
@@ -108,10 +108,10 @@ export type PrerenderRow = {
   standby?: boolean;
 };
 
-/** A playlist entry whose content failed validation and was replaced (before cue indices are known). */
+/** A plan entry whose content failed validation and was replaced (before cue indices are known). */
 export type GoLiveProblem = { presentationId?: string; slideId?: string; itemId?: string; reason: string };
 
-/** At most this many degraded entries are carried in a resolved playlist. */
+/** At most this many degraded entries are carried in a resolved plan. */
 export const DEGRADED_MAX = 200;
 
 const isObj = (x: unknown): x is Record<string, unknown> =>
@@ -206,21 +206,21 @@ export function quarantinePresentation(
   };
 }
 
-/** Validate a stored playlist: invalid items are dropped (and reported); throws GoLiveRejection when hopeless. */
-export function validatePlaylist(raw: unknown): { playlist: Playlist; problems: GoLiveProblem[] } {
-  return validatePlaylistWith({ Playlist, PlaylistItem }, raw);
+/** Validate a stored plan: invalid items are dropped (and reported); throws GoLiveRejection when hopeless. */
+export function validatePlan(raw: unknown): { plan: Plan; problems: GoLiveProblem[] } {
+  return validatePlanWith({ Plan, PlanItem }, raw);
 }
 
-/** The schemas `validatePlaylistWith` parses by (the current ones, or a previous release's in compat tests). */
-export type PlaylistSchemas<P> = {
-  Playlist: {
+/** The schemas `validatePlanWith` parses by (the current ones, or a previous release's in compat tests). */
+export type PlanSchemas<P> = {
+  Plan: {
     safeParse(
       v: unknown,
     ):
       | { success: true; data: P }
       | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
   };
-  PlaylistItem: {
+  PlanItem: {
     safeParse(
       v: unknown,
     ):
@@ -230,32 +230,32 @@ export type PlaylistSchemas<P> = {
 };
 
 /**
- * `validatePlaylist` over given schemas (0.16.0 F4: compat tests run 0.15.0's algorithm with 0.15.0's schema):
- * the whole playlist, else item by item, skipping each invalid item with one problem line.
+ * `validatePlan` over given schemas (0.16.0 F4: compat tests run 0.15.0's algorithm with 0.15.0's schema):
+ * the whole plan, else item by item, skipping each invalid item with one problem line.
  */
-export function validatePlaylistWith<P>(
-  schemas: PlaylistSchemas<P>,
+export function validatePlanWith<P>(
+  schemas: PlanSchemas<P>,
   raw: unknown,
-): { playlist: P; problems: GoLiveProblem[] } {
-  const first = schemas.Playlist.safeParse(raw);
-  if (first.success) return { playlist: first.data, problems: [] };
+): { plan: P; problems: GoLiveProblem[] } {
+  const first = schemas.Plan.safeParse(raw);
+  if (first.success) return { plan: first.data, problems: [] };
   const obj = isObj(raw) ? raw : {};
   const problems: GoLiveProblem[] = [];
   const items = (Array.isArray(obj.items) ? obj.items : []).flatMap((it, i) => {
-    const r = schemas.PlaylistItem.safeParse(it);
+    const r = schemas.PlanItem.safeParse(it);
     if (r.success) return [r.data];
-    // A row from before design/47: left out without a word, as `Playlist` does.
+    // A row from before design/47: left out without a word, as `Plan` does.
     if (isObj(it) && it.kind === 'action') return [];
-    problems.push({ reason: `playlist item ${i + 1} is invalid (${issue(r.error)}); skipped` });
+    problems.push({ reason: `plan item ${i + 1} is invalid (${issue(r.error)}); skipped` });
     return [];
   });
-  const second = schemas.Playlist.safeParse({ ...obj, items });
-  if (second.success) return { playlist: second.data, problems };
-  throw new GoLiveRejection(`Cannot go live: the playlist is damaged (${issue(second.error)})`);
+  const second = schemas.Plan.safeParse({ ...obj, items });
+  if (second.success) return { plan: second.data, problems };
+  throw new GoLiveRejection(`Cannot go live: the plan is damaged (${issue(second.error)})`);
 }
 
 /** Map problems to the cue indices they affect (every repeat of a slide); -1 when no cue shows them. */
-export function degradedEntries(resolved: ResolvedPlaylist, problems: GoLiveProblem[]): Degraded[] {
+export function degradedEntries(resolved: ResolvedPlan, problems: GoLiveProblem[]): Degraded[] {
   let cues: ReturnType<typeof expandCues> = [];
   try {
     cues = expandCues(resolved);
@@ -322,11 +322,11 @@ export type ResolveOptions = {
  * only a picture row wider than the screen decodes names. A screen never decodes a picture wider than `maxWidth` (1920:
  * a 3840 window upscales the 1920 copy once, when the render worker receives it, O28), so a 3840 row's file would only
  * cost the link a download and a cache slot. A file that a row at most `maxWidth` wide, a medium or a font also names
- * stays. The resolved playlist is not changed: `files`, `geoms` and the manifest id are the hub's, for every reader.
+ * stays. The resolved plan is not changed: `files`, `geoms` and the manifest id are the hub's, for every reader.
  * The output's link passes its own constant (`PICTURE_MAX_WIDTH`).
  */
 export function screenFiles(
-  resolved: Pick<ResolvedPlaylist, 'files' | 'prerenders' | 'media' | 'fonts'>,
+  resolved: Pick<ResolvedPlan, 'files' | 'prerenders' | 'media' | 'fonts'>,
   maxWidth: number,
 ): ManifestFile[] {
   const wide = new Set<string>();
@@ -339,36 +339,34 @@ export function screenFiles(
   return resolved.files.filter((f) => !out.has(f.hash));
 }
 
-/** What a missing required file belongs to, in the playlist's words: its media, as a rule, has no name left. */
-function userOf(id: string, playlist: Playlist, presentations: Record<string, Presentation>): string {
-  const i = playlist.items.findIndex((it) =>
-    referencedMediaIds({ ...playlist, items: [it] }, presentations).has(id),
-  );
-  const item = playlist.items[i];
+/** What a missing required file belongs to, in the plan's words: its media, as a rule, has no name left. */
+function userOf(id: string, plan: Plan, presentations: Record<string, Presentation>): string {
+  const i = plan.items.findIndex((it) => referencedMediaIds({ ...plan, items: [it] }, presentations).has(id));
+  const item = plan.items[i];
   const deck = decksOf(item).find((d) =>
     referencedMediaIds(
-      { ...playlist, items: [{ id: d.id, kind: 'presentation', presentationId: d.presentationId }] },
+      { ...plan, items: [{ id: d.id, kind: 'presentation', presentationId: d.presentationId }] },
       presentations,
     ).has(id),
   );
   if (deck || item?.kind === 'presentation')
     return `a file "${presentations[deck?.presentationId ?? decksOf(item)[0]!.presentationId]?.title}" uses`;
-  return item ? `the file of item ${i + 1}` : 'a file of the playlist';
+  return item ? `the file of item ${i + 1}` : 'a file of the plan';
 }
 
 /**
- * Resolve a playlist into the frozen copy a goLive carries. Every presentation is validated against the
+ * Resolve a plan into the frozen copy a goLive carries. Every presentation is validated against the
  * schema; what fails is quarantined and listed in `degraded`, and the service still goes live. Missing
  * presentations and media that is not ready still refuse the goLive, except the clips and sounds slides play
  * in place and the PowerPoint pictures slides are set to show: those are left out with a `degraded` note
  * and the slide shows its poster (or, without its picture, the objects added in ordo). Throws
  * GoLiveRejection.
  */
-export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: string, opts: ResolveOptions) {
-  if (!inputs) throw new GoLiveRejection('This playlist no longer exists. Reload the page.');
-  const { playlist: read, problems } = validatePlaylist(inputs.playlist);
+export function resolvePlan(inputs: GoLiveInputs | undefined, planId: string, opts: ResolveOptions) {
+  if (!inputs) throw new GoLiveRejection('This plan no longer exists. Reload the page.');
+  const { plan: read, problems } = validatePlan(inputs.plan);
   // A loop goes on without a video or picture that is not ready (design/37 §4).
-  const playlist: Playlist = {
+  const plan: Plan = {
     ...read,
     items: read.items.map((it) => {
       if (it.kind !== 'loop') return it;
@@ -390,11 +388,11 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
   };
   if (inputs.cachedCopy) {
     problems.unshift({ reason: inputs.cachedCopy.slice(0, 500) });
-    opts.warn?.('goLive from a cached copy of the playlist', { playlistId, takenAt: inputs.takenAt });
+    opts.warn?.('goLive from a cached copy of the plan', { planId, takenAt: inputs.takenAt });
   }
   for (const x of inputs.leftOut ?? []) problems.push({ itemId: x.itemId, reason: LEFT_OUT_REASON[x.why] });
   const presentations: Record<string, Presentation> = {};
-  for (const [i, item] of playlist.items.entries()) {
+  for (const [i, item] of plan.items.entries()) {
     for (const { presentationId } of decksOf(item)) {
       if (presentations[presentationId]) continue;
       const raw = inputs.presentation(presentationId);
@@ -402,7 +400,7 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
         throw new GoLiveRejection(
           item.kind === 'loop'
             ? `A deck in the loop at item ${i + 1} was deleted from the library`
-            : `Item ${i + 1} of the playlist was deleted from the library`,
+            : `Item ${i + 1} of the plan was deleted from the library`,
         );
       const q = quarantinePresentation(raw, presentationId);
       presentations[presentationId] = shownDeck(
@@ -419,10 +417,10 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
   const optional = new Set<string>(
     [...looks.map((l) => l.holdingMediaId ?? ''), logoId ?? ''].filter(Boolean),
   );
-  const slideOnly = slideOnlyMedia(playlist, presentations);
+  const slideOnly = slideOnlyMedia(plan, presentations);
   const media: Record<string, Media> = {};
   const missing: string[] = [];
-  for (const id of referencedMediaIds(playlist, presentations, looks, logoId)) {
+  for (const id of referencedMediaIds(plan, presentations, looks, logoId)) {
     const m = inputs.media(id);
     const plays = slideOnly.get(id);
     if (m?.state !== 'ready') {
@@ -430,7 +428,7 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
       // nor does a reference picture, optional like a look's holding slide (design/27 §5).
       if (plays) for (const play of plays) problems.push(unplayable(play, id, m, presentations));
       else if (optional.has(id)) continue;
-      else if (!m) missing.push(`${userOf(id, playlist, presentations)} is missing`);
+      else if (!m) missing.push(`${userOf(id, plan, presentations)} is missing`);
       else
         missing.push(`"${m.name}" ${m.state === 'failed' ? 'could not be prepared' : 'is still processing'}`);
       continue;
@@ -439,7 +437,7 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
   }
   if (missing.length) throw new GoLiveRejection(`Cannot go live: ${missing.slice(0, 5).join('; ')}`);
   // Songs that are not ready are not in the order (design/41).
-  playlist.items = playlist.items.map((it) => {
+  plan.items = plan.items.map((it) => {
     if (it.kind !== 'loop' || !it.musicId) return it;
     if (!it.music) {
       const of = it.title ? ` of "${it.title}"` : '';
@@ -449,15 +447,15 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
     const songs = it.music.songs.filter((s) => media[s.mediaId]?.kind === 'audio');
     return songs.length === it.music.songs.length ? it : { ...it, music: { ...it.music, songs } };
   });
-  const starts = musicStarts(playlist);
-  const lists = playlist.music ?? [];
+  const starts = musicStarts(plan);
+  const lists = plan.music ?? [];
   for (const { play, ...at } of starts)
     if (!lists.some((l) => l.id === play))
       problems.push({
         ...at,
         reason: `The music playlist that is started here was deleted; ${MUSIC_SHOWN}`,
       });
-  for (const it of playlist.items)
+  for (const it of plan.items)
     for (const a of actionsOf(it)) {
       const what =
         a.do === 'lights' && !(inputs.midiPresets ?? []).some((p) => p.id === a.presetId)
@@ -470,8 +468,8 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
   const started = lists
     .filter((l) => starts.some((x) => x.play === l.id))
     .map((l) => ({ ...l, songs: l.songs.filter((s) => media[s.mediaId]?.kind === 'audio') }));
-  delete playlist.music;
-  if (started.length) playlist.music = started;
+  delete plan.music;
+  if (started.length) plan.music = started;
   // What pre-rendered slides' files draw (design/29 §1.7): their media optional, like a reference picture.
   problems.push(...usedMedia(presentations, inputs, media));
   // Family names match case-insensitively, as in CSS and the drawers' font resolver.
@@ -489,7 +487,7 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
     );
   const files = manifestFiles(Object.values(media), fonts);
   const geoms = geomFiles(
-    { playlist, presentations, media },
+    { plan, presentations, media },
     inputs,
     opts.prerenderOn ?? PRERENDER_ON,
     opts.pictures !== false,
@@ -500,7 +498,7 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
     files.push({ hash: f.hash, bytes: f.bytes, mime: f.mime } satisfies ManifestFile);
   files.push(...geoms.unindexed);
   problems.push(...geoms.problems);
-  const parts = [`${playlist.id}:${playlist.rev}`];
+  const parts = [`${plan.id}:${plan.rev}`];
   for (const p of Object.values(presentations)) parts.push(`${p.id}:${p.rev}`);
   if (Object.values(presentations).some((p) => p.kind === 'song' && p.meta.titleSlide)) {
     if (inputs.general.ccliLicense) parts.push(`ccli:${inputs.general.ccliLicense}`);
@@ -509,13 +507,13 @@ export function resolvePlaylist(inputs: GoLiveInputs | undefined, playlistId: st
   }
   for (const f of files) parts.push(f.hash);
   parts.push(JSON.stringify(looks));
-  const music = playlist.items.flatMap((it) => (it.kind === 'loop' && it.music ? [it.music] : []));
+  const music = plan.items.flatMap((it) => (it.kind === 'loop' && it.music ? [it.music] : []));
   music.push(...started);
   if (music.length) parts.push(JSON.stringify(music));
   const midiPresets = inputs.midiPresets?.length ? inputs.midiPresets : undefined;
   if (midiPresets) parts.push(JSON.stringify(midiPresets));
-  const resolved: ResolvedPlaylist = {
-    playlist,
+  const resolved: ResolvedPlan = {
+    plan,
     presentations,
     media,
     fonts,
@@ -683,7 +681,7 @@ export const GOLIVE_GEOM_FILES_MAX = 20_000;
 
 /** The line a goLive carries when its listing reaches `GOLIVE_GEOM_FILES_MAX` (design/29 §3, W60; critical). */
 export const FILES_CUT_REASON =
-  'Some slides near the end of this service are shown without their full detail: it has more files than ordo sends at once. Split the playlist into two services.';
+  'Some slides near the end of this service are shown without their full detail: it has more files than ordo sends at once. Split the plan into two services.';
 
 /** The degraded line of pre-rendered slides of one presentation whose full copy the hub lacks (W40; critical). */
 function slideFileMissing(title: string, slides: number[]): string {
@@ -709,7 +707,7 @@ type Listed = {
   files: FileRef[];
   /** Files listed without an index (the operator PC resolving offline): into `files` only. */
   unindexed: ManifestFile[];
-  prerenders: NonNullable<ResolvedPlaylist['prerenders']>;
+  prerenders: NonNullable<ResolvedPlan['prerenders']>;
   keys: string[];
   problems: GoLiveProblem[];
 };
@@ -725,7 +723,7 @@ type Listed = {
  * listed by name for the outputs to fetch over the direct link, and nothing is judged missing.
  */
 function geomFiles(
-  resolved: Pick<ResolvedPlaylist, 'playlist' | 'presentations' | 'media'>,
+  resolved: Pick<ResolvedPlan, 'plan' | 'presentations' | 'media'>,
   inputs: GoLiveInputs,
   prerenderOn: boolean,
   pictures = true,
@@ -940,7 +938,7 @@ function usedFonts(presentations: Record<string, Presentation>): string[] {
  * and slides not from PowerPoint that a kept bound cut (`Slide.cut`, design/29 §1.2). One entry a slide:
  * waiting or failed first, since LibreOffice's drawing would bring the missing elements.
  */
-function pendingSlides(resolved: ResolvedPlaylist): GoLiveProblem[] {
+function pendingSlides(resolved: ResolvedPlan): GoLiveProblem[] {
   const out: GoLiveProblem[] = [];
   // A hidden slide is listed too: its cue is skipped by Next, but a click shows it (design/27 §9).
   const reason = (s: Slide): string | undefined => {

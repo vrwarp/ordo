@@ -12,7 +12,7 @@ import { thisIsPhone } from '../../lib/layout.ts';
 import type { Route } from '../../lib/route.ts';
 import { useDeckDrafts } from '../../state/deckDrafts.ts';
 import { useLibrary } from '../../state/library.ts';
-import { usePlaylistOutbox } from '../../state/playlistOutbox.ts';
+import { usePlanOutbox } from '../../state/planOutbox.ts';
 import { looksOnly, useSession } from '../../state/session.ts';
 import { SignInAgain } from '../LockCover.tsx';
 import type { FrameProps } from '../RegularFrame.tsx';
@@ -25,7 +25,7 @@ import { follow, goBack, saveScroll, scrollTopFor } from './trail.ts';
 /** The header's title: the tab's name on a list, the plan's or presentation's name on a detail screen. */
 function useTitle(route: Route): string {
   const detail = useLibrary((s) => {
-    if (route.name === 'playlists' && route.id) return s.data.playlists.find((p) => p.id === route.id)?.name;
+    if (route.name === 'plans' && route.id) return s.data.plans.find((p) => p.id === route.id)?.name;
     if ((route.name === 'previews' || route.name === 'view') && route.id)
       return s.data.presentations.find((p) => p.id === route.id)?.title;
     return undefined;
@@ -36,7 +36,7 @@ function useTitle(route: Route): string {
 }
 
 const TABS: { tab: Tab; href: string; label: MessageKey }[] = [
-  { tab: 'plans', href: '#/playlists', label: 'tab.plans' },
+  { tab: 'plans', href: '#/plans', label: 'tab.plans' },
   { tab: 'library', href: '#/library', label: 'tab.library' },
   { tab: 'media', href: '#/library/media', label: 'tab.media' },
 ];
@@ -64,7 +64,7 @@ export function CompactFrame({ route, signedOut, fallback, body }: FrameProps) {
   const tab = tabOf(route);
   const title = useTitle(route);
   const deckDraftCount = useDeckDrafts((s) => Object.keys(s.rows ?? {}).length);
-  const planDraftCount = usePlaylistOutbox((s) => Object.keys(s.entries).length);
+  const planDraftCount = usePlanOutbox((s) => Object.keys(s.entries).length);
   const pendingDrafts = deckDraftCount + planDraftCount;
   const pageRef = useRef<HTMLDivElement>(null);
   const activeScreenRef = useRef<string | undefined>(undefined);

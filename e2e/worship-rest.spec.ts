@@ -67,8 +67,8 @@ That saved a wretch like me
 `,
   });
   const plan = await w.plan('Two languages', ['well']);
-  await w.ask(w.admin, 'PUT', `playlists/${plan.id}`, {
-    ...(await w.ask<object>(w.admin, 'GET', `playlists/${plan.id}`)),
+  await w.ask(w.admin, 'PUT', `plans/${plan.id}`, {
+    ...(await w.ask<object>(w.admin, 'GET', `plans/${plan.id}`)),
     items: [...plan.items, { id: 'both', kind: 'presentation', presentationId: two.id }],
   });
   const leah = await w.ipad(browser, 'Leah');
@@ -130,9 +130,9 @@ test('W5 Who may do what; W9 a mistake that nobody saw', async ({ browser }) => 
     async () => {
       const dan = await w.signedIn(browser, 'Viewer', BOOTH, 'view', '/band/');
       await expect(dan.locator('body')).toContainText('What do you play?');
-      await dan.goto(`${w.url}/#/playlists/${plan.id}`);
+      await dan.goto(`${w.url}/#/plans/${plan.id}`);
       await expect(dan.locator('body')).toContainText('It Is Well');
-      await expect(button(dan, 'Add to playlist')).toHaveCount(0);
+      await expect(button(dan, 'Add to plan')).toHaveCount(0);
       await shot(dan, 'W5.d');
       const all = await w.ask<{ people?: { id: string; name: string }[] } | { id: string; name: string }[]>(
         w.admin,
@@ -141,7 +141,7 @@ test('W5 Who may do what; W9 a mistake that nobody saw', async ({ browser }) => 
       );
       const he = (Array.isArray(all) ? all : (all.people ?? [])).find((x) => x.name === 'Viewer')!;
       await w.ask(w.admin, 'PUT', `people/${he.id}`, { booth: 'prepare' });
-      await expect(dan.getByRole('button', { name: /Add to playlist/ })).toBeVisible({ timeout: 20_000 });
+      await expect(dan.getByRole('button', { name: /Add to plan/ })).toBeVisible({ timeout: 20_000 });
     },
   );
   await step(
@@ -151,7 +151,7 @@ test('W5 Who may do what; W9 a mistake that nobody saw', async ({ browser }) => 
       const leah = await w.ipad(browser, 'Leah');
       await openSet(leah, 'Sunday');
       await leah.context().setOffline(true);
-      const now = async () => w.ask<{ items: { id: string }[] }>(w.admin, 'GET', `playlists/${plan.id}`);
+      const now = async () => w.ask<{ items: { id: string }[] }>(w.admin, 'GET', `plans/${plan.id}`);
       const item = (await now()).items[1]!.id;
       for (const key of ['B', null])
         await w.ask(w.admin, 'POST', 'band/plan', { plan: plan.id, changes: [{ item, key }] });
@@ -185,7 +185,7 @@ test('W18 A practice nobody ended; W34 it does not count', async ({ browser }) =
       await vic.goto('about:blank');
       await vic.goto(`${w.url}/#/live`);
       await expect(vic.locator('[data-rehearsal]')).toBeVisible();
-      await expect(vic.locator('.pl-golive')).toContainText('This playlist is being rehearsed');
+      await expect(vic.locator('.pl-golive')).toContainText('This plan is being rehearsed');
       await shot(vic, 'W18.b');
       await end(vic);
       await expect(
@@ -218,7 +218,7 @@ test('W18.c The notice of a service that ended works after Live is left', async 
   const list = vic.getByRole('dialog', { name: 'What was different' });
   await w.plan('Left at once', ['grace']);
   await live(vic, 'Left at once');
-  await button(vic, 'Go live with this playlist').click();
+  await button(vic, 'Go live with this plan').click();
   await first(vic, 'Amazing Grace');
   await end(vic);
   // Left at once: what was played is not written down yet.
@@ -227,7 +227,7 @@ test('W18.c The notice of a service that ended works after Live is left', async 
   });
   await expect(notice).toBeVisible();
   await vic.evaluate(() => {
-    location.hash = '#/playlists';
+    location.hash = '#/plans';
   });
   await notice.getByRole('button', { name: 'Was it a practice?' }).click();
   await list.getByLabel(/This was a practice/).check();
@@ -239,9 +239,9 @@ test('W18 What a rehearsal skipped is offered, to be there on Sunday or not', as
   const plan = await w.plan('With skips', ['grace', 'fount', 'holy']);
   const now = () =>
     w
-      .ask<{ items: { skipped?: boolean; hiddenSlides?: string[] }[] }>(vic, 'GET', `playlists/${plan.id}`)
+      .ask<{ items: { skipped?: boolean; hiddenSlides?: string[] }[] }>(vic, 'GET', `plans/${plan.id}`)
       .then((p) => p.items.map((it) => [!!it.skipped, it.hiddenSlides?.length ?? 0]));
-  const row = (title: string) => vic.locator('.playlist-item-section', { hasText: title });
+  const row = (title: string) => vic.locator('.plan-item-section', { hasText: title });
   await live(vic, 'With skips');
   await vic.locator('[data-rehearse]').click();
   await first(vic, 'Amazing Grace');
@@ -325,7 +325,7 @@ test('W22 The paper is printed already; W36 a newer PDF; W11 a recording', async
   await w.plan('With a bridge', ['well']).then(async (p) => {
     p.items[0]!.band = { extra: [{ id: 'band-9', label: 'Bridge', short: 'B', chart: [] }] };
     p.items[0]!.sections = [...full.sections.map((s) => s.id), 'band-9'];
-    await w.ask(w.admin, 'PUT', `playlists/${p.id}`, p);
+    await w.ask(w.admin, 'PUT', `plans/${p.id}`, p);
   });
   await openSet(grace, 'With a bridge');
   await openSong(grace, 'It Is Well');
@@ -412,7 +412,7 @@ test('W10 A late service; W35 somebody leaves the band', async ({ browser }) => 
   await nia.goto(`${w.url}/band/#code=${encodeURIComponent(code)}`);
   await button(nia, 'Bass').click();
   await live(vic, 'Evening');
-  await button(vic, 'Go live with this playlist').click();
+  await button(vic, 'Go live with this plan').click();
   await first(vic, 'It Is Well');
   await step('W10.f', 'midnight has passed and the service goes on: the guest stays', async () => {
     over();
@@ -450,7 +450,7 @@ test('W10 A late service; W35 somebody leaves the band', async ({ browser }) => 
   );
   await step('W35.d', 'she leaves: her plans stay with the church', async () => {
     const ruth = await w.signedIn(browser, 'Leaver', BOOTH, 'prepare');
-    const hers = await w.ask<{ id: string }>(ruth, 'POST', 'playlists', {
+    const hers = await w.ask<{ id: string }>(ruth, 'POST', 'plans', {
       name: 'By Leaver',
       serviceDate: dayOf(9),
       items: plan.items,
@@ -500,7 +500,7 @@ test('W6 A notification for whoever wants one', async ({ browser }) => {
     await page.getByRole('button', { name: 'Allow notifications' }).click();
     await expect(page.locator('[data-notify]')).toHaveAttribute('data-notify', 'on');
     await shot(page, 'W6.4');
-    await vic.goto(`${w.url}/#/playlists/${plan.id}`);
+    await vic.goto(`${w.url}/#/plans/${plan.id}`);
     await button(vic, 'Ready for the band').click();
     await expect.poll(() => service.got.map((m) => m.title)).toEqual(['Sunday is ready']);
     expect(service.got[0]).toMatchObject({ body: '2 songs', url: `#set=${plan.id}` });

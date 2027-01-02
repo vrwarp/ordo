@@ -111,7 +111,7 @@ async function seed(api: APIRequestContext): Promise<Seeded> {
   const { png } = fixtures();
   const image = await uploadMedia(api, png, 'image/png', true);
   const livePlan = await json<{ id: string }>(
-    api.post('playlists', {
+    api.post('plans', {
       data: {
         name: 'Sunday Service',
         serviceDate: '2020-11-15',
@@ -120,7 +120,7 @@ async function seed(api: APIRequestContext): Promise<Seeded> {
     }),
   );
   const otherPlan = await json<{ id: string }>(
-    api.post('playlists', {
+    api.post('plans', {
       data: {
         name: 'Next Sunday',
         serviceDate: '2099-11-22',
@@ -131,9 +131,7 @@ async function seed(api: APIRequestContext): Promise<Seeded> {
       },
     }),
   );
-  await json(
-    api.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: livePlan.id } } }),
-  );
+  await json(api.post('live/events', { data: { id: 'gl', event: { k: 'goLive', planId: livePlan.id } } }));
   await json(
     api.post('live/events', { data: { id: 'g1', event: { k: 'go', cueIndex: 0, at: Date.now() } } }),
   );
@@ -153,9 +151,9 @@ function routes(s: Seeded): [string, string][] {
   return [
     ['Library', '#/library'],
     ['Media', '#/library/media'],
-    ['Plans', '#/playlists'],
-    ['a plan', `#/playlists/${s.otherPlan}`],
-    ['the live plan', `#/playlists/${s.livePlan}`],
+    ['Plans', '#/plans'],
+    ['a plan', `#/plans/${s.otherPlan}`],
+    ['the live plan', `#/plans/${s.livePlan}`],
     ['previews', `#/previews/${s.otherSong}`],
     ['a slide', `#/previews/${s.otherSong}/${s.slides[1]}`],
   ];
@@ -233,7 +231,7 @@ test('the frame: a header, the tab bar instead of the nav, and More', async ({ p
     expect(geo.bottom).toBe(geo.ih);
     expect(geo.w).toBe(geo.iw);
     for (const [name, h1, hash] of [
-      ['Plans', 'Plans', /#\/playlists$/],
+      ['Plans', 'Plans', /#\/plans$/],
       ['Media', 'Media', /#\/library\/media$/],
       ['Library', 'Library', /#\/library$/],
     ] as const) {
@@ -467,15 +465,15 @@ test('the tab bodies: lists, a plan, the previews, Back, the media sheet; no aut
     await items.nth(1).getByRole('link').tap();
     await expect(page).toHaveURL(new RegExp(`#/view/${seeded.liveSong}/${seeded.otherPlan}/`));
     await page.locator('[data-back]').tap();
-    await expect(page).toHaveURL(new RegExp(`#/playlists/${seeded.otherPlan}$`));
+    await expect(page).toHaveURL(new RegExp(`#/plans/${seeded.otherPlan}$`));
     await page.locator('[data-back]').tap();
-    await expect(page).toHaveURL(/#\/playlists$/);
-    await go(page, `#/playlists/${seeded.livePlan}`);
+    await expect(page).toHaveURL(/#\/plans$/);
+    await go(page, `#/plans/${seeded.livePlan}`);
     await expect(page.locator('[data-live-strip]')).toContainText('Live at the venue: Sunday Service');
     await expect(page.locator('[data-compact-plan]')).not.toContainText('Live at the venue');
     // Back returns to the list.
     await page.locator('[data-back]').tap();
-    await expect(page).toHaveURL(/#\/playlists$/);
+    await expect(page).toHaveURL(/#\/plans$/);
 
     // Media: its rows; a tap opens the preview as a sheet.
     await page.locator('nav.tabbar').getByRole('link', { name: 'Media' }).tap();
@@ -498,7 +496,7 @@ test('the empty states on a fresh hub', async ({ page }) => {
     await expect(page.getByText('Nothing in the library yet.')).toBeVisible();
     await go(page, '#/library/media');
     await expect(page.getByText('No media yet.')).toBeVisible();
-    await go(page, '#/playlists');
+    await go(page, '#/plans');
     await expect(page.getByText('No plans yet. The first one is made on a computer or iPad.')).toBeVisible();
     await compactRouteChecks(page, 'empty plans');
   } finally {
@@ -850,7 +848,7 @@ test('sheets and the sign-in keep to the safe areas; a long plan name keeps the 
     ).id;
     const name = `Sunday ${'Celebration '.repeat(11)}Service`.slice(0, 140);
     const plan = await json<{ id: string }>(
-      api.post('playlists', {
+      api.post('plans', {
         data: {
           name,
           serviceDate: '2026-11-15',
@@ -858,7 +856,7 @@ test('sheets and the sign-in keep to the safe areas; a long plan name keeps the 
         },
       }),
     );
-    await json(api.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: plan.id } } }));
+    await json(api.post('live/events', { data: { id: 'gl', event: { k: 'goLive', planId: plan.id } } }));
     await signInPhone(page, url);
     await shown(page);
     const strip = page.locator('[data-live-strip]');

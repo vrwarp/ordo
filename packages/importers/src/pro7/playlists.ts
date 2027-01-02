@@ -1,7 +1,7 @@
-import type { Pro7PlaylistFolder, Pro7PresRef } from './types.ts';
+import type { Pro7PlanFolder, Pro7PresRef } from './types.ts';
 import type { ImportLogEntry } from '../pro7-context.ts';
 import type { MediaResolver } from './media.ts';
-import type { Playlist, PlaylistItem } from '@ordo/domain';
+import type { Plan, PlanItem } from '@ordo/domain';
 import type { Msg } from '../proto.ts';
 import { basename, dirname, pro7UrlPath, pro7UrlPaths } from './paths.ts';
 import { pro7PlaylistId, stableId, UUID_MAX, uuidOf } from './ids.ts';
@@ -14,7 +14,7 @@ import { colorOf } from '../pro7-paint.ts';
  * Playlists, their folders and their items.
  */
 
-/** Playlist folders nest at most this deep (deeper nodes are logged and skipped). */
+/** Plan folders nest at most this deep (deeper nodes are logged and skipped). */
 const PLAYLIST_MAX_DEPTH = 32;
 
 /**
@@ -32,7 +32,7 @@ export function serviceDateOf(name: string): string | undefined {
 
 export type PresRef = Pro7PresRef;
 
-/** Playlist items lost although they held something; an empty slot or a hidden item is no loss (see `LOST`). */
+/** Plan items lost although they held something; an empty slot or a hidden item is no loss (see `LOST`). */
 const LOST_ITEMS = new Set(['cues without media', 'unknown items']);
 
 interface PlCtx {
@@ -44,9 +44,9 @@ interface PlCtx {
   log: ImportLogEntry[];
   media: MediaResolver;
   refs: PresRef[];
-  out: Playlist[];
+  out: Plan[];
   /** The folders of `out`, by id. */
-  folders: Map<string, Pro7PlaylistFolder>;
+  folders: Map<string, Pro7PlanFolder>;
   /** The ids of the playlists of the whole import (`stableId`). */
   ids: Map<string, number>;
   /** 0.16.0 SO-1/SO-3: a playlist header becomes a header item. */
@@ -110,7 +110,7 @@ function linkedItem(item: Msg): Msg {
  * A folder of playlists, with an id that is the same in every export. One without a UUID is known by where it is: the
  * names of the folders down to it.
  */
-function folderOf(node: Msg, name: string, trail: readonly Pro7PlaylistFolder[]): Pro7PlaylistFolder {
+function folderOf(node: Msg, name: string, trail: readonly Pro7PlanFolder[]): Pro7PlanFolder {
   const uuid = uuidOf(node.uuid as Msg | undefined);
   const parent = trail.at(-1);
   return {
@@ -123,8 +123,8 @@ function folderOf(node: Msg, name: string, trail: readonly Pro7PlaylistFolder[])
   };
 }
 
-export function collectPlaylists(node: Msg, trail: Pro7PlaylistFolder[], ctx: PlCtx, depth = 0): void {
-  const name = clipText((typeof node.name === 'string' && node.name) || 'Playlist', IMPORT_LIMITS.name);
+export function collectPlaylists(node: Msg, trail: Pro7PlanFolder[], ctx: PlCtx, depth = 0): void {
+  const name = clipText((typeof node.name === 'string' && node.name) || 'Plan', IMPORT_LIMITS.name);
   if (depth > PLAYLIST_MAX_DEPTH) {
     ctx.log.push({ level: 'warn', item: ctx.item, message: `skipped playlist "${name}": nested too deep` });
     return;
@@ -146,7 +146,7 @@ export function collectPlaylists(node: Msg, trail: Pro7PlaylistFolder[], ctx: Pl
   if (isRoot || (node.type === 'TYPE_GROUP' && items.length === 0)) return;
   if (!node.items && children.length > 0) return;
   const plName = clipText([...trail.map((f) => f.name), name].join(' / '), IMPORT_LIMITS.name);
-  const out: PlaylistItem[] = [];
+  const out: PlanItem[] = [];
   // The items keep their ids too: open pages and a running service merge their changes by them.
   const itemIds = new Map<string, number>();
   const itemId = (raw: Msg): string =>
@@ -184,7 +184,7 @@ export function collectPlaylists(node: Msg, trail: Pro7PlaylistFolder[], ctx: Pl
           item: ctx.item,
           message: `playlist "${plName}": arrangement ${arrName ? `"${arrName}"` : arrUuid} of "${ref.title}" was not found; the default is used`,
         });
-      const pi: PlaylistItem = {
+      const pi: PlanItem = {
         id: itemId(raw),
         kind: 'presentation',
         presentationId: ref.id,
@@ -212,7 +212,7 @@ export function collectPlaylists(node: Msg, trail: Pro7PlaylistFolder[], ctx: Pl
           break;
         }
         const { loop, onEnd } = playbackOf(m);
-        const mi: PlaylistItem = { id: itemId(raw), kind: 'media', mediaId: key };
+        const mi: PlanItem = { id: itemId(raw), kind: 'media', mediaId: key };
         if (loop) mi.loop = true;
         if (onEnd) mi.onEnd = onEnd;
         // By the element: ProPresenter puts an empty `audio` block on picture actions.
@@ -227,7 +227,7 @@ export function collectPlaylists(node: Msg, trail: Pro7PlaylistFolder[], ctx: Pl
     if (it.header?.actions?.length) bump('actions on headers (timers, macros)');
     if (it.header && ctx.headers) {
       const hn = typeof it.name === 'string' ? it.name.trim().slice(0, 200) : '';
-      const h: PlaylistItem = { id: itemId(raw), kind: 'header', title: hn };
+      const h: PlanItem = { id: itemId(raw), kind: 'header', title: hn };
       const c = colorOf((it.header as Msg).color as Msg | undefined);
       if (c) h.color = c;
       out.push(h);

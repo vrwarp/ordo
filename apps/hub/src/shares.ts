@@ -24,7 +24,7 @@ import { badRequest, gone, HttpError, notFound } from './errors.ts';
 import { adminNames, teamRows } from './teams.ts';
 import type { Library } from './library.ts';
 import { asShares, Places } from './places.ts';
-import { playlistPresentationIds } from './liveview.ts';
+import { planPresentationIds } from './liveview.ts';
 
 export type Shared = 'presentation' | 'folder';
 /** Who asks: for the rule, and for the log. */
@@ -124,12 +124,12 @@ export class Shares {
               ...(s.folder ? { folder: folder(s.folder) } : {}),
             }))
           : [],
-      ...(may && g.booth ? { playlists: this.playlistsWith(kind, id, true) } : {}),
+      ...(may && g.booth ? { plans: this.plansWith(kind, id, true) } : {}),
     };
   }
 
-  /** How many playlists use the deck, or a deck in the folder, that Booth has (or, just taken out, has not). */
-  private playlistsWith(kind: Shared, id: string, inBooth: boolean): number {
+  /** How many plans use the deck, or a deck in the folder, that Booth has (or, just taken out, has not). */
+  private plansWith(kind: Shared, id: string, inBooth: boolean): number {
     const { access } = this.lib;
     const all = new Set(kind === 'folder' ? access.decksIn(id) : [id]);
     const known = new Map<string, boolean>();
@@ -139,9 +139,7 @@ export class Shares {
       if (yes === undefined) known.set(deck, (yes = access.inBooth(deck) === inBooth));
       return yes;
     };
-    return all.size
-      ? this.lib.playlists.list().filter((p) => playlistPresentationIds(p).some(counts)).length
-      : 0;
+    return all.size ? this.lib.plans.list().filter((p) => planPresentationIds(p).some(counts)).length : 0;
   }
 
   /** PUT …/shares: one share added, changed or ended. Everyone who gains or loses by it is told (`Library.emit`). */
@@ -198,7 +196,7 @@ export class Shares {
       },
     );
     const res = this.read(v, kind, id);
-    return outOfBooth ? { ...res, playlists: this.playlistsWith(kind, id, false) } : res;
+    return outOfBooth ? { ...res, plans: this.plansWith(kind, id, false) } : res;
   }
 
   /** PUT …/owner. An admin may hand over a deck they cannot open: then the answer says nothing about it. */
@@ -318,7 +316,7 @@ export class Shares {
     return {
       gains: this.gainers(was, then, 'can now edit', named),
       loses: this.gainers(then, was, 'can still view', named),
-      ...(was.booth && !then.booth ? { playlists: this.playlistsWith(kind, id, true) } : {}),
+      ...(was.booth && !then.booth ? { plans: this.plansWith(kind, id, true) } : {}),
       ...hands,
     };
   }

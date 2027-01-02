@@ -5,9 +5,9 @@ import {
   clashValue,
   dressedSlide,
   type Media,
-  mergePlaylists,
-  type Playlist,
-  type PlaylistItem,
+  mergePlans,
+  type Plan,
+  type PlanItem,
   type Presentation,
   type Section,
   sectionChart,
@@ -24,7 +24,7 @@ import type { SaveChange } from './waiting.ts';
  * Booth looks at both and may take it (`withOurs`). Loaded only when there is something to merge.
  */
 
-type Any = Presentation | Playlist | Media;
+type Any = Presentation | Plan | Media;
 type What = SaveChange['what'];
 
 /** What one side has there: a slide to look at, or words. Neither: it has nothing there (it was deleted). */
@@ -52,16 +52,12 @@ export function mergeTheirs(
   base: Any,
   ours: Any,
   theirs: Any,
-  /** What people call an item of a playlist. */
+  /** What people call an item of a plan. */
   row: Row = (it) => it.kind,
 ): { merged: Any; clashes: Clash[] } {
   if (what === 'media') return { merged: ours, clashes: [] };
-  if (what === 'playlist') {
-    const { merged, lost, other, clashes } = mergePlaylists(
-      base as Playlist,
-      ours as Playlist,
-      theirs as Playlist,
-    );
+  if (what === 'plan') {
+    const { merged, lost, other, clashes } = mergePlans(base as Plan, ours as Plan, theirs as Plan);
     if (clashes.length && !other)
       return {
         merged,
@@ -99,7 +95,7 @@ export function mergeTheirs(
   return { merged: theirs, clashes: [allOf(ours, theirs, 'The two versions do not fit together', row)] };
 }
 
-type Row = (it: PlaylistItem) => string;
+type Row = (it: PlanItem) => string;
 /** All of it: ours and theirs. */
 export const allOf = (ours: Any, theirs: Any | undefined, what: string, row: Row): Clash => ({
   key: ALL,
@@ -111,9 +107,8 @@ export const allOf = (ours: Any, theirs: Any | undefined, what: string, row: Row
 
 /** `now`, the hub's, with ours in the place of this clash. `base`: what ours was made from. */
 export function withOurs(what: What, now: Any, ours: Any, base: Any | undefined, c: Clash): Any {
-  if (c.band) return withMine(now as Playlist, [c.band]);
-  if (what === 'playlist' && base)
-    return mergePlaylists(base as Playlist, now as Playlist, ours as Playlist).merged;
+  if (c.band) return withMine(now as Plan, [c.band]);
+  if (what === 'plan' && base) return mergePlans(base as Plan, now as Plan, ours as Plan).merged;
   if (what === 'presentation') return placed(now as Presentation, ours as Presentation, c);
   return { ...ours, rev: now.rev };
 }

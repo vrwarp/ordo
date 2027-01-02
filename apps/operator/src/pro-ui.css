@@ -1070,7 +1070,7 @@
   .vrow:focus-within .row-hover-actions {
     opacity: 1;
   }
-  /* A playlist row's grip lies in its margin and its buttons over the end of its name, so a name has the
+  /* A plan row's grip lies in its margin and its buttons over the end of its name, so a name has the
      whole row until the pointer (or the focus) is on it. "Don't skip" stays: it has its own place. */
   /* During a service the rows are a virtual list's, which places each one itself (.vrow is absolute). */
   .pl-item:not(.vrow) {
@@ -1112,10 +1112,10 @@
     background: var(--well);
     padding: 12px 14px 60vh;
   }
-  .slides [data-playlist-item-index] {
+  .slides [data-plan-item-index] {
     margin-bottom: 20px;
   }
-  .slides [data-playlist-item-index]:last-child {
+  .slides [data-plan-item-index]:last-child {
     margin-bottom: 0;
   }
 
@@ -1881,7 +1881,7 @@
     0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
-/* ---- Playlists 4-pane workspace (3-tier surface separation) ---- */
+/* ---- Plans 4-pane workspace (3-tier surface separation) ---- */
 .pl-pane {
   display: flex;
   flex-direction: column;
@@ -2387,7 +2387,7 @@ button.font-match[aria-disabled="true"] {
   color: var(--red);
 }
 
-/* ---- Two-level Playlists Browser & Calm 2-Pane Editor ---- */
+/* ---- Two-level Plans Browser & Calm 2-Pane Editor ---- */
 .pl-browser {
   display: flex;
   flex-direction: column;
@@ -2768,7 +2768,7 @@ button.font-match[aria-disabled="true"] {
     bottom: -10px;
   }
 
-  /* A row of the playlist: the song's name has the room, on two lines if it needs them. */
+  /* A row of the plan: the song's name has the room, on two lines if it needs them. */
   .pl-pane .pl-item {
     gap: 6px;
   }
@@ -2822,7 +2822,7 @@ button.font-match[aria-disabled="true"] {
   }
 }
 
-/* Upright, or beside another app: the playlist down the side, the slides over the monitors and the stage's tools. */
+/* Upright, or beside another app: the plan down the side, the slides over the monitors and the stage's tools. */
 @media (pointer: coarse) and (max-width: 1000px) {
   .nav:has(#nav-live-slot) {
     gap: 2px;

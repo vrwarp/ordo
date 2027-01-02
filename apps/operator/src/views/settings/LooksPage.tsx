@@ -64,8 +64,8 @@ function LiveLooks() {
     <div className="banner row wrap" role="status" data-live-looks>
       <span className="grow">
         {newer
-          ? `“${service.playlist.name}” is live with the looks it began with.`
-          : `“${service.playlist.name}” is live. It keeps its looks: what you save here is for next time.`}
+          ? `“${service.plan.name}” is live with the looks it began with.`
+          : `“${service.plan.name}” is live. It keeps its looks: what you save here is for next time.`}
       </span>
       {newer && (
         <button type="button" className="small primary" onClick={() => controller()?.showLooks(newer)}>

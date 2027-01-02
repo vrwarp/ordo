@@ -64,7 +64,7 @@ for (const size of [
       await expect(nav.getByRole('link', { name: 'Setup' })).toBeVisible();
       await expect(nav.getByRole('link', { name: /Live$/ })).toBeVisible();
       // Moving about keeps it regular.
-      for (const hash of ['#/library', '#/playlists', '#/library/media'])
+      for (const hash of ['#/library', '#/plans', '#/library/media'])
         await page.evaluate((h) => {
           location.hash = h;
         }, hash);

@@ -145,7 +145,7 @@ test('picture-filled text imported in the browser and by the hub draws its lette
     }
 
     // ---- Audience 1 at 1920x1080 on WebGPU: the I's stem is black (hollow: the white ground showed).
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: {
         name: 'Picture text',
         items: [
@@ -154,7 +154,7 @@ test('picture-filled text imported in the browser and by the hub draws its lette
         ],
       },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
     const w = await roleWindow(context, PORT, audience, { width: 1920, height: 1080 }, 'renderer=webgpu');
@@ -259,10 +259,10 @@ test('WordArt is drawn bent', async ({ context, page }) => {
     expect(t?.text).toBe(WORDART.text);
     expect(t?.warp?.preset).toBe(WORDART.preset);
 
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'WordArt', items: [{ id: 'w', kind: 'presentation', presentationId: p.id }] },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
     const w = await roleWindow(context, PORT, audience, { width: 1920, height: 1080 });
@@ -394,10 +394,10 @@ test('embedded font draws with its deck’s face (B3)', async ({ context }) => {
     expect(missing).not.toContain(EMBEDDED_FONT.family);
     expect(missing).toContain(EMBEDDED_FONT.missing);
 
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'Embedded', items: [{ id: 'e', kind: 'presentation', presentationId: p.id }] },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
     const w = await roleWindow(context, PORT, audience, { width: 1920, height: 1080 }, 'renderer=webgpu');

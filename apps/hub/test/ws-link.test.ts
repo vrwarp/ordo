@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ResolvedPlaylist } from '@ordo/domain';
+import type { ResolvedPlan } from '@ordo/domain';
 import { byType, connectWs, login, OPERATE_PIN, startHub, type TestHub } from './helpers.ts';
 import { SESSION_TOUCH_MS } from '../src/ws.ts';
 import { SESSION_MS } from '../src/auth.ts';
@@ -22,11 +22,11 @@ describe('WebSocket link under failure', () => {
       method: 'POST',
       json: { text: 'Song\n\nVerse 1\na\nb\n\nChorus\nc\nd' },
     });
-    const pl = await op.json<{ id: string }>('/playlists', {
+    const pl = await op.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'P', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
     });
-    a.send({ t: 'live.event', id: 'gl', event: { k: 'goLive', playlistId: pl.id } });
+    a.send({ t: 'live.event', id: 'gl', event: { k: 'goLive', planId: pl.id } });
     expect(await a.next((m) => m.t === 'live.ack' && m.id === 'gl')).toMatchObject({ seq: 1 });
     a.send({ t: 'live.event', id: 'n1', event: { k: 'next', at: Date.now() } });
     expect(await a.next((m) => m.t === 'live.ack' && m.id === 'n1')).toMatchObject({ seq: 2 });
@@ -45,7 +45,7 @@ describe('WebSocket link under failure', () => {
     b.send({ t: 'live.event', id: 'n2', event: { k: 'next', at: Date.now() } });
     expect(await b.next((m) => m.t === 'live.ack' && m.id === 'n2')).toMatchObject({ seq: 3 });
     expect(hub.live.state.live).toBe(1);
-    expect((hub.live.state.resolved as ResolvedPlaylist).playlist.id).toBe(pl.id);
+    expect((hub.live.state.resolved as ResolvedPlan).plan.id).toBe(pl.id);
     a.close();
     b.close();
   });
@@ -112,11 +112,11 @@ describe('WebSocket link under failure', () => {
       method: 'POST',
       json: { text: 'Song\n\nVerse 1\na\nb\n\nChorus\nc\nd' },
     });
-    const pl = await op.json<{ id: string }>('/playlists', {
+    const pl = await op.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'P', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
     });
-    ops.send({ t: 'live.event', id: 'gl', event: { k: 'goLive', playlistId: pl.id } });
+    ops.send({ t: 'live.event', id: 'gl', event: { k: 'goLive', planId: pl.id } });
     await ops.next((m) => m.t === 'live.ack' && m.id === 'gl');
     ops.send({ t: 'live.event', id: 'go1', event: { k: 'go', cueIndex: 1, at: Date.now() } });
     const seq = ((await ops.next((m) => m.t === 'live.ack' && m.id === 'go1')) as { seq: number }).seq;

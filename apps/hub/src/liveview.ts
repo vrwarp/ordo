@@ -2,8 +2,8 @@ import {
   deckIdsOf,
   type GoLiveInputs,
   type Media,
-  type Playlist,
-  type ResolvedPlaylist,
+  type Plan,
+  type ResolvedPlan,
   withoutDecks,
   withCarried,
 } from '@ordo/domain';
@@ -17,9 +17,9 @@ import type { LiveContext } from './librarylink.ts';
  */
 export type LiveView = {
   locks(): {
-    playlistId?: string;
-    /** Every live playlist, where there may be several (ipc.ts `mergeLocks`); else `playlistId` is the one. */
-    playlists?: Set<string>;
+    planId?: string;
+    /** Every live plan, where there may be several (ipc.ts `mergeLocks`); else `planId` is the one. */
+    plans?: Set<string>;
     presentations: Set<string>;
     media: Set<string>;
     fonts: Set<string>;
@@ -37,11 +37,11 @@ export type LiveView = {
 export type FileEntry = { path: string; mime: string };
 
 /**
- * Content-store files the live process serves itself: the live playlist's media, geometry files
- * (`ResolvedPlaylist.geoms`) and fonts, fonts, logo.
+ * Content-store files the live process serves itself: the live plan's media, geometry files
+ * (`ResolvedPlan.geoms`) and fonts, fonts, logo.
  */
 export function liveFiles(
-  resolved: ResolvedPlaylist | undefined,
+  resolved: ResolvedPlan | undefined,
   ctx: LiveContext | undefined,
 ): Map<string, FileEntry> {
   const out = new Map<string, FileEntry>();
@@ -62,38 +62,35 @@ export function liveFiles(
   return out;
 }
 
-/** What Go live reads of a playlist: the playlist without the decks this service goes without, and which rows those were. */
-export type ServicePlaylist = { playlist: Playlist; leftOut: NonNullable<GoLiveInputs['leftOut']> };
+/** What Go live reads of a plan: the plan without the decks this service goes without, and which rows those were. */
+export type ServicePlan = { plan: Plan; leftOut: NonNullable<GoLiveInputs['leftOut']> };
 export type WhyLeftOut = NonNullable<GoLiveInputs['leftOut']>[number]['why'];
 
 /**
- * The playlist as a service takes it (design/34 §4.4), the one place that decides it, for both process modes. On a hub
+ * The plan as a service takes it (design/34 §4.4), the one place that decides it, for both process modes. On a hub
  * that checks access a deck that is not shared with Booth is left out, and one that is gone too, since whoever deletes a
  * deck of theirs may not even know Booth: neither stops Go live. Everything after this (the picture keys filled, media,
- * fonts, files, the bundle saved for a library that is down) follows from the playlist it answers. Without accounts the
- * playlist is as stored, and a deck that is gone refuses the service, as ever.
+ * fonts, files, the bundle saved for a library that is down) follows from the plan it answers. Without accounts the
+ * plan is as stored, and a deck that is gone refuses the service, as ever.
  */
-export function servicePlaylist(
-  lib: Pick<Library, 'playlists' | 'presentations' | 'access' | 'getSetting'>,
-  playlistId: string,
-): ServicePlaylist | undefined {
-  const stored = lib.playlists.get(playlistId);
+export function servicePlan(
+  lib: Pick<Library, 'plans' | 'presentations' | 'access' | 'getSetting'>,
+  planId: string,
+): ServicePlan | undefined {
+  const stored = lib.plans.get(planId);
   return stored && boothRows(lib, carried(stored, lib));
 }
 
-/** `playlist` as a service runs from it (`withCarried`), with the settings of now. */
-export const carried = <T>(playlist: T, lib: Pick<Library, 'getSetting'>): T =>
-  withCarried(playlist, {
+/** `plan` as a service runs from it (`withCarried`), with the settings of now. */
+export const carried = <T>(plan: T, lib: Pick<Library, 'getSetting'>): T =>
+  withCarried(plan, {
     music: lib.getSetting('music'),
     serviceParts: lib.getSetting('serviceParts'),
   });
 
-/** The rows of a playlist that Booth may show. */
-export function boothRows(
-  lib: Pick<Library, 'presentations' | 'access'>,
-  playlist: Playlist,
-): ServicePlaylist {
-  return withoutDecks(playlist, (id) => whyLeftOut(lib.access, (deck) => lib.presentations.has(deck), id));
+/** The rows of a plan that Booth may show. */
+export function boothRows(lib: Pick<Library, 'presentations' | 'access'>, plan: Plan): ServicePlan {
+  return withoutDecks(plan, (id) => whyLeftOut(lib.access, (deck) => lib.presentations.has(deck), id));
 }
 
 /** Why a service goes without a deck: undefined, it may have it. */
@@ -108,9 +105,9 @@ export function whyLeftOut(
 
 export { withoutDecks };
 
-/** The presentations a stored (unvalidated) playlist names, once each, in order. */
-export function playlistPresentationIds(playlist: unknown): string[] {
-  return deckIdsOf(playlist as { items?: unknown } | undefined);
+/** The presentations a stored (unvalidated) plan names, once each, in order. */
+export function planPresentationIds(plan: unknown): string[] {
+  return deckIdsOf(plan as { items?: unknown } | undefined);
 }
 
 /** Every string value under a key ending in `mediaId` (any case), anywhere in a value. Never throws. */

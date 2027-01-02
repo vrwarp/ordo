@@ -107,13 +107,13 @@ async function showMoving(
   name: string,
   opts: { deck?: string; q?: string } = {},
 ) {
-  const pl = await apiJson<{ id: string }>(api, 'playlists', {
+  const pl = await apiJson<{ id: string }>(api, 'plans', {
     post: { name, items: [{ id: 'deck', kind: 'presentation', presentationId: opts.deck ?? deckId }] },
   });
   let n = 0;
   const ev = (e: Record<string, unknown>) =>
     apiJson(api, 'live/events', { post: { id: `${name}-${Date.now()}-${n++}`, event: e } });
-  await ev({ k: 'goLive', playlistId: pl.id });
+  await ev({ k: 'goLive', planId: pl.id });
   const outs = await apiJson<OutputRec[]>(api, 'settings/outputs');
   const out = outs.find((x) => x.hostIndex === 1 && x.kind !== 'stage')!;
   const p = await roleWindow(context, PORT, out, { width: 1920, height: 1080 }, opts.q ?? Q);

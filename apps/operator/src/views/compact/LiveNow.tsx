@@ -67,7 +67,7 @@ export function LiveNowStrip() {
     };
   }, []);
   const strip = liveStrip({
-    live: live ? { playlistName: live.playlistName } : undefined,
+    live: live ? { planName: live.planName } : undefined,
     status,
     online,
     sessionOffline,

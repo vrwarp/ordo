@@ -6,7 +6,7 @@
  * import plan on hubs with and without LibreOffice in pptx-whole-import.test.ts (T4: on and no LibreOffice keeps heavy
  * slides whole; on with LibreOffice keeps today's plan, Q27.b), and the bundle rules in prerender-golive.test.ts (GL1-GL3).
  */
-import { degradedKind, newId, type Presentation, type ResolvedPlaylist, screenFiles } from '@ordo/domain';
+import { degradedKind, newId, type Presentation, type ResolvedPlan, screenFiles } from '@ordo/domain';
 import type { HubCapabilities } from '@ordo/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { prerenderConfig } from '../src/config.ts';
@@ -36,7 +36,7 @@ const put = (c: Client, id: string, key: string, size: 1920 | 3840) =>
     body: new Uint8Array(makePng(size, (size * 9) / 16, { seed: size })),
   });
 
-/** An on hub with one presentation of one pre-rendered slide, its key (the hub's own row) and a playlist of it. */
+/** An on hub with one presentation of one pre-rendered slide, its key (the hub's own row) and a plan of it. */
 async function onHub(title = 'Pre-rendered') {
   hub = await startHub({ prerender: prerenderConfig('on') });
   const ed = await login(hub.url, EDIT_PIN);
@@ -44,7 +44,7 @@ async function onHub(title = 'Pre-rendered') {
   const p = await addPresentation(ed, bigSlide('big', 300, title), title);
   const [key] = keysOf(hub, p.id);
   if (!key) throw new Error('no key row');
-  const pl = await playlistOf(ed, [p.id]);
+  const pl = await planOf(ed, [p.id]);
   return { h: hub, ed, op, p, key, pl };
 }
 
@@ -57,8 +57,8 @@ async function addPresentation(ed: Client, slide = bigSlide(), title = 'Pre-rend
   });
 }
 
-const playlistOf = (ed: Client, ids: string[]) =>
-  ed.json<{ id: string }>('/playlists', {
+const planOf = (ed: Client, ids: string[]) =>
+  ed.json<{ id: string }>('/plans', {
     method: 'POST',
     json: {
       name: 'Sunday',
@@ -66,8 +66,8 @@ const playlistOf = (ed: Client, ids: string[]) =>
     },
   });
 
-const goLive = (op: Client, playlistId: string) =>
-  op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId } });
+const goLive = (op: Client, planId: string) =>
+  op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId } });
 const endService = (op: Client) =>
   op.json('/live/events', { method: 'POST', json: { k: 'endService', at: Date.now() } });
 const liveState = async (op: Client) =>
@@ -76,12 +76,12 @@ const liveState = async (op: Client) =>
       seq: number;
       state: {
         mode: string;
-        resolved?: ResolvedPlaylist;
+        resolved?: ResolvedPlan;
         prerendered?: { key: string; size: number; file: string }[];
       };
     }>('/live')
   ).state;
-const pictureLines = (r: ResolvedPlaylist) =>
+const pictureLines = (r: ResolvedPlan) =>
   (r.degraded ?? []).filter((d) => degradedKind(d.reason) === 'picture');
 
 describe('an on hub tells it (ON1)', () => {

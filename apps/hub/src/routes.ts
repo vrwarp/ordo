@@ -15,7 +15,7 @@ import { registerImportRoutes } from './routes-imports.ts';
 import { registerLinkRoutes } from './routes-links.ts';
 import { registerMediaRoutes } from './routes-media.ts';
 import { registerPairRoutes } from './routes-pair.ts';
-import { registerPlaylistRoutes } from './routes-playlists.ts';
+import { registerPlanRoutes } from './routes-plans.ts';
 import { registerPptxRoutes } from './routes-pptx.ts';
 import { registerRoomRoutes } from './routes-rooms.ts';
 import { registerSettingsRoutes } from './routes-settings.ts';
@@ -49,7 +49,7 @@ export function registerLibraryApi(app: FastifyInstance, hub: LibraryApiCtx): vo
   registerPairRoutes(app, hub, kit);
   registerCastRoutes(app, hub, kit);
   registerPptxRoutes(app, hub, kit);
-  registerPlaylistRoutes(app, hub, kit);
+  registerPlanRoutes(app, hub, kit);
   registerThemeRoutes(app, hub, kit);
   registerFolderRoutes(app, hub, kit);
   registerMediaRoutes(app, hub, kit);

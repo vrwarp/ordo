@@ -8,7 +8,7 @@ import {
 } from '../../lib/degraded.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
-import { usePlaylistChecks } from '../../state/playlistCheck.ts';
+import { usePlanChecks } from '../../state/planCheck.ts';
 
 /**
  * The cue rows by what their slides show (`degradedKind`): only a quarantined slide is empty; a slide whose
@@ -33,7 +33,7 @@ const LEFT_OUT_LIST = {
 } as const;
 
 /**
- * Shows what the hub quarantined when the service went live (design/25): a playlist taken from a cached copy
+ * Shows what the hub quarantined when the service went live (design/25): a plan taken from a cached copy
  * because the library did not answer, slides replaced by empty ones because their data was invalid, and
  * slides that went live without media that is not ready or before LibreOffice drew them (design/27 §5, §8),
  * each with its reason. The service runs either way; the operator must know. Dismissable for the current
@@ -43,8 +43,8 @@ export function DegradedBanner() {
   const resolved = useLive((s) => s.state.resolved);
   const cues = useLive((s) => s.state.cues);
   const key = degradedKey(resolved);
-  const why = usePlaylistChecks((s) => (resolved?.playlist ? s[resolved.playlist.id] : undefined));
-  const stored = useLibrary((s) => s.data.playlists.find((p) => p.id === resolved?.playlist?.id));
+  const why = usePlanChecks((s) => (resolved?.plan ? s[resolved.plan.id] : undefined));
+  const stored = useLibrary((s) => s.data.plans.find((p) => p.id === resolved?.plan?.id));
   const [dismissed, setDismissed] = useState('');
   // The next service says it again.
   const running = !!resolved;

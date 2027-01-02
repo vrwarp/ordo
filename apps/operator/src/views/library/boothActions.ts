@@ -3,7 +3,7 @@ import type { Presentation } from '@ordo/domain';
 import type { Folder, MoveEffect, ShareReq, SharesRes } from '@ordo/protocol';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { accessTo } from '../../lib/access.ts';
-import { moveText, playlistsWith, removeDeckText, removeFolderText } from '../../lib/boothDeck.ts';
+import { moveText, plansWith, removeDeckText, removeFolderText } from '../../lib/boothDeck.ts';
 import { removeLocal, useLibrary } from '../../state/library.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
@@ -16,10 +16,10 @@ const OUT: ShareReq = { with: { kind: 'booth' }, can: null };
 
 /** Take a deck out of Booth, after saying what that means. True: it is out. */
 export async function removeDeckFromBooth(p: Presentation, running: boolean): Promise<boolean> {
-  const { access, playlists } = useLibrary.getState().data;
+  const { access, plans } = useLibrary.getState().data;
   const unsaved = useUnsaved.getState().items[`pres:${p.id}`];
   const text = removeDeckText(p, accessTo({ access }, 'presentations', p.id), {
-    playlists: playlistsWith(playlists, p.id),
+    plans: plansWith(plans, p.id),
     running,
     unsaved: !!unsaved,
   });

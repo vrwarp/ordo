@@ -201,11 +201,11 @@ describe('what is said', () => {
     expect(goneWithLink({ comments: 2, answers: 1 })).toBe('2 comments and 1 answer');
   });
 
-  it('before Booth loses a deck that playlists use, and only then', () => {
+  it('before Booth loses a deck that plans use, and only then', () => {
     expect(boothWarning(undefined, 'deck')).toBeUndefined();
     expect(boothWarning(0, 'deck')).toBeUndefined();
-    expect(boothWarning(1, 'deck')).toMatch(/^1 playlist uses this deck\..*“Not shared with Booth”/);
-    expect(boothWarning(3, 'folder')).toMatch(/^3 playlists use decks in this folder\./);
+    expect(boothWarning(1, 'deck')).toMatch(/^1 plan uses this deck\..*“Not shared with Booth”/);
+    expect(boothWarning(3, 'folder')).toMatch(/^3 plans use decks in this folder\./);
   });
 
   it('to someone who may not share it: who has it as far as they may know, and whom to ask', () => {
@@ -224,12 +224,12 @@ describe('what is said', () => {
     expect(takeOutWords('deck', { gains: [], loses: [] }, { owner: 'Omar' })).toBeUndefined();
     const text = takeOutWords(
       'deck',
-      { gains: [], loses: ['Booth', 'Youth', 'Ben'], playlists: 1 },
+      { gains: [], loses: ['Booth', 'Youth', 'Ben'], plans: 1 },
       { owner: 'Omar', me: 'Ben' },
     );
     expect(text).toContain('The deck goes back to Omar, who is told.');
     expect(text).toContain('Who loses access: you, Booth and Youth.');
-    expect(text).toContain('1 playlist uses this deck.');
+    expect(text).toContain('1 plan uses this deck.');
     expect(takeOutWords('deck', { gains: [], loses: ['Youth'] }, {})).toContain('stays in My decks');
   });
 

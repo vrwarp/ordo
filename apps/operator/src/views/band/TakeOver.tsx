@@ -1,4 +1,4 @@
-import { type BandTried, type Playlist, orderIds, sameKey, songOf } from '@ordo/domain';
+import { type BandTried, type Plan, orderIds, sameKey, songOf } from '@ordo/domain';
 import { useState } from 'react';
 import { api } from '@ordo/client';
 import { BAND_ROUTES } from '@ordo/protocol';
@@ -8,10 +8,10 @@ import { errorText, toast } from '../../state/toasts.ts';
 import { asChange, openOf } from '../../lib/bandPlan.ts';
 
 const sameDay = (at: number) => new Date(at).toDateString() === new Date().toDateString();
-type Item = Playlist['items'][number];
+type Item = Plan['items'][number];
 
 /** The second service of a day (W31.a): what the first one did differently, for the songs this plan has too. */
-export function TakeOver({ plan }: { plan: Playlist }) {
+export function TakeOver({ plan }: { plan: Plan }) {
   const left = useBand((s) => s.left);
   const presentations = useLibrary((s) => s.data.presentations);
   const [not, setNot] = useState<string>();

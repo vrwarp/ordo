@@ -76,8 +76,8 @@ async function gos(ws: WsClient, n: number, cues: number): Promise<number[]> {
   return out;
 }
 
-async function playlistOf(c: Client, name: string, decks: Presentation[]) {
-  return c.json<{ id: string }>('/playlists', {
+async function planOf(c: Client, name: string, decks: Presentation[]) {
+  return c.json<{ id: string }>('/plans', {
     method: 'POST',
     json: { name, items: decks.map((p) => ({ id: newId(), kind: 'presentation', presentationId: p.id })) },
   });
@@ -142,11 +142,11 @@ describe('live processes behind the front door', () => {
     const [a, b] = [await booth(base, 'main'), await booth(base, 'second')];
     const shared = await a.c.json<Presentation>('/presentations', { method: 'POST', json: song('Shared') });
     const own = await b.c.json<Presentation>('/presentations', { method: 'POST', json: song('Own') });
-    const one = await playlistOf(a.c, 'One', [shared]);
-    const two = await playlistOf(b.c, 'Two', [shared, own]);
-    await say(a.c, { k: 'goLive', playlistId: one.id });
-    await say(b.c, { k: 'goLive', playlistId: two.id });
-    const modes = async (c: Client) => (await c.json<{ playlistId?: string }>('/live/summary')).playlistId;
+    const one = await planOf(a.c, 'One', [shared]);
+    const two = await planOf(b.c, 'Two', [shared, own]);
+    await say(a.c, { k: 'goLive', planId: one.id });
+    await say(b.c, { k: 'goLive', planId: two.id });
+    const modes = async (c: Client) => (await c.json<{ planId?: string }>('/live/summary')).planId;
     expect([await modes(a.c), await modes(b.c)]).toEqual([one.id, two.id]);
     const [wa, wb] = [await open(a), await open(b)];
     await say(a.c, { k: 'go', cueIndex: 0, at: Date.now() });
@@ -177,8 +177,8 @@ describe('live processes behind the front door', () => {
     expect(wb.messages.filter((m) => m.t === 'bye')).toEqual([]);
     await back('live', 2);
     // Its service is as it was, and the other's was never its.
-    const st = await a.c.json<{ state: { live?: number; resolved: { playlist: { id: string } } } }>('/live');
-    expect([st.state.live, st.state.resolved.playlist.id]).toEqual([0, one.id]);
+    const st = await a.c.json<{ state: { live?: number; resolved: { plan: { id: string } } } }>('/live');
+    expect([st.state.live, st.state.resolved.plan.id]).toEqual([0, one.id]);
     expect(
       s
         .status()
@@ -200,8 +200,8 @@ describe('live processes behind the front door', () => {
     const { base, pid, back } = await start(tempDir());
     const a = await booth(base);
     const p = await a.c.json<Presentation>('/presentations', { method: 'POST', json: song() });
-    const pl = await playlistOf(a.c, 'Sunday', [p]);
-    await say(a.c, { k: 'goLive', playlistId: pl.id });
+    const pl = await planOf(a.c, 'Sunday', [p]);
+    await say(a.c, { k: 'goLive', planId: pl.id });
     const ws = await open(a);
     const door = pid('door');
     process.kill(door, 'SIGKILL');
@@ -225,10 +225,10 @@ describe('live processes behind the front door', () => {
 
     // The library dies: the service runs on, and the front door says so.
     process.kill(pid('library'), 'SIGKILL');
-    await until(async () => (await a.c.fetch('/playlists')).status === 503, 5000, 'library away');
+    await until(async () => (await a.c.fetch('/plans')).status === 503, 5000, 'library away');
     await gos(ws, 5, 2);
     await back('library', 1);
-    await until(async () => (await a.c.fetch('/playlists')).status === 200, 10_000, 'library back');
+    await until(async () => (await a.c.fetch('/plans')).status === 200, 10_000, 'library back');
   }, 120_000);
 
   it('takes over the running service of a hub without it, and gives it back; words fixed live reach the library', async () => {
@@ -237,8 +237,8 @@ describe('live processes behind the front door', () => {
     expect(first.sup.status().map((p) => p.name)).toEqual(['library', 'live']);
     const a = await booth(first.base);
     const p = await a.c.json<Presentation>('/presentations', { method: 'POST', json: song() });
-    const pl = await playlistOf(a.c, 'Sunday', [p]);
-    await say(a.c, { k: 'goLive', playlistId: pl.id });
+    const pl = await planOf(a.c, 'Sunday', [p]);
+    await say(a.c, { k: 'goLive', planId: pl.id });
     await say(a.c, { k: 'go', cueIndex: 0, at: Date.now() });
     const slide = p.sections[0]!.slides[1]!;
     const fix = (text: string) => ({
@@ -429,7 +429,7 @@ describe('what arrives behind the front door', () => {
   it('lets nobody past the sign-in, to the inner addresses, or straight to the live process', async () => {
     const { door, live } = await parts();
     const none = client(door.url);
-    expect([(await none.fetch('/live')).status, (await none.fetch('/playlists')).status]).toEqual([401, 401]);
+    expect([(await none.fetch('/live')).status, (await none.fetch('/plans')).status]).toEqual([401, 401]);
     const ws = await connectWs(door.url);
     expect(await ws.next(byType('bye'))).toMatchObject({ reason: 'unauthorized' });
     await expect(connectWs(door.url, { origin: 'https://evil.example' })).rejects.toThrow(/403/);
@@ -451,8 +451,8 @@ describe('what arrives behind the front door', () => {
     };
     const [a, b] = [await at(), await at('second')];
     const p = await a.json<Presentation>('/presentations', { method: 'POST', json: song() });
-    const pl = await playlistOf(a, 'Sunday', [p]);
-    await say(b, { k: 'goLive', playlistId: pl.id });
+    const pl = await planOf(a, 'Sunday', [p]);
+    await say(b, { k: 'goLive', planId: pl.id });
     expect((await a.json<{ mode: string }>('/live/summary')).mode).toBe('idle');
     expect((await b.json<{ mode: string }>('/live/summary')).mode).toBe('live');
     expect(lives.get('second')!.live.state.mode).toBe('live');
@@ -469,7 +469,7 @@ describe('what arrives behind the front door', () => {
     await expect(
       connectWs(door.url, { cookie: b.cookie, headers: { [HEADER_ROOM]: 'second' } }),
     ).rejects.toThrow();
-    expect((await b.fetch('/playlists')).status).toBe(200);
+    expect((await b.fetch('/plans')).status).toBe(200);
     expect((await a.fetch('/live')).status).toBe(200);
   });
 
@@ -589,25 +589,25 @@ describe('small parts', () => {
       ...o,
     });
     const [a, b] = [
-      m({ playlistId: 'a', presentations: ['1', '2'], fonts: ['f'] }),
-      m({ playlistId: 'b', presentations: ['2', '3'], media: ['m'] }),
+      m({ planId: 'a', presentations: ['1', '2'], fonts: ['f'] }),
+      m({ planId: 'b', presentations: ['2', '3'], media: ['m'] }),
     ];
     expect(mergeLocks([a])).toBe(a);
     expect(mergeLocks([a, b])).toMatchObject({
       mode: 'live',
-      playlists: ['a', 'b'],
+      plans: ['a', 'b'],
       presentations: ['1', '2', '3'],
       media: ['m'],
       fonts: ['f'],
     });
     expect(mergeLocks([m({ mode: 'idle' }), b])).toMatchObject({
       mode: 'live',
-      playlistId: 'b',
+      planId: 'b',
       presentations: ['2', '3'],
     });
     expect(mergeLocks([m({ mode: 'idle' }), m({ mode: 'idle' })])).toMatchObject({
       mode: 'idle',
-      playlists: [],
+      plans: [],
     });
   });
 

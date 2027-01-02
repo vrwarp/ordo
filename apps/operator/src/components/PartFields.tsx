@@ -42,7 +42,7 @@ const NOT_HERE = '-';
 
 /**
  * What a section is set to: the church's (Settings > Sections, the import), or with `church` what is different for it in
- * one playlist. The kind says which fields there are.
+ * one plan. The kind says which fields there are.
  */
 export function PartFields(props: {
   kind: ServicePartKind;

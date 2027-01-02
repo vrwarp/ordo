@@ -39,12 +39,12 @@ test('the service continues through a hub outage and the hub adopts the state on
     const settings = outs.map((o) => ({ ...o, enabled: o.kind !== 'stage' && o.hostIndex <= 2 }));
     expect((await a.put('settings/outputs', { data: settings })).ok()).toBe(true);
     const pl = await (
-      await a.post('playlists', {
+      await a.post('plans', {
         data: { name: 'Outage', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
       })
     ).json();
     expect(
-      (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: pl.id } } })).ok(),
+      (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', planId: pl.id } } })).ok(),
     ).toBe(true);
 
     // Operator logs in through the UI and launches the outputs.

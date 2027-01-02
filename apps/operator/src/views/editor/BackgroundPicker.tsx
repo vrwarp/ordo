@@ -318,7 +318,7 @@ export function BackgroundPicker(props: {
   const m = props.value ? media.find((x) => x.id === props.value) : undefined;
   const h = tileHash(m);
   return (
-    // In a narrow panel (the playlist's Item options) the name and the buttons go below the picture.
+    // In a narrow panel (the plan's Item options) the name and the buttons go below the picture.
     <div className="row" style={{ flexWrap: 'wrap' }}>
       <div
         style={{

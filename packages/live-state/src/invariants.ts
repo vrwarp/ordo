@@ -24,7 +24,7 @@ export function checkInvariants(s: LiveState): string[] {
     }
     const n = s.cues.length;
     if (s.mode === 'idle' && n > 0) v.push('idle state has cues');
-    if (s.mode === 'live' && !s.resolved) v.push('live state has no resolved playlist');
+    if (s.mode === 'live' && !s.resolved) v.push('live state has no resolved plan');
     s.cues.forEach((c, i) => {
       if (c?.index !== i) v.push(`cue at ${i} has index ${c?.index}`);
       // Only a PowerPoint slide is hidden (design/27 §9); navigation reads nothing else as hidden.

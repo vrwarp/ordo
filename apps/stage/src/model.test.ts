@@ -6,7 +6,7 @@ import {
   type Look,
   type Presentation,
   parseLyrics,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   SERVICE_COUNTDOWN_TIMER_ID,
   songFromParsed,
 } from '@ordo/domain';
@@ -66,8 +66,8 @@ function announcement(): Presentation {
 function live(): { s: LiveState; p: Presentation } {
   const p = song();
   const a = announcement();
-  const resolved: ResolvedPlaylist = {
-    playlist: {
+  const resolved: ResolvedPlan = {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'Sunday',
@@ -215,8 +215,8 @@ describe('slide text', () => {
       ],
     };
     const after = { ...announcement(), id: 'after', title: 'Benediction' };
-    const resolved: ResolvedPlaylist = {
-      playlist: {
+    const resolved: ResolvedPlan = {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'Sunday',
@@ -246,7 +246,7 @@ describe('slide text', () => {
       label: 'Next: Benediction',
     });
   });
-  it('says so for a loop of the playlist too, by the cue: the same deck by hand after it shows its words', () => {
+  it('says so for a loop of the plan too, by the cue: the same deck by hand after it shows its words', () => {
     const slide = (id: string, words: string) => ({
       id,
       objects: [
@@ -265,8 +265,8 @@ describe('slide text', () => {
       sections: [{ id: 's', label: 'S', short: 'S', slides: [slide('l1', 'Bake sale')] }],
     };
     const clip = { id: 'clip', name: 'Camp', kind: 'video', state: 'ready', durationMs: 9000 } as never;
-    const resolved: ResolvedPlaylist = {
-      playlist: {
+    const resolved: ResolvedPlan = {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'Service',
@@ -303,7 +303,7 @@ describe('slide text', () => {
     expect(at(1)).toEqual(standby);
     expect(at(2)?.text).toBe('Bake sale');
     // After the service nothing is about to start.
-    const loop = resolved.playlist.items.find((it) => it.kind === 'loop')!;
+    const loop = resolved.plan.items.find((it) => it.kind === 'loop')!;
     if (loop.kind === 'loop') loop.part = 'after';
     expect(at(0)).toBeNull();
     expect(at(1)).toBeNull();
@@ -385,8 +385,8 @@ describe('slide text', () => {
       arrangements: [],
       archived: false,
     };
-    const resolved: ResolvedPlaylist = {
-      playlist: {
+    const resolved: ResolvedPlan = {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'Service',
@@ -421,8 +421,8 @@ describe('slide text', () => {
     const p = song();
     const a = announcement();
     const f = { hash: 'h', bytes: 1, mime: 'video/mp4', path: 'p' };
-    const resolved: ResolvedPlaylist = {
-      playlist: {
+    const resolved: ResolvedPlan = {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'Sunday',
@@ -575,8 +575,8 @@ describe('timers', () => {
 
 describe('video remaining time', () => {
   function withVideo(durationMs?: number): LiveState {
-    const resolved: ResolvedPlaylist = {
-      playlist: {
+    const resolved: ResolvedPlan = {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'x',
@@ -685,9 +685,9 @@ describe('video remaining time', () => {
       arrangements: [],
       archived: false,
     };
-    const resolved: ResolvedPlaylist = {
+    const resolved: ResolvedPlan = {
       ...base.resolved!,
-      playlist: {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'x',
@@ -841,8 +841,8 @@ function sermon(notes: (string | undefined)[]): Presentation {
 
 function liveSermon(notes: (string | undefined)[]): LiveState {
   const p = sermon(notes);
-  const resolved: ResolvedPlaylist = {
-    playlist: {
+  const resolved: ResolvedPlan = {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'Sunday',
@@ -1154,8 +1154,8 @@ describe('blanked audience text and song title slides on the stage screen', () =
       ),
       { linesPerSlide: 2, titleSlide: true },
     );
-    const resolved: ResolvedPlaylist = {
-      playlist: {
+    const resolved: ResolvedPlan = {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'Sunday',
@@ -1186,8 +1186,8 @@ describe("the lectern's slides", () => {
   const service = (notes: (string | undefined)[], change: (p: Presentation) => void): LiveState => {
     const p = sermon(notes);
     change(p);
-    const resolved: ResolvedPlaylist = {
-      playlist: {
+    const resolved: ResolvedPlan = {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'Sunday',

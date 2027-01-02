@@ -65,13 +65,13 @@ _Today:_ if he can edit both folders he moves the original, and Youth may lose i
 ### D7. That was the wrong one
 
 Omar deletes the wrong deck, and sees it on Tuesday. He opens Trash and restores it. **Done when** it is back in its folder, with whoever had
-it and in the playlist it was in, and he did not have to ask anybody.
+it and in the plan it was in, and he did not have to ask anybody.
 
 _Today:_ Delete is for good.
 
 ### D8. A slip on Sunday morning
 
-Vic tidies the booth computer and deletes a deck that today's playlist uses. The page warns first. If Vic goes on, the item says "In the
+Vic tidies the booth computer and deletes a deck that today's plan uses. The page warns first. If Vic goes on, the item says "In the
 trash", with Restore beside it. **Done when** it is back before the service, without calling anyone. A running service would not have
 noticed.
 

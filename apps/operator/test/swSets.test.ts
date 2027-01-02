@@ -26,8 +26,8 @@ const bundle: SetBundle = {
   'assets/index.js': chunk('assets/index.js', ['assets/shared.js'], { entry: true, facade: 'index.html' }),
   'assets/index.js.map': asset('assets/index.js.map'),
   'assets/shared.js': chunk('assets/shared.js', []),
-  'assets/PlaylistsView.js': chunk('assets/PlaylistsView.js', ['assets/arr.js', 'assets/shared.js'], {
-    facade: 'src/views/playlists/PlaylistsView.tsx',
+  'assets/PlansView.js': chunk('assets/PlansView.js', ['assets/arr.js', 'assets/shared.js'], {
+    facade: 'src/views/plans/PlansView.tsx',
   }),
   'assets/arr.js': chunk('assets/arr.js', []),
   'assets/PreviewsView.js': chunk('assets/PreviewsView.js', ['assets/look.js'], {
@@ -95,14 +95,14 @@ describe('precache sets', () => {
   });
 
   it('compact: the entry, the compact lazy modules, their imports, the compact workers and the rest', () => {
-    const lazy = ['src/views/playlists/PlaylistsView.tsx', 'src/views/editor/PreviewsView.tsx'];
+    const lazy = ['src/views/plans/PlansView.tsx', 'src/views/editor/PreviewsView.tsx'];
     expect(compactFiles(bundle, { root: ROOT, start: [], lazy })).toEqual(
       [
         'index.html',
         'assets/index.css',
         'assets/index.js',
         'assets/shared.js',
-        'assets/PlaylistsView.js',
+        'assets/PlansView.js',
         'assets/arr.js',
         'assets/PreviewsView.js',
         'assets/look.js',
@@ -141,16 +141,16 @@ describe('precache sets', () => {
   it('the compact chunk starts with the shell, and only a song’s words and a plan come later', () => {
     expect(COMPACT_START).toEqual(['src/views/compact/index.ts']);
     expect(COMPACT_LAZY).toEqual(['src/views/words/WordsPage.tsx', 'src/views/plans/PlanPage.tsx']);
-    // The defaults: the playlists and previews pages are no longer on the compact path.
+    // The defaults: the plans and previews pages are no longer on the compact path.
     const c = compactFiles(bundle, { root: ROOT });
-    expect(c).not.toContain('assets/PlaylistsView.js');
+    expect(c).not.toContain('assets/PlansView.js');
     expect(c).not.toContain('assets/PreviewsView.js');
   });
 
   it('a module the shell starts (COMPACT_START) joins with its imports', () => {
     const c = compactFiles(bundle, { root: ROOT, start: ['src/views/live/LiveView.tsx'], lazy: [] });
     expect(c).toContain('assets/LiveView.js');
-    expect(c).not.toContain('assets/PlaylistsView.js');
+    expect(c).not.toContain('assets/PlansView.js');
   });
 
   it('B3 WordArt: the desktop thumbnail worker and the warp painter chunk it loads are never precached for a phone', () => {

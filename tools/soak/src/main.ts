@@ -1,9 +1,9 @@
 /**
- * Soak test (docs/design/23-testing.md): goes live with a playlist, opens every enabled output window on
+ * Soak test (docs/design/23-testing.md): goes live with a plan, opens every enabled output window on
  * this machine, presses GO every N seconds for M minutes, samples each output's telemetry every second,
  * and writes soak-<date>.json and .md. Exit code 1 on failure.
  *
- *   pnpm soak --hub http://localhost:8080 --pin 123456 --playlist "Sunday" --minutes 60
+ *   pnpm soak --hub http://localhost:8080 --pin 123456 --plan "Sunday" --minutes 60
  *
  * Run it on the presentation PC with a real GPU (headed, the default). --headless is for smoke runs.
  *
@@ -38,7 +38,7 @@ import {
 type Args = {
   hub: string;
   pin: string;
-  playlist: string;
+  plan: string;
   minutes: number;
   interval: number;
   headless: boolean;
@@ -57,7 +57,7 @@ function parseArgs(argv: string[]): Args {
   return {
     hub: hub.replace(/\/$/, ''),
     pin: get('pin', process.env.ORDO_PIN ?? '')!,
-    playlist: get('playlist', '')!,
+    plan: get('plan', '')!,
     minutes: Number(get('minutes', '60')),
     interval: Number(get('interval', '10')),
     headless: argv.includes('--headless'),
@@ -181,9 +181,9 @@ async function uploadResumable(api: APIRequestContext, path: string, name: strin
 
 async function main(): Promise<void> {
   const a = parseArgs(process.argv.slice(2));
-  if (!a.pin || !a.playlist) {
+  if (!a.pin || !a.plan) {
     console.error(
-      'usage: soak --hub <origin> --pin <operate pin> --playlist <id or name> [--minutes 60] [--interval 10] [--headless] [--phones N] [--upload-video MB] [--upload-photo]',
+      'usage: soak --hub <origin> --pin <operate pin> --plan <id or name> [--minutes 60] [--interval 10] [--headless] [--phones N] [--upload-video MB] [--upload-photo]',
     );
     process.exit(2);
   }
@@ -215,7 +215,7 @@ async function main(): Promise<void> {
   await api('POST', '/auth/pin', { pin: a.pin });
   const me = await api<{ domain: string; version: string; caps?: string[] }>('GET', '/auth/me');
   const snapshot = await api<{
-    playlists: { id: string; name: string }[];
+    plans: { id: string; name: string }[];
     settings: {
       outputs: {
         id: string;
@@ -227,13 +227,13 @@ async function main(): Promise<void> {
       }[];
     };
   }>('GET', '/library/snapshot');
-  const pl = snapshot.playlists.find((p) => p.id === a.playlist || p.name === a.playlist);
-  if (!pl) throw new Error(`playlist ${a.playlist} not found`);
+  const pl = snapshot.plans.find((p) => p.id === a.plan || p.name === a.plan);
+  if (!pl) throw new Error(`plan ${a.plan} not found`);
 
   const live = await api<{ state: { mode: string } }>('GET', '/live');
   if (live.state.mode === 'live')
     await api('POST', '/live/events', { id: 'soak-end', event: { k: 'endService', at: Date.now() } });
-  await api('POST', '/live/events', { id: 'soak-golive', event: { k: 'goLive', playlistId: pl.id } });
+  await api('POST', '/live/events', { id: 'soak-golive', event: { k: 'goLive', planId: pl.id } });
 
   const hubUrl = new URL(a.hub);
   let phonesPhase = false;

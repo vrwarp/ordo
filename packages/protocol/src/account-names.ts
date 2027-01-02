@@ -63,7 +63,7 @@ export const ACCOUNT_CODES = {
   viewOnly: 'view_only',
   /** Only the owner may do this. */
   notOwner: 'not_owner',
-  /** A deck put into a playlist, or taken live, that is not shared with Booth. */
+  /** A deck put into a plan, or taken live, that is not shared with Booth. */
   notInBooth: 'not_shared_with_booth',
   /** A save would move something into another place (design/35 §4). */
   otherPlace: 'other_place',

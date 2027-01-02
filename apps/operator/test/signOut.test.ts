@@ -56,11 +56,11 @@ describe('sign out', () => {
   });
   const unsaved = (o: { save?: () => Promise<boolean>; discard?: () => void } = {}) =>
     upsertUnsaved({
-      key: 'playlist:p',
-      kind: 'playlist',
+      key: 'plan:p',
+      kind: 'plan',
       id: 'p',
-      label: 'Playlist: Easter',
-      route: { name: 'playlists', id: 'p' },
+      label: 'Plan: Easter',
+      route: { name: 'plans', id: 'p' },
       save: o.save ?? (async () => true),
       discard: o.discard ?? (() => undefined),
     });
@@ -85,7 +85,7 @@ describe('sign out', () => {
     unsaved({ save: async () => false });
     ask.mockResolvedValueOnce('cancel').mockResolvedValueOnce('save');
     await guardedLogout();
-    expect(ask.mock.calls[0]![0].text).toContain('Playlist: Easter');
+    expect(ask.mock.calls[0]![0].text).toContain('Plan: Easter');
     await guardedLogout();
     expect(ask).toHaveBeenCalledTimes(2);
     expect(logout).not.toHaveBeenCalled();
@@ -180,11 +180,11 @@ describe('sign out', () => {
     });
     const typing = () =>
       upsertUnsaved({
-        key: 'playlist:q',
-        kind: 'playlist',
+        key: 'plan:q',
+        kind: 'plan',
         id: 'q',
-        label: 'Playlist: Sunday',
-        route: { name: 'playlists', id: 'q' },
+        label: 'Plan: Sunday',
+        route: { name: 'plans', id: 'q' },
         debouncePending: true,
         save: never,
         discard: () => undefined,
@@ -195,7 +195,7 @@ describe('sign out', () => {
       ask.mockResolvedValueOnce('discard');
       const going = guardedLogout();
       await vi.advanceTimersByTimeAsync(4000);
-      expect(ask.mock.calls[0]![0].text).toContain('Playlist: Sunday');
+      expect(ask.mock.calls[0]![0].text).toContain('Plan: Sunday');
       await going;
       expect(logout).toHaveBeenCalledTimes(1);
     });
@@ -308,10 +308,7 @@ describe('sign out', () => {
       tab.postMessage({ t: 'save', scope: 'maria' });
       await wait();
       expect(save).toHaveBeenCalledTimes(1);
-      expect(heard).toMatchObject([
-        { t: 'unsaved', labels: ['Playlist: Easter'], show: false },
-        { t: 'saved' },
-      ]);
+      expect(heard).toMatchObject([{ t: 'unsaved', labels: ['Plan: Easter'], show: false }, { t: 'saved' }]);
       off();
     });
     it('a tab with a show says so', async () => {

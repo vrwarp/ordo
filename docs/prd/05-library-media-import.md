@@ -2,7 +2,7 @@
 
 ## Library
 
-- The hub holds the library: presentations, playlists, media, fonts, themes, looks and
+- The hub holds the library: presentations, plans, media, fonts, themes, looks and
   settings, in SQLite plus a media directory on the NAS.
 - Search: a single box over titles, lyrics text, CCLI numbers and tags, with results in
   under 100 ms for a library of 5,000 presentations. The index lives in the operator app
@@ -55,7 +55,7 @@
   background picker. Video and audio items also support non-destructive start/end trimming
   from the media's details (`PUT /media/:id/trim`), re-processed from `original`.
 - The media detail view shows the transcoding state. A media item is not selectable in
-  a playlist until transcoding is done.
+  a plan until transcoding is done.
 
 ## Fonts
 
@@ -80,11 +80,11 @@
 
 ### ProPresenter 7
 
-- Import a ProPresenter 7 library folder or individual `.pro` files, and playlists.
+- Import a ProPresenter 7 library folder or individual `.pro` files, and plans.
 - Imported: title, metadata (CCLI, author, copyright), sections (from slide group labels),
   slide text with per-slide text box geometry, font family and size, color, outline and
   shadow, arrangements, backgrounds (media files found alongside are uploaded), and
-  playlists referencing imported presentations.
+  plans referencing imported presentations.
 - Not imported, reported in a per-file import log: builds and animations, media bins
   not found on disk, looks, audio routing. Macros, timers and stage layouts come with its Configuration folder
   (design/20).

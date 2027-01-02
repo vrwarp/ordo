@@ -14,7 +14,7 @@ import {
   type LastPlayed,
   mayPut,
   newId,
-  type Playlist,
+  type Plan,
   putDoc,
 } from '@ordo/domain';
 import { type BandLeft, BandPlanBody, type BandPlayedRow, type LibrarySnapshot } from '@ordo/protocol';
@@ -60,7 +60,7 @@ export async function bandAnswer(
     }
     if (b.put?.length) await keep({ docs: [...docs.values()] });
     const songs = l.presentations.filter((p) => p.kind === 'song' && !p.archived).map(bandSong);
-    const title = (it: Playlist['items'][number]) => {
+    const title = (it: Plan['items'][number]) => {
       if (it.kind === 'presentation') {
         const p = l.presentations.find((x) => x.id === it.presentationId);
         return p?.kind === 'song' ? null : (p?.title ?? '');
@@ -72,7 +72,7 @@ export async function bandAnswer(
       me: { id: ME, name: 'You' },
       songs: songs.filter((x) => b.songs?.[x.id] !== x.rev),
       has: songs.map((x) => x.id),
-      plans: l.playlists.map((p) => bandPlan(p, title)),
+      plans: l.plans.map((p) => bandPlan(p, title)),
       docs: [...docs.values()],
       played: last(kept.played),
     } satisfies BandBundle);
@@ -80,7 +80,7 @@ export async function bandAnswer(
   if (at === 'POST plan') {
     const { plan, changes } = BandPlanBody.parse(await req.json());
     const l = await s.library();
-    const cur = l.playlists.find((p) => p.id === plan);
+    const cur = l.plans.find((p) => p.id === plan);
     if (!cur) return json({ error: { code: 'not_found', message: 'No such set' } }, 404);
     const by = new Map(changes.map((c) => [c.item, c]));
     const items = cur.items.map((it) => {
@@ -97,14 +97,14 @@ export async function bandAnswer(
         ...((skipped ?? out) ? { skipped: true } : {}),
       };
     });
-    const saved = { ...cur, items, rev: cur.rev + 1 } as Playlist;
-    await s.save({ ...l, playlists: l.playlists.map((p) => (p.id === plan ? saved : p)) });
+    const saved = { ...cur, items, rev: cur.rev + 1 } as Plan;
+    await s.save({ ...l, plans: l.plans.map((p) => (p.id === plan ? saved : p)) });
     return json({ rev: saved.rev });
   }
   if (at === 'GET records') return json(kept.left);
   if (at === 'POST records') {
     const { plan, record } = (await req.json()) as { plan: string; record: BandRecord };
-    const name = (await s.library()).playlists.find((p) => p.id === plan)?.name ?? '';
+    const name = (await s.library()).plans.find((p) => p.id === plan)?.name ?? '';
     const id = `led:${newId()}`;
     const row: BandLeft = {
       id,

@@ -1,5 +1,5 @@
 /** Settings and screens. */
-import { adjustedPlaylist, fixedTexts, LiveFixes, mergeById, newId, type Output } from '@ordo/domain';
+import { adjustedPlan, fixedTexts, LiveFixes, mergeById, newId, type Output } from '@ordo/domain';
 import { SETTINGS_BODY, type Settings, type SettingsKey } from '@ordo/protocol';
 import { fail, json, newToken, nowIso, save, type Lib, type LibraryAsk, type Res } from './env.ts';
 
@@ -75,11 +75,11 @@ export async function answerSettings({ m, path, seg, req, l }: LibraryAsk): Prom
       const sections = d && fixedTexts(p, d.texts, p).sections;
       return sections ? { ...p, updatedAt, sections, rev: p.rev + 1 } : p;
     });
-    const playlists = l.playlists.map((p) => {
-      const adjusted = fixes.playlist?.id === p.id && adjustedPlaylist(p, fixes.playlist.items, p);
+    const plans = l.plans.map((p) => {
+      const adjusted = fixes.plan?.id === p.id && adjustedPlan(p, fixes.plan.items, p);
       return adjusted ? { ...adjusted, updatedAt, rev: p.rev + 1 } : p;
     });
-    await save({ ...l, presentations, playlists });
+    await save({ ...l, presentations, plans });
     return json({ left: [] });
   }
   if (seg[0] === 'outputs' && seg[2] === 'token') {

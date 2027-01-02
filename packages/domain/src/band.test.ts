@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { movedRises, readOrder } from './band.ts';
-import { mergePlaylists } from './playlistMerge.ts';
-import type { Playlist } from './schemas.ts';
+import { mergePlans } from './planMerge.ts';
+import type { Plan } from './schemas.ts';
 
 describe('an order as a band writes it', () => {
   const sections = [
@@ -38,18 +38,18 @@ describe('two people plan one set', () => {
       name: 'Sunday',
       items: [{ id: 'a', kind: 'presentation', presentationId: 's', ...(band ? { band } : {}) }],
       ...more,
-    }) as Playlist;
+    }) as Plan;
   it('one sets the key and the other writes a note: the song has both', () => {
-    const r = mergePlaylists(plan(undefined), plan({ key: 'A' }), plan({ note: 'Soft' }));
+    const r = mergePlans(plan(undefined), plan({ key: 'A' }), plan({ note: 'Soft' }));
     expect(r).toMatchObject({ lost: false, merged: { items: [{ band: { key: 'A', note: 'Soft' } }] } });
   });
   it('both set the key: the one on the hub stays, and it is said', () => {
-    const r = mergePlaylists(plan({ key: 'D' }), plan({ key: 'B' }), plan({ key: 'A' }));
+    const r = mergePlans(plan({ key: 'D' }), plan({ key: 'B' }), plan({ key: 'A' }));
     expect(r).toMatchObject({ lost: true, merged: { items: [{ band: { key: 'A' } }] } });
   });
   it('a key that one took away stays away, and "Ready" is kept', () => {
     const ready = { ready: { at: '2026-01-01' } };
-    const r = mergePlaylists(plan({ key: 'D' }), plan(undefined, { band: ready }), plan({ key: 'D' }));
+    const r = mergePlans(plan({ key: 'D' }), plan(undefined, { band: ready }), plan({ key: 'D' }));
     expect(r.merged).toEqual({ ...plan(undefined), band: ready });
   });
 });

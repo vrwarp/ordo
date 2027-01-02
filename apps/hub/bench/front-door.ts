@@ -126,8 +126,8 @@ async function run(label: string, door: boolean, lives?: string[]) {
         const p = await api('/presentations', { ...deck, arrangements: [], kind: 'song' });
         items.push({ id: newId(), kind: 'presentation', presentationId: p.id });
       }
-      const pl = await api('/playlists', { name: `Service ${id}`, items });
-      await api('/live/events', { id: newId(), event: { k: 'goLive', playlistId: pl.id } });
+      const pl = await api('/plans', { name: `Service ${id}`, items });
+      await api('/live/events', { id: newId(), event: { k: 'goLive', planId: pl.id } });
       const ws = `ws://localhost:${port}/ws`;
       const op = await connect(ws, h, 'operate');
       const out = await connect(ws, h, 'operate');

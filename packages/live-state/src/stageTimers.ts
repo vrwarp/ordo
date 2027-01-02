@@ -2,7 +2,7 @@ import {
   actionsOf,
   headerIndexOf,
   type LiveState,
-  type PlaylistItem,
+  type PlanItem,
   type StageTimer,
   type StageTimerSpec,
   stageTimerOf,
@@ -11,20 +11,20 @@ import {
 } from '@ordo/domain';
 
 /*
- * The stage timers that come with playlist items (design/16 "Stage timer"). One is on the stage at a time. It starts with
+ * The stage timers that come with plan items (design/16 "Stage timer"). One is on the stage at a time. It starts with
  * its item, a section's with the first of its items (design/47), and leaves at the next header, or when another one starts; it counts on underneath, so that whoever goes
  * back there finds the right time.
  */
 
 type Timers = Pick<LiveState, 'stageTimer' | 'stageTimers'>;
 
-const itemsOf = (s: LiveState): readonly PlaylistItem[] => s.resolved?.playlist.items ?? [];
-const specOf = (it: PlaylistItem | undefined): StageTimerSpec | undefined =>
+const itemsOf = (s: LiveState): readonly PlanItem[] => s.resolved?.plan.items ?? [];
+const specOf = (it: PlanItem | undefined): StageTimerSpec | undefined =>
   it && 'stageTimer' in it ? it.stageTimer : triggerTimer(it);
 
 type TimerAction = Extract<TriggerAction, { do: 'stageTimer' }>;
 /** That of a section (design/47), by its header, or of a trigger row. */
-const triggerTimer = (it: PlaylistItem | undefined): StageTimerSpec | undefined => {
+const triggerTimer = (it: PlanItem | undefined): StageTimerSpec | undefined => {
   const a = actionsOf(it).find((x) => x.do === 'stageTimer');
   return a && specOfAction(a);
 };

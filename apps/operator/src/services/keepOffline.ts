@@ -3,7 +3,7 @@ import { CacheApiStore, fillCache } from '@ordo/cache';
 import {
   drawnMediaIds,
   type ManifestFile,
-  type Playlist,
+  type Plan,
   referencedFontFamilies,
   stillFile,
   visibleFonts,
@@ -13,7 +13,7 @@ import {
 import { create } from 'zustand';
 import type { LibraryData } from '../lib/libraryData.ts';
 import { venueToday } from '../lib/planWords.ts';
-import { sortPlaylistsUpcoming } from '../lib/playlists.ts';
+import { sortPlansUpcoming } from '../lib/plans.ts';
 import { useVenueLive } from '../lib/venueLive.ts';
 import { KEPT_KEY } from '../state/copies.ts';
 import { useLibrary } from '../state/library.ts';
@@ -49,7 +49,7 @@ function write(k: Kept): void {
 
 /** The pictures and fonts a plan's slides are drawn with, each once. */
 export function planFiles(
-  plan: Pick<Playlist, 'items'>,
+  plan: Pick<Plan, 'items'>,
   lib: Pick<LibraryData, 'presentations' | 'media' | 'fonts'>,
 ): ManifestFile[] {
   const media = new Map(lib.media.map((m) => [m.id, m]));
@@ -104,14 +104,14 @@ async function drop(ids: readonly string[]): Promise<void> {
 export const forgetPlan = (id: string): Promise<void> => drop([id]);
 
 /** Fetch what is missing of a plan, and let go of those that are over. */
-export async function keepPlan(plan: Playlist): Promise<void> {
+export async function keepPlan(plan: Plan): Promise<void> {
   if (useKept.getState().busy) return;
   useKept.setState({ busy: plan.id, error: undefined });
   try {
     const { data } = useLibrary.getState();
     const today = venueToday(data.settings.general.timeZone);
     const over = Object.keys(read().plans).filter((id) => {
-      const p = data.playlists.find((x) => x.id === id);
+      const p = data.plans.find((x) => x.id === id);
       return id !== plan.id && (!p || (!!p.serviceDate && p.serviceDate < today));
     });
     if (over.length) await drop(over);
@@ -158,7 +158,7 @@ export async function keepPlan(plan: Playlist): Promise<void> {
 }
 
 /** Whether all a plan needs is kept: undefined when it is not kept at all. */
-export function keptWhole(plan: Playlist, files: readonly ManifestFile[], kept: Kept): boolean | undefined {
+export function keptWhole(plan: Plan, files: readonly ManifestFile[], kept: Kept): boolean | undefined {
   const k = kept.plans[plan.id];
   if (!k) return undefined;
   const have = new Set(k.hashes);
@@ -171,7 +171,7 @@ export function keepNext(): void {
   const { data, source } = useLibrary.getState();
   if (!kept.auto || source !== 'hub' || useVenueLive.getState().live || document.hidden) return;
   const today = venueToday(data.settings.general.timeZone);
-  const next = sortPlaylistsUpcoming(data.playlists, today)[0];
+  const next = sortPlansUpcoming(data.plans, today)[0];
   if (!next?.serviceDate || next.serviceDate < today) return;
   if (!keptWhole(next, planFiles(next, data), kept)) void keepPlan(next);
 }

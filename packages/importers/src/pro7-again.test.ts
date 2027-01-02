@@ -1,10 +1,4 @@
-import {
-  arrangedSections,
-  type Playlist,
-  type Presentation,
-  type Slide,
-  type TextObject,
-} from '@ordo/domain';
+import { arrangedSections, type Plan, type Presentation, type Slide, type TextObject } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { importPro7 } from './pro7.ts';
 import {
@@ -12,7 +6,7 @@ import {
   placePro7Presentation,
   type Pro7Brought,
   type Pro7Existing,
-  updatedPro7Playlist,
+  updatedPro7Plan,
 } from './pro7-again.ts';
 import { type Pro7Doc, pro7Document } from './pro7-file.test-util.ts';
 
@@ -227,8 +221,8 @@ describe('a presentation imported again', () => {
 
 describe('a playlist imported again', () => {
   const item = (id: string, more: object = {}) =>
-    ({ id, kind: 'presentation', presentationId: `deck-${id}`, ...more }) as Playlist['items'][number];
-  const list = (items: Playlist['items'], more: Partial<Playlist> = {}): Playlist => ({
+    ({ id, kind: 'presentation', presentationId: `deck-${id}`, ...more }) as Plan['items'][number];
+  const list = (items: Plan['items'], more: Partial<Plan> = {}): Plan => ({
     id: 'p',
     rev: 1,
     name: 'Sunday',
@@ -249,42 +243,42 @@ describe('a playlist imported again', () => {
     const next = list([item('a', { arrangementId: 'x' }), item('new'), item('b'), item('c')], {
       name: 'Sunday, joint',
     });
-    const r = updatedPro7Playlist(stored, next, base);
+    const r = updatedPro7Plan(stored, next, base);
     expect(r).toMatchObject({ changed: true, lost: false });
-    expect(r.playlist).toMatchObject({ name: 'Sunday, joint', rev: 4, serviceTime: '09:30' });
-    expect(r.playlist.serviceDate).toBe('2027-01-03');
-    expect(r.playlist.items.map((i) => i.id).sort()).toEqual(['a', 'b', 'new', 'ours']);
-    expect(r.playlist.items[0]).toMatchObject({ audioMediaId: 'm', arrangementId: 'x' });
-    expect(r.playlist.items.find((i) => i.id === 'b')).toMatchObject({ hiddenSlides: ['s'] });
+    expect(r.plan).toMatchObject({ name: 'Sunday, joint', rev: 4, serviceTime: '09:30' });
+    expect(r.plan.serviceDate).toBe('2027-01-03');
+    expect(r.plan.items.map((i) => i.id).sort()).toEqual(['a', 'b', 'new', 'ours']);
+    expect(r.plan.items[0]).toMatchObject({ audioMediaId: 'm', arrangementId: 'x' });
+    expect(r.plan.items.find((i) => i.id === 'b')).toMatchObject({ hiddenSlides: ['s'] });
   });
 
   it('keeps ordo’s where both changed the same thing, and says so', () => {
     const base = list([item('a', { arrangementId: 'was' })]);
-    const r = updatedPro7Playlist(
+    const r = updatedPro7Plan(
       list([item('a', { arrangementId: 'ours' })]),
       list([item('a', { arrangementId: 'theirs' })]),
       base,
     );
     expect(r.lost).toBe(true);
-    expect(r.playlist.items[0]).toMatchObject({ arrangementId: 'ours' });
+    expect(r.plan.items[0]).toMatchObject({ arrangementId: 'ours' });
   });
 
   it('drops the hidden slides of a deck that is another one now, and keeps the music', () => {
     const other = { presentationId: 'other' };
-    const r = updatedPro7Playlist(
+    const r = updatedPro7Plan(
       list([item('a', { hiddenSlides: ['s'], audioMediaId: 'm' })]),
       list([item('a', other)]),
       list([item('a')]),
     );
-    expect(r.playlist.items[0]).toEqual(item('a', { ...other, audioMediaId: 'm' }));
+    expect(r.plan.items[0]).toEqual(item('a', { ...other, audioMediaId: 'm' }));
   });
 
   it('changes nothing when there is nothing new, and without a base only adds', () => {
     const p = list([item('a')]);
-    expect(updatedPro7Playlist({ ...p, rev: 3 }, p, p).changed).toBe(false);
+    expect(updatedPro7Plan({ ...p, rev: 3 }, p, p).changed).toBe(false);
     const stored = list([item('a', { audioMediaId: 'm' })]);
-    const r = updatedPro7Playlist(stored, list([item('a'), item('b')]));
-    expect(r.playlist.items).toEqual([stored.items[0], item('b')]);
+    const r = updatedPro7Plan(stored, list([item('a'), item('b')]));
+    expect(r.plan.items).toEqual([stored.items[0], item('b')]);
     expect(r.lost).toBe(false);
   });
 
@@ -294,12 +288,12 @@ describe('a playlist imported again', () => {
       kind: 'loop',
       defaultSlideMs: 8000,
       entries: [{ id: 'a', kind: 'presentation', presentationId: 'P' }],
-    } as unknown as Playlist['items'][number];
-    const r = updatedPro7Playlist(
+    } as unknown as Plan['items'][number];
+    const r = updatedPro7Plan(
       list([loop, item('b')]),
       list([item('a', { arrangementId: 'changed' }), item('b')]),
       list([item('a'), item('b')]),
     );
-    expect(r.playlist.items.map((i) => i.id)).toEqual(['loop', 'b']);
+    expect(r.plan.items.map((i) => i.id)).toEqual(['loop', 'b']);
   });
 });

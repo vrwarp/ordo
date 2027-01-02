@@ -481,7 +481,7 @@ export class Supervisor {
         ? [
             {
               room: id,
-              playlistId: l.playlistId,
+              planId: l.planId,
               name: l.name ?? '',
               ...(l.at === undefined ? {} : { at: l.at }),
             },

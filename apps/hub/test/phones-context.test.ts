@@ -106,7 +106,7 @@ describe('contextMediaIds and affectsContext', () => {
       [{ kind: 'media', id: 'logo' }, true],
       [{ kind: 'media', id: 'photo' }, false],
       [{ kind: 'presentation', id: 'p' }, false],
-      [{ kind: 'playlist', id: 'p' }, false],
+      [{ kind: 'plan', id: 'p' }, false],
       [{ kind: 'job', id: 'j' }, false],
       [{ kind: 'theme', id: 't' }, false],
     ];

@@ -3,7 +3,7 @@ import {
   isTemplate,
   NewItemAccess,
   newId,
-  type Playlist,
+  type Plan,
   Presentation,
   mapDecks,
   remapSectionIds,
@@ -118,18 +118,18 @@ export function registerDeckRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
   };
   /**
    * B4 (deepen round 2, s-1): a save that converts a deck to a song (Convert to song splits its sections) remaps every
-   * playlist item's per-service section order (`sections`) that names a split section to its parts
+   * plan item's per-service section order (`sections`) that names a split section to its parts
    * (`sectionSplits`, read from the stored and the saved presentation: nothing new is stored), so that service shows
-   * the same slides in the same order. Run inside the save's transaction; returns the playlists changed. A running service
+   * the same slides in the same order. Run inside the save's transaction; returns the plans changed. A running service
    * has a copy of its own. Off: nothing.
    */
-  const remapServiceSections = (before: Presentation | undefined, after: Presentation): Playlist[] => {
+  const remapServiceSections = (before: Presentation | undefined, after: Presentation): Plan[] => {
     if (!(hub.cfg.songTools ?? SONG_TOOLS_ON) || before?.kind !== 'slides' || after.kind !== 'song')
       return [];
     const splits = sectionSplits(before, after);
     if (!splits.size) return [];
-    const out: Playlist[] = [];
-    for (const pl of lib.playlists.list()) {
+    const out: Plan[] = [];
+    for (const pl of lib.plans.list()) {
       let changed = false;
       const items = pl.items.map((it) => {
         const now = mapDecks(it, (d) => {
@@ -140,7 +140,7 @@ export function registerDeckRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
         if (now !== it) changed = true;
         return now;
       });
-      if (changed) out.push(lib.playlists.update(pl.id, { ...pl, items }, pl.rev));
+      if (changed) out.push(lib.plans.update(pl.id, { ...pl, items }, pl.rev));
     }
     return out;
   };
@@ -275,7 +275,7 @@ export function registerDeckRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
     // hub's answer, so an edit never leaves a stale live set; off, the body as sent.
     const planned = planOnSave(p, planHub(hub.cfg, lib));
     const keys = await hub.prerenderKeys.keysFor(planned);
-    const { saved, playlists } = writeTx(lib.db, () => {
+    const { saved, plans } = writeTx(lib.db, () => {
       // The keys may have waited for the CPU pool. Checked again if anything was written meanwhile, in one step with the
       // save: another save, the end of a share, somebody's folder.
       if (req.askAgain()) check();
@@ -293,11 +293,11 @@ export function registerDeckRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
       // Done on a phone (design/28 §17.4): the draft this save puts in goes with it, or both stay as they were.
       const put = Number((req.query as Record<string, unknown>).draft);
       if (put > 0 && req.viewer.kind === 'person') drafts.drop(req.viewer.id, id, put);
-      return { saved, playlists: remapServiceSections(before, saved) };
+      return { saved, plans: remapServiceSections(before, saved) };
     });
     lib.emit([
       { kind: 'presentation', id, rev: saved.rev, entity: saved },
-      ...playlists.map((pl) => ({ kind: 'playlist' as const, id: pl.id, rev: pl.rev, entity: pl })),
+      ...plans.map((pl) => ({ kind: 'plan' as const, id: pl.id, rev: pl.rev, entity: pl })),
     ]);
     // Slides of a native PowerPoint import still waiting for LibreOffice get their follow-up back.
     hub.imports.pptx.followUp(saved);

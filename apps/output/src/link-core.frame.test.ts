@@ -58,7 +58,7 @@ function setup() {
 const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 const stateMsg = (state: LiveState) => ({ t: 'live.state' as const, v: 1 as const, seq: state.seq, state });
 
-/** `state` with image media `m0..m(n-1)` (files `hash0..`) in its resolved playlist. */
+/** `state` with image media `m0..m(n-1)` (files `hash0..`) in its resolved plan. */
 function withMedia(state: LiveState, n: number): LiveState {
   const media: Record<string, Media> = { ...(state.resolved?.media ?? {}) };
   for (let i = 0; i < n; i++)

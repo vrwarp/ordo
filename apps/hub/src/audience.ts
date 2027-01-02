@@ -58,7 +58,7 @@ function heard(c: Change, a: Audience): Heard {
       if (!c.grants && !(c.entity as Font | undefined)?.scope) return plain;
       if (levelOf(v, c.grants, a.app)) return c.accessOnly && levelOf(v, c.was, a.app) ? undefined : plain;
       return levelOf(v, c.was, a.app) ? 'gone' : undefined;
-    case 'playlist':
+    case 'plan':
       return mayBooth(v) ? plain : undefined;
     case 'settings':
       return settingFor(c.id as Parameters<typeof settingFor>[0], c.entity ?? true, v) === undefined

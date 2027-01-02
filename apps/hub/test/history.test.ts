@@ -1,11 +1,11 @@
 /** design/39 step 3: what was run, what was deleted, and what was set on a media item before. */
 import { readFileSync } from 'node:fs';
-import { type Media, newId, type Playlist, type Presentation } from '@ordo/domain';
+import { type Media, newId, type Plan, type Presentation } from '@ordo/domain';
 import type {
   LiveSummaryRes,
   MediaSettings,
   PastService,
-  PlaylistRestoreRes,
+  PlanRestoreRes,
   RevisionInfo,
   Settings,
   TrashRow,
@@ -30,7 +30,7 @@ async function setup() {
   await expect.poll(() => hub!.lib.media.must(media.id).state, { timeout: 30_000 }).toBe('ready');
   const p = await op.json<Presentation>('/presentations', { method: 'POST', json: song('Grace') });
   const other = await op.json<Presentation>('/presentations', { method: 'POST', json: song('Same') });
-  const pl = await op.json<Playlist>('/playlists', {
+  const pl = await op.json<Plan>('/plans', {
     method: 'POST',
     json: {
       name: 'Sunday',
@@ -49,23 +49,23 @@ const trash = (op: Client) => op.json<TrashRow[]>('/trash');
 const event = (op: Client, json: object) => op.json('/live/events', { method: 'POST', json });
 
 describe('the trash of Booth, without accounts', () => {
-  it('has the playlist, the deck and the file that were deleted, and gives them back as they were', async () => {
+  it('has the plan, the deck and the file that were deleted, and gives them back as they were', async () => {
     const { op, media, p, pl } = await setup();
-    await op.json(`/playlists/${pl.id}`, { method: 'PUT', json: { ...pl, name: 'Sunday 9:30' } });
+    await op.json(`/plans/${pl.id}`, { method: 'PUT', json: { ...pl, name: 'Sunday 9:30' } });
     const before = {
-      playlist: await op.json(`/playlists/${pl.id}`),
-      versions: await op.json<RevisionInfo[]>(`/playlists/${pl.id}/revisions`),
+      plan: await op.json(`/plans/${pl.id}`),
+      versions: await op.json<RevisionInfo[]>(`/plans/${pl.id}/revisions`),
       deck: await op.json(`/presentations/${p.id}`),
       deckVersions: await op.json(`/presentations/${p.id}/revisions`),
       media: await op.json(`/media/${media.id}`),
     };
     expect(before.versions.length).toBeGreaterThan(1);
-    for (const path of [`/playlists/${pl.id}`, `/presentations/${p.id}`, `/media/${media.id}`])
+    for (const path of [`/plans/${pl.id}`, `/presentations/${p.id}`, `/media/${media.id}`])
       await del(op, path);
     const rows = await trash(op);
     expect(rows.map((r) => [r.kind, r.name, r.placeName, r.decks]).sort()).toEqual([
       ['media', media.name, 'Booth', 0],
-      ['playlist', 'Sunday 9:30', 'Booth', 0],
+      ['plan', 'Sunday 9:30', 'Booth', 0],
       ['presentation', 'Grace', 'Booth', 1],
     ]);
     // Nothing takes its file meanwhile.
@@ -73,8 +73,8 @@ describe('the trash of Booth, without accounts', () => {
     expect((await op.fetch(`/files/${media.original.hash}`)).status).toBe(200);
     for (const r of rows) await op.json(`/trash/${r.id}/restore`, { method: 'POST' });
     expect({
-      playlist: await op.json(`/playlists/${pl.id}`),
-      versions: await op.json(`/playlists/${pl.id}/revisions`),
+      plan: await op.json(`/plans/${pl.id}`),
+      versions: await op.json(`/plans/${pl.id}/revisions`),
       deck: await op.json(`/presentations/${p.id}`),
       deckVersions: await op.json(`/presentations/${p.id}/revisions`),
       media: await op.json(`/media/${media.id}`),
@@ -85,7 +85,7 @@ describe('the trash of Booth, without accounts', () => {
 
   it('lets the file go when it is deleted for good, or after thirty days', async () => {
     const { op, media, pl } = await setup();
-    await del(op, `/playlists/${pl.id}`);
+    await del(op, `/plans/${pl.id}`);
     await del(op, `/media/${media.id}`);
     const at = async () => (await op.fetch(`/files/${media.original.hash}`)).status;
     const row = (await trash(op)).find((r) => r.kind === 'media')!;
@@ -109,7 +109,7 @@ describe('the trash of Booth, without accounts', () => {
 describe('the services that were run', () => {
   async function ran() {
     const s = await setup();
-    await event(s.op, { k: 'goLive', playlistId: s.pl.id });
+    await event(s.op, { k: 'goLive', planId: s.pl.id });
     const { id } = (await s.op.json<LiveSummaryRes>('/live/summary')).started!;
     await event(s.op, { k: 'endService', at: Date.now() });
     await hub!.lib.services.ended(id!, 5000);
@@ -117,13 +117,13 @@ describe('the services that were run', () => {
     await expect
       .poll(async () => (await s.op.fetch(`/services/${id}`)).status, { timeout: 30_000 })
       .toBe(200);
-    // Two months later: one song was changed, the file deleted for good, the playlist too.
+    // Two months later: one song was changed, the file deleted for good, the plan too.
     const text = JSON.stringify(await s.op.json(`/presentations/${s.p.id}`));
     await s.op.json(`/presentations/${s.p.id}`, {
       method: 'PUT',
       json: { ...JSON.parse(text), title: 'Grace, new words' },
     });
-    await del(s.op, `/playlists/${s.pl.id}`);
+    await del(s.op, `/plans/${s.pl.id}`);
     await del(s.op, `/media/${s.media.id}`);
     for (const r of await trash(s.op)) await s.op.fetch(`/trash/${r.id}`, { method: 'DELETE' });
     return { ...s, id: id! };
@@ -144,15 +144,15 @@ describe('the services that were run', () => {
     expect((await op.fetch(`/media/${media.id}`)).status).toBe(404);
     expect((await op.fetch(`/files/${media.original.hash}`)).status).toBe(200);
   });
-  it('make a playlist with the slides as they were, which goes live', async () => {
+  it('make a plan with the slides as they were, which goes live', async () => {
     const { op, id, p, other, media } = await ran();
-    const { playlist, leftOut } = await op.json<PlaylistRestoreRes>(`/services/${id}/playlist`, {
+    const { plan, leftOut } = await op.json<PlanRestoreRes>(`/services/${id}/plan`, {
       method: 'POST',
       json: { asItWas: true },
     });
     expect(leftOut).toBe(0);
-    expect(playlist.name).toMatch(/^Sunday \(\d{4}-\d\d-\d\d\)$/);
-    const [first, second, third] = playlist.items as unknown as { presentationId: string; mediaId: string }[];
+    expect(plan.name).toMatch(/^Sunday \(\d{4}-\d\d-\d\d\)$/);
+    const [first, second, third] = plan.items as unknown as { presentationId: string; mediaId: string }[];
     // The one that was changed is there twice now; the one that was not is itself.
     expect(first!.presentationId).not.toBe(p.id);
     expect((await op.json<Presentation>(`/presentations/${first!.presentationId}`)).title).toMatch(
@@ -160,40 +160,40 @@ describe('the services that were run', () => {
     );
     expect(second!.presentationId).toBe(other.id);
     expect(third!.mediaId).toBe(media.id);
-    await event(op, { k: 'goLive', playlistId: playlist.id });
+    await event(op, { k: 'goLive', planId: plan.id });
     expect(hub!.live.state.mode).toBe('live');
   });
 
   it('or one with the decks of today, without what is gone', async () => {
     const { op, id, p } = await ran();
-    const r = await op.json<PlaylistRestoreRes>(`/services/${id}/playlist`, {
+    const r = await op.json<PlanRestoreRes>(`/services/${id}/plan`, {
       method: 'POST',
       json: { asItWas: false },
     });
     expect(r.leftOut).toBe(1);
-    expect(r.playlist.items).toHaveLength(2);
-    expect(r.playlist.items[0]).toMatchObject({ presentationId: p.id });
+    expect(r.plan.items).toHaveLength(2);
+    expect(r.plan.items[0]).toMatchObject({ presentationId: p.id });
   });
 
   it('whose sections do not keep the countdown of that day', async () => {
     const { op, pl } = await setup();
     const head = { id: 'head', kind: 'header', title: 'Before', part: { typeId: 'part-before' } } as const;
-    await op.json(`/playlists/${pl.id}`, {
+    await op.json(`/plans/${pl.id}`, {
       method: 'PUT',
       json: { ...pl, serviceTime: '01:52', items: [head, ...pl.items] },
     });
-    await event(op, { k: 'goLive', playlistId: pl.id });
-    expect(hub!.live.state.resolved!.playlist.items[0]).toHaveProperty('actions');
+    await event(op, { k: 'goLive', planId: pl.id });
+    expect(hub!.live.state.resolved!.plan.items[0]).toHaveProperty('actions');
     const { id } = (await op.json<LiveSummaryRes>('/live/summary')).started!;
     await event(op, { k: 'endService', at: Date.now() });
     await hub!.lib.services.ended(id!, 5000);
     await expect.poll(async () => (await op.fetch(`/services/${id}`)).status, { timeout: 30_000 }).toBe(200);
     for (const asItWas of [true, false]) {
-      const r = await op.json<PlaylistRestoreRes>(`/services/${id}/playlist`, {
+      const r = await op.json<PlanRestoreRes>(`/services/${id}/plan`, {
         method: 'POST',
         json: { asItWas },
       });
-      expect(r.playlist.items[0]).toEqual({ ...head, id: expect.any(String) });
+      expect(r.plan.items[0]).toEqual({ ...head, id: expect.any(String) });
     }
   });
 });

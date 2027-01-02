@@ -3,7 +3,7 @@ import { ALL_COUNTDOWNS, stillMoment } from '@ordo/renderer/countdown/list.ts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { itemSubtitle, itemTitle } from '../src/lib/playlistItems.ts';
+import { itemSubtitle, itemTitle } from '../src/lib/planItems.ts';
 import { countdownMedia, findCountdown } from '../src/services/countdown.ts';
 import { mediaForm } from '../src/services/upload.ts';
 import { useLibrary } from '../src/state/library.ts';
@@ -17,7 +17,7 @@ import {
   replaceBackground,
 } from '../src/views/editor/ops/slides.ts';
 
-/** Drawn countdowns in the operator (design/38): on a slide, in the library and in a playlist. */
+/** Drawn countdowns in the operator (design/38): on a slide, in the library and in a plan. */
 
 const box = { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 };
 const picture = (id: string, role?: string): ImageObject =>
@@ -109,7 +109,7 @@ describe('a countdown in the library', () => {
   });
 });
 
-describe('a countdown in a playlist', () => {
+describe('a countdown in a plan', () => {
   const spec: CountdownSpec = { v: 1, scene: 'tide', seed: 1, timeOfDay: '10:00' };
   const m = { id: 'cd', name: 'Tide line, until 10:00', countdown: spec } as Media;
   const op = { presentation: () => undefined, media: () => m };

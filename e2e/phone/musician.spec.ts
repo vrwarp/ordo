@@ -75,7 +75,7 @@ test('a musician reads the plan and the words, and can change nothing', async ({
     const ruth = await signIn(await browser.newContext(PC), 'Ruth');
     const song = await ask<{ id: string }>(ruth, 'POST', 'import/songselect', { text: SONG });
     expect(song.status, JSON.stringify(song.body)).toBeLessThan(300);
-    const plan = await ask<{ id: string }>(ruth, 'POST', 'playlists', {
+    const plan = await ask<{ id: string }>(ruth, 'POST', 'plans', {
       name: 'Next service',
       serviceDate: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10),
       serviceTime: '10:00',
@@ -93,7 +93,7 @@ test('a musician reads the plan and the words, and can change nothing', async ({
     expect(invited.status, JSON.stringify(invited.body)).toBeLessThan(300);
 
     const reads = async (p: Page, on: string) => {
-      await p.goto(`${booth}/#/playlists/${plan.body.id}`);
+      await p.goto(`${booth}/#/plans/${plan.body.id}`);
       await expect(p.locator('[data-compact-plan] .compact-items > li')).toHaveCount(1);
       await expect(p.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
       await expect(p.getByRole('button', { name: 'Plan settings' })).toHaveCount(0);
@@ -106,7 +106,7 @@ test('a musician reads the plan and the words, and can change nothing', async ({
       await p.goto(`${booth}/#/edit/${song.body.id}`);
       await expect(p.locator('[data-compact-view="words"]')).toBeVisible();
       await expect(p.locator('[data-words-page]')).toHaveCount(0);
-      const put = await ask(p, 'PUT', `playlists/${plan.body.id}`, { name: 'Mine', items: [] });
+      const put = await ask(p, 'PUT', `plans/${plan.body.id}`, { name: 'Mine', items: [] });
       expect(put.status).toBe(403);
     };
     const phone = await signIn(await browser.newContext(test.info().project.use), 'Sam');

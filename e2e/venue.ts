@@ -129,10 +129,10 @@ export class Laptop {
     return page;
   }
 
-  async openPlaylist(id: string): Promise<void> {
+  async openPlan(id: string): Promise<void> {
     await this.page.bringToFront();
     await this.page.evaluate((to) => {
-      location.hash = `#/playlists/${to}`;
+      location.hash = `#/plans/${to}`;
     }, id);
   }
 
@@ -159,7 +159,7 @@ export class Laptop {
     return out;
   }
 
-  /** Go live with the open playlist, by the hub or, when it is away, from this computer. */
+  /** Go live with the open plan, by the hub or, when it is away, from this computer. */
   async goLive(from: 'hub' | 'here'): Promise<void> {
     await this.page.bringToFront();
     await this.page.getByRole('button', { name: 'Go live', exact: true }).first().click();
@@ -170,7 +170,7 @@ export class Laptop {
     await expect(this.endButton()).toBeEnabled({ timeout: 30_000 });
     // The Live page with its slides: a key pressed on the way there belongs to the page before.
     await expect(this.page.locator('.program .pv').first()).toBeVisible({ timeout: 20_000 });
-    await expect(this.page.getByText('This playlist is live')).toBeVisible({ timeout: 20_000 });
+    await expect(this.page.getByText('This plan is live')).toBeVisible({ timeout: 20_000 });
   }
 
   /** "Run without the hub": the screen was open once, and every session to come is fetched. Answers the line it ends with. */
@@ -189,7 +189,7 @@ export class Laptop {
   async openReady(): Promise<void> {
     await this.page.bringToFront();
     await this.page.evaluate(() => {
-      location.hash = '#/playlists';
+      location.hash = '#/plans';
     });
     await this.page.locator('[data-open-ready]').click();
   }
@@ -313,12 +313,12 @@ export class Laptop {
     return (await card.textContent()) ?? '';
   }
 
-  /** Adds this deck or song to the end of the playlist, from what "Add to playlist" opens. */
+  /** Adds this deck or song to the end of the plan, from what "Add to plan" opens. */
   /** At the end, or after the first item when that one is chosen (`afterFirst`). */
-  async addToPlaylist(id: string, title: string, afterFirst = false): Promise<void> {
-    await this.openPlaylist(id);
+  async addToPlan(id: string, title: string, afterFirst = false): Promise<void> {
+    await this.openPlan(id);
     if (afterFirst) await this.page.locator('.pl-item').first().click();
-    await this.page.getByRole('button', { name: 'Add to playlist' }).click();
+    await this.page.getByRole('button', { name: 'Add to plan' }).click();
     const list = this.page.locator('[data-add-popover]');
     const row = list.locator('.vrow', { hasText: title }).first();
     await expect(row).toBeVisible({ timeout: 15_000 });
@@ -738,7 +738,7 @@ export const seen = (out: Page): Promise<Slide[]> =>
 export const cuesSeen = async (out: Page): Promise<(number | null)[]> =>
   (await seen(out)).map((s) => (s.slide ? Number(s.slide.split('#').at(-1)) : null));
 
-/** Playlists of songs, made at church. `lines`: the words of each song's slides. */
+/** Plans of songs, made at church. `lines`: the words of each song's slides. */
 export async function songs(
   a: APIRequestContext,
   list: Record<string, readonly string[]>,
@@ -752,13 +752,9 @@ export async function songs(
   return out;
 }
 
-export async function playlist(
-  a: APIRequestContext,
-  name: string,
-  decks: readonly string[],
-): Promise<string> {
+export async function plan(a: APIRequestContext, name: string, decks: readonly string[]): Promise<string> {
   const items = decks.map((presentationId, i) => ({ id: `i${i + 1}`, kind: 'presentation', presentationId }));
-  const r = await a.post('playlists', { data: { name, items } });
+  const r = await a.post('plans', { data: { name, items } });
   expect(r.ok(), await r.text()).toBe(true);
   return (await r.json()).id;
 }

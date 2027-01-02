@@ -13,7 +13,7 @@ import {
   onHub,
   pause,
   picture,
-  playlist,
+  plan,
   rewrite,
   SHOTS,
   songs,
@@ -85,13 +85,13 @@ async function church(k: number, ready = true) {
   );
   const ids: string[] = [];
   for (const [name, serviceDate, list] of SESSIONS) {
-    const id = await playlist(
+    const id = await plan(
       v.api,
       name,
       list.map((t) => s[t]!),
     );
-    const p = await (await v.api.get(`playlists/${id}`)).json();
-    await v.api.put(`playlists/${id}`, { data: { ...p, serviceDate } });
+    const p = await (await v.api.get(`plans/${id}`)).json();
+    await v.api.put(`plans/${id}`, { data: { ...p, serviceDate } });
     ids.push(id);
   }
   const l = await v.laptop();
@@ -191,7 +191,7 @@ test('J2 Start cold: switched on without the internet, and on screen without a s
     await l.booth('', undefined);
     await expect(l.page.locator('input.pin')).toHaveCount(0);
     const out = await l.launch();
-    await l.openPlaylist(ids[0]!);
+    await l.openPlan(ids[0]!);
     await l.page.getByRole('button', { name: 'Go live', exact: true }).first().click();
     await expect(l.page.locator('.dialog', { hasText: 'Go live without the hub?' })).toBeVisible();
     await shot(
@@ -224,10 +224,10 @@ test('J3 Rehearse, then run: what the band changed in rehearsal is there when it
   const { v, ids, l } = await retreat(2);
   try {
     // The order is changed before the rehearsal, a word and a verse in it.
-    await l.openPlaylist(ids[1]!);
+    await l.openPlan(ids[1]!);
     await l.page.getByRole('button', { name: 'Move up' }).last().click();
     await l.launch();
-    await l.openPlaylist(ids[1]!);
+    await l.openPlan(ids[1]!);
     await l.goLive('here');
     expect(await l.wordsOf(0)).toBe(GRACE[0]);
     await l.fixWords(1, 'That saved a soul like me');
@@ -242,7 +242,7 @@ test('J3 Rehearse, then run: what the band changed in rehearsal is there when it
     await l.on();
     await l.booth();
     const out = await l.launch();
-    await l.openPlaylist(ids[1]!);
+    await l.openPlan(ids[1]!);
     await l.goLive('here');
     expect(await l.wordsOf(0)).toBe(GRACE[0]);
     expect(await l.wordsOf(1)).toBe('That saved a soul like me');
@@ -274,10 +274,10 @@ test('J4 A speaker’s PowerPoint from a stick: on screen, with its problems nam
     expect(says).toContain('slide 6: a picture is in a format this computer cannot show');
     expect(says).toContain(TALK.font);
     await shot(info, l.page, 'The import, made by the browser itself. What needs a look is named by slide.');
-    await l.addToPlaylist(ids[2]!, TALK.title, true);
-    await shot(info, l.page, 'The talk is in the playlist like any other.');
+    await l.addToPlan(ids[2]!, TALK.title, true);
+    await shot(info, l.page, 'The talk is in the plan like any other.');
     const out = await l.launch();
-    await l.openPlaylist(ids[2]!);
+    await l.openPlan(ids[2]!);
     await l.goLive('here');
     // It comes after the item that was selected, the first song.
     const first = FOUNT.length;
@@ -296,8 +296,8 @@ test('J5 The set changes: a song typed in goes live at once', async ({ browserNa
     await l.newSong(
       'Be Thou My Vision\n\nVerse 1\nBe Thou my vision\nO Lord of my heart\n\nVerse 2\nNaught be all else to me\nSave that Thou art',
     );
-    await l.addToPlaylist(ids[0]!, 'Be Thou My Vision', true);
-    await l.addToPlaylist(ids[0]!, 'It Is Well');
+    await l.addToPlan(ids[0]!, 'Be Thou My Vision', true);
+    await l.addToPlan(ids[0]!, 'It Is Well');
     await expect.poll(() => l.changes()).toMatch(/wait/);
     await shot(
       info,
@@ -305,7 +305,7 @@ test('J5 The set changes: a song typed in goes live at once', async ({ browserNa
       'A song typed in at the retreat, and one from the library, after the first song.',
     );
     const out = await l.launch();
-    await l.openPlaylist(ids[0]!);
+    await l.openPlan(ids[0]!);
     await l.goLive('here');
     const at = GRACE.length;
     await slideOf(l, 'Be Thou My Vision', 'Be Thou my vision');
@@ -330,8 +330,8 @@ test('J6 The laptop dies: a spare takes over with the changes of the weekend', a
     await v.internet.cut();
     for (const x of [l, spare]) await x.sees('away');
     await l.importDeck(talk(info));
-    await l.addToPlaylist(ids[2]!, TALK.title);
-    await l.openPlaylist(ids[2]!);
+    await l.addToPlan(ids[2]!, TALK.title);
+    await l.openPlan(ids[2]!);
     await l.goLive('here');
     await l.fixWords(1, 'Tune my heart to sing Your grace');
     await l.endService();
@@ -345,7 +345,7 @@ test('J6 The laptop dies: a spare takes over with the changes of the weekend', a
     await spare.page.keyboard.press('Escape');
     expect(await spare.openWeekend(file)).toContain('This computer can go on with');
     const out = await spare.launch();
-    await spare.openPlaylist(ids[2]!);
+    await spare.openPlan(ids[2]!);
     await spare.goLive('here');
     await go(spare.page);
     await shows(out, 0);
@@ -366,7 +366,7 @@ test('J7 Late slides: they join the service while a song runs, and the screen do
   const { v, ids, l } = await retreat(6);
   try {
     const out = await l.launch();
-    await l.openPlaylist(ids[1]!);
+    await l.openPlan(ids[1]!);
     await l.goLive('here');
     await go(l.page);
     await go(l.page);
@@ -404,7 +404,7 @@ test('J8 “Let’s sing that other one”: a song or verse nobody planned is up
   const { v, ids, l } = await retreat(7);
   try {
     const out = await l.launch();
-    await l.openPlaylist(ids[0]!);
+    await l.openPlan(ids[0]!);
     await l.goLive('here');
     await go(l.page);
     await go(l.page);
@@ -445,7 +445,7 @@ test('J9 The internet drops in the middle of a session: the slide stays, and GO 
   const { v, ids, l } = await church(8);
   try {
     const out = await l.launch();
-    await l.openPlaylist(ids[0]!);
+    await l.openPlan(ids[0]!);
     await l.goLive('hub');
     await go(l.page);
     await shows(out, 0);
@@ -474,7 +474,7 @@ test('J10 It comes and goes all day: the screens never change by themselves', as
   const { v, ids, l } = await church(9);
   try {
     const out = await l.launch();
-    await l.openPlaylist(ids[3]!);
+    await l.openPlan(ids[3]!);
     await l.goLive('hub');
     await go(l.page);
     await shows(out, 0);
@@ -512,7 +512,7 @@ test('J11 It returns on Monday in the middle of a session: nothing changes, and 
   try {
     // Sunday morning began with the internet, and ended without it.
     const out = await l.launch();
-    await l.openPlaylist(ids[3]!);
+    await l.openPlan(ids[3]!);
     await l.goLive('hub');
     await go(l.page);
     await shows(out, 0);
@@ -523,7 +523,7 @@ test('J11 It returns on Monday in the middle of a session: nothing changes, and 
     await l.endService();
     expect((await onHub(v.api)).mode).toBe('live');
 
-    await l.openPlaylist(ids[4]!);
+    await l.openPlan(ids[4]!);
     await l.goLive('here');
     await go(l.page);
     await go(l.page);
@@ -554,11 +554,11 @@ test('J12 Back home: everything goes to the hub, once, and what clashes is shown
   const { v, s, ids, l } = await retreat(11);
   try {
     await l.importDeck(talk(info));
-    await l.addToPlaylist(ids[2]!, TALK.title);
+    await l.addToPlan(ids[2]!, TALK.title);
     await l.newSong('Be Thou My Vision\n\nVerse 1\nBe Thou my vision\n\nVerse 2\nNaught be all else to me');
-    await l.addToPlaylist(ids[2]!, 'Be Thou My Vision');
+    await l.addToPlan(ids[2]!, 'Be Thou My Vision');
     await l.editLyrics(s['It Is Well']!, 'It is well', 'It is well, it is well');
-    await l.openPlaylist(ids[2]!);
+    await l.openPlan(ids[2]!);
     await l.goLive('here');
     await go(l.page);
     const order = (await l.page.locator('.pl-pane .vrow').allTextContents()).map(
@@ -609,7 +609,7 @@ test('J12 Back home: everything goes to the hub, once, and what clashes is shown
     );
     expect((await words(v.api, s['Amazing Grace']!))[0]).toBe('Amazing grace! How sweet the sound');
     expect((await words(v.api, s['Come, Thou Fount']!))[1]).toBe('Tune my heart to sing Your grace');
-    const items = (await (await v.api.get(`playlists/${ids[2]}`)).json()).items as {
+    const items = (await (await v.api.get(`plans/${ids[2]}`)).json()).items as {
       presentationId: string;
     }[];
     // In the order they had here.
@@ -636,7 +636,7 @@ test('J13 The band follows on an iPad: it keeps up, or says that it does not', a
     await v.internet.cut();
     await l.sees('away');
     const out = await l.launch();
-    await l.openPlaylist(ids[0]!);
+    await l.openPlan(ids[0]!);
     await l.goLive('here');
     for (const [i, line] of GRACE.slice(0, 3).entries()) {
       await go(l.page);

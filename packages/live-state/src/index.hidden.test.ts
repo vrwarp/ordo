@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import type { LiveEvent, LiveState, Media, Presentation, ResolvedPlaylist, Slide } from '@ordo/domain';
+import type { LiveEvent, LiveState, Media, Presentation, ResolvedPlan, Slide } from '@ordo/domain';
 import { actionToEvent } from './actions.ts';
 import { autoAdvance, initialState, reduce, reduceAll } from './index.ts';
 import { checkInvariants } from './invariants.ts';
@@ -39,9 +39,9 @@ function deck(id: string, sections: Slide[][], over: Partial<Presentation> = {})
     ...over,
   };
 }
-function resolved(items: ResolvedPlaylist['playlist']['items'], ...ps: Presentation[]): ResolvedPlaylist {
+function resolved(items: ResolvedPlan['plan']['items'], ...ps: Presentation[]): ResolvedPlan {
   return {
-    playlist: { id: 'pl', rev: 1, name: 'Sunday', items },
+    plan: { id: 'pl', rev: 1, name: 'Sunday', items },
     presentations: Object.fromEntries(ps.map((p) => [p.id, p])),
     media: { vid: media('vid', 'video'), song: media('song', 'audio') },
     fonts: [],
@@ -66,7 +66,7 @@ const item = (i: number, presentationId: string) => ({
  *  11 e/h4* 12 e/e1 13 e/e2
  *  14 l/l1 15 l/lh* 16 l/l2            a loop
  */
-function fixture(): ResolvedPlaylist {
+function fixture(): ResolvedPlan {
   const d = deck('d', [
     [shown('a'), hidden('h1'), shown('b'), hidden('h2')],
     [hidden('x1'), hidden('x2')],

@@ -1,6 +1,6 @@
 /**
  * Convert to song and the services that already use the deck (plan §6 "B4 songs (S)" deepen, correctness;
- * spec-b4-songs §4.2): a playlist item keeps showing the same slides, in the same order, with the same per-service
+ * spec-b4-songs §4.2): a plan item keeps showing the same slides, in the same order, with the same per-service
  * hidden slides, after Convert to song, whichever arrangement it names (the presentation's arrangements are expanded
  * section by section, slides are moved, never copied). And a song made by Convert to song, treated as slides and
  * converted again, is the same song: the per-service section orders a service wrote while it was a song (only songs
@@ -10,7 +10,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { expandCues } from './cues.ts';
 import { DEFAULT_LYRIC_STYLE } from './defaults.ts';
-import type { Playlist, Presentation, Slide, TextObject } from './schemas.ts';
+import type { Plan, Presentation, Slide, TextObject } from './schemas.ts';
 import { convertToSlides, convertToSong } from './songops.ts';
 
 const box = (y: number) => ({ x: 0, y, w: 800, h: 300, rotation: 0 });
@@ -62,13 +62,13 @@ const presArb = fc
   });
 
 function cuesOf(p: Presentation, item: Record<string, unknown>) {
-  const playlist = {
+  const plan = {
     id: 'pl',
     rev: 1,
     name: 'Sunday',
     items: [{ id: 'it', kind: 'presentation', presentationId: p.id, ...item }],
-  } as unknown as Playlist;
-  return expandCues({ playlist, presentations: { [p.id]: p }, media: {} } as never)
+  } as unknown as Plan;
+  return expandCues({ plan, presentations: { [p.id]: p }, media: {} } as never)
     .filter((c) => c.kind === 'slide')
     .map((c) => [c.slideId, c.hidden === true] as const);
 }

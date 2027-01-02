@@ -1,8 +1,8 @@
 import {
   type GoLiveInputs,
   type ManifestFile,
-  type Playlist,
-  type ResolvedPlaylist,
+  type Plan,
+  type ResolvedPlan,
   screenFiles,
   stillFile,
   withoutDecks,
@@ -25,13 +25,13 @@ export function localResolveCaps(): { prerenderOn: boolean; pictures: false } {
  * screen decodes. The output never asks the fallback bus for a file outside its own fill.
  */
 export function ownCacheFiles(
-  r: Pick<ResolvedPlaylist, 'files' | 'prerenders' | 'media' | 'fonts'>,
+  r: Pick<ResolvedPlan, 'files' | 'prerenders' | 'media' | 'fonts'>,
 ): ManifestFile[] {
   return screenFiles(r, PICTURE_MAX_WIDTH);
 }
 
-/** What a person calls each file of a resolved playlist. */
-export function fileNames(r: Pick<ResolvedPlaylist, 'media' | 'fonts'>): Map<string, string> {
+/** What a person calls each file of a resolved plan. */
+export function fileNames(r: Pick<ResolvedPlan, 'media' | 'fonts'>): Map<string, string> {
   const names = new Map<string, string>();
   for (const m of Object.values(r.media)) {
     if (m.delivery) names.set(m.delivery.hash, m.name);
@@ -46,9 +46,7 @@ export function fileNames(r: Pick<ResolvedPlaylist, 'media' | 'fonts'>): Map<str
  * What a show needs on this computer (design/43): what its screen draws, and the small pictures of the presenter's view and
  * the slide list, which for a drawn countdown are other files.
  */
-export function showFiles(
-  r: Pick<ResolvedPlaylist, 'files' | 'prerenders' | 'media' | 'fonts'>,
-): ManifestFile[] {
+export function showFiles(r: Pick<ResolvedPlan, 'files' | 'prerenders' | 'media' | 'fonts'>): ManifestFile[] {
   const out = new Map(ownCacheFiles(r).map((f) => [f.hash, f]));
   for (const m of Object.values(r.media)) {
     const f = stillFile(m);
@@ -58,17 +56,17 @@ export function showFiles(
 }
 
 /**
- * The playlist as this PC takes it live on a hub with accounts (design/34 §4.4), the same rule as the hub's: a row whose
+ * The plan as this PC takes it live on a hub with accounts (design/34 §4.4), the same rule as the hub's: a row whose
  * deck Booth does not have is left out, and the service starts with the rest. This PC cannot tell a deck that is not
  * shared from one that is deleted, only that it is not in its library. Without accounts nothing is left out, and a
  * missing presentation refuses the service as before.
  */
-export function localPlaylist(
-  playlist: Playlist,
+export function localPlan(
+  plan: Plan,
   d: Pick<LibraryData, 'access' | 'presentations'>,
-): Pick<GoLiveInputs, 'playlist' | 'leftOut'> {
-  if (!d.access) return { playlist };
+): Pick<GoLiveInputs, 'plan' | 'leftOut'> {
+  if (!d.access) return { plan };
   const here = new Set(d.presentations.map((p) => p.id));
-  const r = withoutDecks(playlist, (deck) => (here.has(deck) ? undefined : ('not_here' as const)));
-  return r.leftOut.length ? r : { playlist };
+  const r = withoutDecks(plan, (deck) => (here.has(deck) ? undefined : ('not_here' as const)));
+  return r.leftOut.length ? r : { plan };
 }

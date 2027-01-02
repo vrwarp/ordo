@@ -171,7 +171,7 @@ test('the Pages demo runs with no hub: sample service, ProPresenter import, go l
 
   // Go live with the sample service (no dialog: the demo never has a hub), launch the outputs, GO.
   await page.evaluate(() => {
-    location.hash = '#/playlists';
+    location.hash = '#/plans';
   });
   await page.getByText('Sample service').first().click();
   await page.getByRole('button', { name: 'Go live', exact: true }).click();
@@ -304,7 +304,7 @@ test('the Pages demo: generated backgrounds, switched on and chosen without a re
   await expect(use).toBeChecked();
 
   await page.evaluate(() => {
-    location.hash = '#/playlists';
+    location.hash = '#/plans';
   });
   await page.getByText('Sample service').first().click();
   await page.getByText('Amazing Grace', { exact: true }).first().click();
@@ -333,7 +333,7 @@ test('the Pages demo: generated backgrounds, switched on and chosen without a re
   expect(stored).toEqual(['First Light']);
 
   // On air: the demo has no stream from the screens, so Program draws the live slide of an open screen itself, over the
-  // playlist's choice (it showed the song's own background). The lowest quarter has no words; the timer's ring is at
+  // plan's choice (it showed the song's own background). The lowest quarter has no words; the timer's ring is at
   // its right.
   await page.getByRole('button', { name: 'Go live', exact: true }).click();
   await expect(page.locator('[data-hub-status]').first()).toContainText('Demo · Live', { timeout: 20_000 });
@@ -489,11 +489,11 @@ test('T4.3 T4.4 a PowerPoint with films, with no hub: they play, and what cannot
   await expect(notes).toContainText('slide 4: linked video (example.com) not imported');
   await expect(notes).not.toContainText('slide 5');
 
-  // Into a playlist, and live.
+  // Into a plan, and live.
   await page.evaluate(async () => {
     const all = (await (await fetch('/api/v1/presentations')).json()) as { id: string; title: string }[];
     const p = all.find((x) => x.title === 'Walking in the light')!;
-    await fetch('/api/v1/playlists', {
+    await fetch('/api/v1/plans', {
       method: 'POST',
       body: JSON.stringify({
         id: 'talk',
@@ -504,7 +504,7 @@ test('T4.3 T4.4 a PowerPoint with films, with no hub: they play, and what cannot
     });
   });
   await page.evaluate(() => {
-    location.hash = '#/playlists/talk';
+    location.hash = '#/plans/talk';
   });
   await page.reload();
   await page.getByRole('button', { name: 'Go live', exact: true }).first().click();
@@ -765,15 +765,15 @@ test('the Pages demo has music: a list to change, and a strip in Live that waits
   await expect(songs.getByRole('listitem')).toHaveCount(4, { timeout: 20_000 });
 
   // The video goes into the sample's Pre-service.
-  await open('#/playlists');
+  await open('#/plans');
   await page.getByText('Sample service').first().click();
-  await page.locator('[data-playlist-item]').first().click();
-  await page.getByRole('button', { name: 'Add to playlist' }).click();
+  await page.locator('[data-plan-item]').first().click();
+  await page.getByRole('button', { name: 'Add to plan' }).click();
   const list = page.locator('[data-add-popover]');
   await list.getByText('Media', { exact: true }).click();
   await list.getByRole('button', { name: 'Add Camp video' }).click();
   await list.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(page.locator('[data-playlist-item]').first()).toContainText('1 video');
+  await expect(page.locator('[data-plan-item]').first()).toContainText('1 video');
   await page.getByRole('button', { name: 'Go live', exact: true }).click();
   await expect(page.locator('[data-hub-status]').first()).toContainText('Live', { timeout: 20_000 });
   const grid = page.locator('[data-slide-grid-pane]');

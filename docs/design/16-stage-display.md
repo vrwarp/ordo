@@ -15,7 +15,7 @@ the operator on the stage screen (token in URL like an output). No WebGPU, no me
 
 ### Stage timer
 
-`LiveState.stageTimer` is the timer for the speaker and crew, started by a playlist item or by hand in the Timers tab. It
+`LiveState.stageTimer` is the timer for the speaker and crew, started by a plan item or by hand in the Timers tab. It
 is apart from
 `LiveState.timers`, which the audience's countdown is one of, so only a stage look can show it: the stage page, its
 lectern, and a stage look on another screen (`propsModel`). It takes the place of the elapsed time (`PropsRule.elapsed`,
@@ -29,7 +29,7 @@ Clear all leaves it; End service, Go live and Remove take it away.
 choice of 2026-12-29): that number is for the room, and the stage has its own, which may say something else. A stage look
 from before, with a countdown and no elapsed time, shows the stage timer in the countdown's box (`showsStageTimer`).
 
-**On a playlist item** (`PlaylistItem.stageTimer`; decks, media, timers and loops):
+**On a plan item** (`PlanItem.stageTimer`; decks, media, timers and loops):
 
 - For a length, or to a time of day in the venue's zone. It counts on past zero unless `pastZero` is false, and turns
   amber near the end with `warn`: on for a deck, off for a song.
@@ -43,7 +43,7 @@ from before, with a countdown and no elapsed time, shows the stage timer in the 
 - What is shown for once over the service (design/42) leaves it as it is.
 
 A new countdown for the audience brings a stage timer with the same time (`withStageTimerLike`): Pre-service, a timer item,
-a ProPresenter macro. After that neither changes the other. The playlists from before got theirs once
+a ProPresenter macro. After that neither changes the other. The plans from before got theirs once
 (`apps/hub/src/stagetimersmove.ts`).
 
 **Which look a stage screen has** (design/47): the layout that a section or trigger set (`LiveState.stageLook`), else its own from
@@ -51,7 +51,7 @@ Settings > Screens. A screen with **Keeps this look when a section has a stage l
 service gives all of them their own back. `shownLook` in `packages/domain/src/stageLook.ts` decides it for the stage page, the outputs, the
 preview in Live and the iPads that follow.
 
-During an announcement loop (a loop of the playlist, typically pre-service; design/37) the center shows 'Service
+During an announcement loop (a loop of the plan, typically pre-service; design/37) the center shows 'Service
 Starting Soon' with the loop's title instead of the loop's text, and the next band looks ahead to the item
 after the loop (`model.ts`, #17; the owner's choice, prd/04 "Screens and announcement loops").
 
@@ -95,7 +95,7 @@ of `defaultNotes`); the Text rules hold for every notes box:
   vertical alignment (`justify-content: safe …`) and the last line fades out when something is cut.
 - Notes show for every slide that has them, non-song slides included when the look shows no non-song
   text; a slide without notes, or a cleared slide layer, shows no notes box.
-- While a video or image item of the playlist is on the media layer it is the current cue: the center shows no
+- While a video or image item of the plan is on the media layer it is the current cue: the center shows no
   lyric (the reducer clears the slide layer with the item's GO, design/11) and "Next" is what follows the item,
   never "Next: <the video>" while it plays.
 - 'Speaker notes' turns them on, on Settings → Screens and → Looks, where 'Layout' picks the preset and 'Notes

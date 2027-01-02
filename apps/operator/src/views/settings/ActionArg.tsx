@@ -19,7 +19,7 @@ import { useSettingsDraft } from './useSettingsDraft.tsx';
 export function ActionArg(props: { action: Action; onChange: (a: Action) => void; caption?: boolean }) {
   const { action, onChange } = props;
   const { draft: surfaces } = useSettingsDraft('surfaces');
-  const playlists = useLibrary((s) => s.data.playlists);
+  const plans = useLibrary((s) => s.data.plans);
   const { id } = action;
   const kind = argKind(id);
   if (!kind) return null;
@@ -53,7 +53,7 @@ export function ActionArg(props: { action: Action; onChange: (a: Action) => void
       <Select
         {...name('Timer')}
         value={timerValue(action.arg)}
-        options={timerOptions(playlists)}
+        options={timerOptions(plans)}
         onChange={(arg) => onChange(arg ? { id, arg } : { id })}
       />
     );

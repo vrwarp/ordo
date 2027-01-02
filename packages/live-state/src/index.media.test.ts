@@ -5,7 +5,7 @@ import type {
   LiveState,
   Media,
   Presentation,
-  ResolvedPlaylist,
+  ResolvedPlan,
   Slide,
   SlideObject,
 } from '@ordo/domain';
@@ -64,16 +64,16 @@ const deck = (id: string, slides: Slide[], over: Partial<Presentation> = {}): Pr
  *   3 talk/d
  *   4 talk/e  video 'clip' (onEnd black)
  *   5 talk/f
- *   6 media 'bed' (playlist audio, loops)
+ *   6 media 'bed' (plan audio, loops)
  *   7 talk2/x
  *   8 talk2/y sound 'jingle' (click start)
- *   9 media 'movie' (playlist video)
+ *   9 media 'movie' (plan video)
  *  10 loop/1 sound 'music' across 999 shown slides (until 13)
  *  11 loop/2
  *  12 loop/3
  *  13 loop/4
  */
-function fixture(): ResolvedPlaylist {
+function fixture(): ResolvedPlan {
   const talk = deck('talk', [
     slide('a', [video('va', 'clip', { onEnd: 'advance' })]),
     slide('b', [video('vb', 'clip2', { start: 'click' })]),
@@ -94,7 +94,7 @@ function fixture(): ResolvedPlaylist {
     { kind: 'loop', loop: { defaultSlideMs: 5000 } },
   );
   return {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'Sunday',
@@ -178,7 +178,7 @@ describe('a slide video plays in its box on the media layer', () => {
     expect(s.layers.slide.content?.cueIndex).toBe(4);
   });
 
-  it("clear('slide') also clears the slide's own video and sound, never playlist audio", () => {
+  it("clear('slide') also clears the slide's own video and sound, never plan audio", () => {
     let s = live(go(4, 100));
     s = reduce(s, { k: 'clear', layer: 'slide', at: 200 });
     expect(s.layers.slide.content).toBeNull();
@@ -187,7 +187,7 @@ describe('a slide video plays in its box on the media layer', () => {
     expect(sound(s)).toBeNull();
     s = live(go(6, 100), go(7, 200), { k: 'clear', layer: 'slide', at: 300 });
     expect(sound(s)?.mediaId).toBe('bed');
-    // A playlist video on the media layer is not the slide's.
+    // A plan video on the media layer is not the slide's.
     s = live(go(9, 100), { k: 'clear', layer: 'slide', at: 200 });
     expect(s.layers.media.content?.mediaId).toBe('movie');
     expect(checkInvariants(s)).toEqual([]);
@@ -209,7 +209,7 @@ describe('a slide video plays in its box on the media layer', () => {
     expect(checkInvariants(s)).toEqual([]);
   });
 
-  it('a playlist media cue takes the media layer, and the slide before it leaves', () => {
+  it('a plan media cue takes the media layer, and the slide before it leaves', () => {
     const s = live(go(8, 100), go(9, 200));
     expect(s.layers.slide.content).toBeNull();
     expect(s.layers.media.content).toMatchObject({ mediaId: 'movie', cueIndex: 9 });
@@ -243,7 +243,7 @@ describe('a slide sound plays across shown slides', () => {
     expect(sound(s)).toBeNull();
     s = live(go(2, 100), go(9, 200));
     expect(sound(s)).toBeNull();
-    // The next item (a playlist audio cue here) is outside the range too.
+    // The next item (a plan audio cue here) is outside the range too.
     s = live(go(2, 100), { k: 'nextItem', at: 200 });
     expect(s.live).toBe(6);
     expect(sound(s)?.mediaId).toBe('bed');
@@ -302,18 +302,18 @@ describe('a slide sound plays across shown slides', () => {
     expect(checkInvariants(s)).toEqual([]);
   });
 
-  it('playlist audio plays on under slides; an autoplay slide sound replaces it at once', () => {
+  it('plan audio plays on under slides; an autoplay slide sound replaces it at once', () => {
     let s = live(go(6, 100), go(7, 200));
     expect(sound(s)).toMatchObject({ mediaId: 'bed', cueIndex: 6 });
     expect(sound(s)?.slideOwned).toBeUndefined();
     s = live(go(6, 100), go(2, 300));
     expect(sound(s)).toMatchObject({ mediaId: 'song', slideOwned: true, state: 'playing' });
-    // The playlist audio does not come back when the slide sound stops.
+    // The plan audio does not come back when the slide sound stops.
     s = reduce(s, go(5, 400));
     expect(sound(s)).toBeNull();
   });
 
-  it('a click-start slide sound leaves playlist audio playing until F8 starts it', () => {
+  it('a click-start slide sound leaves plan audio playing until F8 starts it', () => {
     let s = live(go(6, 100), go(7, 200));
     const bed = s.audio;
     s = reduce(s, go(8, 300));
@@ -323,12 +323,12 @@ describe('a slide sound plays across shown slides', () => {
     expect(s.audio.at).toBe(400);
     s = reduce(s, go(7, 500));
     expect(sound(s)).toBeNull();
-    // Leaving the slide without pressing F8 keeps the playlist audio.
+    // Leaving the slide without pressing F8 keeps the plan audio.
     s = live(go(6, 100), go(7, 200), go(8, 300), go(7, 400));
     expect(s.audio).toEqual(bed);
   });
 
-  it('a slide video and the playlist audio play together', () => {
+  it('a slide video and the plan audio play together', () => {
     const s = live(go(6, 100), go(0, 200));
     expect(sound(s)?.mediaId).toBe('bed');
     expect(s.layers.media.content?.objectId).toBe('va');
@@ -394,7 +394,7 @@ describe('invariants with slide media (property)', () => {
 
 /**
  * Cues:
- *   0 media 'bed' (playlist audio, loops)
+ *   0 media 'bed' (plan audio, loops)
  *   1 mix/a
  *   2 mix/b  video 'clip' (autoplay) + sound 'sfx' (click)
  *   3 mix/c  video 'clip2' (click) + sound 'sfx' (click)
@@ -402,7 +402,7 @@ describe('invariants with slide media (property)', () => {
  *   5..10 song, arranged V C V C C... : V = v1 (sound 'music' across 4 shown slides), v2; C = c1
  *         5 v1 (until 8), 6 v2, 7 c1, 8 v1 (until 11), 9 v2, 10 c1, 11 c1
  */
-function mixed(): ResolvedPlaylist {
+function mixed(): ResolvedPlan {
   const base = fixture();
   const mix = deck('mix', [
     slide('a'),
@@ -425,8 +425,8 @@ function mixed(): ResolvedPlaylist {
   };
   return {
     ...base,
-    playlist: {
-      ...base.playlist,
+    plan: {
+      ...base.plan,
       items: [
         { id: 'i0', kind: 'media', mediaId: 'bed', loop: true },
         { id: 'i1', kind: 'presentation', presentationId: 'mix' },

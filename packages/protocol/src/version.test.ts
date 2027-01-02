@@ -317,9 +317,11 @@ import { APP_VERSION } from './index.ts';
 // and the setting `newItems`. A 0.51.0 editor would strip what an empty box asks for when it saves, and list templates as decks.
 // 0.53.0 for colours chosen in a chart: `ChartFill.was` and `ChartLine.was`, which of the chart's own colours a chosen one stands in
 // for. A 0.52.0 editor would strip them when it saves, and the chosen colour could not go back, nor be told from the chart's own.
+// 0.54.0: a playlist is called a plan, in the schemas, the events (`goLive` has `planId`), the live state (`resolved.plan`) and
+// the routes. A 0.53.0 tab would ask for what is not there any more, and find no plans.
 const RECORDED = {
-  version: '0.53.0',
-  digest: 'b7f7397099882c062835e01984d52e5e609c80e73eee45ba64c98a712674fc89',
+  version: '0.54.0',
+  digest: '70c7374e33813ce99c568f1ee823b2007d8a14c005d13e3f07c27fa330c35075',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
@@ -363,7 +365,7 @@ const SHARED = [
   'packages/domain/src/schemas/motion.ts',
   'packages/domain/src/schemas/objects.ts',
   'packages/domain/src/schemas/outputs.ts',
-  'packages/domain/src/schemas/playlists.ts',
+  'packages/domain/src/schemas/plans.ts',
   'packages/domain/src/schemas/prerender.ts',
   'packages/domain/src/schemas/presentations.ts',
   'packages/domain/src/schemas/primitives.ts',

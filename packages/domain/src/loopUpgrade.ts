@@ -1,7 +1,7 @@
-import type { Playlist, PlaylistItem, Presentation } from './schemas.ts';
+import type { Plan, PlanItem, Presentation } from './schemas.ts';
 
 /*
- * Moving over to loops in the playlist (design/37 §6): a library loop becomes a deck, and what showed it in a playlist a
+ * Moving over to loops in the plan (design/37 §6): a library loop becomes a deck, and what showed it in a plan a
  * loop that holds that deck. Pure; the hub does it once, for a whole library.
  */
 
@@ -12,7 +12,7 @@ export type FormerLoops = ReadonlyMap<string, number>;
 export const LOOP_DEFAULT_MS = 8000;
 
 /** A presentation item that shows a former loop, as a loop with that deck in it; any other item as it is. */
-export function loopedItem(item: PlaylistItem, former: FormerLoops): PlaylistItem {
+export function loopedItem(item: PlanItem, former: FormerLoops): PlanItem {
   if (item?.kind !== 'presentation') return item;
   const defaultSlideMs = former.get(item.presentationId);
   if (defaultSlideMs === undefined) return item;
@@ -48,8 +48,8 @@ export function loopedItem(item: PlaylistItem, former: FormerLoops): PlaylistIte
   };
 }
 
-/** A playlist with its former loops made loops; the same playlist when it has none. */
-export function loopedPlaylist<P extends Pick<Playlist, 'items'>>(p: P, former: FormerLoops): P {
+/** A plan with its former loops made loops; the same plan when it has none. */
+export function loopedPlan<P extends Pick<Plan, 'items'>>(p: P, former: FormerLoops): P {
   if (!former.size || !Array.isArray(p?.items)) return p;
   const items = p.items.map((it) => loopedItem(it, former));
   return items.every((it, i) => it === p.items[i]) ? p : { ...p, items };

@@ -8,7 +8,7 @@ Builds on loops ([design/37](37-playlist-loops.md)).
 - **A music playlist is songs in an order**, kept in Library > Music and used again from week to week. It starts over after its last
   song and can be shuffled.
 - **A loop plays one**, in place of the single sound file it could play before (which it still can).
-- **Pre-service and Post-service are loops that come ready made** in a playlist's "Loops, timers…" tab.
+- **Pre-service and Post-service are loops that come ready made** in a plan's "Loops, timers…" tab.
 - **Live shows the song, its time left and the next one**, with **Next song**, **Fade out music** and **Play music**.
 
 ## 2. Library > Music
@@ -17,9 +17,9 @@ Seen by who may operate. Three columns: the music playlists, the songs of the op
 computer are uploaded and added in one step. Songs are put in order by dragging or by their menu. Every change is saved as it is made:
 there is no Save button to forget, and History… brings an earlier version back, without the songs that were deleted since.
 
-Deleting a sound file names the music playlists it is in. Deleting a music playlist names the playlists that play it.
+Deleting a sound file names the music playlists it is in. Deleting a music playlist names the plans that play it.
 
-## 3. In a playlist
+## 3. In a plan
 
 - **Add Pre-service** puts a loop at the top: the countdown to the service's time, and the music playlist if there is only one.
 - **Add Post-service** puts one at the end, with the music and no countdown. One slide is enough.
@@ -62,7 +62,7 @@ The readiness strip says so before the service.
 ## 6. Out of ProPresenter
 
 **The audio playlists** are in the file `Audio` of ProPresenter's `Playlists` folder. In the import they become music playlists, with the
-songs in their order. A playlist in a folder has the folder in its name.
+songs in their order. A plan in a folder has the folder in its name.
 
 - **A song whose file is not in the import** is looked for among the library's sound files by its name. Is it not there either, it keeps its
   place and waits: `songs[].file` is the file's name, and `mediaId` is no media. A service skips it, as any song that is missing. The import
@@ -86,12 +86,12 @@ the slides may turn by themselves.
 
 A section starts or fades music, or a custom trigger, or an item as it starts (design/47). A slide does not.
 
-- **It plays on, whatever is shown**, until something fades it, another playlist or a loop with its own music begins, or the service ends.
+- **It plays on, whatever is shown**, until something fades it, another plan or a loop with its own music begins, or the service ends.
   Clear slide leaves it. Next song and Fade out music are as in a loop.
 - **It starts once.** Going back does not start it over; **Run again** does.
 - **A video with sound has it wait** (`Cue.holdsMusic`), also a video that is an item, and it goes on with what comes next.
 - **A slide's own sound** gives way to the music that starts with it: one thing is heard at a time.
-- A service has the playlists its sections, triggers and items start in `playlist.music`; of the church's others nothing is downloaded. An
+- A service has the plans its sections, triggers and items start in `plan.music`; of the church's others nothing is downloaded. An
   update of the show goes on with the song.
 - A phone does not change it, and a deck from a guest cannot have it.
 

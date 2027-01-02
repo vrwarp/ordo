@@ -20,7 +20,7 @@ const SHOW_KEYS: readonly string[] = [SHOW_DECK_KEY, SHOW_STATE_KEY];
 export type Forget = {
   /** The person's scope (state/session.ts `scopeOf`); empty: Booth. */
   scope: string;
-  /** Booth's copy too: the running service, the playlists downloaded for offline use, the service's files. */
+  /** Booth's copy too: the running service, the plans downloaded for offline use, the service's files. */
   service: boolean;
   /** Their unsaved work stays: the sign-in ended by itself, and it waits for them (`copiesWait`). */
   keepDrafts?: boolean;

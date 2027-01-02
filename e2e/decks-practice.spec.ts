@@ -362,15 +362,15 @@ test('J10.5 Make the deck run at my pace', async ({ browser }) => {
 
 test('J10.6 Practice while church is going on, and without the internet', async ({ browser }) => {
   // The same deck is on at the venue, on its first slide.
-  const list = await a.post('playlists', {
+  const list = await a.post('plans', {
     data: { name: 'Sunday', items: [{ id: 'i1', kind: 'presentation', presentationId: deck.id }] },
   });
-  const { id: playlistId } = (await list.json()) as { id: string };
+  const { id: planId } = (await list.json()) as { id: string };
   const live = async (event: object) => {
     const r = await a.post('live/events', { data: { id: JSON.stringify(event), event } });
     expect(r.ok(), await r.text()).toBe(true);
   };
-  await live({ k: 'goLive', playlistId });
+  await live({ k: 'goLive', planId });
   await live({ k: 'go', cueIndex: 0, at: Date.now() });
   const state = async () => JSON.stringify(await (await a.get('live')).json());
   await expect.poll(() => hubLive(a)).toBe(0);

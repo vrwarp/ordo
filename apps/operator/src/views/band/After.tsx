@@ -6,8 +6,8 @@ import {
   type BandWrong,
   dataOf,
   decksOf,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   type Presentation,
   type BandTried,
   sameKey,
@@ -19,11 +19,11 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { promptDialog } from '../../components/Confirm.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { asChange, openOf, skipKey, skipsOpen } from '../../lib/bandPlan.ts';
-import { itemTitle } from '../../lib/playlistItems.ts';
+import { itemTitle } from '../../lib/planItems.ts';
 import { putBand, refreshLeft } from '../../services/band.ts';
 import { useBand } from '../../state/band.ts';
 import { upsertLocal, useLibrary } from '../../state/library.ts';
-import { flushPlaylist, updatePlaylistDraft } from '../../state/playlistOutbox.ts';
+import { flushPlan, updatePlanDraft } from '../../state/planOutbox.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import './band.css';
 
@@ -59,11 +59,7 @@ export function withFirstOrder(p: Presentation, sections: readonly string[]): Pr
   };
 }
 /** What a rehearsal skipped of an item, in words: the item, and how many slides of which sections. */
-export function skipText(
-  s: BandSkip,
-  it: PlaylistItem,
-  deck: (id: string) => Presentation | undefined,
-): string {
+export function skipText(s: BandSkip, it: PlanItem, deck: (id: string) => Presentation | undefined): string {
   const slides = (which: 'skipped' | 'shown', after: string) => {
     const ids = (s.slides ?? []).flatMap((x) => x[which]?.map((id) => ({ deck: x.deck, id })) ?? []);
     if (!ids.length) return '';
@@ -94,7 +90,7 @@ export function AfterDialog({ plan, onClose }: { plan?: string; onClose: () => v
   const docs = useBand((s) => s.docs);
   const presentations = useLibrary((s) => s.data.presentations);
   const byId = useMemo(() => new Map(presentations.map((p) => [p.id, p])), [presentations]);
-  const playlists = useLibrary((s) => s.data.playlists);
+  const plans = useLibrary((s) => s.data.plans);
   const media = useLibrary((s) => s.data.media);
   const [busy, setBusy] = useState(false);
   useEffect(() => void refreshLeft(), []);
@@ -108,11 +104,11 @@ export function AfterDialog({ plan, onClose }: { plan?: string; onClose: () => v
   };
   const settle = (l: BandLeft, t: BandTried) => tell(l, { settled: [...l.settled, t.item] });
   const settleSkip = (l: BandLeft, s: BandSkip) => tell(l, { settled: [...l.settled, skipKey(s)] });
-  const planOf = (l: BandLeft) => playlists.find((p) => p.id === l.plan);
-  /** As a change in Playlists, so that what others change is kept. Not saved: the outbox says why, and it stays open. */
-  const keepSkip = async (l: BandLeft, to: Playlist, s: BandSkip, title: string) => {
-    updatePlaylistDraft(to, (p) => withSkip(p, s));
-    if (!(await flushPlaylist(to.id))) return;
+  const planOf = (l: BandLeft) => plans.find((p) => p.id === l.plan);
+  /** As a change in Plans, so that what others change is kept. Not saved: the outbox says why, and it stays open. */
+  const keepSkip = async (l: BandLeft, to: Plan, s: BandSkip, title: string) => {
+    updatePlanDraft(to, (p) => withSkip(p, s));
+    if (!(await flushPlan(to.id))) return;
     await settleSkip(l, s);
     toast(`“${title}” is kept for ${l.name}.`, 'ok');
   };
@@ -123,10 +119,10 @@ export function AfterDialog({ plan, onClose }: { plan?: string; onClose: () => v
     const w = d.gone ? undefined : (dataOf(d, 'wrong') as BandWrong | undefined);
     return w && inThis(w.song) ? [{ d, w }] : [];
   });
-  const plans = new Set(left.map((l) => l.plan));
+  const leftPlans = new Set(left.map((l) => l.plan));
   const notes = docs.flatMap((d) => {
     const n = d.gone || d.who !== 'all' ? undefined : (dataOf(d, 'note') as BandNote | undefined);
-    return n?.plan && plans.has(n.plan) ? [{ d, n }] : [];
+    return n?.plan && leftPlans.has(n.plan) ? [{ d, n }] : [];
   });
   const none =
     !wrong.length &&

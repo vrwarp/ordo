@@ -1,4 +1,4 @@
-import { adjustedPlaylist, fixedTexts, playedSongs, type Playlist, type Presentation } from '@ordo/domain';
+import { adjustedPlan, fixedTexts, playedSongs, type Plan, type Presentation } from '@ordo/domain';
 import { staleStandIns } from '@ordo/domain/slidefile.ts';
 import { atLeast } from './access.ts';
 import type { Change } from './library.ts';
@@ -89,23 +89,20 @@ export async function saveLiveFixes(ctx: LibraryApiCtx, job: FixJob): Promise<Sa
     }
   }
 
-  const { playlist } = fixes;
+  const { plan } = fixes;
   const leftOut = left.filter(Boolean);
   if (job.service) lib.services.leftOut(job.service, leftOut);
   const said = told.filter(Boolean);
   if (said.length) done.left = said;
-  const now = playlist && lib.playlists.get(playlist.id);
+  const now = plan && lib.plans.get(plan.id);
   if (!now) return done;
-  const base = version<Playlist>(now, playlist.rev, () =>
-    lib.playlistHistory.revision(playlist.id, playlist.rev),
-  );
-  const next = base && adjustedPlaylist(now, playlist.items, base, playlist.was);
-  if (!base)
-    log.warn({ playlist: playlist.id }, 'live changes of the playlist left out: its version is gone');
+  const base = version<Plan>(now, plan.rev, () => lib.planHistory.revision(plan.id, plan.rev));
+  const next = base && adjustedPlan(now, plan.items, base, plan.was);
+  if (!base) log.warn({ plan: plan.id }, 'live changes of the plan left out: its version is gone');
   if (!next) return done;
-  const saved = lib.playlists.update(now.id, next, now.rev, savedBy);
-  lib.emit([{ kind: 'playlist', id: saved.id, rev: saved.rev, entity: saved } satisfies Change]);
-  return { ...done, playlist: saved.rev };
+  const saved = lib.plans.update(now.id, next, now.rev, savedBy);
+  lib.emit([{ kind: 'plan', id: saved.id, rev: saved.rev, entity: saved } satisfies Change]);
+  return { ...done, plan: saved.rev };
 }
 
 /** What the live process has to tell of a service (liveaside.ts), as the library keeps it. */

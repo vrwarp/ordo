@@ -13,7 +13,7 @@ import { Icon } from '../../components/Icons.tsx';
 import { PartFields } from '../../components/PartFields.tsx';
 import { DragHandle, useSortable } from '../../components/Sortable.tsx';
 import { moveItem } from '../../lib/arrangement.ts';
-import { playlistsUsing, usersText } from '../../lib/mediaUse.ts';
+import { plansUsing, usersText } from '../../lib/mediaUse.ts';
 import { kindWords } from '../../lib/triggers.ts';
 import { useLibrary } from '../../state/library.ts';
 import { SaveBar, useSettingsDraft } from './useSettingsDraft.tsx';
@@ -35,7 +35,7 @@ function tidy(p: ServicePart): ServicePart {
 /** The sections of the church's services, set up once (design/47 §3). */
 export function SectionsPage() {
   const { draft, setDraft, save, revert, saving, dirty } = useSettingsDraft('serviceParts');
-  const playlists = useLibrary((s) => s.data.playlists);
+  const plans = useLibrary((s) => s.data.plans);
   const parts = servicePartsOf(draft);
   const set = (next: ServicePart[]) => setDraft(next);
   const patch = (id: string, by: Partial<Record<keyof ServicePart, unknown>>) =>
@@ -46,12 +46,12 @@ export function SectionsPage() {
     onMove: (from, to) => set(moveItem([...parts], from, to)),
   });
   const remove = async (p: ServicePart) => {
-    const users = playlistsUsing(p.id, playlists).map((x) => x.name || 'Untitled');
+    const users = plansUsing(p.id, plans).map((x) => x.name || 'Untitled');
     if (
       users.length &&
       !(await confirmDialog(
         'Delete section',
-        `“${p.name}” is used by ${usersText('playlist', users)}. Its headings stay there and do nothing any more. Delete it anyway?`,
+        `“${p.name}” is used by ${usersText('plan', users)}. Its headings stay there and do nothing any more. Delete it anyway?`,
         'Delete',
         true,
       ))
@@ -64,8 +64,8 @@ export function SectionsPage() {
     <div className="col" style={{ gap: 12, maxWidth: 720 }}>
       <h2>Sections</h2>
       <p className="muted" style={{ margin: 0 }}>
-        The parts of your services. Set each up once, and a heading in a playlist does it as its first slide
-        goes live. A playlist can say something else for its own service.
+        The parts of your services. Set each up once, and a heading in a plan does it as its first slide goes
+        live. A plan can say something else for its own service.
       </p>
       <div className="col" style={{ gap: 8 }} ref={sort.ref}>
         {parts.map((p, i) => (

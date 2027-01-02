@@ -417,7 +417,7 @@ describe('SlideSoundPanel', () => {
       'Volume',
       'Mute',
       'Keep playing for (slides)',
-      'stops any playing playlist audio',
+      'stops any playing plan audio',
     ])
       expect(out).toContain(text);
     expect(out).toMatch(/<option value="click" selected="">/);
@@ -426,7 +426,7 @@ describe('SlideSoundPanel', () => {
     expect(out).toMatch(/value="3"/);
   });
 
-  it('says in Decks what On click is there, and nothing of a playlist', () => {
+  it('says in Decks what On click is there, and nothing of a plan', () => {
     const s = slide('s1', [newVideo(CLIP)], { audio: { mediaId: 'song', start: 'click' } });
     const o = s.objects[0]!;
     const clicked = { ...o, play: { ...(o as { play: object }).play, start: 'click' } } as never;
@@ -439,9 +439,9 @@ describe('SlideSoundPanel', () => {
       expect(html(panel)).not.toContain(says);
       const decks = html(createElement(AppModeContext.Provider, { value: { decks: true } }, panel));
       expect(decks).toContain(says);
-      expect(decks).not.toContain('playlist');
+      expect(decks).not.toContain('plan');
     }
-    expect(html(panels[0]!)).toContain('Counts the shown slides in this presentation in the playlist');
+    expect(html(panels[0]!)).toContain('Counts the shown slides in this presentation in the plan');
     expect(html(createElement(AppModeContext.Provider, { value: { decks: true } }, panels[0]!))).toContain(
       'Counts the slides shown, starting with this one.',
     );
@@ -522,15 +522,15 @@ describe('the editor panels with the stores', () => {
       mediaId: 'busy',
       play: defaultPlay('busy'),
     }));
-    const playlist = {
+    const plan = {
       id: 'pl',
       name: 'Sunday',
       items: [{ id: 'it', kind: 'presentation' as const, presentationId: p.id }],
     };
     const media = Object.fromEntries(LIB.map((m) => [m.id, m]));
-    const cues = expandCues({ playlist: playlist as never, presentations: { [p.id]: busy }, media });
+    const cues = expandCues({ plan: plan as never, presentations: { [p.id]: busy }, media });
     const op = {
-      playlist: playlist as never,
+      plan: plan as never,
       live: false,
       cues,
       presentation: () => busy,

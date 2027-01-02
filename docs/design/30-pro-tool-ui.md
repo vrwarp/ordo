@@ -2,23 +2,23 @@
 
 Packages and apps involved:
 
-- `apps/operator`: design tokens, surface geometry, SVG icon set, custom desktop controls (`Select`, `DateField`, `NumberStepper`, `SplitPane`, `PropertyRow`), top chrome (`Nav`, `TopBar`), and view-level desktop workspaces across `Live`, `Playlists`, `Library`, `Editor`, `Settings`, `Setup`, and `Auth`/`Dialogs`.
+- `apps/operator`: design tokens, surface geometry, SVG icon set, custom desktop controls (`Select`, `DateField`, `NumberStepper`, `SplitPane`, `PropertyRow`), top chrome (`Nav`, `TopBar`), and view-level desktop workspaces across `Live`, `Plans`, `Library`, `Editor`, `Settings`, `Setup`, and `Auth`/`Dialogs`.
 - `apps/operator/test` and `e2e`: updated desktop style invariants (`styles.test.ts`), preserved iPad 44 px touch-target audits (`e2e/ipad/touch-targets.spec.ts`), and preserved compact bundle/path boundaries (`tools/bundle-report.mjs`, `pageSets.ts`).
 
 ## 1. Goal and guiding principle
 
-Shift `ordo` on desktop (`layout === 'regular'` with a fine pointer) to a dense pro-AV desktop workspace comparable to ProPresenter, DaVinci Resolve, and Figma, while keeping the existing route split (`Playlists`, `Library`, `Live`, `Settings`, `Setup`, `Edit`) and touch/mobile surfaces intact.
+Shift `ordo` on desktop (`layout === 'regular'` with a fine pointer) to a dense pro-AV desktop workspace comparable to ProPresenter, DaVinci Resolve, and Figma, while keeping the existing route split (`Plans`, `Library`, `Live`, `Settings`, `Setup`, `Edit`) and touch/mobile surfaces intact.
 
 Every desktop view should present docked, direct-manipulation control panels rather than a scrolling HTML settings document.
 
 ## 2. Hard invariants and non-regression rules
 
-1. **Existing route split stays intact.** `#/playlists`, `#/library/*`, `#/live`, `#/settings/*`, `#/setup`, `#/checklist`, `#/previews`, and `#/edit/:id` keep their URLs, lazy chunk boundaries (`apps/operator/src/pages.ts`), and role/capability gates (`apps/operator/src/lib/route.ts`).
+1. **Existing route split stays intact.** `#/plans`, `#/library/*`, `#/live`, `#/settings/*`, `#/setup`, `#/checklist`, `#/previews`, and `#/edit/:id` keep their URLs, lazy chunk boundaries (`apps/operator/src/pages.ts`), and role/capability gates (`apps/operator/src/lib/route.ts`).
 2. **Phone (`compact`) is untouched.** `apps/operator/src/compact.css`, `views/compact/*`, and `COMPACT_FORBIDDEN` bundle boundaries (`tools/bundle-report.mjs`, `apps/operator/test/compactImports.test.ts`) must not regress. Any new desktop-only primitives (`SplitPane`, desktop `Select` popover, media grid zoom) must stay out of `compact` or stay within the 8% `bundle-baseline.json` budget.
 3. **iPad and tablet (`@media (pointer: coarse)`) preserve 44×44 px targets.** Every interactive control audited by `e2e/touchaudit.ts` (`e2e/ipad/touch-targets.spec.ts` and `e2e/ipad/table-targets.spec.ts`) continues to expand to `>= 44×44 px` under `@media (pointer: coarse)`, and hover-only affordances on desktop stay visible or reachable under `pointer: coarse`.
 4. **WCAG AA contrast holds.** `--fg3` (`.muted`) maintains `>= 4.5:1` contrast against `--bg`, `--bg2`, `--bg3`, and `--bg4` (`apps/operator/test/styles.test.ts`).
 5. **Live keyboard and modal safety (`design/15` §Keyboard).** Custom popovers (`Select`, session menu, date picker, arrangement popover) must register with `components/popupOf.ts` (`usePopupOf` / `registerPopup`) and respect `data-keys="off"` when editing text or open inside a modal, so `Space`, `Escape`, `F1–F8`, and arrow keys never leak to live outputs or get swallowed unexpectedly.
-6. **Existing `data-*` E2E hooks remain stable.** Keep `data-demo-banner`, `data-unsaved-pill`, `data-live-chip`, `data-edit-device-note`, `data-live-status`, `data-hub-status`, `data-launch`, `data-playlist-slide-preview`, `data-hotfix-card`, `data-live-speaker-notes`, and `data-pptx-import-mode` intact across refactored components.
+6. **Existing `data-*` E2E hooks remain stable.** Keep `data-demo-banner`, `data-unsaved-pill`, `data-live-chip`, `data-edit-device-note`, `data-live-status`, `data-hub-status`, `data-launch`, `data-plan-slide-preview`, `data-hotfix-card`, `data-live-speaker-notes`, and `data-pptx-import-mode` intact across refactored components.
 
 ## 3. Visual foundation and design tokens (`apps/operator/src/styles.css`)
 
@@ -54,7 +54,7 @@ Gate compact sizing to desktop (`pointer: fine`), keeping `@media (pointer: coar
 
 - Replace all Unicode and emoji UI glyphs (`♪`, `⚙`, `💡`, `✕`, `▶`, `❚❚`, `⟲`, `↑`, `↓`, `▸`, `▾`, `⌫`, `♫`) with a single zero-dependency `components/Icons.tsx` sprite/component set (`14px` / `16px` viewBox, `1.5px` stroke, `currentColor`).
 - Include icons for:
-  - Navigation modes: `Playlists`, `Library`, `Live` (signal/broadcast), `Settings` (sliders/gear), `Setup` (displays/check), `Previews`.
+  - Navigation modes: `Plans`, `Library`, `Live` (signal/broadcast), `Settings` (sliders/gear), `Setup` (displays/check), `Previews`.
   - Item and asset kinds: `Song`, `Slides/Deck`, `Loop`, `Video`, `Image`, `Audio`, `Timer`, `Action`, `Folder`, `Tag`, `Theme`, `Font`.
   - Transport and layers: `Play`, `Pause`, `Restart`, `Background`, `SlideLayer`, `BannerLayer`, `MediaLayer`, `PropsLayer`, `Lighting`, `AudioSpeaker`, `Mute`, `ClearAll`.
   - Workspace chrome: `GridView`, `ListView`, `Arrange`, `Inspector`, `Plus`, `Close`, `ChevronRight`, `ChevronDown`, `DragGrip`, `ExternalWindow`, `UserSession`, `Search`.
@@ -80,7 +80,7 @@ Gate compact sizing to desktop (`pointer: fine`), keeping `@media (pointer: coar
 
 - Replace the `48px` web navbar with a `36px` desktop mode bar (`background: var(--bg2)`, `border-bottom: 1px solid var(--line)`):
   - **Left:** Compact `ordo` title (`12.5px` bold) and `3px`-radius `DEMO` badge (`data-demo-banner`) when in demo mode.
-  - **Center-left:** Segmented workspace tabs with `14px` SVG icons and labels (`Playlists`, `Library`, `Live` with live tally dot when on air, `Settings`, `Setup`), styled as recessed/active tool tabs (`26px` height, `3px` radius) rather than web hyperlinks.
+  - **Center-left:** Segmented workspace tabs with `14px` SVG icons and labels (`Plans`, `Library`, `Live` with live tally dot when on air, `Settings`, `Setup`), styled as recessed/active tool tabs (`26px` height, `3px` radius) rather than web hyperlinks.
   - **Right:** `UnsavedNavControl` (`data-unsaved-pill`), `LiveChip` (`data-live-chip` on edit profile), offline indicator, and a single compact Session menu button (`Operator` with a chevron / user-shield icon) whose dark popover houses `Role: Operator / Editor`, `Edit-only device` note, and `Sign out`.
 
 ### 4.2 `Live` telemetry and tally strip (`TopBar.tsx`, in the application bar)
@@ -99,9 +99,9 @@ Gate compact sizing to desktop (`pointer: fine`), keeping `@media (pointer: coar
 
 Resizable 3-column split (`SplitPane` default `260px | 1fr | 340px`, min `200px | 420px | 280px`) above the bottom `LayerBar`:
 
-1. **Left: `PlaylistPane.tsx` (Rundown)**
-   - Flush pane header (`32px`): the playlist `<Select>` (disabled with a tooltip while a service is live), its date and item count, `New`, and `Duplicate`.
-   - Fixed-height slot below the header: either the primary `Go live` button or `This playlist is live`.
+1. **Left: `PlanPane.tsx` (Rundown)**
+   - Flush pane header (`32px`): the plan `<Select>` (disabled with a tooltip while a service is live), its date and item count, `New`, and `Duplicate`.
+   - Fixed-height slot below the header: either the primary `Go live` button or `This plan is live`.
    - `32px` rundown rows: index, SVG kind icon, title with compact arrangement/subtitle inline, then `Remove` (off air only) and `Skip` / `Don't skip` in fixed positions, with a red left tally bar and light red tint when on air.
    - Below the list, so nothing shifts rows: readiness lines, the inline quick-insert drawer, and `Add song, media, timer...` (disabled during a service: `End the service to add items`).
 
@@ -127,18 +127,18 @@ Resizable 3-column split (`SplitPane` default `260px | 1fr | 340px`, min `200px 
      - **`CLEAR ALL [F2]` button (`36px` height):** Crimson button on the far right with an animated `1 s` hold-progress fill bar across the button face when held (`HoldGuard`).
 
 5. **Under a finger (an iPad, an Android tablet)**
-   - Up to `1000px` wide (upright, or beside another app) the playlist runs down the left side, the slides have the rest of the width, and the monitors and the stage's tools lie side by side below the slides. These parts have no dividers. The bottom bar has two rows, `Blank slide` and `Clear all` on the lower one; nothing in it, in the top bar or in the navigation lies off the screen.
+   - Up to `1000px` wide (upright, or beside another app) the plan runs down the left side, the slides have the rest of the width, and the monitors and the stage's tools lie side by side below the slides. These parts have no dividers. The bottom bar has two rows, `Blank slide` and `Clear all` on the lower one; nothing in it, in the top bar or in the navigation lies off the screen.
    - Wider, the three columns stay. The monitors give way so that the stage's tools keep at least `200px`, and a finger drags the dividers.
 
-### 5.2 `Playlists` prep view (`views/playlists/*`)
+### 5.2 `Plans` prep view (`views/plans/*`)
 
 Replace the scrolling stacked-card center document with a fixed 4-pane desktop workspace (`SplitPane` default `190px | 250px | 1fr | 270px`; on viewports `< 1180px`, Col 1 collapses into a header dropdown selector):
 
-1. **Col 1: Playlists sidebar (`~190px`)**
-   - Flush header (`Playlists`, a name field, and `New`, which creates next Sunday's service when left empty) plus `32px` list rows showing playlist name, short date, item count, and live dot.
+1. **Col 1: Plans sidebar (`~190px`)**
+   - Flush header (`Plans`, a name field, and `New`, which creates next Sunday's service when left empty) plus `32px` list rows showing plan name, short date, item count, and live dot.
 2. **Col 2: Service rundown (`~250px`)**
-   - Flush header with inline editable playlist title, compact `<DateField>` (`Sun Nov 29`), `Go live` button (`Open on Live` for the live playlist), and a `Playlist actions` menu; readiness lines and `Download for offline use` sit below the list.
-   - `32px` draggable rundown rows (`PlaylistItemRowContent`) without trailing empty space, with desktop `↑ ↓ ✕` buttons hidden until row hover/focus (kept visible under `@media (pointer: coarse)`). Supports `Delete` / `Backspace` to remove a selected off-air item and drag-and-drop from Col 4.
+   - Flush header with inline editable plan title, compact `<DateField>` (`Sun Nov 29`), `Go live` button (`Open on Live` for the live plan), and a `Plan actions` menu; readiness lines and `Download for offline use` sit below the list.
+   - `32px` draggable rundown rows (`PlanItemRowContent`) without trailing empty space, with desktop `↑ ↓ ✕` buttons hidden until row hover/focus (kept visible under `@media (pointer: coarse)`). Supports `Delete` / `Backspace` to remove a selected off-air item and drag-and-drop from Col 4.
 3. **Col 3: Selected item workspace (`1fr`, vertical `SplitPane`)**
    - **Top pane (`SelectedItemSlidePreview`):** Flush toolbar (`Slide preview · <Title> (N cues)`, `Arrange` toggle for songs, `Edit slides...` button) over the continuous multi-column color-coded `SlideThumb` grid.
    - **Bottom pane (`ItemSettings` inspector):** Docked scrollable inspector using 2-column `PropertyRow`s (`Arrangement`, `Transition`, `Background` swatch and picker, `Keep previous bg`, `Lighting`, `Pre-service loop` compact rows), removing `.card` wrappers, full-width `<select>` bars, and multi-sentence prose blocks.
@@ -187,20 +187,20 @@ Each phase leaves `pnpm typecheck`, `pnpm lint`, unit tests (`pnpm test`), `node
 
 - Refactor `views/Nav.tsx` (`36px` SVG mode tabs and compact Session menu popover).
 - Refactor `views/live/TopBar.tsx` (`36px` broadcast tally/telemetry strip).
-- Refactor `views/live/LiveView.tsx` and `PlaylistPane.tsx` (`SplitPane` columns, `32px` rundown rows, compact `Go live` header).
+- Refactor `views/live/LiveView.tsx` and `PlanPane.tsx` (`SplitPane` columns, `32px` rundown rows, compact `Go live` header).
 - Refactor `views/live/SlideGrid.tsx` and `SlideThumb.tsx` (continuous multi-column slide flow, ProPresenter-style color-coded section bands, dark alpha checkerboard on transparent slides, collapsible `Arrange` strip, compact toolbar controls).
 - Refactor `views/live/ProgramView.tsx` and `StageTools.tsx` (1 primary monitor, dual vertical LED VU meters, 2-up secondary monitors, and 4 flush segmented Stage tool tabs without right-rail scroll).
 - Refactor `views/live/LayerBar.tsx` (`46px` switcher strip with `36px` illuminated tally keys, inline media progress/timecode, compact audio trim, and hold-progress `CLEAR ALL [F2]`).
 
-### Phase 3: `Playlists` 4-pane desktop workspace (Screenshot 2)
+### Phase 3: `Plans` 4-pane desktop workspace (Screenshot 2)
 
-- Refactor `views/playlists/PlaylistsView.tsx` and `PlaylistEditor.tsx` into the fixed 4-pane `SplitPane` layout (`Playlists` | `Rundown` | `Slide preview + docked inspector` | `Library/Insert`).
-- Convert `views/playlists/ItemSettings.tsx` into 2-column `PropertyRow`s with custom selects/date/time controls and concise tooltips.
-- Refactor `views/playlists/AddItemsPanel.tsx` (`Slides | Media | Timers and actions` segmented tabs, double-click and drag-to-rundown insertion, hover-only `+` icon).
+- Refactor `views/plans/PlansView.tsx` and `PlanEditor.tsx` into the fixed 4-pane `SplitPane` layout (`Plans` | `Rundown` | `Slide preview + docked inspector` | `Library/Insert`).
+- Convert `views/plans/ItemSettings.tsx` into 2-column `PropertyRow`s with custom selects/date/time controls and concise tooltips.
+- Refactor `views/plans/AddItemsPanel.tsx` (`Slides | Media | Timers and actions` segmented tabs, double-click and drag-to-rundown insertion, hover-only `+` icon).
 
 ### Phase 4: `Library` asset browser and `Editor` / `Settings` / `Setup` alignment
 
 - Refactor `views/library/LibraryView.tsx`, `MediaTab.tsx` (16:9 thumbnail grid, zoom, whole-pane drop, and docked right Media inspector), `PresentationsTab.tsx` (master-detail preview/inspector split), `ThemesTab.tsx`, `FontsTab.tsx`, and `ImportTab.tsx`.
 - Apply `SplitPane`, SVG icons, and `pointer: fine` 2-column `PropertyRow`s across `views/editor/*` (`EditorView`, `ObjectPanel`, `SlidePanel`, `PresentationPanel`).
 - Convert `views/settings/*`, `views/setup/DeviceSetupView.tsx`, `views/auth/LoginView.tsx`, and `components/Dialog.tsx` to flush desktop preferences/dialog styling.
-- Full verification pass: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `node tools/bundle-report.mjs --check`, desktop E2E (`operator.spec.ts`, `live-frame.spec.ts`, `playlist-continuous-scroll.spec.ts`, `editor-*.spec.ts`), iPad touch audit (`e2e/ipad/touch-targets.spec.ts`), and phone specs (`e2e/phone/*`).
+- Full verification pass: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `node tools/bundle-report.mjs --check`, desktop E2E (`operator.spec.ts`, `live-frame.spec.ts`, `plan-continuous-scroll.spec.ts`, `editor-*.spec.ts`), iPad touch audit (`e2e/ipad/touch-targets.spec.ts`), and phone specs (`e2e/phone/*`).

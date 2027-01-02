@@ -1,3 +1,4 @@
+import { planKey, withPlanNames } from '@ordo/domain/storedPlans.ts';
 import type { ManifestFile } from '@ordo/domain';
 
 /** Content-addressed blob store. Keys are sha256 hex hashes. */
@@ -236,8 +237,31 @@ export async function requestPersistence(): Promise<boolean> {
   }
 }
 
+/** 2: a playlist is called a plan (`withPlanNames`). */
+const STORE_VERSION = 2;
+
+/** Gives what an earlier version stored the names of today: unsaved work and what waits for the hub are in here. */
+function toPlanNames(kv: IDBObjectStore): void {
+  const all = kv.openCursor();
+  all.onsuccess = () => {
+    const c = all.result;
+    if (!c) return;
+    const was: unknown = c.value;
+    // The journal of drafts has lists of its keys, and a draft's key begins with what it is.
+    const now = Array.isArray(was)
+      ? withPlanNames(was.map((x: unknown) => (typeof x === 'string' ? planKey(x) : x)))
+      : withPlanNames(was);
+    const key = String(c.key);
+    if (planKey(key) !== key) {
+      kv.put(now, planKey(key));
+      c.delete();
+    } else if (now !== was) c.update(now);
+    c.continue();
+  };
+}
+
 /**
- * Small IndexedDB key-value store for JSON documents (library snapshot, resolved playlist, UI state).
+ * Small IndexedDB key-value store for JSON documents (library snapshot, resolved plan, UI state).
  *
  * The open promise is cached only while it is good: a failed open is forgotten so the next call retries,
  * `onblocked` is reported (the open stays pending until the other tab closes), and a `versionchange` or
@@ -265,14 +289,15 @@ export class JsonStore {
     const p = new Promise<IDBDatabase>((resolve, reject) => {
       let req: IDBOpenDBRequest;
       try {
-        req = factory.open(this.name, 1);
+        req = factory.open(this.name, STORE_VERSION);
       } catch (e) {
         reject(e);
         return;
       }
-      req.onupgradeneeded = () => {
+      req.onupgradeneeded = (e) => {
         const db = req.result;
         if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+        else if (e.oldVersion === 1 && req.transaction) toPlanNames(req.transaction.objectStore('kv'));
       };
       req.onblocked = () => this.log('open blocked by another tab holding the database');
       req.onsuccess = () => {

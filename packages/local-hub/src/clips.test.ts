@@ -85,7 +85,7 @@ function hub(kept?: () => void) {
   let lib = {
     media: [],
     presentations: [],
-    playlists: [],
+    plans: [],
     fonts: [],
     settings: { general: {} },
   } as unknown as LibrarySnapshot;

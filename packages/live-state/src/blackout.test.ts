@@ -5,7 +5,7 @@ import {
   lyricSlide,
   type Media,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
 } from '@ordo/domain';
 import { actionToEvent } from './actions.ts';
 import { autoAdvance, isLiveEventShape, isLiveStateShape, reduce, reduceAll, initialState } from './index.ts';
@@ -49,7 +49,7 @@ const clip: Media = {
 };
 /** Cues: 0-1 a loop, 2-3 slides, 4 a video that goes on by itself, 5 slides, 6 an item that turns the screens black. */
 const resolved = {
-  playlist: {
+  plan: {
     id: 'pl',
     rev: 1,
     name: 'pl',
@@ -65,7 +65,7 @@ const resolved = {
   media: { clip },
   fonts: [],
   manifestId: 'm',
-} as unknown as ResolvedPlaylist;
+} as unknown as ResolvedPlan;
 
 const at = (cueIndex: number): LiveState =>
   reduceAll(initialState(), [
@@ -111,7 +111,7 @@ describe('black that comes back', () => {
     const target = { objectId: two!.objects[0]!.id };
     two!.build = [{ start: 'click', ms: 500, effect: 'fade', target }];
     const items = [{ id: 'i1', kind: 'presentation' as const, presentationId: 'a', clicks: true as const }];
-    const timed = { ...resolved, playlist: { ...resolved.playlist, items }, presentations: { a: p } };
+    const timed = { ...resolved, plan: { ...resolved.plan, items }, presentations: { a: p } };
     const black = press(
       reduceAll(initialState(), [
         { k: 'goLive', resolved: timed },
@@ -149,7 +149,7 @@ describe('black that comes back', () => {
     // The words can be hidden under it.
     expect(reduce(black, { k: 'blankText', at: 3000 })).toMatchObject({ blankText: true, blackout: true });
   });
-  it('is what a playlist item can do, whatever was so before', () => {
+  it('is what a plan item can do, whatever was so before', () => {
     expect(reduce(at(5), { k: 'next', at: 3000 })).toMatchObject({ live: 6, blackout: true });
     expect(reduce(press(at(5), 2000), { k: 'next', at: 3000 }).blackout).toBe(true);
   });

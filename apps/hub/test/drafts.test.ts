@@ -9,7 +9,7 @@ import type {
   DeckDraftRes,
   DeckDraftSaved,
   DraftRow,
-  PlaylistCheckRes,
+  PlanCheckRes,
   RevisionInfo,
 } from '@ordo/protocol';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -225,11 +225,11 @@ describe('Booth before Go live', () => {
     const booth = await pinIn(hub, 'booth');
     await share(maria, d.id, { kind: 'booth' }, 'view');
     const itemId = newId();
-    const list = await booth.json<{ id: string }>('/playlists', {
+    const list = await booth.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: itemId, kind: 'presentation', presentationId: d.id }] },
     });
-    const ask = (c: Client) => c.json<PlaylistCheckRes>(`/playlists/${list.id}/check`);
+    const ask = (c: Client) => c.json<PlanCheckRes>(`/plans/${list.id}/check`);
     expect(await ask(booth)).toEqual({ missing: [] });
     await keep(phone, d.id, { draft: words(d, 'Late') });
     expect(await ask(booth)).toEqual({ missing: [], drafts: [{ itemId, name: 'Maria' }] });
@@ -245,11 +245,11 @@ describe('Booth before Go live', () => {
     const booth = await pinIn(hub, 'booth');
     await share(maria, d.id, { kind: 'booth' }, 'view');
     const itemId = newId();
-    const list = await booth.json<{ id: string }>('/playlists', {
+    const list = await booth.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: itemId, kind: 'presentation', presentationId: d.id }] },
     });
-    const late = async () => (await booth.json<PlaylistCheckRes>(`/playlists/${list.id}/check`)).late;
+    const late = async () => (await booth.json<PlanCheckRes>(`/plans/${list.id}/check`)).late;
     const save = (c: Client, p: Presentation, text: string) =>
       c.json<Presentation>(`/presentations/${d.id}`, {
         method: 'PUT',
@@ -277,12 +277,12 @@ describe('Booth before Go live', () => {
     await share(maria, d.id, { kind: 'booth' }, 'view');
     await share(maria, d.id, withUser(emil), 'edit');
     const itemId = newId();
-    const list = await emil.json<{ id: string }>('/playlists', {
+    const list = await emil.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: itemId, kind: 'presentation', presentationId: d.id }] },
     });
     await keep(emil, d.id, { draft: words(d, 'x') });
-    const ask = () => emil.json<PlaylistCheckRes>(`/playlists/${list.id}/check`);
+    const ask = () => emil.json<PlanCheckRes>(`/plans/${list.id}/check`);
     expect((await ask()).drafts).toEqual([{ itemId, name: 'Emil', mine: true }]);
     await share(maria, d.id, withUser(emil), 'view');
     expect((await ask()).drafts).toBeUndefined();

@@ -11,10 +11,10 @@ import { musicFaded, musicWaits, placed } from './music.ts';
  *   `[cueIndex, untilCue]`, plays on: a loop that wraps back to its slide, an operator stepping back, or an
  *   arrangement that repeats the slide inside the range never restarts it. Its range grows to cover the
  *   repeat's own range.
- * - An autoplay sound replaces what plays (a playlist audio cue included).
- * - A click-start sound waits for F8 (`pendingSlideSound`) and leaves the slot as it is, so playlist audio
+ * - An autoplay sound replaces what plays (a plan audio cue included).
+ * - A click-start sound waits for F8 (`pendingSlideSound`) and leaves the slot as it is, so plan audio
  *   or another slide's sound plays on until F8 starts it.
- * Without a sound of its own the slot is left as it is: playlist audio plays on under slides
+ * Without a sound of its own the slot is left as it is: plan audio plays on under slides
  * (`keepSlideAudio` has already stopped a slide sound whose range was left).
  */
 function slideAudioLayer(

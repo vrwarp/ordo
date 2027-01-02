@@ -15,8 +15,8 @@ import {
   type Media,
   type MusicPlaylist,
   newId,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   type Presentation,
   withNewIds,
   withStageTimerLike,
@@ -24,7 +24,7 @@ import {
 import type { Pro7LoopOffer } from '@ordo/protocol';
 
 /*
- * What the playlist pages do with loops (design/37 §5): putting decks, videos and pictures in and out of them. Pure.
+ * What the plan pages do with loops (design/37 §5): putting decks, videos and pictures in and out of them. Pure.
  */
 
 type Lookup = {
@@ -33,14 +33,14 @@ type Lookup = {
 };
 
 /** An entry as an item of its own would be, for whatever shows or changes an item. */
-export function entryItem(e: LoopEntry): PlaylistItem {
+export function entryItem(e: LoopEntry): PlanItem {
   if (e.kind === 'presentation') return e;
   const { durationMs: _d, ...rest } = e;
   return rest;
 }
 
 /** The entry with what was changed on `entryItem` of it. */
-function changedEntry(e: LoopEntry, it: PlaylistItem): LoopEntry {
+function changedEntry(e: LoopEntry, it: PlanItem): LoopEntry {
   if (e.kind === 'presentation' && it.kind === 'presentation') return asEntry(it) ?? e;
   if (e.kind !== 'media' || it.kind !== 'media') return e;
   const { audio: _a, ...rest } = e;
@@ -48,7 +48,7 @@ function changedEntry(e: LoopEntry, it: PlaylistItem): LoopEntry {
 }
 
 /** The item as an entry of a loop, with its id; undefined for a kind that no loop holds. */
-function asEntry(it: PlaylistItem): LoopEntry | undefined {
+function asEntry(it: PlanItem): LoopEntry | undefined {
   if (it.kind === 'media')
     return { id: it.id, kind: 'media', mediaId: it.mediaId, ...(it.audio ? { audio: it.audio } : {}) };
   if (it.kind !== 'presentation') return undefined;
@@ -63,7 +63,7 @@ function asEntry(it: PlaylistItem): LoopEntry | undefined {
 export const LOOP_HOLDS = 'A loop holds decks, videos and pictures.';
 
 /** Whether a loop can hold it: a deck that is no song, a video or a picture. */
-export function loopable(it: PlaylistItem, op: Lookup): boolean {
+export function loopable(it: PlanItem, op: Lookup): boolean {
   if (it.kind === 'presentation') return op.presentation(it.presentationId)?.kind !== 'song';
   // A file that is gone stays where it is.
   return it.kind === 'media' && op.media(it.mediaId)?.kind !== 'audio';
@@ -79,7 +79,7 @@ export const newLoop = (entries: LoopEntry[] = []): LoopItem => ({
 /** The two loops every service has (design/41): with the music, and before the service its countdown. */
 export function serviceLoop(
   part: 'before' | 'after',
-  of: Pick<Playlist, 'serviceTime'>,
+  of: Pick<Plan, 'serviceTime'>,
   music: readonly Pick<MusicPlaylist, 'id'>[] = [],
 ): LoopItem {
   return withStageTimerLike({
@@ -103,19 +103,19 @@ export const offeredMusic = (
   music.find((l) => l.name.trim().toLowerCase() === offer.music.name.trim().toLowerCase());
 
 /**
- * The playlist with the loop that an import offers (design/41 §6) in the place of its items; undefined when they are not
+ * The plan with the loop that an import offers (design/41 §6) in the place of its items; undefined when they are not
  * there any more, or in a loop already.
  */
 export function withOfferedLoop(
-  playlist: Playlist,
+  plan: Plan,
   offer: Pro7LoopOffer,
   music: readonly MusicPlaylist[],
-): Playlist | undefined {
-  const items = offer.take.map((id) => playlist.items.find((it) => it.id === id));
+): Plan | undefined {
+  const items = offer.take.map((id) => plan.items.find((it) => it.id === id));
   const entries = items.map((it) => it && asEntry(it));
   if (!entries.length || entries.some((e) => !e) || entries.length > LOOP_ENTRIES_MAX) return undefined;
   const list = offeredMusic(offer, music);
-  const does = playlist.items
+  const does = plan.items
     .filter((it) => offer.drop.includes(it.id) && it.kind === 'trigger')
     .flatMap(actionsOf)
     .filter((a): a is ItemAction => a.do === 'lights' || a.do === 'stageLook');
@@ -138,13 +138,13 @@ export function withOfferedLoop(
   const gone = new Set([...offer.take, ...offer.drop]);
   // It stands where the first of its slides was: a header above them stays above it.
   return {
-    ...playlist,
-    items: playlist.items.flatMap((it) => (it.id === offer.take[0] ? [loop] : gone.has(it.id) ? [] : [it])),
+    ...plan,
+    items: plan.items.flatMap((it) => (it.id === offer.take[0] ? [loop] : gone.has(it.id) ? [] : [it])),
   };
 }
 
 /** A loop around one item. What the item had for its start is the loop's. */
-export function playAsLoop(it: PlaylistItem): LoopItem | undefined {
+export function playAsLoop(it: PlanItem): LoopItem | undefined {
   const e = asEntry(it);
   if (!e || (it.kind !== 'presentation' && it.kind !== 'media')) return undefined;
   return {
@@ -159,7 +159,7 @@ export function playAsLoop(it: PlaylistItem): LoopItem | undefined {
 }
 
 /** The only entry of a loop as the item it would be without the loop. */
-export function playByHand(loop: LoopItem): PlaylistItem | undefined {
+export function playByHand(loop: LoopItem): PlanItem | undefined {
   const [e] = loop.entries;
   if (!e || loop.entries.length > 1) return undefined;
   const it = entryItem(e);
@@ -171,7 +171,7 @@ export function playByHand(loop: LoopItem): PlaylistItem | undefined {
     ...(loop.skipped ? { skipped: true } : {}),
     ...(loop.trigger ? { trigger: loop.trigger } : {}),
     ...(loop.stageTimer ? { stageTimer: loop.stageTimer } : {}),
-  } as PlaylistItem;
+  } as PlanItem;
 }
 
 /** What goes with the loop when it is undone, in words; '' for nothing. */
@@ -184,15 +184,15 @@ export function lostWithLoop(loop: LoopItem): string {
   return lost.join(' and ');
 }
 
-// ---- the rows of the playlist, with the entries of the loops that are open ----
+// ---- the rows of the plan, with the entries of the loops that are open ----
 
 /** `end`: the place after the last entry, still in the loop. */
 export type Row =
-  | { k: 'item'; id: string; item: PlaylistItem; index: number }
+  | { k: 'item'; id: string; item: PlanItem; index: number }
   | { k: 'entry'; id: string; loop: LoopItem; index: number; entry: LoopEntry; at: number }
   | { k: 'end'; id: string; loop: LoopItem; index: number };
 
-export function playlistRows(items: readonly PlaylistItem[], closed: ReadonlySet<string>): Row[] {
+export function planRows(items: readonly PlanItem[], closed: ReadonlySet<string>): Row[] {
   return items.flatMap((item, index): Row[] => {
     const row: Row = { k: 'item', id: item.id, item, index };
     if (item.kind !== 'loop' || closed.has(item.id)) return [row];
@@ -206,10 +206,10 @@ export function playlistRows(items: readonly PlaylistItem[], closed: ReadonlySet
 
 /** The item with this id, or the entry of a loop as an item, changed. */
 export function changeRow(
-  items: readonly PlaylistItem[],
+  items: readonly PlanItem[],
   id: string,
-  fn: (it: PlaylistItem) => PlaylistItem,
-): PlaylistItem[] {
+  fn: (it: PlanItem) => PlanItem,
+): PlanItem[] {
   return items.map((it) => {
     if (it.id === id) return fn(it);
     if (!entriesOf(it).some((e) => e.id === id)) return it;
@@ -222,7 +222,7 @@ export function changeRow(
 }
 
 /** The list without the item or entry with this id. A loop stays when its last entry goes. */
-export function removeRow(items: readonly PlaylistItem[], id: string): PlaylistItem[] {
+export function removeRow(items: readonly PlanItem[], id: string): PlanItem[] {
   return items.flatMap((it) => {
     if (it.id === id) return [];
     if (!entriesOf(it).some((e) => e.id === id)) return [it];
@@ -231,7 +231,7 @@ export function removeRow(items: readonly PlaylistItem[], id: string): PlaylistI
   });
 }
 
-const itemWith = (items: readonly PlaylistItem[], id: string): PlaylistItem | undefined => {
+const itemWith = (items: readonly PlanItem[], id: string): PlanItem | undefined => {
   for (const it of items) {
     if (it.id === id) return it;
     const e = entriesOf(it).find((x) => x.id === id);
@@ -248,17 +248,17 @@ export type Refused = 'kind' | 'full';
  * right after the loop.
  */
 export function addToLoop(
-  items: readonly PlaylistItem[],
+  items: readonly PlanItem[],
   loopId: string,
-  add: readonly PlaylistItem[],
+  add: readonly PlanItem[],
   op: Lookup,
   at?: number,
-): { items: PlaylistItem[]; refused?: Refused } {
+): { items: PlanItem[]; refused?: Refused } {
   let refused: Refused | undefined;
   const out = items.flatMap((it) => {
     if (it.id !== loopId || it.kind !== 'loop') return [it];
     const into: LoopEntry[] = [];
-    const after: PlaylistItem[] = [];
+    const after: PlanItem[] = [];
     for (const x of add) {
       const e = loopable(x, op) ? asEntry(x) : undefined;
       if (e && it.entries.length + into.length < LOOP_ENTRIES_MAX) into.push(e);
@@ -275,7 +275,7 @@ export function addToLoop(
 }
 
 /** An entry out of its loop, right after it. */
-export function takeOut(items: readonly PlaylistItem[], entryId: string): PlaylistItem[] {
+export function takeOut(items: readonly PlanItem[], entryId: string): PlanItem[] {
   const i = items.findIndex((it) => entriesOf(it).some((e) => e.id === entryId));
   const it = i >= 0 ? itemWith(items, entryId) : undefined;
   if (!it) return [...items];
@@ -286,13 +286,13 @@ export function takeOut(items: readonly PlaylistItem[], entryId: string): Playli
 
 /** Rows dragged: row `from` is let go where row `to` was, the way `moveItem` counts. */
 export function moveRow(
-  items: readonly PlaylistItem[],
+  items: readonly PlanItem[],
   closed: ReadonlySet<string>,
   from: number,
   to: number,
   op: Lookup,
-): { items: PlaylistItem[]; refused?: Refused } {
-  const rows = playlistRows(items, closed);
+): { items: PlanItem[]; refused?: Refused } {
+  const rows = planRows(items, closed);
   const row = rows[from];
   if (!row || row.k === 'end') return { items: [...items] };
   // The row it lands under, before anything is taken out. Of a loop its own entries do not count.
@@ -326,15 +326,15 @@ export function moveRow(
     items: changeEntry(moved.items, was.id, (e) => ({ ...e, durationMs: was.durationMs }) as LoopEntry),
   };
 }
-const isOpen = (it: PlaylistItem, closed: ReadonlySet<string>): it is LoopItem =>
+const isOpen = (it: PlanItem, closed: ReadonlySet<string>): it is LoopItem =>
   it.kind === 'loop' && !closed.has(it.id);
 
 /** One entry of a loop, changed as the entry it is. */
 export function changeEntry(
-  items: readonly PlaylistItem[],
+  items: readonly PlanItem[],
   id: string,
   fn: (e: LoopEntry) => LoopEntry,
-): PlaylistItem[] {
+): PlanItem[] {
   return items.map((it) =>
     it.kind === 'loop' && it.entries.some((e) => e.id === id)
       ? { ...it, entries: it.entries.map((e) => (e.id === id ? fn(e) : e)) }
@@ -343,12 +343,9 @@ export function changeEntry(
 }
 
 /** A row a second time, right under it, with ids of its own. `id`: the new one's. */
-export function duplicateRow(
-  items: readonly PlaylistItem[],
-  id: string,
-): { items: PlaylistItem[]; id?: string } {
+export function duplicateRow(items: readonly PlanItem[], id: string): { items: PlanItem[]; id?: string } {
   let made: string | undefined;
-  const out = items.flatMap((it): PlaylistItem[] => {
+  const out = items.flatMap((it): PlanItem[] => {
     if (it.id === id) {
       const copy = withNewIds(structuredClone(it));
       made = copy.id;
@@ -408,7 +405,7 @@ export function loopSubtitle(loop: LoopItem, op: Lookup): string {
       else n.image++;
     }
   }
-  const cues = expandCues({ playlist: { id: 'l', rev: 1, name: '', items: [loop] }, presentations, media });
+  const cues = expandCues({ plan: { id: 'l', rev: 1, name: '', items: [loop] }, presentations, media });
   const { ms, sure } = roundOf(cues);
   const hidden = cues.filter((c) => c.hidden).length;
   return [
@@ -428,17 +425,15 @@ export const loopName = (loop: LoopItem, op: Lookup): string =>
     e.kind === 'presentation' ? op.presentation(e.presentationId)?.title : op.media(e.mediaId)?.name,
   );
 
-/** The loops of the other playlists, latest services first. */
+/** The loops of the other plans, latest services first. */
 export function otherLoops(
-  playlists: readonly Playlist[],
+  plans: readonly Plan[],
   here: string | undefined,
-): { playlist: Playlist; loop: LoopItem }[] {
-  return playlists
+): { plan: Plan; loop: LoopItem }[] {
+  return plans
     .filter((p) => p.id !== here)
     .sort((a, b) => (b.serviceDate ?? '').localeCompare(a.serviceDate ?? ''))
-    .flatMap((playlist) =>
-      playlist.items.flatMap((loop) =>
-        loop.kind === 'loop' && loop.entries.length ? [{ playlist, loop }] : [],
-      ),
+    .flatMap((plan) =>
+      plan.items.flatMap((loop) => (loop.kind === 'loop' && loop.entries.length ? [{ plan, loop }] : [])),
     );
 }

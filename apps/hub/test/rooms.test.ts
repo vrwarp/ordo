@@ -11,7 +11,7 @@ import { newId, type Presentation, type Room } from '@ordo/domain';
 import { HEADER_ROOM, type LibrarySnapshot, NO_ROOM, type Settings } from '@ordo/protocol';
 import pino from 'pino';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { NEEDS_FORMAT, openDb, ROOMS_FORMAT } from '../src/db.ts';
+import { NEEDS_FORMAT, openDb, PLANS_FORMAT, ROOMS_FORMAT } from '../src/db.ts';
 import { Library } from '../src/library.ts';
 import { Supervisor } from '../src/supervisor.ts';
 import {
@@ -131,10 +131,10 @@ describe('a second room (real processes)', () => {
     // Screens of its own: no link of one room opens a screen of the other.
     expect(new Set([...a, ...b].map((o) => o.id)).size).toBe(a.length * 2);
     expect(new Set([...a, ...b].map((o) => o.token)).size).toBe(a.length * 2);
-    // An older ordo would run both as one.
+    // An older ordo would run both as one. One from before plans is kept out of every library.
     const db = openDb(join(dir, 'ordo.db'));
     expect(db.prepare(`SELECT value FROM meta WHERE key = ?`).get(NEEDS_FORMAT)).toEqual({
-      value: String(ROOMS_FORMAT),
+      value: String(Math.max(ROOMS_FORMAT, PLANS_FORMAT)),
     });
     db.close();
   }, 60_000);
@@ -191,17 +191,15 @@ describe('a second room (real processes)', () => {
   it('runs a service of its own; a song fixed live in one is fixed for the other’s Go live', async () => {
     const deck = await main.json<Presentation>('/presentations', { method: 'POST', json: song('Shared') });
     const list = (c: Client, name: string) =>
-      c.json<{ id: string }>('/playlists', {
+      c.json<{ id: string }>('/plans', {
         method: 'POST',
         json: { name, items: [{ id: newId(), kind: 'presentation', presentationId: deck.id }] },
       });
     const [en, cn] = [await list(main, 'Sunday 9:30'), await list(zh, 'Sunday 11:15')];
     const wb = await open(zh, 'chinese');
-    await say(main, { k: 'goLive', playlistId: en.id });
+    await say(main, { k: 'goLive', planId: en.id });
     const told = await wb.next((m) => m.t === 'rooms' && (m.live as unknown[]).length === 1);
-    expect(told.live).toEqual([
-      { room: 'main', playlistId: en.id, name: 'Sunday 9:30', at: expect.any(Number) },
-    ]);
+    expect(told.live).toEqual([{ room: 'main', planId: en.id, name: 'Sunday 9:30', at: expect.any(Number) }]);
     const slide = deck.sections[0]!.slides[0]!;
     const box = slide.objects.find((o) => o.type === 'text')!;
     const fix = (text: string) =>
@@ -216,7 +214,7 @@ describe('a second room (real processes)', () => {
     // The slide is on air: its screens get the fix once it has left, the other room at once.
     await say(main, { k: 'go', cueIndex: 0, at: Date.now() });
     await fix('Corrected once');
-    await say(zh, { k: 'goLive', playlistId: cn.id });
+    await say(zh, { k: 'goLive', planId: cn.id });
     expect(await shown(zh)).toBe('Corrected once');
     // Again in the first room, which goes on from there; the other shows what it went live with.
     await fix('Corrected twice');
@@ -260,12 +258,14 @@ describe('a second room (real processes)', () => {
 });
 
 describe('one room', () => {
-  it('keeps no list and no mark', () => {
+  it('keeps no list, and no mark but that of every library', () => {
     const file = join(tempDir(), 'ordo.db');
     const db = openDb(file);
     const lib = new Library(db, { timeZone: 'UTC' });
     expect(lib.rooms()).toEqual([]);
-    expect(db.prepare(`SELECT value FROM meta WHERE key = ?`).get(NEEDS_FORMAT)).toBeUndefined();
+    expect(db.prepare(`SELECT value FROM meta WHERE key = ?`).get(NEEDS_FORMAT)).toEqual({
+      value: String(PLANS_FORMAT),
+    });
     db.close();
     expect(existsSync(file)).toBe(true);
   });

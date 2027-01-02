@@ -1,18 +1,18 @@
 /**
- * The services this hub ran (design/39 step 3): the list, one as it was, and a new playlist made of it. A record says which
+ * The services this hub ran (design/39 step 3): the list, one as it was, and a new plan made of it. A record says which
  * decks were in it, the copy beside the hub (`readServiceCopy`) what they said.
  */
 import {
-  copiedPlaylist,
+  copiedPlan,
   mapDecks,
   newId,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   referencedMediaIds,
 } from '@ordo/domain';
-import type { PastService, PlaylistRestoreRes } from '@ordo/protocol';
+import type { PastService, PlanRestoreRes } from '@ordo/protocol';
 import { writeTx } from './db.ts';
 import { itemStillThere } from './enforce.ts';
 import { gone } from './errors.ts';
@@ -24,7 +24,7 @@ export function pastServices(lib: Library): PastService[] {
   return lib.services.list().map((s) => ({
     id: s.id,
     name: s.name,
-    playlistId: s.playlistId,
+    planId: s.planId,
     startedAt: s.startedAt,
     ...(s.endedAt === undefined ? {} : { endedAt: s.endedAt }),
     ...(s.startedBy ? { startedBy: s.startedBy } : {}),
@@ -33,7 +33,7 @@ export function pastServices(lib: Library): PastService[] {
   }));
 }
 
-export async function pastService(lib: Library, dataDir: string, id: string): Promise<ResolvedPlaylist> {
+export async function pastService(lib: Library, dataDir: string, id: string): Promise<ResolvedPlan> {
   const copy = lib.services.get(id) && (await readServiceCopy(dataDir, id));
   if (!copy) throw gone('service');
   return seen(lib, copy);
@@ -80,19 +80,19 @@ export class PastFiles {
 }
 
 /** Without the decks whose owners have taken them back since (design/34 §4.4): a service that is over shows nobody a private deck. */
-function seen(lib: Library, copy: ResolvedPlaylist): ResolvedPlaylist {
+function seen(lib: Library, copy: ResolvedPlan): ResolvedPlan {
   const decks = Object.keys(copy.presentations);
   const out = new Set(decks.filter((id) => !lib.access.wasBooths(id)));
   if (!out.size) return copy;
-  const items = copy.playlist.items.flatMap(
+  const items = copy.plan.items.flatMap(
     (it) => mapDecks(it, (d) => (out.has(d.presentationId) ? undefined : d)) ?? [],
   );
   const presentations = Object.fromEntries(Object.entries(copy.presentations).filter(([id]) => !out.has(id)));
-  const playlist = { ...copy.playlist, items };
-  const named = referencedMediaIds(playlist, presentations, copy.looks, copy.logoMediaId);
+  const plan = { ...copy.plan, items };
+  const named = referencedMediaIds(plan, presentations, copy.looks, copy.logoMediaId);
   const media = Object.fromEntries(Object.entries(copy.media).filter(([id]) => named.has(id)));
   const { prerenders: _p, prerenderKeys: _k, geoms: _g, ...rest } = copy;
-  return { ...rest, playlist, presentations, media, files: [], fonts: [] };
+  return { ...rest, plan, presentations, media, files: [], fonts: [] };
 }
 
 /** "Amazing Grace (as on 12 Oct 2026)". */
@@ -107,17 +107,17 @@ function titleThen(title: string, at: number, timeZone: string): string {
 }
 
 /**
- * A playlist of that service's items. `asItWas`: with the slides as they were, so a deck that was changed or deleted since is
+ * A plan of that service's items. `asItWas`: with the slides as they were, so a deck that was changed or deleted since is
  * made again beside the one of today, and media that is gone is back. Else with the decks of today, without those that are gone.
  */
-export function playlistOfService(
+export function planOfService(
   lib: Library,
-  copy: ResolvedPlaylist,
-  o: { startedAt: number; asItWas: boolean; by?: string; check(p: Playlist): void },
-): PlaylistRestoreRes {
+  copy: ResolvedPlan,
+  o: { startedAt: number; asItWas: boolean; by?: string; check(p: Plan): void },
+): PlanRestoreRes {
   const { timeZone } = lib.getSetting('general');
   const day = new Date(o.startedAt).toLocaleDateString('en-CA', { timeZone });
-  const old = copiedPlaylist(copy.playlist, { name: `${copy.playlist.name.slice(0, 180)} (${day})` });
+  const old = copiedPlan(copy.plan, { name: `${copy.plan.name.slice(0, 180)} (${day})` });
   const changes: Change[] = [];
   const made = writeTx(lib.db, () => {
     const decks = new Map<string, string>();
@@ -147,7 +147,7 @@ export function playlistOfService(
       }
     }
     let leftOut = 0;
-    const items = old.items.flatMap((it): PlaylistItem[] => {
+    const items = old.items.flatMap((it): PlanItem[] => {
       const now = mapDecks(it, (d) => {
         const id = decks.get(d.presentationId);
         return id ? { ...d, presentationId: id } : d;
@@ -158,9 +158,9 @@ export function playlistOfService(
     });
     const next = { ...old, items };
     o.check(next);
-    const playlist = lib.playlists.insert(next, o.by);
-    changes.push({ kind: 'playlist', id: playlist.id, rev: playlist.rev, entity: playlist });
-    return { playlist, leftOut };
+    const plan = lib.plans.insert(next, o.by);
+    changes.push({ kind: 'plan', id: plan.id, rev: plan.rev, entity: plan });
+    return { plan, leftOut };
   });
   lib.emit(changes);
   return made;

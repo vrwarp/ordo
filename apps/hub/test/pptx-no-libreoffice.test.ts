@@ -15,7 +15,7 @@ import {
   localDigest,
   missingSlideReason,
   type Presentation,
-  resolvePlaylist,
+  resolvePlan,
   SIZE_BUDGETS,
   type Slide,
   slideBytes,
@@ -235,9 +235,9 @@ describe('a hub without LibreOffice (design/27 M9)', () => {
     // The note: the converter's own (told there is no LibreOffice), worded as the hub's for a converter that
     // still planned the art.
     expect(chart.pptx!.notes?.some((n) => /^not drawn: a chart$/.test(n))).toBe(true);
-    const r = resolvePlaylist(
+    const r = resolvePlan(
       {
-        playlist: {
+        plan: {
           id: 'pl',
           rev: 1,
           name: 'Sunday',

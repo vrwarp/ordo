@@ -104,7 +104,7 @@ test('a lead-in set to Same as next slide brings the next background up early, a
       .poll(async () => slidesOf((await editorState(page)).draft!)[1]!.backgroundFromNext)
       .toBe(true);
     await expect(section).toContainText(
-      'After the last slide of the deck, that is the next item of the playlist.',
+      'After the last slide of the deck, that is the next item of the plan.',
     );
     // Back and forth is the switch alone.
     await choice('Same as before').click();
@@ -127,7 +127,7 @@ test('a lead-in set to Same as next slide brings the next background up early, a
     expect(slidesOf(stored).map((s) => s.backgroundFromNext)).toEqual([undefined, true]);
 
     // The service: the lead-in, the song with its background, and a deck without one.
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: {
         name: 'Sunday',
         items: [
@@ -137,7 +137,7 @@ test('a lead-in set to Same as next slide brings the next background up early, a
         ],
       },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const live = async () => (await apiJson<Live>(a, 'live')).state;
     expect((await live()).cues.map((c) => c.backgroundMediaId)).toEqual([
       undefined,

@@ -1,11 +1,4 @@
-import type {
-  HeaderPart,
-  ItemAction,
-  Playlist,
-  PlaylistItem,
-  ServicePart,
-  TriggerAction,
-} from './schemas.ts';
+import type { HeaderPart, ItemAction, Plan, PlanItem, ServicePart, TriggerAction } from './schemas.ts';
 import { SERVICE_PARTS_MAX } from './schemas.ts';
 import { SERVICE_PART_KINDS } from './triggers.ts';
 
@@ -14,15 +7,15 @@ import { SERVICE_PART_KINDS } from './triggers.ts';
  * (design/47 §8). The import works it out; nothing changes until somebody takes it.
  */
 
-/** What changes in one playlist. An item that is not there any more is passed over. */
+/** What changes in one plan. An item that is not there any more is passed over. */
 export type SectionsIn = {
-  playlistId: string;
+  planId: string;
   headers: { id: string; part: HeaderPart }[];
   /** Rows whose trigger is the section's now: they go. With `keep`, what the section cannot do stays in the row. */
   rows: { id: string; keep?: TriggerAction[] }[];
   /** Items whose macro is a section's now, with what is left of their trigger. */
   items: { id: string; keep?: ItemAction[]; timer?: true; countdown?: true }[];
-  /** For a playlist without one (HH:MM): what the countdown of its Pre-service went to. */
+  /** For a plan without one (HH:MM): what the countdown of its Pre-service went to. */
   serviceTime?: string;
 };
 export type SectionsOffer = {
@@ -30,7 +23,7 @@ export type SectionsOffer = {
   parts: ServicePart[];
   /** Lighting presets that are not marked yet, and by their name move the lights one scene on or back. */
   steps: { presetId: string; step: 'next' | 'prev' }[];
-  playlists: SectionsIn[];
+  plans: SectionsIn[];
 };
 
 /** Whether a section of this kind does it, so that a row or item need not. */
@@ -63,14 +56,14 @@ export function withOfferedParts(
   return [...parts.map((p) => offered.find((o) => o.id === p.id) ?? p), ...fresh].slice(0, SERVICE_PARTS_MAX);
 }
 
-/** The playlist with its sections; undefined when none of these headings is there, or each is a section already. */
-export function withOfferedSections(playlist: Playlist, to: SectionsIn): Playlist | undefined {
+/** The plan with its sections; undefined when none of these headings is there, or each is a section already. */
+export function withOfferedSections(plan: Plan, to: SectionsIn): Plan | undefined {
   const parts = new Map(to.headers.map((h) => [h.id, h.part]));
-  if (!playlist.items.some((it) => it.kind === 'header' && !it.part && parts.has(it.id))) return undefined;
+  if (!plan.items.some((it) => it.kind === 'header' && !it.part && parts.has(it.id))) return undefined;
   const rows = new Map(to.rows.map((r) => [r.id, r]));
   const changed = new Map(to.items.map((i) => [i.id, i]));
   let inSection = false;
-  const items = playlist.items.flatMap((it): PlaylistItem[] => {
+  const items = plan.items.flatMap((it): PlanItem[] => {
     if (it.kind === 'header') {
       const part = it.part ?? parts.get(it.id);
       inSection = !!part;
@@ -99,8 +92,8 @@ export function withOfferedSections(playlist: Playlist, to: SectionsIn): Playlis
     return [it];
   });
   return {
-    ...playlist,
+    ...plan,
     items,
-    ...(!playlist.serviceTime && to.serviceTime ? { serviceTime: to.serviceTime } : {}),
+    ...(!plan.serviceTime && to.serviceTime ? { serviceTime: to.serviceTime } : {}),
   };
 }

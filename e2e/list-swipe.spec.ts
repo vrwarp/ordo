@@ -73,16 +73,16 @@ test('touch: a quick swipe over a list handle moves nothing on a busy page; a lo
   try {
     const api = await hubApi(PORT);
     const timer = (id: string) => ({ id, kind: 'timer', timer: { kind: 'elapsed', label: id } });
-    const pl = await apiJson<{ id: string }>(api, 'playlists', {
+    const pl = await apiJson<{ id: string }>(api, 'plans', {
       post: { name: 'Busy swipe', items: [timer('it-a'), timer('it-b'), timer('it-c')] },
     });
     const order = async () =>
-      (await apiJson<{ items: { id: string }[] }>(api, `playlists/${pl.id}`)).items.map((i) => i.id);
+      (await apiJson<{ items: { id: string }[] }>(api, `plans/${pl.id}`)).items.map((i) => i.id);
     await login(page, opOrigin(PORT));
     await page.evaluate((id) => {
-      location.hash = `#/playlists/${id}`;
+      location.hash = `#/plans/${id}`;
     }, pl.id);
-    const rows = page.locator('[data-playlist-item]');
+    const rows = page.locator('[data-plan-item]');
     await expect(rows).toHaveCount(3);
     const grip = async (i: number) => {
       const b = (await rows.nth(i).locator('.sort-handle').boundingBox())!;

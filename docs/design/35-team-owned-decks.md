@@ -60,7 +60,7 @@ into an app, and a team manager must not be able to let people run a service.
 
 - The second sentence of the first row is left out for a manager.
 - Shares set on the deck itself go with it. Those it had from its old folder end. The window lists the outcome before the
-  move, as today, and says when a playlist loses the deck.
+  move, as today, and says when a plan loses the deck.
 - **Undo.** The message after a move has "Undo", for whoever moved it and nobody else. It puts the deck or folder back where it was,
   with the shares it had there, also when a member could not move it out. The hub allows it for 10 minutes, and only while nobody
   has moved or deleted it since. Slides changed in between are kept. After that it takes a manager.
@@ -75,16 +75,16 @@ For everything, My decks too, so that there is one meaning of Delete.
 - "Delete" puts a deck or folder into the trash of the place it lives in. A folder goes as one thing with all in it.
 - After **30 days** it is deleted for good. A manager, or the owner in My decks, can do that earlier.
 - In the trash it is in no list and search, cannot be edited or presented, and its links do not open. Its shares, links and
-  playlist entries are kept, not removed.
+  plan entries are kept, not removed.
 - **Restore** puts it back into its folder with all of that. If the folder is gone, it goes to the top of its place.
 - The trash shows who deleted it, when, and how many days are left. Managers get no message for each deletion.
-- **Services.** Deleting warns when a playlist uses the deck. The item then says "In the trash", with Restore for whoever may;
+- **Services.** Deleting warns when a plan uses the deck. The item then says "In the trash", with Restore for whoever may;
   Go live leaves it out as it does an unshared one. A running service keeps its copy.
 - The daily clean-up does not run while a service is live.
 - Files stay on the disk until then. When the disk is short, the storage page says how much the trash holds.
 - **A deleted team** goes to the trash too, with what it owns, for 30 days. Admins can restore it whole. The question before
   it counts the decks, and offers to move them to another team first.
-- **Since [design/39](39-rooms-and-versions.md) step 3** the trash of Booth has playlists and media too, a hub without accounts has it as well, and Booth shows it
+- **Since [design/39](39-rooms-and-versions.md) step 3** the trash of Booth has plans and media too, a hub without accounts has it as well, and Booth shows it
   under Library → Trash.
 - **Archive stays**, and is something else: put away, for as long as you like. The menu has "Archive" and "Delete" as two
   entries in place of "Remove…".
@@ -116,7 +116,7 @@ Nothing changes hands without somebody doing it, except what has no owner.
 | A person's, in their own or no folder | Unchanged                                                         |
 | A person's, in a folder nobody owns   | Unchanged owner, taken to their My decks; whoever had it keeps it |
 | A person's folder shared with a team  | Unchanged. Its owner is offered "Move it to Youth" once           |
-| Songs, playlists, shared media        | Booth's, by the rules they have now                               |
+| Songs, plans, shared media            | Booth's, by the rules they have now                               |
 | Archived                              | Archived, in the place it lives in                                |
 
 What people lose by this: with the PIN, or with Booth access and no admin right, a church deck can be deleted for good today.
