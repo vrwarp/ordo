@@ -44,15 +44,19 @@ export function layoutArtOf(p: Pick<Presentation, 'meta'>, l: DeckLayout): Retur
 }
 
 /**
- * What a new object lands on, in the middle of slide `s`: the topmost fill the design has there (a panel its layout
+ * What a new object lands on, at `spot` of slide `s` (its middle): the topmost fill the design has there (a panel its layout
  * draws over the background; on an open layout, what is drawn on it), else the slide's background. What someone put on
  * the slide itself is left out: the new object is moved off it as often as not.
  */
-export function insertGround(p: Presentation, s: Slide): InsertBackground {
+export function insertGround(
+  p: Presentation,
+  s: Slide,
+  spot: { x: number; y: number } = { x: LOGICAL_WIDTH / 2, y: LOGICAL_HEIGHT / 2 },
+): InsertBackground {
   const layout = p.meta?.layouts?.find((l) => l.slide.id === s.id);
   const { art, at } = layout ? layoutArtOf(p, layout) : dressing(p, s);
   const over = s.objects.slice(at).filter((o) => layout || covers(o));
-  const [x, y] = [LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2];
+  const { x, y } = spot;
   for (const o of [...art, ...over].reverse()) {
     const b = o.box;
     if (x < b.x || y < b.y || x > b.x + b.w || y > b.y + b.h) continue;

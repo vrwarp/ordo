@@ -134,7 +134,10 @@ describe('the theme of the open slide', () => {
     const night = LOOK_PRESETS.find((x) => x.name === 'Night')!;
     const q = applyDeckLook(p, { ...GREEN, ...night.look });
     expect(themeColors(q, k).map((x) => x.color)).toEqual(
-      expect.arrayContaining([night.look.background, ...night.accents]),
+      expect.arrayContaining([
+        { ...night.look.background, theme: 'background' },
+        ...night.accents.map((c, i) => ({ ...c, theme: `accent${i + 1}` })),
+      ]),
     );
     // A new deck is in the first of them.
     expect(themeColors(deck([slideIn(DEFAULT_LOOK)]), undefined)).toHaveLength(9);

@@ -2,7 +2,6 @@ import { type Zoom, ZOOMS, zoomOf, zoomValue } from '../zoom.ts';
 import type { Look, Presentation, Slide, Theme, SlideObject } from '@ordo/domain';
 import type { Dispatch, MouseEvent, ReactNode, SetStateAction } from 'react';
 import { fmtShortcut } from '../../../components/ContextMenu.tsx';
-import { deckColorCounts } from '../../../components/deckSwatches.ts';
 import { backWords } from './back.ts';
 import { type Route, routeHash } from '../../../lib/route.ts';
 import { Icon } from '../../../components/Icons.tsx';
@@ -14,7 +13,7 @@ import { TableInsertPicker } from '../TableInsertPicker.tsx';
 import type { EditorTools } from '../editorTools.ts';
 import { InsertIsland } from '../InsertIsland.tsx';
 import type { InsertKindId } from '../insertKinds.ts';
-import { insertColours, insertGround } from '../shapeInsert.ts';
+import { insertColoursOn } from '../shapeInsert.ts';
 import { setDrawerOpen, setStageLens, setTab, setZoom, type PanelTab } from './editorUi.ts';
 
 /** Booth's top bar with a mouse. */
@@ -151,11 +150,7 @@ export function BoothBar({
           blocked={insertWhy}
           backgroundDisabled={readOnly || !slide}
           onAction={insertAction}
-          colours={() =>
-            (tools.shapes || tools.charts) && slide
-              ? insertColours(deckColorCounts(p), insertGround(p, slide))
-              : undefined
-          }
+          colours={() => ((tools.shapes || tools.charts) && slide ? insertColoursOn(p, slide) : undefined)}
           onInsert={(objs, _kind, opts) => insertObjects(objs, opts)}
           onBackground={() => setBgPick(true)}
         />

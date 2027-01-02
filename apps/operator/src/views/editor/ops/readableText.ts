@@ -23,6 +23,7 @@ import {
   newSlideLook,
   themeLook,
 } from './deckLook.ts';
+import { inkRole } from './themeLinks.ts';
 import { userLockOf } from './userLock.ts';
 
 /*
@@ -66,23 +67,26 @@ const standIns = (p: Presentation, s: Slide): Rgba[] => {
 };
 
 /**
- * The colour of new words in the middle of slide `s`: the theme's for body text; where that could not be read on what is
- * there, the theme's dark or light text colour that can; else near white or near black, for the theme's again when the
- * background is changed back (`readableSlide`).
+ * The colour of new words at `spot` of slide `s` (its middle): the theme's for body text; where that could not be read on what is
+ * there, the theme's dark or light text colour that can; else near white or near black. Linked to the body colour either
+ * way, for that again on another background (`readableSlide`) or in another theme (`followTheme`).
  */
-export function newInk(p: Presentation, s: Slide): Rgba {
+export function newInk(p: Presentation, s: Slide, spot?: { x: number; y: number }): Rgba {
   const { body } = newSlideLook(p, s);
-  const bg = insertGround(p, s);
+  const bg = insertGround(p, s, spot);
   if (bg.kind === 'media') return { r: 255, g: 255, b: 255, a: 1 };
   const on = bg.kind === 'solid' ? [bg.color] : bg.stops;
   const reads = (c: Rgba) => on.every((x) => contrastRatio(c, x) >= 4.5);
-  return [body, ...standIns(p, s)].find(reads) ?? autoInk('body', on);
+  const { r, g, b, a } = [body, ...standIns(p, s)].find(reads) ?? autoInk('body', on);
+  return { r, g, b, a, theme: 'body' };
 }
 
 /** Which theme colour `c` is in box `o`. */
 function roleOf(o: SlideObject, c: Rgba, inks: Inks): InkRole | undefined {
-  const auto = autoRole(c);
+  const auto = inkRole(c);
   if (auto) return auto;
+  // Another colour of the theme was chosen.
+  if (c.theme) return undefined;
   const order: InkRole[] = isTitleBox(o) ? ['title', 'body'] : ['body', 'title'];
   if (isAccentBox(o) || isLayoutPart(o)) order.unshift('accent');
   return order.find((r) => same(inks[r], c));
@@ -112,7 +116,6 @@ function themed(
   inks: Inks = inksOf(p, s),
   tools: LockTools = tools018Of(),
 ): TextObject[] {
-  const stand = standIns(p, s);
   // What its layout draws may lie under the words as well (a light panel on a dark background).
   const { art } = dressing(p, s);
   return s.objects.filter(
@@ -123,7 +126,7 @@ function themed(
       !imported(s, o) &&
       !o.style.paint &&
       !o.style.fill &&
-      (!!roleOf(o, o.style.color, inks) || stand.some((c) => same(c, o.style.color))) &&
+      !!roleOf(o, o.style.color, inks) &&
       !onSomething(s, o) &&
       !onSomething({ ...s, objects: [...art, o] }, o),
   );
@@ -137,6 +140,7 @@ export function readableSlide(p: Presentation, s: Slide, tools: LockTools = tool
   if (!on.length) return s;
   const inks = inksOf(p, s);
   const home = bg.kind === 'solid' && !!inks.background && same(bg.color, inks.background);
+  const stand = standIns(p, s);
   const words = new Set<SlideObject>(themed(p, s, inks, tools));
   let changed = false;
   const objects = s.objects.map((o): SlideObject => {
@@ -144,8 +148,10 @@ export function readableSlide(p: Presentation, s: Slide, tools: LockTools = tool
     const next = (c: Rgba, reads: (own: Rgba) => boolean): Rgba => {
       const role = roleOf(o, c, inks);
       if (!role) return c;
-      const to = home || reads(inks[role]) ? inks[role] : autoInk(role, on);
-      return same(to, c) ? c : { ...to, a: c.a };
+      const own = home || reads(inks[role]) ? inks[role] : undefined;
+      const to = own ?? (c.theme ? stand.find(reads) : undefined) ?? autoInk(role, on);
+      if (same(to, c)) return c;
+      return { r: to.r, g: to.g, b: to.b, a: c.a, ...(c.theme ? { theme: c.theme } : {}) };
     };
     if (
       o.type === 'shape' &&
@@ -164,11 +170,7 @@ export function readableSlide(p: Presentation, s: Slide, tools: LockTools = tool
     const was = o.style.color;
     const style = plain(o.style);
     const reads = (c: Rgba) => textContrast({ ...style, color: c }, bg).ok;
-    // The theme's dark or light text colour (`newInk`) stays while it can be read.
-    const color =
-      roleOf(o, was, inks) || reads(was)
-        ? next(was, reads)
-        : { ...(reads(inks.body) ? inks.body : autoInk('body', on)), a: was.a };
+    const color = next(was, reads);
     if (color === was && style === o.style) return o;
     changed = true;
     const runs = o.runs?.map((r) => (r.color && same(r.color, was) ? { ...r, color } : r));

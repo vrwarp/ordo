@@ -36,7 +36,7 @@ describe('words a guest adds', () => {
   it('are dark on a white slide of a deck that names no look', () => {
     const o = add([plain(WHITE)]);
     expect(o.text).toBe('Placeholder words');
-    expect(o.style.color).toEqual(DEFAULT_LOOK.body);
+    expect(o.style.color).toEqual({ ...DEFAULT_LOOK.body, theme: 'body' });
     expect(o.style.outline).toBeUndefined();
     expect(contrastRatio(o.style.color, WHITE)).toBeGreaterThanOrEqual(4.5);
   });
@@ -49,21 +49,21 @@ describe('words a guest adds', () => {
       const p = { meta: { look }, sections: [{ slides: [s] }] } as unknown as Presentation;
       const { color, fontFamily, fontWeight, fontSizePx } = deckTheme(DEFAULT_THEME, p, s).textBoxDefaults;
       expect(o.style).toMatchObject({ color, fontFamily, fontWeight, fontSizePx });
-      expect(color).toEqual(look.body);
+      expect(color).toEqual({ ...look.body, theme: 'body' });
     },
   );
 
   it('leave the colour of the look where it cannot be read on the slide', () => {
     const light = autoInk('body', [{ r: 0, g: 0, b: 0, a: 1 }]);
     expect(contrastRatio(light, WHITE)).toBeLessThan(1.1);
-    expect(add([plain({ r: 17, g: 24, b: 39, a: 1 })]).style.color).toEqual(light);
+    expect(add([plain({ r: 17, g: 24, b: 39, a: 1 })]).style.color).toEqual({ ...light, theme: 'body' });
     // No background at all is black.
-    expect(add([]).style.color).toEqual(light);
+    expect(add([]).style.color).toEqual({ ...light, theme: 'body' });
   });
 
   it('are outlined where a picture lies under them, and only there', () => {
     const dark = add([plain(WHITE), picture({ x: 400, y: 300, w: 600, h: 400 })]);
-    expect(dark.style.color).toEqual(DEFAULT_LOOK.body);
+    expect(dark.style.color).toEqual({ ...DEFAULT_LOOK.body, theme: 'body' });
     expect(dark.style.outline?.color).toEqual(WHITE);
     for (const o of [add([picture()]), add([], undefined, { backgroundMediaId: 'm' })]) {
       expect(o.style.color).toEqual(WHITE);

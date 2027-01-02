@@ -191,11 +191,16 @@ export function PaintPopover({
   const emitHsv = useCallback(
     (next: { h: number; s: number; v: number; a: number }, record = false) => {
       setHsv(next);
-      const rgba = hsvToRgba(next.h, next.s, next.v, alpha ? next.a : 1);
+      const was = activeColorOf(value, clampedStopIdx);
+      // Only more or less see-through: still the theme's colour.
+      const kept = was.theme && next.h === hsv.h && next.s === hsv.s && next.v === hsv.v;
+      const rgba = kept
+        ? { ...was, a: alpha ? next.a : 1 }
+        : hsvToRgba(next.h, next.s, next.v, alpha ? next.a : 1);
       if (record) recordRecentColor(rgba);
       emitColor(rgba);
     },
-    [alpha, emitColor],
+    [alpha, emitColor, value, clampedStopIdx, hsv],
   );
 
   const switchMode = (target: PaintMode) => {

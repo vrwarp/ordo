@@ -7,6 +7,7 @@ export {
   Play,
   SlideSound,
   Rgba,
+  ThemeColor,
   Box,
   Shadow,
   Reflection,

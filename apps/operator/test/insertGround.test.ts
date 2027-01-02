@@ -4,6 +4,8 @@ import {
   type DeckTheme,
   hexToRgba as c,
   type Presentation,
+  type Rgba,
+  type ShapeObject,
   type Slide,
   type SlideObject,
   type TextObject,
@@ -15,7 +17,7 @@ import { backdrop } from '../src/views/editor/ops/deckLook.ts';
 import { insertBackground, insertGround } from '../src/views/editor/ops/insertBackground.ts';
 import { addPlaceholder } from '../src/views/editor/ops/layouts.ts';
 import { readableSlide } from '../src/views/editor/ops/readableText.ts';
-import { insertColours } from '../src/views/editor/shapeInsert.ts';
+import { colouredHere, insertColours } from '../src/views/editor/shapeInsert.ts';
 
 const [GREEN, CREAM, BLACK, WHITE] = [c('#1e4740'), c('#faf6f0'), c('#000000'), c('#ffffff')];
 const theme: DeckTheme = {
@@ -73,15 +75,15 @@ describe('a light panel over a dark background', () => {
   });
 
   it("gives new text and placeholders the theme's dark text colour, and its body colour on the green", () => {
-    for (const s of [sheet, onPanel]) expect(ink(s)).toEqual(BLACK);
-    for (const s of [plain, onGreen]) expect(ink(s)).toEqual(WHITE);
+    for (const s of [sheet, onPanel]) expect(ink(s)).toEqual({ ...BLACK, theme: 'body' });
+    for (const s of [plain, onGreen]) expect(ink(s)).toEqual({ ...WHITE, theme: 'body' });
     const made = (id: string) => {
       const r = addPlaceholder(deck, id);
       const l = r.p.meta.layouts!.find((x) => x.id === id)!;
       return (l.slide.objects.find((o) => o.id === r.id) as TextObject).style.color;
     };
-    expect(made('section')).toEqual(BLACK);
-    expect(made('plain')).toEqual(WHITE);
+    expect(made('section')).toEqual({ ...BLACK, theme: 'body' });
+    expect(made('plain')).toEqual({ ...WHITE, theme: 'body' });
   });
 
   it('gives new lines and shapes a colour that stands out on it', () => {
@@ -89,6 +91,26 @@ describe('a light panel over a dark background', () => {
     const got = insertColours(deckColours, insertGround(deck, sheet));
     for (const color of [got.line, got.fill, got.ink])
       expect(contrastRatio(color, CREAM)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('goes by where the object is put: on the green band above the panel, or on the panel', () => {
+    const line = (y: number, color: Rgba) =>
+      ({
+        id: 'line',
+        type: 'shape',
+        shape: 'line',
+        box: { x: 300, y, w: 900, h: 10, rotation: 0 },
+        opacity: 1,
+        radius: 0,
+        stroke: { width: 6, color },
+      }) as unknown as ShapeObject;
+    const ink = (o: ShapeObject) => colouredHere(deck, sheet, o).stroke!.color;
+    const dark = { ...BLACK, theme: 'body' as const };
+    expect(ink(line(500, dark))).toEqual(dark);
+    expect(contrastRatio(ink(line(40, dark)), GREEN)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(ink(line(500, { ...WHITE, theme: 'body' })), CREAM)).toBeGreaterThanOrEqual(3);
+    // A colour that someone chose is theirs.
+    expect(ink(line(40, BLACK))).toEqual(BLACK);
   });
 
   it('keeps what someone put on the slide out of it', () => {
@@ -107,13 +129,13 @@ describe('a light panel over a dark background', () => {
       opacity: 1,
       box: { x: 400, y: 400, w: 900, h: 200, rotation: 0 },
     };
-    const style = { ...DEFAULT_THEME.textBoxDefaults, color: BLACK };
+    const style = { ...DEFAULT_THEME.textBoxDefaults, color: { ...BLACK, theme: 'body' as const } };
     const withWords = (s: Slide): Slide => ({
       ...s,
       objects: [...s.objects, { ...words, style } as unknown as SlideObject],
     });
     const after = (s: Slide) => (readableSlide(deck, s).objects.at(-1) as TextObject).style.color;
-    expect(after(withWords(onPanel))).toEqual(BLACK);
-    expect(after(withWords(onGreen))).toEqual(WHITE);
+    expect(after(withWords(onPanel))).toEqual({ ...BLACK, theme: 'body' });
+    expect(after(withWords(onGreen))).toEqual({ ...WHITE, theme: 'body' });
   });
 });

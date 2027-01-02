@@ -13,6 +13,7 @@ import {
   type Presentation,
   type Rgba,
   type ShapeObject,
+  type ThemeColor,
   type Slide,
   type SlideObject,
   type TextObject,
@@ -20,6 +21,7 @@ import {
 } from '@ordo/domain';
 import { autoRole } from '../../../lib/autoInk.ts';
 import { type ColorSwatch, contrastRatio } from '../../../components/colorMath.ts';
+import { followTheme, withBackdrops } from './themeLinks.ts';
 
 /**
  * The deck look (design/31 W3): fonts, colours and background changed in one place. Pure. A box follows the look
@@ -212,7 +214,7 @@ export const sameLook = (a: DeckLook, b: DeckLook): boolean =>
   sameColours(a, b) && a.titleFont === b.titleFont && a.bodyFont === b.bodyFont;
 
 /** The theme colours a picker offers, in the order PowerPoint has them, with their names for a screen reader. */
-const COLOUR_NAMES: readonly (readonly [keyof DeckColors, string])[] = [
+const COLOUR_NAMES: readonly (readonly [keyof DeckColors & ThemeColor, string])[] = [
   ['lt1', 'Theme light 1'],
   ['dk1', 'Theme dark 1'],
   ['lt2', 'Theme light 2'],
@@ -226,19 +228,25 @@ const COLOUR_NAMES: readonly (readonly [keyof DeckColors, string])[] = [
   ['hlink', 'Theme link'],
 ];
 
-function named(list: readonly (readonly [string, Rgba])[]): ColorSwatch[] {
+/** Each is linked to the theme: what is painted with it follows the deck to another one. */
+function named(list: readonly (readonly [string, Rgba, ThemeColor])[]): ColorSwatch[] {
   const out: ColorSwatch[] = [];
-  for (const [name, color] of list) if (!out.some((x) => same(x.color, color))) out.push({ color, name });
+  for (const [name, { r, g, b, a }, theme] of list) {
+    const color = { r, g, b, a, theme };
+    if (!out.some((x) => same(x.color, color))) out.push({ color, name });
+  }
   return out;
 }
 
 /** A look's colours with the accents that go with it. */
 export const lookColors = (look: LookColours, accents: readonly Rgba[] = []): ColorSwatch[] =>
   named([
-    ['Theme background', look.background],
-    ['Theme title', look.title],
-    ['Theme words', look.body],
-    ...accents.map((c, i) => [`Theme accent ${i + 1}`, c] as const),
+    ['Theme background', look.background, 'background'],
+    ['Theme title', look.title, 'title'],
+    ['Theme words', look.body, 'body'],
+    ...accents
+      .slice(0, 6)
+      .map((c, i) => [`Theme accent ${i + 1}`, c, `accent${i + 1}` as ThemeColor] as const),
   ]);
 
 /**
@@ -256,13 +264,17 @@ export function accentOf(look: DeckLook, p?: Pick<Presentation, 'meta'>): Rgba {
 export const isAccentBox = (o: SlideObject): boolean =>
   o.origin?.src === 'ordo' && /^(title:number|body:when\d)$/.test(o.origin.ph ?? '');
 
-/** The colours of the theme that look `look` was taken from, one of the deck's or a ready-made one; else its own. */
-export function colorsOfLook(p: Presentation, look: DeckLook, s?: Slide): ColorSwatch[] {
+/** The theme of the deck's file that look `look` was taken from. */
+export function themeOfLook(p: Presentation, look: DeckLook, s?: Slide): DeckTheme | undefined {
   const mine = deckThemeOf(p, s);
   const all = [...(mine ? [mine] : []), ...(p.meta.themes ?? [])];
-  const theme =
-    all.find((t) => sameLook(themeLook(t), look)) ?? all.find((t) => sameColours(themeLook(t), look));
-  if (theme) return named(COLOUR_NAMES.map(([k, name]) => [name, theme.colors[k]]));
+  return all.find((t) => sameLook(themeLook(t), look)) ?? all.find((t) => sameColours(themeLook(t), look));
+}
+
+/** The colours of the theme that look `look` was taken from, one of the deck's or a ready-made one; else its own. */
+export function colorsOfLook(p: Presentation, look: DeckLook, s?: Slide): ColorSwatch[] {
+  const theme = themeOfLook(p, look, s);
+  if (theme) return named(COLOUR_NAMES.map(([k, name]) => [name, theme.colors[k], k]));
   return lookColors(look, LOOK_PRESETS.find((x) => sameColours(x.look, look))?.accents);
 }
 
@@ -270,7 +282,7 @@ export function colorsOfLook(p: Presentation, look: DeckLook, s?: Slide): ColorS
 export function themeColors(p: Presentation, s: Slide | undefined): ColorSwatch[] {
   if (p.meta.look) return colorsOfLook(p, p.meta.look, s);
   const theme = deckThemeOf(p, s);
-  if (theme) return named(COLOUR_NAMES.map(([k, name]) => [name, theme.colors[k]]));
+  if (theme) return named(COLOUR_NAMES.map(([k, name]) => [name, theme.colors[k], k]));
   const look = lookOf(p);
   return LOOK_PRESETS.some((x) => sameColours(x.look, look)) ? colorsOfLook(p, look) : [];
 }
@@ -283,6 +295,9 @@ function restyle(o: TextObject, font: (f: string) => string, color: (c: Rgba) =>
     if (to !== v) changed = true;
     return to;
   };
+  // One linked to the theme goes its own way (`followTheme`).
+  const own = color;
+  color = (c) => (c.theme ? c : own(c));
   const style = {
     ...o.style,
     fontFamily: next(o.style.fontFamily, font),
@@ -302,7 +317,11 @@ function restyle(o: TextObject, font: (f: string) => string, color: (c: Rgba) =>
  * The colours the words of `o` may lie on, on the slide `s` as it is shown: those of the shapes under the middle of its
  * box, down to one that surely covers it. Undefined over a picture, which has none that is known.
  */
-function under(p: Pick<Presentation, 'backgroundMediaId'>, s: Slide, o: TextObject): Rgba[] | undefined {
+export function under(
+  p: Pick<Presentation, 'backgroundMediaId'>,
+  s: Slide,
+  o: Pick<SlideObject, 'id' | 'box'>,
+): Rgba[] | undefined {
   if (s.imported?.imageMediaId) return undefined;
   const [x, y] = [o.box.x + o.box.w / 2, o.box.y + o.box.h / 2];
   const out: Rgba[] = [];
@@ -338,7 +357,8 @@ export function promptColor(p: Pick<Presentation, 'backgroundMediaId'>, s: Slide
 function dress(p: Presentation, s: Slide, looks: readonly DeckLook[], to: DeckLook): Slide {
   const own = plainBackdrop(s);
   const back = !!own && looks.some((l) => same(own.fill, l.background)) && !same(own.fill, to.background);
-  const backed = back ? { ...s, objects: [{ ...own, fill: to.background }, ...s.objects.slice(1)] } : s;
+  const fill = own?.fill.theme ? { ...to.background, theme: own.fill.theme } : to.background;
+  const backed = back ? { ...s, objects: [{ ...own, fill }, ...s.objects.slice(1)] } : s;
   const seen = dressedSlide(p, backed);
   let changed = back;
   const accents = looks.map((l) => accentOf(l, p));
@@ -346,6 +366,7 @@ function dress(p: Presentation, s: Slide, looks: readonly DeckLook[], to: DeckLo
   const now = plainBackdrop(backed)?.fill ?? to.background;
   /** What a layout drew in the old look, in the new one; the same strength. */
   const drawn = (c: Rgba): Rgba => {
+    if (c.theme) return c;
     const like = (x: Rgba) => same({ ...x, a: c.a }, c);
     const own = autoRole(c);
     if (own)
@@ -418,7 +439,19 @@ function readyLookOf(s: Slide): DeckLook[] {
  * The deck with look `to`; one undo step. Slides and layouts of a file change from their own theme's look, or from what
  * most of the deck looks like, or the ready-made one they came in; the themes themselves stay, to be chosen again.
  */
-export function applyDeckLook(p: Presentation, to: DeckLook): Presentation {
+export function applyDeckLook(was: Presentation, look: DeckLook): Presentation {
+  const to = plainLook(look);
+  return followTheme(was, dressed(withBackdrops(was, to), to), to);
+}
+
+/** A look's colours are themselves: one picked from another theme's row is no longer that theme's. */
+const plainLook = (l: DeckLook): DeckLook => {
+  const bare = ({ theme: _t, ...c }: Rgba): Rgba => c;
+  return { ...l, title: bare(l.title), body: bare(l.body), background: bare(l.background) };
+};
+
+/** The deck with its titles, words and plain backgrounds in look `to`, where they had the look before. */
+function dressed(p: Presentation, to: DeckLook): Presentation {
   // New slides were made in the look that can be read, which may be another than the one stored.
   const was = [lookOf(p), newSlideLook(p)];
   const looks = (theme: string | undefined) => {
