@@ -3,8 +3,11 @@ import { geomBounds, shapeGeometry } from '@ordo/renderer';
 import { describe, expect, it } from 'vitest';
 import {
   addCurvePoint,
+  drawnLine,
   fromSlide,
+  lineOnSlide,
   toSlide,
+  withLength,
   curvePoints,
   hasOwnPoints,
   lineEnds,
@@ -318,5 +321,40 @@ describe('where a line’s end takes hold (lineSnap.ts)', () => {
     // Exactly there, where a line nearly level would have been put level.
     const end = moveLineEnd(newPresetShape('arrow', AT, INK), 1, { x: 1300, y: 13 }, 0.5, 'exact').box;
     expect(end.rotation).not.toBe(0);
+  });
+});
+
+describe('a line by numbers (LinePlace.tsx)', () => {
+  const made = (preset: 'arrow' | 'bentConnector3', a: [number, number], b: [number, number]) =>
+    drawnLine(newPresetShape(preset, AT, INK), { x: a[0], y: a[1] }, { x: b[0], y: b[1] })!;
+  it('starts and ends where it was drawn, whichever way it runs', () => {
+    for (const to of [
+      [900, 700],
+      [100, 700],
+      [100, 50],
+      [900, 50],
+      [900, 300],
+      [500, 900],
+    ] as [number, number][]) {
+      const [a, b] = lineOnSlide(made('arrow', [500, 300], to))!;
+      for (const [p, q] of [
+        [a, [500, 300]],
+        [b, to],
+      ] as const) {
+        expect(Math.hypot(p.x - q[0]!, p.y - q[1]!), `${to}`).toBeLessThan(0.3);
+      }
+      // An elbow has at least a px of height.
+      const [c, d] = lineOnSlide(made('bentConnector3', [500, 300], to))!;
+      expect(Math.hypot(c.x - 500, c.y - 300) + Math.hypot(d.x - to[0], d.y - to[1]), `${to}`).toBeLessThan(
+        1.2,
+      );
+    }
+  });
+  it('a length keeps its start and direction; none, or a wrong one, changes nothing', () => {
+    const o = made('arrow', [500, 300], [800, 700]);
+    const [a, b] = lineOnSlide(ShapeObject.parse(withLength(o, 250)))!;
+    expect(Math.hypot(a.x - 500, a.y - 300)).toBeLessThan(0.3);
+    expect(Math.hypot(b.x - 650, b.y - 500)).toBeLessThan(0.3);
+    for (const n of [0, -4, Number.NaN]) expect(withLength(o, n)).toBe(o);
   });
 });

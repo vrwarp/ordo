@@ -743,7 +743,7 @@ test('hands: a box drawn around part of the objects picks them, and Undo is wher
     await press(page, top.x + 60, top.y + top.h / 2);
     await menu(page, 'Format', 'Format options');
     const panel = page.getByRole('complementary', { name: 'Side panel' });
-    await panel.locator('.fold-head', { hasText: 'Arrange' }).click();
+    await panel.locator('.fold-head', { hasText: 'Position and size' }).click();
     const turn = panel.locator('.ed-box-grid').getByRole('slider', { name: 'Rotation' });
     await turn.focus();
     await page.keyboard.press('ArrowRight');
@@ -2023,6 +2023,13 @@ test('the toolbar draws: select, text box, shape from its menu, line', async ({ 
       .toEqual([12, { type: 'oval' }, undefined]);
     await options.click();
     await expect(page.getByLabel('Outline width').first()).toBeVisible();
+    // Its place is its two ends and its length, not a box's width, height and turn.
+    const place = page.locator('[data-line-place]');
+    if (!(await place.isVisible())) await page.getByRole('button', { name: 'Position and size' }).click();
+    await expect(page.getByLabel('Rotation', { exact: true })).toHaveCount(0);
+    await place.getByLabel('Length', { exact: true }).fill('400');
+    await place.getByLabel('Length', { exact: true }).press('Enter');
+    await expect.poll(async () => Math.round((await objects()).at(-1)!.box.w)).toBe(400);
     await page.screenshot({ path: 'test-results/decks-line.png' });
     await options.click();
     // A look picked in the toolbar, then a key: the slide's, without a click on it first.

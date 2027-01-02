@@ -249,6 +249,22 @@ export function moveLineEnd(
   return i === 0 ? between(o, moved, fixed) : between(o, fixed, moved);
 }
 
+/** Where a straight line or an elbow connector starts and ends on the slide; undefined for others. */
+export function lineOnSlide(o: ShapeObject): [Pt, Pt] | undefined {
+  const ends = lineEnds(o);
+  return ends && [toSlide(o, ends[0]), toSlide(o, ends[1])];
+}
+
+/** `o`, a line of two ends, made `length` long from its start, in its direction. */
+export function withLength(o: ShapeObject, length: number): ShapeObject {
+  const at = lineOnSlide(o);
+  if (!at || !(length > 0) || !Number.isFinite(length)) return o;
+  const [a, b] = at;
+  const n = len(sub(b, a));
+  const to = n > 0 ? { x: (b.x - a.x) / n, y: (b.y - a.y) / n } : { x: 1, y: 0 };
+  return between(o, a, { x: a.x + to.x * length, y: a.y + to.y * length });
+}
+
 /** A new line, arrow or connector (straight, elbow or curved) from `a` to `b` on the slide; undefined for others. */
 export function drawnLine(o: ShapeObject, a: Pt, b: Pt): ShapeObject | undefined {
   return lineEnds(o) || (o.geom?.preset && CURVED.test(o.geom.preset)) ? between(o, a, b) : undefined;

@@ -1,3 +1,5 @@
+import { lineEnds } from './lineCurve.ts';
+import { LinePlace } from './LinePlace.tsx';
 import { slideNumberNote } from './numberNote.ts';
 import { useAppMode } from '../../components/appMode.ts';
 import { type Box, nearColor, type SlideObject, type TextStyle } from '@ordo/domain';
@@ -550,9 +552,14 @@ function BoxSection(ctx: ObjectSectionContext) {
   const { decks } = useAppMode();
   const { area, place } = useSelectionPlacement(ctx);
   const tag = useFieldTag();
+  const several = useEditor((s) => s.objectIds.length > 1);
+  const line = decks && !several && o.type === 'shape' && lineEnds(o) ? o : undefined;
   return (
     <section>
-      <h4>Position and size{themed && marks.has('box') && <OverrideMark />}</h4>
+      {/* Decks' section is called this already. */}
+      {(!decks || (themed && marks.has('box'))) && (
+        <h4>Position and size{themed && marks.has('box') && <OverrideMark />}</h4>
+      )}
       <div
         className="ed-align-bar"
         role="group"
@@ -573,13 +580,19 @@ function BoxSection(ctx: ObjectSectionContext) {
           </button>
         ))}
       </div>
-      <SelectionBox
-        o={o}
-        readOnly={liveLocked}
-        onChange={(box) => set((x) => ({ ...x, box }), undefined, 'box')}
-        rotationSlider={options.sliders && (decks || !options.panel) ? <RotationField {...ctx} /> : undefined}
-        noRotation={(options.panel && !decks) || (options.kindRules && isTable(o))}
-      />
+      {line ? (
+        <LinePlace o={line} disabled={liveLocked} onChange={(next) => set(() => next, undefined, 'box')} />
+      ) : (
+        <SelectionBox
+          o={o}
+          readOnly={liveLocked}
+          onChange={(box) => set((x) => ({ ...x, box }), undefined, 'box')}
+          rotationSlider={
+            options.sliders && (decks || !options.panel) ? <RotationField {...ctx} /> : undefined
+          }
+          noRotation={(options.panel && !decks) || (options.kindRules && isTable(o))}
+        />
+      )}
       {/* Track S: Arrange's flips for shapes and pictures (§3.2); a locked object keeps its box only. */}
       {shapes && !ctx.locked && <FlipButtons o={o} disabled={liveLocked} set={(fn) => set(fn)} />}
     </section>
