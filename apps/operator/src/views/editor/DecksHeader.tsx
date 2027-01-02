@@ -1,5 +1,5 @@
 import { isTemplate, type Presentation, type Slide, type SlideObject } from '@ordo/domain';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { accessTo, mayManage, useHasOwners } from '../../lib/access.ts';
 import { setSpelling, spellingOn } from '../../spelling/spelling.ts';
 import { useLibrary } from '../../state/library.ts';
@@ -11,6 +11,7 @@ import {
   openContextMenuAt,
   useOpenMenu,
 } from '../../components/ContextMenu.tsx';
+import { HubSaidAround } from '../../components/HubSaid.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { Menu, type MenuItem } from '../../components/Menu.tsx';
 import {
@@ -28,6 +29,7 @@ import { CommentsButton } from './CommentsPanel.tsx';
 import type { Closed } from './deckAccess.ts';
 import { EDIT_LAYOUTS, layOutSlide, LayoutMenu, newSlideOf, PeopleHere } from './DeckTools.tsx';
 import { change, type EditorUiState, redo, selectObjects, undo, useEditor } from './editorStore.ts';
+import { composing } from './editorKeys.ts';
 import { useEditorTools } from './editorTools.ts';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
 import type { InsertKind, InsertKindId } from './insertKinds.ts';
@@ -87,11 +89,29 @@ function free(taken: readonly number[], at: number): number {
   return v;
 }
 
+/** With a menu open, how long the pointer rests on another name before that one opens: on its way to an item it does not. */
+const MENU_REST_MS = 120;
+/** A click this soon after the pointer opened a menu meant to open it. */
+const MENU_CLICK_MS = 600;
+
+/** The deck title field's width in `ch`: Chinese, Japanese, Korean and emoji are about two digits wide. */
+export function titleWidth(title: string): number {
+  let n = 2;
+  for (const c of title)
+    n += /[\u1100-\u115f\u2e80-\ud7ff\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60]|[^\0-\uffff]/u.test(c) ? 2 : 1;
+  return Math.min(46, Math.max(8, n));
+}
+
 /** The menus over the toolbar: a click opens one, and with one open the pointer opens the next. */
 function MenuBar({ menus }: { menus: readonly { name: string; items: () => Entry[] }[] }) {
   const open = useOpenMenu();
   // The press that opens a menu again is the one that just closed it: it stays closed.
   const wasOpen = useRef<string | undefined>(undefined);
+  const openNow = useRef(open);
+  openNow.current = open;
+  const rest = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const rested = useRef<{ name: string; at: number } | undefined>(undefined);
+  useEffect(() => () => clearTimeout(rest.current), []);
   const show = (el: HTMLElement, name: string, items: () => Entry[], focusFirst = false) => {
     const r = el.getBoundingClientRect();
     openContextMenuAt(r.left, r.bottom + 2, items(), name, { focusFirst });
@@ -107,11 +127,24 @@ function MenuBar({ menus }: { menus: readonly { name: string; items: () => Entry
           aria-haspopup="menu"
           aria-expanded={open === m.name}
           onPointerDownCapture={() => {
-            wasOpen.current = open;
+            clearTimeout(rest.current);
+            const r = rested.current;
+            const justNow = r?.name === m.name && performance.now() - r.at < MENU_CLICK_MS;
+            wasOpen.current = justNow ? undefined : open;
+            rested.current = undefined;
           }}
           onPointerEnter={(e) => {
-            if (open && open !== m.name && names.includes(open)) show(e.currentTarget, m.name, m.items);
+            if (!open || open === m.name || !names.includes(open)) return;
+            const el = e.currentTarget;
+            clearTimeout(rest.current);
+            rest.current = setTimeout(() => {
+              const now = openNow.current;
+              if (!now || now === m.name || !names.includes(now)) return;
+              rested.current = { name: m.name, at: performance.now() };
+              show(el, m.name, m.items);
+            }, MENU_REST_MS);
           }}
+          onPointerLeave={() => clearTimeout(rest.current)}
           onClick={(e) => {
             const again = wasOpen.current === m.name;
             wasOpen.current = undefined;
@@ -147,6 +180,10 @@ export type DecksHeaderProps = {
   /** The open slide cannot be changed: the deck is locked, or someone else has the slide. */
   readOnly: boolean;
   saveWord: string;
+  /** What it says is not about the connection (`HubSaidAround`). */
+  saidOff: boolean;
+  /** The deck is open to look at only. */
+  viewing?: boolean;
   canSave: boolean;
   onSave: () => void;
   onBack: (e: React.MouseEvent<HTMLAnchorElement>) => void;
@@ -554,21 +591,26 @@ export function DecksHeader(h: DecksHeaderProps) {
               aria-label={template ? 'Template name' : 'Deck title'}
               className="gs-title"
               value={p.title}
-              style={{ width: `${Math.min(46, Math.max(8, p.title.length + 2))}ch` }}
+              style={{ width: `${titleWidth(p.title)}ch` }}
               disabled={deckLocked}
               onChange={(e) => change((q) => ({ ...q, title: e.target.value }), 'pres:title')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !composing(e)) e.currentTarget.blur();
+              }}
             />
-            <button
-              type="button"
-              className="gs-saved"
-              aria-label={h.saveWord}
-              disabled={!h.canSave}
-              onClick={h.onSave}
-              title={h.closed ? undefined : 'Changes are saved automatically'}
-            >
-              {h.saveWord === 'Saved' && <Icon name="check" size={14} />}
-              {h.saveWord}
-            </button>
+            <HubSaidAround word={h.saveWord} off={h.saidOff} view={h.viewing}>
+              <button
+                type="button"
+                className="gs-saved"
+                aria-label={h.saveWord}
+                disabled={!h.canSave}
+                onClick={h.onSave}
+                title={h.closed ? undefined : 'Changes are saved automatically'}
+              >
+                {h.saveWord.startsWith('Saved') && <Icon name="check" size={14} />}
+                {h.saveWord}
+              </button>
+            </HubSaidAround>
           </div>
           <MenuBar menus={menus} />
         </div>

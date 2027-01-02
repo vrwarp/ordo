@@ -198,7 +198,8 @@ type DrawSwitches = {
  * switches computes, and such a build (0.14.0 after a rollback) never reuses its row: it keys the slide itself, as the
  * legacy rect or the clamped angle it draws. A slide kept as a slide file is not read here (its objects are in its
  * pages), so it is marked `file` while any of the switches is on: its key is computed again once after such a change
- * (`textMiter` there too, for the cut corners of mitred text, and `chartFit`, for a chart's names and a pie's slices).
+ * (`textMiter` there too, for the cut corners of mitred text, `chartFit`, for a chart's names and a pie's slices, and
+ * `chartGoal`, for a progress chart's label).
  */
 export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
   const wordart = sw.wordart ?? WORDART_ON;
@@ -234,7 +235,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
   )
     return {};
   const pre = slide.prerender;
-  if (pre?.file) return { drawn: ['chartFit', 'file', 'textMiter'] };
+  if (pre?.file) return { drawn: ['chartFit', 'chartGoal', 'file', 'textMiter'] };
   const marks = new Set<string>();
   const part = drawnPart(slide, pre?.live ?? [], {
     wordart,
@@ -261,6 +262,7 @@ export function sigMarks(slide: Slide, sw: DrawSwitches): { drawn?: string[] } {
       'adjDraw',
       'chartDraw',
       'chartFit',
+      'chartGoal',
       'chartLook',
       'chartPpt',
       'chartShadow',

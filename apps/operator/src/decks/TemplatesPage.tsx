@@ -8,13 +8,14 @@ import { normalize } from '../lib/deckSearch.ts';
 import { useLibrary } from '../state/library.ts';
 import { useSession } from '../state/session.ts';
 import { SlidePic } from '../views/editor/DeckTools.tsx';
-import { removeDeck } from './actions.ts';
+import { newDeck, removeDeck } from './actions.ts';
 import { coverSlide, slideCount } from './deckList.ts';
 import { ask, shareDeck } from './dialogs.ts';
 import { asDeckFile } from './download.ts';
 import { newIn, readerOf, useFolder } from './homeStore.ts';
 import { ORDO_TEMPLATES, ordoTemplate } from './ordoTemplates.ts';
 import { editHash } from './route.ts';
+import { STARTERS, starterToSee } from './starters.ts';
 import { newTemplate, startFrom, startFromOrdo, templateGroups } from './templates.ts';
 
 /** Where a deck made here goes: the folder, or the team, that Home has open. */
@@ -29,10 +30,12 @@ export function TemplatesPage({ q, phone }: { q: string; phone: boolean }) {
   const reader = useSession(readerOf);
   const words = normalize(useDeferredValue(q));
   const groups = useMemo(() => templateGroups(lib, reader, words), [lib, reader, words]);
-  const ordo = ORDO_TEMPLATES.filter((t) => {
+  const found = (t: { name: string; what: string }) => {
     const h = normalize(`${t.name} ${t.what}`);
     return words.split(' ').every((w) => h.includes(w));
-  });
+  };
+  const ordo = ORDO_TEMPLATES.filter(found);
+  const starters = STARTERS.filter((s) => s.id !== 'blank' && found(s));
   const [making, setMaking] = useState(false);
   const make = async () => {
     setMaking(true);
@@ -72,7 +75,25 @@ export function TemplatesPage({ q, phone }: { q: string; phone: boolean }) {
           ))}
         </Group>
       )}
-      {words && !groups.length && !ordo.length && (
+      {starters.length > 0 && (
+        <Group name="Simple starts" id="starters">
+          {starters.map((s) => (
+            <Card
+              key={s.id}
+              p={starterToSee(s.id)}
+              name={s.name}
+              about={s.what}
+              own={`starter-${s.id}`}
+              onStart={() => void newDeck(s.id, ...into())}
+              menu={[
+                { label: 'Start a deck from it', onSelect: () => void newDeck(s.id, ...into()) },
+                { label: 'Look at the slides', onSelect: () => ask({ do: 'look', id: `starter-${s.id}` }) },
+              ]}
+            />
+          ))}
+        </Group>
+      )}
+      {words && !groups.length && !ordo.length && !starters.length && (
         <div className="decks-empty">
           <p>No template has “{q.trim()}” in its name or on a slide.</p>
         </div>
@@ -181,7 +202,8 @@ function OrdoCard({ id, name, what }: { id: string; name: string; what: string }
 export function LookDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const ours = useLibrary((s) => s.data.presentations.find((x) => x.id === id));
   const ordo = ours ? undefined : ORDO_TEMPLATES.find((t) => `ordo-${t.id}` === id);
-  const p = ours ?? (ordo && ordoTemplate(ordo.id));
+  const starter = ours || ordo ? undefined : STARTERS.find((s) => `starter-${s.id}` === id);
+  const p = ours ?? (ordo ? ordoTemplate(ordo.id) : starter && starterToSee(starter.id));
   const was = useRef(p);
   if (p) was.current = p;
   useEffect(() => {
@@ -205,7 +227,9 @@ export function LookDialog({ id, onClose }: { id: string; onClose: () => void })
             className="primary"
             onClick={() => {
               onClose();
-              void (ordo ? startFromOrdo(ordo.id, ...into()) : startFrom(t, ...into()));
+              const [folder, team] = into();
+              if (starter) void newDeck(starter.id, folder, team);
+              else void (ordo ? startFromOrdo(ordo.id, folder, team) : startFrom(t, folder, team));
             }}
           >
             Start a deck from it

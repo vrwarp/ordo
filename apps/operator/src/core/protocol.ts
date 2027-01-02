@@ -203,6 +203,10 @@ export type MainToCore =
   | { t: 'call'; aid: string; name: CallName; args: unknown[] }
   | { t: 'hub.send'; m: ClientMessageBody }
   | { t: 'hub.kick' }
+  /** Somebody asks for the connection: try now, not when the next attempt is due. */
+  | { t: 'hub.retry' }
+  /** Decks: a save went otherwise than `hubAnswers` says. Ask the hub now. */
+  | { t: 'hub.ask' }
   /** The operator signed in again after the hub refused the session: reconnect now. */
   | { t: 'hub.resume' }
   /** A fresh fallback-bus port for one window (transferred; the window holds the other end). */
@@ -252,6 +256,8 @@ export type LiveSlice = {
   look: string;
   /** The hub refused this operator's credentials (expired session): not a hub loss; sign in again. */
   hubRefused?: 'unauthorized' | 'forbidden';
+  /** Decks, while the socket is down: whether the hub answers requests all the same (`ChangesPoll`). */
+  hubAnswers?: boolean;
   ownCache: { ready: number; total: number; failed: number; manifestId?: string };
   clock: { offset: number; rtt: number; fallback: boolean };
   /** This PC started the live service without the hub and holds it until End service. */

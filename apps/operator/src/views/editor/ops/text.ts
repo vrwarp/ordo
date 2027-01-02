@@ -295,6 +295,28 @@ export function setParas(o: TextObject, start: number, end: number, patch: ParaP
   return { ...o, paras: out };
 }
 
+/**
+ * The paragraphs text[start, end] touches without their bullets and numbers. The hanging first line goes with the bullet,
+ * and as much of the indent as made room for it; what somebody moved the paragraph in by besides stays.
+ */
+export function withoutBullets(o: TextObject, start: number, end: number): TextObject {
+  const { first, last } = parasTouched(o, start, end);
+  const lines = o.text.split('\n');
+  let at = lines.slice(0, first).reduce((n, l) => n + l.length + 1, 0);
+  let out = o;
+  for (let i = first; i <= last; at += (lines[i]?.length ?? 0) + 1, i++) {
+    const p = o.paras?.[i];
+    if (!p?.bullet) continue;
+    const hang = Math.max(0, -(p.firstLinePx ?? 0));
+    const indent = Math.max(0, (p.indentPx ?? 0) - hang);
+    out = setParas(out, at, at, {
+      bullet: undefined,
+      ...(hang ? { firstLinePx: undefined, indentPx: indent || undefined } : {}),
+    });
+  }
+  return out;
+}
+
 /** What the paragraph strip shows for the paragraphs a selection touches. */
 export type SelectionParas = {
   /** A field is present when every paragraph touched agrees (a null entry counts as the box defaults). */

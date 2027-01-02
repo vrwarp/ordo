@@ -1,6 +1,7 @@
-import type { ChartData, ShapeObject, SlideObject } from '@ordo/domain';
+import type { ChartData, Rgba, ShapeObject, SlideObject } from '@ordo/domain';
 import { type ClipboardEvent, memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
+import { ColorPill } from '../../components/ColorPicker.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { change, openChartGrid } from './editorStore.ts';
 import { useEditorOptions } from './editorTools.ts';
@@ -33,11 +34,17 @@ import {
   withKind,
   withoutCategory,
   withoutSeries,
+  hasPrefix,
   hasProgressLook,
+  withPrefix,
   progressPrefixOf,
   withProgressLook,
   PROGRESS_SHADOW,
 } from './ops/chart.ts';
+import { chartMade, namesTooSmall } from './ops/chartFit.ts';
+import { colourRows, withRowColor } from './ops/chartColours.ts';
+// What its charts take with them when the deck or a slide changes.
+import './ops/chartTheme.ts';
 import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 
 /*
@@ -97,14 +104,15 @@ function amountOf(s: string): number | undefined {
 }
 
 /**
- * 0.18 ET7: the progress chart's form (the shape bar's fields and defaults, ShapeTools ProgressGallery): Goal, Raised
+ * 0.18 ET7: the progress chart's form (the shape bar's fields and defaults, ShapeTools ProgressGallery): Title, Goal, Raised
  * and the characters before the numbers, then Insert.
  */
 export function ProgressForm({
   onInsert,
 }: {
-  onInsert(f: { goal: number; raised: number; prefix: string }): void;
+  onInsert(f: { title: string; goal: number; raised: number; prefix: string }): void;
 }) {
+  const [title, setTitle] = useState('');
   const [goal, setGoal] = useState('100000');
   const [raised, setRaised] = useState('40000');
   const [prefix, setPrefix] = useState('$');
@@ -118,9 +126,18 @@ export function ProgressForm({
       data-gallery="progress-chart"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!why && g !== undefined && r !== undefined) onInsert({ goal: g, raised: r, prefix });
+        if (!why && g !== undefined && r !== undefined) onInsert({ title, goal: g, raised: r, prefix });
       }}
     >
+      <label className="prog-field">
+        <span>Title</span>
+        <input
+          value={title}
+          maxLength={200}
+          placeholder="Optional"
+          onChange={(e) => setTitle(e.target.value)}
+        />
+      </label>
       <label className="prog-field">
         <span>Goal</span>
         <input inputMode="decimal" value={goal} maxLength={20} onChange={(e) => setGoal(e.target.value)} />
@@ -256,7 +273,7 @@ export function ChartSection(c: ObjectSectionContext) {
       ))
     )
       return;
-    set((x) => withKind(x, k, coloursOf(x)));
+    set((x) => withProgressLook(withKind(x, k, coloursOf(x))));
   };
   return (
     <fieldset
@@ -324,8 +341,58 @@ export function ChartSection(c: ObjectSectionContext) {
           />
         </label>
       )}
-      {hasProgressLook(d) && <ProgressLookFields c={c} d={d} />}
+      {chartMade(c.o) && namesTooSmall(d) && (
+        <p className="muted small chart-names" role="status" data-chart-names>
+          Too many names to read from far away. {kind === 'bar' ? 'Try fewer rows.' : 'Try a bar chart.'}
+        </p>
+      )}
+      <ChartColors c={c} d={d} />
+      {hasPrefix(d) && <ProgressLookFields c={c} d={d} />}
     </fieldset>
+  );
+}
+
+/** A colour for each series, or for each slice of a pie, with the way back to the one the chart gives it. */
+function ChartColors({ c, d }: { c: ObjectSectionContext; d: ChartData }) {
+  const rows = colourRows(d);
+  const set = (i: number, color: Rgba | undefined) =>
+    c.set(
+      withChart((x) => withRowColor(x, i, color)),
+      color && `chart:${c.o.id}:color:${i}`,
+    );
+  return (
+    <div className="chart-colors" role="group" aria-label="Chart colors" data-chart-colors="">
+      <span className="small muted">Colors</span>
+      <ul>
+        {rows.map((r, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a series or slice is its place
+          <li key={i}>
+            <ColorPill
+              value={r.color}
+              alpha={false}
+              swatchOnly
+              disabled={c.readOnly}
+              ariaLabel={`Color of ${r.name}`}
+              onChange={(color) => set(i, color)}
+            />
+            <span className="ellipsis grow" title={r.name}>
+              {r.name}
+            </span>
+            {r.chosen && (
+              <button
+                type="button"
+                className="small ghost"
+                aria-label={`Automatic color for ${r.name}`}
+                title="Go back to the color the chart gives it"
+                onClick={() => set(i, undefined)}
+              >
+                Automatic
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -347,13 +414,13 @@ function ProgressLookFields({ c, d }: { c: ObjectSectionContext; d: ChartData })
           onChange={(e) => {
             const prefix = e.target.value;
             c.set(
-              withChart((x) => withProgressLook(x, prefix)),
+              withChart((x) => withPrefix(x, prefix)),
               `chart:${id}:prefix`,
             );
           }}
         />
       </label>
-      {PROGRESS_LOOK_ON && (
+      {PROGRESS_LOOK_ON && hasProgressLook(d) && (
         <label className="chart-check">
           <input
             type="checkbox"

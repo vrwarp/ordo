@@ -30,6 +30,7 @@ import { actionToEvent, checkInvariants } from '@ordo/live-state';
 import {
   BYE_ACCESS,
   type LibrarySnapshot,
+  type LibrarySnapshotDelta,
   type OutputHealthEntry,
   ROUTES,
   type Settings,
@@ -57,6 +58,7 @@ import { OwnCache } from './ownCache.ts';
 import type { Log, Post, Toast } from './parts.ts';
 import type { CallName, CoreStats, MainToCore, SearchHit, Source, WeekendAnswer } from './protocol.ts';
 import { Readiness } from './ready.ts';
+import { ChangesPoll } from './changesPoll.ts';
 import { type CoreSnapshot, RESUME_AUTHORITY_MS, RESUME_HELD_MS, SavedCore } from './savedCore.ts';
 import { StallWatch } from './stallWatch.ts';
 import { CORE_KEY, inRoom, KEPT_DECKS_KEY, LIB_KEY, READY_KEY, scoped } from './storeKeys.ts';
@@ -104,6 +106,8 @@ export class CoreEngine {
   files = new CacheApiStore('ordo-files');
   core!: LiveCore;
   readonly lib: LibraryStore;
+  /** Runs in Decks only. */
+  private readonly poll: ChangesPoll;
   private readiness?: Readiness;
   private keptDecks?: KeptDeckFiles;
   readonly search = new SearchIndex();
@@ -170,6 +174,8 @@ export class CoreEngine {
     const toast: Toast = (text, kind, ms) => this.toast(text, kind, ms);
     this.lib = new LibraryStore({
       fetchSnapshot: () => api<LibrarySnapshot>(ROUTES.snapshot),
+      fetchChanges: (since, signal) =>
+        api<LibrarySnapshotDelta | LibrarySnapshot>(`${ROUTES.snapshot}?since=${since}`, { signal }),
       fetchSettings: () => api<Settings>(ROUTES.settings),
       cacheGet: () => this.store.get<LibraryData>(this.key(LIB_KEY)),
       keepsTokens: () => this.opensToRun,
@@ -177,6 +183,13 @@ export class CoreEngine {
         if (this.keep || this.runsLive()) await this.store.set(this.key(LIB_KEY), d);
       },
       onChange,
+    });
+    this.poll = new ChangesPoll({
+      read: (signal) => this.lib.catchUp(signal),
+      // The page asks who is signed in; the socket, if it ever gets through, is refused on its own account.
+      onRefused: () => this.post({ t: 'hub', e: 'auth', reason: 'unauthorized' }),
+      onChange,
+      now,
     });
     // `init` chooses the store: a guest has one of their own.
     const kept = {
@@ -302,7 +315,7 @@ export class CoreEngine {
       };
       this.scheduleVm();
     });
-    this.fallback.on('event', ({ outputId, event }) => this.core?.externalEvent(event, outputId));
+    this.fallback.on('event', ({ outputId, event, id }) => this.core?.externalEvent(event, outputId, id));
     this.fallback.on('ready', ({ outputId, appliedSeq }) => this.ports.onReady(outputId, appliedSeq));
   }
 
@@ -409,6 +422,7 @@ export class CoreEngine {
       this.wireHub();
       this.hub.start();
       void this.lib.load();
+      this.pollWhileDown();
     }
     this.timers.push(
       setInterval(() => this.watch(), 250),
@@ -422,6 +436,7 @@ export class CoreEngine {
   dispose(): void {
     this.goingLive.dispose();
     for (const t of this.timers) clearInterval(t);
+    this.poll.stop();
     this.ownCache.dispose();
     this.hub?.stop();
     this.core?.dispose();
@@ -444,6 +459,13 @@ export class CoreEngine {
     return inRoom(scoped(k, this.scope), this.room);
   }
 
+  /** Decks asks for changes while no socket brings them, and somebody is signed in. */
+  private pollWhileDown(): void {
+    if (!this.decks || this.guest || demoWithoutHub()) return;
+    if (this.hub.connected || this.hubRefused) this.poll.stop();
+    else this.poll.start();
+  }
+
   private wireHub(): void {
     const h = this.hub;
     h.on('status', ({ connected }) => {
@@ -454,6 +476,7 @@ export class CoreEngine {
       // What a hub that is gone last said about its disk is no longer news; it says it again when it is back.
       if (!connected) this.hubUnsaved = null;
       this.core.onStatus(connected);
+      this.pollWhileDown();
       this.scheduleVm();
     });
     h.on('lost', ({ sincePongMs }) => {
@@ -559,6 +582,7 @@ export class CoreEngine {
       this.fallback.setHubRefused(true);
       if (authority) this.ports.recallAll();
       this.post({ t: 'hub', e: 'auth', reason });
+      this.pollWhileDown();
       this.scheduleVm();
     });
   }
@@ -590,11 +614,19 @@ export class CoreEngine {
         if (m.keep) this.lib.save();
         else this.dropLibrary();
         return;
+      case 'hub.retry':
+        this.hub.retry();
+        this.poll.soon();
+        return;
+      case 'hub.ask':
+        this.poll.soon();
+        return;
       case 'hub.resume':
         // Signed in again: reconnect now. The grace applies again only if the hub is really gone.
         this.hubRefused = undefined;
         this.core?.setHubRefused(false);
         this.hub.resume();
+        this.pollWhileDown();
         this.scheduleVm();
         return;
       case 'bus.port':
@@ -619,6 +651,7 @@ export class CoreEngine {
         return;
       case 'tick':
         this.stall.tick(!!m.hidden);
+        this.poll.setHidden(!!m.hidden);
         return;
       case 'lib.op': {
         if (this.changes.keptHere(m.op)) return;
@@ -1174,6 +1207,7 @@ export class CoreEngine {
         stateKnown: this.stateKnown,
         look: `${this.generation}:${this.looks}`,
         hubRefused: this.hubRefused,
+        hubAnswers: this.poll.answers,
         ownCache: this.ownCache.value,
         clock: {
           offset: this.hub.clock.offset,

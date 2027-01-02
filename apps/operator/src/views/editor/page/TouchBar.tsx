@@ -10,6 +10,8 @@ import {
 import { fmtShortcut } from '../../../components/ContextMenu.tsx';
 import { backWords } from './back.ts';
 import { type Route, routeHash } from '../../../lib/route.ts';
+import { barWord, HubSaidAround } from '../../../components/HubSaid.tsx';
+import { useHubSaid } from '../../../state/hubSaid.ts';
 import { Icon } from '../../../components/Icons.tsx';
 import { Menu } from '../../../components/Menu.tsx';
 import type { AppMode } from '../../../components/appMode.ts';
@@ -49,6 +51,8 @@ export function TouchBar({
   readOnly,
   remove,
   saveWord,
+  saidOff,
+  viewing,
   scriptStudio,
   setComments,
   setFinding,
@@ -83,6 +87,10 @@ export function TouchBar({
   readOnly: boolean;
   remove: () => void;
   saveWord: string;
+  /** What it says is not about the connection (`HubSaidAround`). */
+  saidOff: boolean;
+  /** The deck is open to look at only. */
+  viewing: boolean;
   scriptStudio: boolean;
   setComments: Dispatch<SetStateAction<boolean>>;
   setFinding: Dispatch<SetStateAction<boolean>>;
@@ -97,6 +105,30 @@ export function TouchBar({
 }) {
   const bar = useRef<HTMLDivElement>(null);
   useSideScroll(bar);
+  const now = useHubSaid();
+  const said = saidOff ? undefined : now;
+  // As wide as ever, so nothing in the row moves.
+  const pill = viewing
+    ? 'View only'
+    : !said
+      ? saveWord
+      : said === 'offline'
+        ? ed.dirty
+          ? 'Not saved'
+          : 'Saved'
+        : saveWord.replace(/ · .*/, '');
+  const saveButton = (
+    <button
+      type="button"
+      className={!app.decks && (ed.dirty || ed.saving) ? 'primary' : 'ed-saved-pill'}
+      aria-label={pill}
+      disabled={deckLocked || !ed.dirty || ed.saving}
+      onClick={() => void save()}
+      title={fmtShortcut('S')}
+    >
+      {pill}
+    </button>
+  );
   return (
     <div className="toolbar ed-toolbar-touch" ref={app.decks ? undefined : bar}>
       <a className="btn small ghost" href={routeHash(back)} onClick={onBackClick}>
@@ -115,16 +147,21 @@ export function TouchBar({
       )}
       {app.decks && <PeopleHere />}
       {(!app.decks || scriptStudio) && modeSwitch}
-      <button
-        type="button"
-        className={!app.decks && (ed.dirty || ed.saving) ? 'primary' : 'ed-saved-pill'}
-        aria-label={saveWord}
-        disabled={deckLocked || !ed.dirty || ed.saving}
-        onClick={() => void save()}
-        title={fmtShortcut('S')}
-      >
-        {saveWord}
-      </button>
+      {app.decks ? (
+        <span className="ed-touch-said">
+          {saveButton}
+          {/* The row is full on an upright tablet: what is said of the connection hangs under it. */}
+          <HubSaidAround
+            word={said ? barWord(said, ed.dirty ? 'some' : 'none') : ''}
+            off={saidOff}
+            view={viewing}
+          >
+            {said && <span className="hub-word">{barWord(said, 'none')}</span>}
+          </HubSaidAround>
+        </span>
+      ) : (
+        saveButton
+      )}
       <button
         type="button"
         aria-label="Undo"

@@ -29,7 +29,7 @@ export function reloadSafe(
 }
 
 /** Try again. What is not saved yet is kept or asked about by the page's own `beforeunload` (App.tsx), as at any reload. */
-const retryIn = (page: string) => (c: Chunk<unknown>) =>
+export const retryIn = (page: string) => (c: Chunk<unknown>) =>
   retryPage(c, { reachable: hubAnswers, reload: () => location.reload(), safe: () => reloadSafe(page) });
 
 const opening = (text: string) => (
@@ -39,7 +39,7 @@ const opening = (text: string) => (
 );
 
 /** `alone`: a page without the rest of Decks, for somebody who may have no decks to go back to. */
-function page<M, P extends object>(
+export function page<M, P extends object>(
   name: string,
   load: () => Promise<M>,
   pick: (m: M) => (props: P) => ReactNode,
@@ -60,7 +60,7 @@ function page<M, P extends object>(
 }
 
 /** A window: nothing shows while it loads, and one that could not be loaded says so. `close`: for one without `onClose`. */
-function dialog<M, P extends { onClose?: () => void }>(
+export function dialog<M, P extends { onClose?: () => void }>(
   name: string,
   title: string,
   load: () => Promise<M>,

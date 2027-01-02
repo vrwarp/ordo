@@ -29,6 +29,7 @@ import {
   marksOf,
   mayMove,
   placeOfTeam,
+  hiddenCount,
   slideCount,
 } from './deckList.ts';
 import { homeListsNow, looksAtBooth } from './homeStore.ts';
@@ -75,6 +76,7 @@ export const DeckCard = memo(function DeckCard(props: {
   );
   const app = useAppMode();
   const n = slideCount(p);
+  const hidden = hiddenCount(p);
   // Archived, on a hub without accounts: its two buttons in place of the menu.
   const away = p.archived && !access;
   // On a phone a change is unsaved on purpose: it waits for Done (design/28 §17.4).
@@ -95,7 +97,8 @@ export const DeckCard = memo(function DeckCard(props: {
             {p.title}
           </div>
           <div className="deck-meta">
-            {n} slide{n === 1 ? '' : 's'} · {ago(p.updatedAt)}
+            {n} slide{n === 1 ? '' : 's'}
+            {hidden > 0 && ` · ${hidden} hidden`} · {ago(p.updatedAt)}
             {locked && <span className="tag amber">in the live service</span>}
             <KeptTag id={p.id} />
             {waits && (

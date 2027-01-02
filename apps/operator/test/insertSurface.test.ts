@@ -25,6 +25,7 @@ import {
   insertEntries,
   islandFold,
   paletteEntries,
+  paletteKeywords,
   panelEntries,
 } from '../src/views/editor/insertKinds.ts';
 import {
@@ -93,6 +94,7 @@ describe('one registry for every surface (insertKinds.ts)', () => {
       'chart',
       'countdown',
       'qr',
+      'sound',
     ]);
   });
   it('desktop, coarse and palette list identical entries in the same order', () => {
@@ -101,6 +103,11 @@ describe('one registry for every surface (insertKinds.ts)', () => {
       expect(panelEntries(tools).map((k) => k.id)).toEqual(ids);
       expect(paletteEntries(tools).map((k) => k.id)).toEqual(ids);
     }
+  });
+  it('the palette finds Sound by what people call it', () => {
+    const sound = insertEntries(ALL_ON).find((k) => k.id === 'sound')!;
+    const words = paletteKeywords(sound).split(' ');
+    for (const w of ['sound', 'audio', 'music', 'mp3']) expect(words).toContain(w);
   });
   it('shows no entry for a kind that does not ship', () => {
     expect(insertEntries({ ...ALL_OFF, insert: true }).map((k) => k.id)).toEqual([
@@ -111,6 +118,7 @@ describe('one registry for every surface (insertKinds.ts)', () => {
       'table',
       'countdown',
       'qr',
+      'sound',
     ]);
     expect(insertEntries(ALL_ON).map((k) => k.id)).toEqual(INSERT_KINDS.map((k) => k.id));
     expect(insertEntries({ ...ALL_ON, wordart: false }).map((k) => k.id)).not.toContain('wordart');

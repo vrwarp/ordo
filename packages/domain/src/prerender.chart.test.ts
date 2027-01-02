@@ -122,4 +122,20 @@ describe("the picture key and CHART_PPT_ON (a chart laid out at PowerPoint's mea
     expect(pKey(goal, { chartPpt: true })).toBe(pKey(goal, { chartPpt: false }));
     expect(pPart(bars, { charts: false, chartPpt: true })).not.toHaveProperty('chartPpt');
   });
+
+  it('a progress chart with its goal in the label is keyed apart, with a title and without; no other chart is', () => {
+    const own = goal.objects[0] as ShapeObject;
+    const c = own.chart!;
+    const g = c.groups[0]!;
+    const labels = { show: ['value', 'category'] as ('value' | 'category')[], sep: ' of ' };
+    const said = { ...c, groups: [{ ...g, series: [g.series[0]!, { ...g.series[1]!, labels }] }] };
+    const part = (chart: typeof c) => pPart(slide({ ...own, chart }), {});
+    expect(part(said)).toMatchObject({ chartPpt: 1, chartGoal: 1 });
+    expect(part({ ...said, title: { text: 'Roof', style: 0 } })).toMatchObject({ chartPpt: 1, chartGoal: 1 });
+    expect(part(c)).not.toHaveProperty('chartGoal');
+    for (const s of [bars, pie]) expect(pPart(s, {})).not.toHaveProperty('chartGoal');
+    // A PowerPoint chart shows its axes, or has another separator.
+    const axes = c.axes!.map((a) => ({ ...a, hidden: false }));
+    expect(part({ ...said, axes })).not.toHaveProperty('chartGoal');
+  });
 });

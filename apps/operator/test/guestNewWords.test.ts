@@ -5,6 +5,7 @@
 import { DEFAULT_THEME, type DeckLook, type Presentation, type Rgba, type Slide } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { newWords } from '../src/decks/guest/newWords.ts';
+import { autoInk } from '../src/lib/autoInk.ts';
 import { deckTheme } from '../src/views/editor/deckTheme.ts';
 import { backdrop, DEFAULT_LOOK, LOOK_PRESETS } from '../src/views/editor/ops/deckLook.ts';
 import { contrastRatio } from '../src/views/editor/pickDeckColour.ts';
@@ -53,9 +54,11 @@ describe('words a guest adds', () => {
   );
 
   it('leave the colour of the look where it cannot be read on the slide', () => {
-    expect(add([plain({ r: 17, g: 24, b: 39, a: 1 })]).style.color).toEqual(WHITE);
+    const light = autoInk('body', [{ r: 0, g: 0, b: 0, a: 1 }]);
+    expect(contrastRatio(light, WHITE)).toBeLessThan(1.1);
+    expect(add([plain({ r: 17, g: 24, b: 39, a: 1 })]).style.color).toEqual(light);
     // No background at all is black.
-    expect(add([]).style.color).toEqual(WHITE);
+    expect(add([]).style.color).toEqual(light);
   });
 
   it('are outlined where a picture lies under them, and only there', () => {

@@ -22,7 +22,8 @@ knew where the browser hides it, and Decks could not.
 - **No manifest has an `id`.** A browser reads an `id` against the host, not against the manifest: with `./` in both, Booth and Band on `op.` were one
   app to it. Without one, the start address is the identity, and that differs. A Band installed in Chrome or Edge before this stays as
   it is, and is installed anew to become an app of its own.
-- **Booth is called Booth** under its icon, not ordo, so that the three can be told apart.
+- **Booth is called Booth** under its icon, not ordo, so that the three can be told apart. Each has an icon of its own too: a
+  screen, slides, and for Band a note on yellow (`apps/band/public/icon.svg`, which its PNGs are drawn from).
 - **A link to one deck, a drop-off link and the pairing page have no manifest** (`decks/main.tsx` removes it). On a Home Screen they would
   otherwise open the start of Decks, which asks for a sign-in.
 

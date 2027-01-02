@@ -15,6 +15,24 @@ const PNG = Buffer.from(
   'base64',
 );
 
+/** A tenth of a second of silence. */
+function wav(): Uint8Array<ArrayBuffer> {
+  const b = Buffer.alloc(44 + 1600);
+  b.write('RIFF', 0);
+  b.writeUInt32LE(36 + 1600, 4);
+  b.write('WAVEfmt ', 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(8000, 24);
+  b.writeUInt32LE(16_000, 28);
+  b.writeUInt16LE(2, 32);
+  b.writeUInt16LE(16, 34);
+  b.write('data', 36);
+  b.writeUInt32LE(1600, 40);
+  return new Uint8Array(b);
+}
+
 let hub: TestHub;
 let editor: Client;
 beforeAll(async () => {
@@ -119,6 +137,31 @@ describe('a link to one deck', () => {
     const v = (await (await guest(l)).json(`/shared/${l.id}`)) as Shared;
     expect(v.slides).toHaveLength(1);
     expect(JSON.stringify(v)).not.toContain('Sermon title');
+  });
+
+  it('says that a slide has a sound, and nothing of which', async () => {
+    const form = new FormData();
+    form.append('file', new Blob([wav()], { type: 'audio/wav' }), 'Our secret song.wav');
+    const r = (await editor.json('/media', { method: 'POST', body: form })) as never;
+    const song = (Array.isArray(r) ? r[0] : r) as { id: string; original: { hash: string } };
+    const audio = { mediaId: song.id, start: 'auto' as const };
+    const p = await deck([
+      { audio },
+      {},
+      { audio: { ...audio, muted: true } },
+      { hidden: true, audio },
+      { audio: { mediaId: 'gone' } },
+    ]);
+    const l = await link(p);
+    const g = await guest(l);
+    const v = (await g.json(`/shared/${l.id}`)) as Shared & { sounds?: string[] };
+    expect(v.sounds).toEqual([p.sections[0]!.slides[0]!.id]);
+    const all = JSON.stringify(v);
+    for (const word of ['secret song', song.id, song.original.hash, 'gone', '"audio"'])
+      expect(all).not.toContain(word);
+    expect(await status(g, `/shared/${l.id}/files/${song.original.hash}`)).toBe(404);
+    const quiet = await link(await deck([{}]));
+    expect(await (await guest(quiet)).json(`/shared/${quiet.id}`)).not.toHaveProperty('sounds');
   });
 
   it('opens nothing else of the hub', async () => {

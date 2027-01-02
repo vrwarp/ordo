@@ -8,6 +8,7 @@ import {
   type TextWarpPreset,
   type Theme,
 } from '@ordo/domain';
+import type { InsertBackground } from '../../../lib/contrast.ts';
 import { applyEffect, type EffectName } from '../effects.ts';
 import { type DeckSwatch, pickDeckColour } from '../pickDeckColour.ts';
 import { applyLook, DEFAULT_LOOK, textLook } from '../textLooks.ts';
@@ -28,11 +29,7 @@ import {
  * 0.14.0 already validates (§4.1).
  */
 
-/** The slide's background as the insert defaults see it (`pickDeckColour`). */
-export type InsertBackground =
-  | { kind: 'solid'; color: Rgba }
-  | { kind: 'gradient'; stops: readonly Rgba[] }
-  | { kind: 'media' };
+export type { InsertBackground } from '../../../lib/contrast.ts';
 
 /** Where an insert goes: the centre of the visible slide area (`placeAtCentre`). */
 export interface InsertAt {

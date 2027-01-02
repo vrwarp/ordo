@@ -1,4 +1,4 @@
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import { type Browser, type BrowserContextOptions, expect, type Page, test } from '@playwright/test';
 import { startPretendGoogle } from '../../apps/hub/test/pretend-google.ts';
 import { DEFAULT_LYRIC_STYLE } from '../../packages/domain/src/defaults.ts';
 import { DEFAULT_LOOK, LOOK_PRESETS } from '../../apps/operator/src/views/editor/ops/deckLook.ts';
@@ -125,8 +125,8 @@ const caretLine = (page: Page) =>
     return { line, seen: top >= el.scrollTop - 1 && top + high <= el.scrollTop + el.clientHeight + 1 };
   });
 
-async function phone(browser: Browser): Promise<Page> {
-  const ctx = await browser.newContext(test.info().project.use);
+async function phone(browser: Browser, more: BrowserContextOptions = {}): Promise<Page> {
+  const ctx = await browser.newContext({ ...test.info().project.use, ...more });
   await ctx.addInitScript(() => localStorage.setItem('ordo.test', '1'));
   const page = await ctx.newPage();
   page.setDefaultTimeout(10_000);
@@ -139,11 +139,12 @@ async function opened(
   port: number,
   make: (page: Page) => Promise<Deck>,
   first?: (page: Page) => Promise<void>,
+  more?: BrowserContextOptions,
 ): Promise<{ p: Page; hub: HubProcess }> {
   const hub = HubProcess.fresh(port);
   await hub.start();
   try {
-    const p = await phone(browser);
+    const p = await phone(browser, more);
     await first?.(p);
     await p.goto(`http://decks.localhost:${port}`);
     await p.locator('input.pin').fill(EDIT_PIN);
@@ -579,6 +580,34 @@ test("the hub is away: every page of the editor says so, in a phone's words, wit
   }
 });
 
+test('text tools that cannot be loaded leave the page and its words alone', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { p, hub } = await opened(
+    browser,
+    portOf('phone-decks', 10 + phoneSlot()),
+    makeDeck,
+    async (page) => {
+      await page.route(/\/assets\/PhoneTextTools-/, (r) => r.abort());
+    },
+    // It would answer with the file all the same.
+    { serviceWorkers: 'block' },
+  );
+  try {
+    await part(p, 'Sunday').tap();
+    await words(p).fill('Kept through it all');
+    await tap(p, 'More text tools');
+    const sheet = p.getByRole('dialog', { name: 'Text' });
+    await expect(sheet.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await shot(p, 'no-text-tools');
+    await sheet.getByRole('button', { name: 'Close' }).tap();
+    await expect(words(p)).toHaveValue('Kept through it all');
+    await tap(p, 'OK');
+    await expect(waits(p)).toBeVisible();
+  } finally {
+    hub.kill();
+  }
+});
+
 test('a line that is tapped on the slide is the one that the field shows', async ({ browser }) => {
   test.setTimeout(120_000);
   const { p, hub } = await opened(browser, portOf('phone-decks', 12 + phoneSlot()), makeLines);
@@ -723,7 +752,8 @@ test('a template on a phone: it starts a deck, and one slide of it joins another
     expect(await layoutChecks(p, 'Home with a template')).toEqual([]);
     await shot(p, 'home-template');
     await p.goto(`${home}/#/templates`);
-    await expect(p.locator('.template-card')).toHaveCount(11);
+    // The church's one, ordo's ten, and the six simple starts.
+    await expect(p.locator('.template-card')).toHaveCount(17);
     expect(await layoutChecks(p, 'the templates')).toEqual([]);
     await shot(p, 'templates');
     await p.getByRole('button', { name: 'Start a deck from Picnic' }).tap();

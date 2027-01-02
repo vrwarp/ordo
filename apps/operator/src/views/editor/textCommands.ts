@@ -1,7 +1,14 @@
 import { type SlideObject, safeLink, type TextObject } from '@ordo/domain';
 import { wordRangeAt } from '@ordo/renderer/text/wordRange.ts';
 import { create } from 'zustand';
-import { formatSelection, inlineText, resizeSelection, setParagraphs, typeText } from './actions.ts';
+import {
+  formatSelection,
+  inlineText,
+  resizeSelection,
+  removeBullets,
+  setParagraphs,
+  typeText,
+} from './actions.ts';
 import { barState, togglePatch } from './textFormat.ts';
 import {
   change,
@@ -101,10 +108,11 @@ export const paragraphOf = () => {
 };
 
 export function setList(choice: ListChoice): void {
-  setParagraphStyle((w) => {
-    if (choice === 'none') return { bullet: undefined, indentPx: undefined, firstLinePx: undefined };
-    return listPatch(w.o, { start: w.start, end: w.end }, selectionParas(w.o, w.start, w.end), choice);
-  });
+  if (choice === 'none') for (const w of paragraphs()) removeBullets(w.target, w.start, w.end);
+  else
+    setParagraphStyle((w) =>
+      listPatch(w.o, { start: w.start, end: w.end }, selectionParas(w.o, w.start, w.end), choice),
+    );
 }
 
 /** Characters put at the caret, at the end of the selected box, or in a new box of `made`. */

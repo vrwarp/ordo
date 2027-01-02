@@ -15,6 +15,8 @@ export type CanvasTextSelection = {
   start: number;
   end: number;
   caret: number;
+  /** Set in the panel's text field, with nothing typed in on the slide: this caret still says a paragraph. */
+  panel?: boolean;
 };
 
 /**

@@ -487,6 +487,7 @@ test('charts: the data dock sits under the canvas and collapses; Progress asks i
   await g2.getByRole('gridcell', { name: 'Progress', exact: true }).click();
   const form = page.locator('[data-gallery="progress-chart"]');
   await expect(form).toBeVisible();
+  await form.getByLabel('Title').fill('Roof');
   await form.getByLabel('Goal').fill('250000');
   await form.getByLabel('Raised').fill('90000');
   await form.getByLabel('Before numbers').fill('€');
@@ -499,6 +500,53 @@ test('charts: the data dock sits under the canvas and collapses; Progress asks i
       return c && [c.categories?.[0], c.fmts?.[0], c.groups[0]!.series[1]!.values[0]];
     })
     .toEqual(['€250,000', '\\€#,##0', 90000]);
+  const made = (await objects(page)).filter((o) => o.chart).at(-1)!.chart as Chart & {
+    title?: { text: string };
+  };
+  expect(made.title?.text).toBe('Roof');
+  // The label is the amount, then the goal: beside the bar, as it is less than half of the track.
+  expect(made.groups[0]!.series[1]).toMatchObject({
+    labels: { show: ['value', 'category'], sep: ' of ', pos: 'outEnd' },
+  });
+});
+
+test('charts: every name under the columns is kept, smaller as they grow, and larger on a wider chart', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const p = await deck('Names');
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openEditor(page, PORT, p.id);
+  const g = await openChartGallery(page);
+  await g.getByRole('gridcell', { name: 'Column', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Chart data' })).toBeVisible();
+  const axis = async () => {
+    const c = (await chartNow(page)) as
+      | { axes?: { skip?: number; text?: number }[]; texts: { fontSizePx: number }[] }
+      | undefined;
+    const a = c?.axes?.[0];
+    return { skip: a?.skip, size: c?.texts[a?.text ?? 0]?.fontSizePx ?? 0 };
+  };
+  await expect.poll(axis).toEqual({ skip: 1, size: 64 });
+  const names = ['Control Si', 'Perovskite Single', 'Tandem Sample A', 'Tandem Sample B'];
+  await pasteText(page, '[data-cell="1:0"]', names.map((n, i) => `${n}\t${i + 3}`).join('\n'));
+  await expect.poll(async () => (await chartNow(page))?.categories).toEqual(names);
+  const four = await axis();
+  expect(four.skip).toBe(1);
+  expect(four.size).toBeLessThan(64);
+  expect(four.size).toBeGreaterThanOrEqual(36);
+  await page.keyboard.press('Escape');
+  if ((await page.locator('.editor.drawer-open').count()) === 0)
+    await page.getByRole('button', { name: 'More object options' }).click();
+  const width = page.getByRole('spinbutton', { name: 'W', exact: true });
+  if (!(await width.isVisible()))
+    await page
+      .getByRole('button', { name: /^Arrange/ })
+      .last()
+      .click();
+  await width.fill('1800');
+  await width.press('Enter');
+  await expect.poll(async () => (await axis()).size).toBeGreaterThan(four.size);
 });
 
 /**

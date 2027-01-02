@@ -14,6 +14,7 @@ import { dismissShowManualBanner, reopen, showScreens, slideCount, useShow } fro
 import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
+import { useNextPlays } from '../state/mediaClick.ts';
 import { openAtSlide } from '../views/editor/editorStore.ts';
 import { MobilePresenterView } from './MobilePresenterView.tsx';
 import { PracticeBar, useScreenOn } from './PracticeClock.tsx';
@@ -126,6 +127,8 @@ export function PresenterView({ id }: { id: string }) {
   const pairAway = useShow((s) => s.where === 'pair' && !s.windowClosed && !!s.pairAway);
   const tvSilent = useShow((s) => s.where === 'tv' && !s.windowClosed && !!s.tvSilent);
   const tvPlainer = useShow((s) => s.where === 'tv' && !s.windowClosed && !!s.tvPlainer);
+  const soundBlocked = useShow((s) => !s.windowClosed && !!s.soundBlocked);
+  const nextPlays = useNextPlays();
   const tvLoops = useShow((s) => (s.where === 'tv' && !s.windowClosed ? (s.tvLoops ?? 0) : 0));
   const every = useLive((s) => s.state.cues);
   const held = useLive((s) => s.state.held);
@@ -327,6 +330,15 @@ export function PresenterView({ id }: { id: string }) {
           </span>
         </div>
       )}
+      {soundBlocked && (
+        <div className="banner amber row" data-sound-blocked role="status">
+          <span className="grow">
+            {onPair
+              ? 'The browser on the room computer blocked the sound. Click once on the slides there to hear it.'
+              : 'The browser blocked the sound. Click once on the slides to hear it.'}
+          </span>
+        </div>
+      )}
       {tvSilent && (
         <div className="banner amber row" data-tv-silent role="status">
           <span className="grow">
@@ -450,6 +462,12 @@ export function PresenterView({ id }: { id: string }) {
                     </span>
                   )}
                   click {made} of {clicks}
+                </span>
+              )}
+              {nextPlays && (
+                <span className="clicks" data-next-plays={nextPlays}>
+                  <Icon name={nextPlays === 'video' ? 'video' : 'audio'} size={14} />
+                  Next plays the {nextPlays}
                 </span>
               )}
               <TypedNumber />

@@ -315,9 +315,11 @@ import { APP_VERSION } from './index.ts';
 // link could not be changed any more.
 // 0.52.0 for deck templates and the slide master (design/50, design/31 W13): `meta.template`, `meta.fromTemplate`, `TextObject.prompt`
 // and the setting `newItems`. A 0.51.0 editor would strip what an empty box asks for when it saves, and list templates as decks.
+// 0.53.0 for colours chosen in a chart: `ChartFill.was` and `ChartLine.was`, which of the chart's own colours a chosen one stands in
+// for. A 0.52.0 editor would strip them when it saves, and the chosen colour could not go back, nor be told from the chart's own.
 const RECORDED = {
-  version: '0.52.0',
-  digest: 'b1f5cef246ed7ce5759ecf8b86163e0c5391590e0b74d48b0af3b270784699e8',
+  version: '0.53.0',
+  digest: 'b7f7397099882c062835e01984d52e5e609c80e73eee45ba64c98a712674fc89',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

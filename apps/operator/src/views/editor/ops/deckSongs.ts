@@ -14,15 +14,14 @@ import { parseArrangement, sectionCode } from '../../../lib/arrangement.ts';
 import { cloneSlide, lyricObject } from '../ops.ts';
 import { deckThemeOf, inThemeOf } from './deckLook.ts';
 import { slideOf } from './layouts.ts';
-import { reflowSong } from './song.ts';
+import { CREDITS_ROLE, cutSection, isCredits, type LinesLeft, type LinesWhy, wordsBox } from './deckLines.ts';
 
 /*
  * Songs in a deck (design/31 W14). A song is put in as ordinary slides that carry `Slide.song`. What a song is in the
  * deck (its parts, their order) is always read from the slides themselves, so any way of editing them holds. Pure.
  */
 
-/** `origin.role` of the credits on a song's first slide. */
-export const CREDITS_ROLE = 'songCredits';
+export { CREDITS_ROLE };
 export type SongLookKind = 'song' | 'deck';
 
 type Tagged = Slide & { song: SongSlide };
@@ -170,8 +169,6 @@ export function changingText(label: string, n: number): string {
 }
 
 // ---- one slide shown in several parts ----
-
-const isCredits = (o: SlideObject) => o.origin?.role === CREDITS_ROLE;
 
 const contents = new WeakMap<Slide, string>();
 /** What a slide shows, without what each singing has of its own: whether it is hidden, its notes, the credits. */
@@ -567,52 +564,69 @@ export function songWords(s: Slide): string {
     .join('\n');
 }
 
-/** Each section's words cut again every `n` lines. Sections with slides that differ in more than words stay (`skipped`). */
-function reflowParts(parts: readonly SongPart[], n: number): { parts: SongPart[]; skipped: number } {
+/** Each section once, as the first of its singings has it. */
+function sectionsIn(parts: readonly SongPart[]): SongPart[] {
   const byCode = new Map<string, SongPart>();
   for (const x of parts) if (!byCode.has(x.code)) byCode.set(x.code, x);
-  // What the slides of a section have in common does not keep them apart: it is put back afterwards.
-  const common = new Map<string, Partial<Slide>>();
-  const sections = [...byCode.values()].map((x) => {
-    const c: Partial<Slide> = {};
-    for (const k of [
-      'backgroundMediaId',
-      'theme',
-      'layout',
-      'clearBackground',
-      'backgroundFromNext',
-      'transition',
-    ] as const) {
-      const v = JSON.stringify(x.slides[0]![k]);
-      if (v !== undefined && x.slides.every((s) => JSON.stringify(s[k]) === v))
-        Object.assign(c, { [k]: x.slides[0]![k] });
-    }
-    common.set(x.code, c);
-    return {
-      id: x.code,
-      label: x.label,
-      short: x.code,
-      slides: x.slides.map((s): Slide => {
-        const { song: _s, hidden: _h, notes: _n, ...rest } = s;
-        for (const k of Object.keys(c)) delete rest[k as keyof typeof rest];
-        return { ...rest, objects: s.objects.filter((o) => !isCredits(o)) };
-      }),
-    };
-  });
-  const song = { kind: 'song', sections, arrangements: [] } as unknown as Presentation;
-  const { p, skipped } = reflowSong(song, n);
-  const cut = new Map(
-    p.sections.map((sec) => {
-      const like = byCode.get(sec.id)!;
-      const slides = sec.slides.map((s, i): Tagged => {
-        const key = like.slides[i]?.song.key ?? newId();
-        return { ...s, ...common.get(sec.id), song: { ...like.slides[0]!.song, key } };
-      });
-      return [sec.id, slides];
-    }),
-  );
+  return [...byCode.values()];
+}
+const withoutCredits = (s: Slide): Slide =>
+  s.objects.some(isCredits) ? { ...s, objects: s.objects.filter((o) => !isCredits(o)) } : s;
+/** The slides of each section, for what the song's text boxes are (`deckLines.ts`). */
+export const slidesBySection = (parts: readonly SongPart[]): Slide[][] =>
+  sectionsIn(parts).map((x) => x.slides);
+
+type CutOpts = {
+  /** Over settings that a section's slides do not have in common, too: its first slide's are used. */
+  anyway?: boolean;
+  /** Only these sections. */
+  codes?: ReadonlySet<string>;
+};
+
+const allHidden = (x: SongPart) => x.slides.every((s) => s.hidden);
+
+/** Each section's words cut again every `n` lines, in every singing of it; those that cannot be stay (`left`). */
+function cutParts(
+  parts: readonly SongPart[],
+  n: number,
+  opts: CutOpts = {},
+): { parts: readonly SongPart[]; left: LinesLeft[] } {
+  const sections = sectionsIn(parts);
+  const song = slidesBySection(parts);
+  const left: LinesLeft[] = [];
+  const now = new Map<string, { slide: Slide; key: string; at?: number; from: number[] }[]>();
+  for (const x of sections) {
+    if (opts.codes && !opts.codes.has(x.code)) continue;
+    const cut = cutSection(x.slides.map(withoutCredits), n, song, opts.anyway);
+    if (!cut) continue;
+    // Words that are hidden would come on, or those that are sung would go.
+    const mixed = parts.some((y) => y.code === x.code && y.slides.some((s) => s.hidden) && !allHidden(y));
+    const why: LinesWhy | undefined = mixed ? 'hidden' : typeof cut === 'string' ? cut : undefined;
+    if (why || typeof cut === 'string') left.push({ code: x.code, label: x.label, why: why! });
+    else
+      now.set(
+        x.code,
+        cut.map((c) => ({ ...c, key: c.at === undefined ? newId() : x.slides[c.at]!.song.key })),
+      );
+  }
+  if (!now.size) return { parts, left };
   const credits = parts.flatMap((x) => x.slides.flatMap((s) => s.objects.filter(isCredits)))[0];
-  const out = parts.map((x) => ({ ...x, slides: repeated(cut.get(x.code)!, x, true) }));
+  const out = parts.map((x): SongPart => {
+    const cut = now.get(x.code);
+    if (!cut) return x;
+    const slides = cut.map(({ slide, key, at, from }): Tagged => {
+      const own = at === undefined ? undefined : x.slides[at];
+      const { notes: _n, ...blank }: Tagged = own ?? {
+        id: newId(),
+        objects: [],
+        song: x.slides[0]!.song,
+        ...(allHidden(x) ? { hidden: true } : {}),
+      };
+      const notes = [...new Set(from.map((i) => x.slides[i]?.notes).filter((t) => t?.trim()))].join('\n');
+      return showing({ ...blank, song: { ...blank.song, key }, ...(notes ? { notes } : {}) }, slide);
+    });
+    return { ...x, slides };
+  });
   const first = out[0]?.slides[0];
   // The slide that had them may be gone.
   if (credits && first && !out.some((x) => x.slides.some((s) => s.objects.some(isCredits))))
@@ -620,25 +634,20 @@ function reflowParts(parts: readonly SongPart[], n: number): { parts: SongPart[]
       ...out[0]!,
       slides: [{ ...first, objects: [...first.objects, credits] }, ...out[0]!.slides.slice(1)],
     };
-  return { parts: withCredits(out), skipped };
+  return { parts: withCredits(out), left };
 }
 
-export function setSongLines(p: Presentation, use: string, n: number): { p: Presentation; skipped: number } {
-  const { parts, skipped } = reflowParts(songParts(p, use), n);
-  return { p: withParts(p, use, parts), skipped };
+/** "Lines per slide" of a song: `left` are the sections it could not change. The deck itself when none changed. */
+export function setSongLines(
+  p: Presentation,
+  use: string,
+  n: number,
+  opts: Pick<CutOpts, 'anyway'> = {},
+): { p: Presentation; left: LinesLeft[] } {
+  const were = songParts(p, use);
+  const { parts, left } = cutParts(were, n, opts);
+  return { p: parts === were ? p : withParts(p, use, parts), left };
 }
-
-/** The most lines a slide of the song has: what "Lines on a slide" starts at. */
-export const linesOf = (slides: readonly Slide[]): number =>
-  Math.max(
-    1,
-    ...slides.map(
-      (s) =>
-        songWords(s)
-          .split('\n')
-          .filter((l) => l.trim()).length,
-    ),
-  );
 
 const LYRIC_BOX = { x: 140, y: 110, w: 1640, h: 860, rotation: 0 };
 const CREDITS_BOX = { x: 120, y: 1000, w: 1680, h: 56, rotation: 0 };
@@ -671,18 +680,69 @@ function inDeckLook(s: Slide, deck: Presentation): Slide {
 const bgOf = (s: Slide, song: Presentation) =>
   s.backgroundMediaId ?? (s.clearBackground ? undefined : song.backgroundMediaId);
 
+const MOST_LINES = 8;
+const fullLines = (text: string) => text.split('\n').filter((l) => l.trim());
+
+/** Whether the boxes of `x` hold just the lines of `words`, each in their order. */
+function holds(x: Slide, words: string): boolean {
+  const lines = fullLines(words);
+  const boxes = x.objects.flatMap((o) => (o.type === 'text' && !isCredits(o) ? [fullLines(o.text)] : []));
+  if (boxes.flat().sort().join('\n') !== [...lines].sort().join('\n')) return false;
+  return boxes.every((box) => {
+    let at = -1;
+    return box.every((l) => (at = lines.indexOf(l, at + 1)) >= 0);
+  });
+}
+
+/** The library's song as it would be put in with so many lines on a slide, made when first asked for. */
+function cutOnDemand(song: Presentation): (n: number) => Slide[] {
+  const made = new Map<number, Slide[]>();
+  return (n) => {
+    let slides = made.get(n);
+    if (!slides) {
+      // Nothing of a deck is in the song's own look.
+      slides = songSlides(song, song, {
+        look: 'song',
+        lines: n,
+        order: songSections(song)
+          .map((x) => x.code)
+          .join(' '),
+      });
+      made.set(n, slides);
+    }
+    return slides;
+  };
+}
+
 /** The words of `s` as the library's song draws them; a slide not edited since is that song's slide again. */
-function inSongLook(s: Slide, song: Presentation, code: string | undefined): Slide {
+function inSongLook(
+  s: Slide,
+  song: Presentation,
+  code: string | undefined,
+  cut: (n: number) => Slide[],
+): Slide {
   const words = songWords(s);
   const sections = song.sections.filter((x) => x.slides.length);
   const sec = sections.find((x) => x.short === code) ?? sections[0];
   const all = sections.flatMap((x) => x.slides);
   const same = sec?.slides.find((x) => songWords(x) === words) ?? all.find((x) => songWords(x) === words);
-  const like = same ?? sec?.slides.find((x) => lyricObject(x)) ?? all.find((x) => lyricObject(x));
+  if (same) return asDeckSlide(same, song);
+  // Cut anew since: that song's slides cut the same way, so that each language is in its own box again.
+  for (let n = 1; words && n <= MOST_LINES; n++) {
+    const like = cut(n).find((x) => x.song?.code === code && holds(x, words));
+    if (like) {
+      const { song: _s, notes: _n, hidden: _h, ...rest } = cloneSlide(like);
+      return { ...rest, objects: rest.objects.filter((o) => !isCredits(o)) };
+    }
+  }
+  const like = sec?.slides.find((x) => lyricObject(x)) ?? all.find((x) => lyricObject(x));
   if (!like) return s;
   const made = asDeckSlide(like, song);
-  if (same) return made;
-  const lyric = lyricObject(made)!;
+  const lyric =
+    wordsBox(
+      made,
+      sections.map((x) => x.slides),
+    ) ?? lyricObject(made)!;
   const { runs: _r, paras: _p, ...plain } = lyric;
   return {
     ...made,
@@ -738,6 +798,7 @@ export function setSongLook(
   look: { kind: 'deck' } | { kind: 'song'; song: Presentation },
 ): Presentation {
   const made = new Map<string, Slide>();
+  const cut = look.kind === 'song' ? cutOnDemand(look.song) : () => [];
   const all = allSlides(p);
   const before = all[all.findIndex((s) => s.song?.use === use) - 1];
   const around = before && !before.song ? before : all.find((s) => !s.song);
@@ -749,7 +810,8 @@ export function setSongLook(
     slides: x.slides.map((s) => {
       const id = `${x.code} ${s.song.key}`;
       const to =
-        made.get(id) ?? (look.kind === 'deck' ? themed(s) : inSongLook(s, look.song, s.song.was ?? x.code));
+        made.get(id) ??
+        (look.kind === 'deck' ? themed(s) : inSongLook(s, look.song, s.song.was ?? x.code, cut));
       made.set(id, to);
       const next = showing({ ...s, objects: [] }, to);
       const had = s.objects.find((o): o is TextObject => o.type === 'text' && isCredits(o));
@@ -864,8 +926,19 @@ export type AddSong = {
   license?: string;
 };
 
+/** What the deck's look leaves of a slide anyway: only words that do not go together still keep a section whole. */
+const LOST_IN_DECK_LOOK: readonly LinesWhy[] = ['picture', 'video', 'shape', 'sound', 'other'];
+
 /** The song as slides for `deck`: every section, those the order leaves out hidden. */
-export function songSlides(song: Presentation, deck: Presentation, opts: AddSong): Slide[] {
+export const songSlides = (song: Presentation, deck: Presentation, opts: AddSong): Slide[] =>
+  songToAdd(song, deck, opts).slides;
+
+/** `songSlides`, and the sections that could not have the lines asked for. */
+export function songToAdd(
+  song: Presentation,
+  deck: Presentation,
+  opts: AddSong,
+): { slides: Slide[]; left: LinesLeft[] } {
   const use = newId();
   let parts = sectionsOf(song).map((sec): SongPart => {
     const part = newId();
@@ -881,19 +954,29 @@ export function songSlides(song: Presentation, deck: Presentation, opts: AddSong
     });
     return { part, code: sec.code, label: sec.label, n: sec.n, hidden: false, slides };
   });
-  if (!parts.length) return [];
-  if (opts.lines) parts = reflowParts(parts, opts.lines).parts;
+  if (!parts.length) return { slides: [], left: [] };
+  let left: LinesLeft[] = [];
+  // Cut while each language still has its own box. The deck's look takes none of the settings.
+  const cut = (o: CutOpts) => {
+    const r = cutParts(parts, opts.lines!, o);
+    parts = [...r.parts];
+    left = [...left.filter((x) => o.codes && !o.codes.has(x.code)), ...r.left];
+  };
+  if (opts.lines) cut({ anyway: opts.look === 'deck' });
   if (opts.look === 'deck')
     parts = parts.map((x) => ({
       ...x,
       slides: x.slides.map((s) => showing({ ...s, objects: [] }, inDeckLook(s, deck))),
     }));
+  const codesLeft = left.filter((x) => LOST_IN_DECK_LOOK.includes(x.why)).map((x) => x.code);
+  if (opts.look === 'deck' && codesLeft.length) cut({ codes: new Set(codesLeft) });
   const { codes } = readOrder(opts.order ?? songOrder(song), parts);
   const placed = arrange(parts, codes.length ? codes : parts.map((x) => x.code));
   const words = formatSongCredits(song.meta, opts.license).split('\n').join(' · ');
   const first = placed.flatMap((x) => x.slides).find((s) => !s.hidden);
   const credits = words && first ? creditsIn(first, words, opts.look === 'deck') : undefined;
-  return placed
+  const slides = placed
     .flatMap((x) => x.slides)
     .map((s) => (credits && s === first ? { ...s, objects: [...s.objects, credits] } : s));
+  return { slides, left };
 }

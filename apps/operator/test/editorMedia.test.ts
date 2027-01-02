@@ -11,6 +11,7 @@ import { clampSlide } from '@ordo/renderer';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { AppModeContext } from '../src/components/appMode.ts';
 import { fileKind, filesForKinds, kindsText, mediaAccept } from '../src/lib/mediaKinds.ts';
 import { clipNotice, slideMediaTags } from '../src/lib/slideMedia.ts';
 import { useLibrary } from '../src/state/library.ts';
@@ -423,6 +424,27 @@ describe('SlideSoundPanel', () => {
     // Loop follows the media's own setting until it is set here.
     expect(out).toMatch(/type="checkbox" checked=""/);
     expect(out).toMatch(/value="3"/);
+  });
+
+  it('says in Decks what On click is there, and nothing of a playlist', () => {
+    const s = slide('s1', [newVideo(CLIP)], { audio: { mediaId: 'song', start: 'click' } });
+    const o = s.objects[0]!;
+    const clicked = { ...o, play: { ...(o as { play: object }).play, start: 'click' } } as never;
+    const panels = [
+      createElement(SlideSoundPanel, { slide: s, media: lookup, readOnly: false }),
+      createElement(VideoPanel, { o: clicked, slide: s, media: lookup, readOnly: false }),
+    ];
+    for (const panel of panels) {
+      const says = 'Next on this slide plays it, after any animations';
+      expect(html(panel)).not.toContain(says);
+      const decks = html(createElement(AppModeContext.Provider, { value: { decks: true } }, panel));
+      expect(decks).toContain(says);
+      expect(decks).not.toContain('playlist');
+    }
+    expect(html(panels[0]!)).toContain('Counts the shown slides in this presentation in the playlist');
+    expect(html(createElement(AppModeContext.Provider, { value: { decks: true } }, panels[0]!))).toContain(
+      'Counts the slides shown, starting with this one.',
+    );
   });
 
   it('warns about a missing sound', () => {

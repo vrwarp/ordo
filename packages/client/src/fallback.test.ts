@@ -150,7 +150,11 @@ describe('FallbackHost', () => {
     host.register('o1', out as unknown as Window, OUT);
     out.posted = [];
     const events: string[] = [];
-    host.on('event', ({ event }) => events.push(event.k));
+    const ids: (string | undefined)[] = [];
+    host.on('event', ({ event, id }) => {
+      events.push(event.k);
+      ids.push(id);
+    });
     const health = {
       presented: 1,
       missed: 0,
@@ -172,11 +176,25 @@ describe('FallbackHost', () => {
     op.deliver(out, { t: 'live.event', v: 1, id: 'e2', event: ev }); // a resend after a bus change
     op.deliver(out, { t: 'live.event', v: 1, id: 'e3', event: ev });
     expect(events).toEqual(['media.ended', 'media.ended']);
+    expect(ids).toEqual(['e2', 'e3']); // with the id the window gave it
     // Messages from an unknown window or the wrong origin are ignored.
     const stranger = new FakeWindow('http://evil.test');
     op.deliver(stranger, { t: 'live.event', v: 1, id: 'e4', event: ev });
     op.deliver(out, { t: 'live.event', v: 1, id: 'e5', event: ev }, 'http://evil.test');
     expect(events).toHaveLength(2);
+  });
+
+  it('takes a report it could not take while the hub was the authority, when it is sent again', () => {
+    host.register('o1', out as unknown as Window, OUT);
+    const ids: (string | undefined)[] = [];
+    host.on('event', ({ id }) => ids.push(id));
+    const m = { t: 'live.event', v: 1, id: 'e1', event: { k: 'media.ended', cueIndex: 0, at: 1 } };
+    op.deliver(out, m);
+    expect(ids).toEqual([]);
+    host.activate(state(1));
+    op.deliver(out, m);
+    op.deliver(out, m);
+    expect(ids).toEqual(['e1']);
   });
 });
 

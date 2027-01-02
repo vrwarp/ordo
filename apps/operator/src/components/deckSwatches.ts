@@ -1,6 +1,7 @@
 import { hexToRgba, type Presentation, type Rgba, rgbaHex, type Theme } from '@ordo/domain';
 import { createContext, useContext, useMemo } from 'react';
 import { thisApp } from '../state/session.ts';
+import { autoRole } from '../lib/autoInk.ts';
 import { type ColorSwatch, DEFAULT_SWATCHES } from './colorMath.ts';
 
 /** Colours offered after the deck's own: the Office theme's, which most church decks start from. */
@@ -49,7 +50,8 @@ function scanColors(p: Presentation | undefined): { color: Rgba; n: number; firs
   const add = (c: unknown) => {
     if (reads >= DECK_COLOR_READS) return;
     reads++;
-    if (!isRgba(c)) return;
+    // What stands in for a theme's colour is no colour of the deck.
+    if (!isRgba(c) || autoRole(c)) return;
     const k = colorKey(c);
     const hit = counts.get(k);
     if (hit) hit.n++;

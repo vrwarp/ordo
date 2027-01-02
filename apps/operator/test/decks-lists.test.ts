@@ -10,11 +10,13 @@ import {
   deckActs,
   folderActs,
   folderChoices,
+  hiddenCount,
   homeLists,
   isInside,
   marksOf,
   mayMove,
   opened,
+  slideCount,
   type Reader,
   whereIs,
 } from '../src/decks/deckList.ts';
@@ -457,4 +459,16 @@ describe('Home', () => {
     load({ presentations: decks.slice(1) });
     expect(homeListsNow()).not.toBe(first);
   });
+});
+
+it('a card counts the slides that are shown, and the hidden ones beside them', () => {
+  const s = (id: string, hidden?: boolean) => ({ id, objects: [], ...(hidden ? { hidden } : {}) });
+  const p = deck('d', {
+    sections: [
+      { id: 'a', label: '', short: '', slides: [s('1'), s('2', true)] },
+      { id: 'b', label: '', short: '', slides: [s('3'), s('4', true)] },
+    ] as Presentation['sections'],
+  });
+  expect([slideCount(p), hiddenCount(p)]).toEqual([2, 2]);
+  expect(hiddenCount(deck('e'))).toBe(0);
 });

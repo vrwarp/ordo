@@ -692,6 +692,29 @@ button.panel-hint::after {
   align-items: center;
   gap: 8px;
 }
+.chart-names {
+  margin: 8px 0 0;
+}
+.chart-colors {
+  margin: 8px 0;
+}
+.chart-colors ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  margin: 4px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.chart-colors li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
 .chart-data-dock {
   position: fixed;
   left: 50%;
@@ -960,4 +983,34 @@ button.panel-hint::after {
 [data-ed-fixes] .look-tiles-gallery .look-tile {
   height: auto;
   min-height: 64px;
+}
+
+/* The colours at the top of the Background dialog. */
+.bg-colors,
+.bg-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bg-colors {
+  gap: 8px 14px;
+}
+.bg-colors .bg-swatch {
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 50%;
+}
+.bg-colors .bg-swatch:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .bg-colors .bg-swatch {
+    width: 44px;
+    height: 44px;
+  }
 }

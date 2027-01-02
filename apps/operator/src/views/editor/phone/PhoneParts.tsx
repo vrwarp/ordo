@@ -28,7 +28,7 @@ import './phoneParts.css';
  */
 export function useDraftEditing(id: string, editable: boolean): boolean {
   const lib = useLibrary((s) => s.data.presentations.find((p) => p.id === id));
-  const connected = useLive((s) => s.hubConnected);
+  const connected = useLive((s) => s.hubConnected || !!s.hubAnswers);
   const ready = useEditor((s) => s.id === id && !!s.draft);
   const loadError = useEditor((s) => s.loadError);
   const [opened, setOpened] = useState(false);

@@ -3,6 +3,7 @@ import {
   type DeckLook,
   EVERY_LAYOUT,
   type Gradient,
+  isPictureFrame,
   newId,
   type Presentation,
   type Rgba,
@@ -66,7 +67,14 @@ type Recipe = OrdoTemplate & {
   /** On every slide, lowest first. */
   motif: () => SlideObject[];
   /** More on one layout only, and its boxes elsewhere than usual: by layout, then by placeholder. */
-  on?: Partial<Record<LayoutId, { motif?: () => SlideObject[]; put?: Record<string, Put> }>>;
+  on?: Partial<
+    Record<
+      LayoutId,
+      { motif?: () => SlideObject[]; put?: Record<string, Put>; within?: Box4; picture?: Box4 }
+    >
+  >;
+  /** The part of the slide clear of the motif: a big number, steps and a timeline, with what is drawn for them, go in it. */
+  clear: Box4;
   slides: 'sermon' | 'news' | 'lesson';
 };
 
@@ -93,6 +101,10 @@ const beside = (x: number): NonNullable<Recipe['on']> => {
       },
     },
     picture: { put: { 'body:caption': { box: [x, 860, w, 130], style: left } } },
+    photoText: {
+      put: { title: { box: [x, 110, 1200 - x, 340] }, 'body:text': { box: [x, 500, 1200 - x, 450] } },
+      picture: [1250, 0, 670, 1080],
+    },
     columns: {
       put: {
         title: { box: [x, 80, w, 170] },
@@ -121,6 +133,7 @@ const RECIPES: readonly Recipe[] = [
     look: ['#f3d98b', '#eef5ee', '#123524', SERIF, SOFT],
     motif: () => [rect(0, 0, 56, 1080, '#c9a227'), rect(72, 0, 6, 1080, '#c9a227')],
     on: beside(170),
+    clear: [170, 80, 1640, 920],
     slides: 'sermon',
   },
   {
@@ -134,6 +147,7 @@ const RECIPES: readonly Recipe[] = [
       disc(960, 1130, 520, undefined, { stroke: { width: 4, color: hex('#ffcf70', 0.4) } }),
     ],
     on: {
+      photoText: { put: { title: { box: [110, 90, 810, 300] }, 'body:text': { box: [110, 430, 810, 300] } } },
       title: { put: { title: { box: [140, 170, 1640, 260] }, subTitle: { box: [240, 450, 1440, 120] } } },
       section: { put: { title: { box: [140, 200, 1640, 300] } } },
       points: { put: { body: { box: [110, 270, 1700, 500] } } },
@@ -144,6 +158,7 @@ const RECIPES: readonly Recipe[] = [
         put: { 'body:left': { box: [110, 270, 830, 500] }, 'body:right': { box: [980, 270, 830, 500] } },
       },
     },
+    clear: [110, 60, 1700, 640],
     slides: 'sermon',
   },
   {
@@ -168,6 +183,9 @@ const RECIPES: readonly Recipe[] = [
       ].map(([x, y, r]) => disc(x!, y!, r!, '#ffffff', { opacity: 0.75 })),
     ],
     on: {
+      number: { within: [110, 200, 1480, 800] },
+      steps: { put: { title: { box: [110, 150, 1380, 155] } } },
+      timeline: { put: { title: { box: [110, 150, 1380, 155] } } },
       points: { put: { title: { box: [110, 150, 1380, 150] }, body: { box: [110, 330, 1640, 660] } } },
       columns: {
         put: {
@@ -177,6 +195,7 @@ const RECIPES: readonly Recipe[] = [
         },
       },
     },
+    clear: [110, 150, 1700, 840],
     slides: 'sermon',
   },
   {
@@ -185,7 +204,13 @@ const RECIPES: readonly Recipe[] = [
     what: 'White, with a thin line. Reads well in a bright room',
     look: ['#16213a', '#37415a', '#ffffff', SANS, SANS],
     motif: () => [rect(110, 1020, 1700, 3, '#c9d1e0'), rect(110, 1014, 160, 9, '#1d4ed8')],
-    on: { points: { put: { body: { box: [110, 280, 1700, 690] } } } },
+    on: {
+      photoText: {
+        put: { title: { box: [110, 110, 810, 340] }, 'body:text': { box: [110, 500, 810, 450] } },
+      },
+      points: { put: { body: { box: [110, 280, 1700, 690] } } },
+    },
+    clear: [110, 80, 1700, 900],
     slides: 'lesson',
   },
   {
@@ -206,6 +231,7 @@ const RECIPES: readonly Recipe[] = [
       },
       picture: { put: { 'body:caption': { box: [110, 870, 1330, 120] } } },
     },
+    clear: [110, 80, 1330, 920],
     slides: 'sermon',
   },
   {
@@ -219,6 +245,12 @@ const RECIPES: readonly Recipe[] = [
       disc(40, 1060, 190, '#25c9b0'),
     ],
     on: {
+      photoText: {
+        put: { title: { box: [110, 100, 810, 330] }, 'body:text': { box: [110, 470, 810, 380] } },
+      },
+      number: { within: [110, 170, 1400, 690] },
+      steps: { put: { title: { box: [110, 80, 1330, 146] } } },
+      timeline: { put: { title: { box: [110, 80, 1330, 146] } } },
       points: { put: { title: { box: [110, 80, 1330, 170] }, body: { box: [240, 330, 1560, 680] } } },
       columns: {
         put: {
@@ -228,6 +260,7 @@ const RECIPES: readonly Recipe[] = [
         },
       },
     },
+    clear: [110, 80, 1700, 790],
     slides: 'lesson',
   },
   {
@@ -241,6 +274,9 @@ const RECIPES: readonly Recipe[] = [
       shape('ellipse', at(800, 920, 1600, 520), '#63b76c'),
     ],
     on: {
+      photoText: { put: { title: { box: [110, 90, 810, 310] }, 'body:text': { box: [110, 430, 810, 400] } } },
+      steps: { put: { title: { box: [110, 80, 1400, 142] } } },
+      timeline: { put: { title: { box: [110, 80, 1400, 142] } } },
       title: { put: { title: { box: [140, 260, 1420, 260] }, subTitle: { box: [140, 540, 1420, 150] } } },
       points: { put: { title: { box: [110, 80, 1400, 170] }, body: { box: [110, 280, 1400, 580] } } },
       section: { put: { title: { box: [140, 280, 1420, 320] } } },
@@ -255,6 +291,7 @@ const RECIPES: readonly Recipe[] = [
         },
       },
     },
+    clear: [110, 80, 1700, 770],
     slides: 'lesson',
   },
   {
@@ -267,9 +304,14 @@ const RECIPES: readonly Recipe[] = [
       rect(56, 56, 1808, 968, undefined, { stroke: { width: 1, color: hex('#bfa76f', 0.7) } }),
     ],
     on: {
+      photoText: {
+        put: { title: { box: [140, 110, 800, 340] }, 'body:text': { box: [140, 500, 800, 440] } },
+        picture: [1010, 64, 846, 952],
+      },
       points: { put: { title: { box: [140, 100, 1640, 160] }, body: { box: [140, 290, 1640, 670] } } },
       picture: { put: { 'body:caption': { box: [260, 850, 1400, 120] } } },
     },
+    clear: [140, 100, 1640, 860],
     slides: 'sermon',
   },
   {
@@ -283,6 +325,7 @@ const RECIPES: readonly Recipe[] = [
       disc(165, 540, 40, '#ffc93c'),
     ],
     on: beside(430),
+    clear: [430, 80, 1380, 920],
     slides: 'news',
   },
   {
@@ -296,6 +339,7 @@ const RECIPES: readonly Recipe[] = [
       rect(0, 880, 1920, 12, '#f0c27b'),
     ],
     on: {
+      photoText: { put: { title: { box: [110, 90, 810, 310] }, 'body:text': { box: [110, 430, 810, 400] } } },
       title: { put: { title: { box: [140, 250, 1640, 260] }, subTitle: { box: [240, 530, 1440, 150] } } },
       points: { put: { body: { box: [110, 270, 1700, 580] } } },
       section: { put: { title: { box: [140, 280, 1640, 320] } } },
@@ -306,6 +350,7 @@ const RECIPES: readonly Recipe[] = [
         put: { 'body:left': { box: [110, 270, 830, 580] }, 'body:right': { box: [980, 270, 830, 580] } },
       },
     },
+    clear: [110, 70, 1700, 780],
     slides: 'news',
   },
 ];
@@ -341,6 +386,36 @@ const SLIDES: Record<Recipe['slides'], readonly Sample[]> = {
     ['section', { title: 'The big idea' }],
     ['columns', { title: 'In your groups', body: 'Talk about', right: 'Pray for' }],
   ],
+};
+
+/** Where a layout without a picture has its things, when nothing is in their way. */
+const USUAL: Box4 = [110, 80, 1700, 920];
+/** `s` with everything but its background moved from the usual part of the slide into `to`; lines and dots keep their weight. */
+const within = (s: Slide, to: Box4): Slide => {
+  const [kx, ky] = [to[2] / USUAL[2], to[3] / USUAL[3]];
+  return {
+    ...s,
+    objects: s.objects.map((o, i) => {
+      if (!i) return o;
+      const { x, y, w, h } = o.box;
+      const small = w === h && w < 60;
+      const line = h <= 10;
+      const nw = small ? w : w * kx;
+      const nh = small || line ? h : h * ky;
+      const ny = to[1] + (y - USUAL[1]) * ky + (small || line ? (h * ky - h) / 2 : 0);
+      const box = { ...o.box, x: to[0] + (x - USUAL[0]) * kx, y: ny, w: nw, h: nh };
+      return {
+        ...o,
+        box: {
+          ...box,
+          x: Math.round(box.x),
+          y: Math.round(box.y),
+          w: Math.round(box.w),
+          h: Math.round(box.h),
+        },
+      };
+    }),
+  };
 };
 
 const put = (s: Slide, by: Record<string, Put>): Slide => ({
@@ -401,9 +476,20 @@ export function ordoTemplate(id: string): Presentation {
       slide: { ...layoutSlide(layout, look, asks), id: l.slide.id },
     }));
   p = updateLayout(p, EVERY_LAYOUT, (l) => ({ ...l, slide: under(l.slide, r.motif()) }));
-  for (const [layout, { motif, put: boxes }] of Object.entries(r.on ?? {}))
+  for (const layout of ['number', 'steps', 'timeline'] as const)
+    p = updateLayout(p, layout, (l) => ({
+      ...l,
+      slide: within(l.slide, r.on?.[layout]?.within ?? r.clear),
+    }));
+  for (const [layout, { motif, put: boxes, picture }] of Object.entries(r.on ?? {}))
     p = updateLayout(p, layout, (l) => {
-      const placed = boxes ? put(l.slide, boxes) : l.slide;
+      const framed = picture
+        ? {
+            ...l.slide,
+            objects: l.slide.objects.map((o) => (isPictureFrame(o) ? { ...o, box: at(...picture) } : o)),
+          }
+        : l.slide;
+      const placed = boxes ? put(framed, boxes) : framed;
       return { ...l, slide: motif ? under(placed, motif()) : placed };
     });
   p = followLayouts(start, p);

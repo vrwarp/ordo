@@ -1,5 +1,5 @@
 import { rgbaCss, type ShapeObject } from '@ordo/domain';
-import { CHART_PPT_ON, pptChart } from '@ordo/domain/chartPpt.ts';
+import { CHART_PPT_ON, goalLabelled, pptChart } from '@ordo/domain/chartPpt.ts';
 import { CHART_LOOK_ON } from '@ordo/domain/fx016.ts';
 import { PROGRESS_LOOK_ON } from '@ordo/domain/progressLook.ts';
 import { num } from '../clamp.ts';
@@ -38,6 +38,7 @@ const HOST: ChartHost = {
   ...(CHART_PPT_ON
     ? {
         ppt: pptChart,
+        goal: goalLabelled,
         // `circle` keeps a radial gradient a plain style, placed at the mark's corner.
         gradient: (ctx, g, x, y, w, h) =>
           gradientStyle(ctx, g, w, h, 0, { x0: x, y0: y }) as string | CanvasGradient,

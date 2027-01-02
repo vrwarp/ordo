@@ -19,7 +19,7 @@ import {
 } from './schemas.ts';
 import { sha256Text } from './sha256.ts';
 import { ADJ_WIDE_ON } from './adjWide.ts';
-import { CHART_PPT_ON, pptChart } from './chartPpt.ts';
+import { CHART_PPT_ON, goalLabelled, pptChart } from './chartPpt.ts';
 import { mitredText, TEXT_MITER_LIMIT } from './textMiter.ts';
 import { pptMeasured, TEXT_PPT_ON } from './textPpt.ts';
 import { CHART_ON } from './charts.ts';
@@ -1034,6 +1034,8 @@ export type DrawnPart = { picture?: string; objects: Record<string, unknown>[] }
  * `opts.chartPpt` (default `CHART_PPT_ON`) is on, and `chartFit: 1` with it (key, not version; no switch of its own): a
  * long name under a column is cut to its band, and the rings of a pie have a colour for each slice. An imported text with a raised run or a blank bullet carries
  * `textPpt: 1` while `opts.textPpt` (default `TEXT_PPT_ON`) is on.
+ * Ordo's own progress chart with its goal in the label carries `chartGoal: 1` too (`goalLabelled`; key, not version): the label
+ * says the amount before the goal.
  * Text with a mitred outline carries `textMiter`, the limit it is stroked with (key, not version; no switch).
  */
 export function drawnPart(
@@ -1122,6 +1124,7 @@ export function drawnPart(
     if (chartPpt && o.type === 'shape' && pptChart(o.chart as Parameters<typeof pptChart>[0])) {
       out.chartPpt = 1;
       out.chartFit = 1;
+      if (goalLabelled(o.chart as Parameters<typeof goalLabelled>[0])) out.chartGoal = 1;
     }
     // 0.18 ET6: a chart drawn with its own shadow; without the switch its shadow is not drawn, so the keys differ.
     if (progressLook && o.type === 'shape' && o.chart !== undefined && o.shadow !== undefined)

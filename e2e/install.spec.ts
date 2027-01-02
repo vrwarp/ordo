@@ -47,6 +47,7 @@ const guide = (page: Page) => page.locator('dialog[data-install]');
 
 test('each app has a manifest of its own, with pictures that are there', async ({ page }) => {
   const seen = new Set<string>();
+  const pictures = new Map<string, string>();
   for (const [address, name] of [
     [`${OP}/`, 'Booth'],
     [`${DECKS}/`, 'Decks'],
@@ -67,6 +68,9 @@ test('each app has a manifest of its own, with pictures that are there', async (
         id: m.id ? new URL(m.id, new URL(start).origin).href : start,
         inScope: start.startsWith(new URL(m.scope, at).href),
         samePage: (await (await fetch(start)).text()) === (await (await fetch(location.pathname)).text()),
+        picture: await fetch(new URL(m.icons[0].src, at))
+          .then((r) => r.arrayBuffer())
+          .then((b) => new Uint8Array(b).join()),
         icons: await Promise.all(m.icons.map((i: { src: string }) => type(new URL(i.src, at).href))),
       };
     });
@@ -74,9 +78,11 @@ test('each app has a manifest of its own, with pictures that are there', async (
     expect(app).toMatchObject({ name, inScope: true, samePage: true });
     expect(app.icons).toEqual(['image/png', 'image/png', 'image/png']);
     seen.add(app.id);
+    pictures.set(name, app.picture);
   }
   // Booth and Band have one host name, and each is an app all the same.
   expect(seen.size).toBe(4);
+  expect(new Set(pictures.values()).size).toBe(3);
 });
 
 test('a browser that installs by itself is asked at the click, and only when it offers', async ({ page }) => {

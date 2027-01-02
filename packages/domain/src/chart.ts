@@ -61,13 +61,20 @@ export function chartSchemas({ Rgba, length, Gradient, LineDash, TextRun, TextPa
   const pt = num.nullable();
 
   /** A fill: `color` is the solid colour, or a gradient's first stop. */
-  const ChartFill = z.object({ color: Rgba, gradient: Gradient.optional() });
+  const ChartFill = z.object({
+    color: Rgba,
+    gradient: Gradient.optional(),
+    /** A colour someone chose in ordo, in place of this fill of the chart's own, which it goes back to. */
+    was: ix(CHART_LIMITS.fills).optional().catch(undefined),
+  });
   const ChartLine = z.object({
     width: length,
     color: Rgba,
     dash: LineDash.catch('solid').optional(),
     cap: z.enum(['flat', 'round', 'square']).catch('flat').optional(),
     join: z.enum(['round', 'bevel', 'miter']).catch('round').optional(),
+    /** As a fill's. */
+    was: ix(CHART_LIMITS.lines).optional().catch(undefined),
   });
   /** A text style, resolved (txPr chain, then the chart space's txPr, then the style defaults); logical px. */
   const ChartText = z.object({

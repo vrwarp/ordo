@@ -26,7 +26,13 @@ export {
   unsavedOf,
   getParkedSessionIds,
 } from './store/sessions.ts';
-export { setTextRange, startInlineEditing, stopInlineEditing, inlineTarget } from './store/typing.ts';
+export {
+  paragraphRange,
+  setTextRange,
+  startInlineEditing,
+  stopInlineEditing,
+  inlineTarget,
+} from './store/typing.ts';
 export { selectCell, selectCellRange, selectSlide, selectObject, selectObjects } from './store/select.ts';
 export {
   openPresentation,

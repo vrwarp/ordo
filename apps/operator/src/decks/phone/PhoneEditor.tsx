@@ -1,5 +1,5 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
-import { Fragment, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppMode } from '../../components/appMode.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { useLiveIds, useResetScroll } from '../../hooks.ts';
@@ -24,14 +24,24 @@ import { deleteSlideAction } from '../../views/editor/slideActions.ts';
 import { skipSlides } from '../../views/editor/slidePicks.ts';
 import { useClosed } from '../../views/editor/useDeckEditing.ts';
 import './phone.css';
+import { dialog, page } from '../pages.tsx';
 import { type Part, partsOf, shiftSlide, slidesOf } from './phoneEdit.ts';
 import { PhonePhoto } from './PhonePhoto.tsx';
 import { TemplateSlides } from './TemplateSlides.tsx';
 import { PhoneSheet } from './PhoneSheet.tsx';
 import { PhoneWords } from './PhoneWords.tsx';
 
-const PhoneBoxes = lazy(() => import('./PhoneBoxes.tsx'));
-const PhoneHistory = lazy(() => import('../../views/editor/phone/PhoneHistory.tsx'));
+const PhoneBoxes = page(
+  'edit',
+  () => import('./PhoneBoxes.tsx'),
+  (m) => m.default,
+);
+const PhoneHistory = dialog(
+  'history',
+  'Version history',
+  () => import('../../views/editor/phone/PhoneHistory.tsx'),
+  (m) => m.default,
+);
 
 /** With less height than this the header, the field and its tools leave no room for a slide that could be read. */
 const LOW_PX = 260;
@@ -112,16 +122,14 @@ export default function PhoneEditor({ id, notice }: { id: string; notice?: React
       ) : open ? (
         <PhonePhoto key={open.id} slide={slide} part={open} closed={!!closed} onBack={backFromPart} />
       ) : boxes ? (
-        <Suspense>
-          <PhoneBoxes
-            key={slide.id}
-            p={p}
-            slide={slide}
-            closed={!!closed}
-            onOpen={pick}
-            onBack={backFromBoxes}
-          />
-        </Suspense>
+        <PhoneBoxes
+          key={slide.id}
+          p={p}
+          slide={slide}
+          closed={!!closed}
+          onOpen={pick}
+          onBack={backFromBoxes}
+        />
       ) : (
         <SlidesPage
           p={p}
@@ -344,11 +352,7 @@ function SlidesPage({
           onClose={shut}
         />
       )}
-      {sheet === 'history' && (
-        <Suspense>
-          <PhoneHistory id={id} readOnly={!!closed} onClose={shut} />
-        </Suspense>
-      )}
+      {sheet === 'history' && <PhoneHistory id={id} readOnly={!!closed} onClose={shut} />}
       <DraftConfirmModal
         id={id}
         mode={confirmMode}
