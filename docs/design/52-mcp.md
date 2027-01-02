@@ -141,7 +141,7 @@ The last row is the clearest. A GO has 50 ms ([prd/01](../prd/01-overview.md)); 
    - **For reading only.** The exchanged words must never be saved. `edit_deck` refuses to replace words in such a box; it can only put in another passage.
    - **In previews the verses are blurred**: a picture of a verse is the verse.
    - Text that somebody typed or pasted without ordo noticing cannot be told apart; the admin's page says so.
-8. **A stranger's text is kept out.** Drop-offs that nobody has accepted, and guests' comments, have no tool. Speaker notes come only when asked for:
+8. **A stranger's text is kept out.** Drop-offs that nobody has accepted, and guests' comments, have no tool. Speaker notes come with the slides they belong to (owner, 2027-01-02); they were to come only when asked for:
    they hold what was not meant for the screen.
 9. **Small answers, plain errors.** At most about 2,000 tokens unless more is asked for. "Two songs are called 'Way Maker': `song_a1` in E, last sung in May, or `song_b7` in G,
    never sung. Say which." This works in clients that cannot ask questions as well.
@@ -183,7 +183,7 @@ layouts, and read an outline. That took a limit of trust for a limit of skill. W
 | Tool               | In                                                               | Out                                                                                                  |
 | ------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `ordo_find_decks`  | Words; decks, templates or pictures                              | Title, ID, slides, and whether it can be changed or only copied                                      |
-| `ordo_read_slides` | Deck; optional slides, notes                                     | The outline, or everything on the slides in the words that `ordo_edit_deck` takes                    |
+| `ordo_read_slides` | Deck; optional slides                                            | The outline, or everything on the slides in the words that `ordo_edit_deck` takes                    |
 | `ordo_see_slides`  | Deck, up to 6 slides                                             | **Pictures**, and what measuring found                                                               |
 | `ordo_edit_deck`   | A new deck, a copy, or a deck and its version; a list of changes | The slides that changed, **as pictures**, with the same findings. All of a call is saved, or nothing |
 

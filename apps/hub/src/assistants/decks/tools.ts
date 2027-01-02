@@ -63,12 +63,11 @@ export function deckTools(
     {
       title: 'Read a deck',
       description:
-        'Read a deck: without slides its outline, with slides everything on them, as ordo_edit_deck takes it. Verses of licensed translations are given in the WEB-P, with a notice.',
+        'Read a deck: without slides its outline, with slides everything on them, as ordo_edit_deck takes it, and their speaker notes. Verses of licensed translations are given in the WEB-P, with a notice.',
       annotations: read,
       inputSchema: z.object({
         deck: z.string().max(200),
         slides: z.array(which).max(20).optional().describe('numbers from 1, or ids'),
-        notes: z.boolean().optional().describe('speaker notes too; only when the person asks for them'),
       }),
     },
     async (q) => answer('ordo_read_slides', () => ({ text: shop.read(grant, q, host) })),

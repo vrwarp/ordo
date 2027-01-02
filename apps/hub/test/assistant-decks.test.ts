@@ -323,10 +323,9 @@ describe('on a hub where decks are on trial', () => {
     const t = (await tool('ordo_read_slides', { deck: id, slides: [1] })).text;
     expect(t).not.toContain(ESV);
     expect(t).toContain('For God so loved the world');
-    expect(t).not.toContain('For me alone');
-    expect((await tool('ordo_read_slides', { deck: id, slides: [1], notes: true })).text).toContain(
-      'For me alone',
-    );
+    expect(t).toContain('notes: For me alone');
+    // The outline only says that there are some.
+    expect((await tool('ordo_read_slides', { deck: id })).text).toMatch(/\+ notes$/);
     const no = await tool('ordo_edit_deck', {
       deck: id,
       look: false,

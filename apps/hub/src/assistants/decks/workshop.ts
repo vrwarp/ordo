@@ -261,7 +261,7 @@ export class Workshop {
     });
   }
 
-  read(g: Grant, q: { deck: string; slides?: (string | number)[]; notes?: boolean }, host: string): string {
+  read(g: Grant, q: { deck: string; slides?: (string | number)[] }, host: string): string {
     const raw = this.deck(g, q.deck);
     // The words of a licensed Bible are the WEB-P's from here on: for reading only.
     const p = forAssistant(raw);
@@ -293,9 +293,7 @@ export class Workshop {
               `comes in ${s.build.length} ${s.build.length === 1 ? 'step' : 'steps'}: ${s.build.map((b) => `${b.target?.objectId ?? 'a click'} ${b.effect} on ${b.start}`).join('; ')}`,
             ]
           : []),
-        ...(notes.get(s.id)
-          ? [q.notes ? `notes: ${notes.get(s.id)}` : 'It has speaker notes: ask with notes to read them.']
-          : []),
+        ...(notes.get(s.id) ? [`notes: ${notes.get(s.id)}`] : []),
       ].join('\n'),
     );
     return [head, ...shown].join('\n\n');
