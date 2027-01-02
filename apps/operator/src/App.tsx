@@ -60,6 +60,9 @@ import { RegularFrame } from './views/RegularFrame.tsx';
  * every first open). The service worker precaches them, so they open offline as the rest of the app does.
  */
 
+// What a deck looks like is kept on the hub for everyone (services/thumbStore.ts).
+thumbs.keepWith(() => import('./services/thumbStore.ts').then((m) => m.createThumbStore()));
+
 export function App() {
   return (
     <>
@@ -332,6 +335,22 @@ function Shell({
     import('./services/bakeBoot.ts').then(
       (m) => {
         if (!gone && layout === 'regular' && !signedOut) off = m.installBake();
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, [layout, signedOut]);
+  // The thumbnails nobody has made yet (services/thumbFill.ts). Its first look is some time after the page is up.
+  useEffect(() => {
+    if (layout !== 'regular' || signedOut || thisApp() !== 'booth') return;
+    let gone = false;
+    let off: (() => void) | undefined;
+    import('./services/thumbFill.ts').then(
+      (m) => {
+        if (!gone) off = m.startThumbFill();
       },
       () => undefined,
     );

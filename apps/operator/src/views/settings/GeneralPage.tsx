@@ -4,7 +4,9 @@ import { Check, Field, NumberField, Select, TextField } from '../../components/f
 import { InstallApp } from '../../components/InstallApp.tsx';
 import { canOptInBooth, setBoothOptIn, useCapabilities } from '../../lib/capabilities.ts';
 import { defaultTheme } from '../../lib/defaultTheme.ts';
+import { fillOn, setFillOn } from '../../services/thumbFillSwitch.ts';
 import { saveSettings, useLibrary } from '../../state/library.ts';
+import { useDeviceCanBake } from '../../services/bakeGate.ts';
 import { currentRole } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
 import { BackgroundPicker } from '../editor/BackgroundPicker.tsx';
@@ -163,6 +165,7 @@ export function GeneralPage() {
       </div>
       <SaveBar of="general" dirty={dirty} saving={saving} onSave={() => void save()} onRevert={revert} />
       <BoothDeviceSection />
+      <ThumbFillSection />
       <div>
         <InstallApp label="Install Booth on this device" />
       </div>
@@ -173,6 +176,30 @@ export function GeneralPage() {
 
 export const STANDALONE_BOOTH_NOTICE =
   'Open ordo in Safari (the web app, not the Home Screen app) to use this device as a booth with an external display.';
+
+/** Whether this computer makes thumbnails nobody has looked at yet. Not offered where none are made. */
+function ThumbFillSection() {
+  const can = useDeviceCanBake();
+  const [on, setOn] = useState(fillOn);
+  if (can !== true) return null;
+  return (
+    <div className="col" style={{ gap: 8, marginTop: 12 }} data-section="thumb-fill">
+      <h2>This computer</h2>
+      <Check
+        label="Make thumbnails in the background"
+        value={on}
+        onChange={(next) => {
+          setFillOn(next);
+          setOn(next);
+        }}
+      />
+      <span className="muted small">
+        While no service is running, this computer makes the missing thumbnails of all slides, so every device
+        shows them right away. Turn it off if this computer gets slow. Only applies to this computer.
+      </span>
+    </div>
+  );
+}
 
 /** Per-device opt-in for running single-screen Booth mode on iPadOS Safari and other non-Chromium browsers. */
 function BoothDeviceSection() {

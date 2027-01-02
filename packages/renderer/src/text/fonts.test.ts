@@ -5,6 +5,7 @@ import type { AssetJob } from '../messages.ts';
 import { FALLBACK_FAMILIES, jobFontFamilies } from '../raster.ts';
 import { fontString } from '../text2d.ts';
 import {
+  FACES_AT_ONCE,
   type FaceLike,
   type FontFile,
   FontResolver,
@@ -358,6 +359,27 @@ describe('FontResolver', () => {
     h.hang.clear();
     await h.advance(4000);
     expect(r.stats()).toEqual({ loaded: 3, failed: [] });
+  });
+
+  it('reads a few faces at a time however many are listed, and a failed one gives its place on', async () => {
+    const h = fakeHost({ failData: new Set(['h3']) });
+    let now = 0;
+    let most = 0;
+    const r = new FontResolver({
+      ...h.host,
+      async data(f) {
+        most = Math.max(most, ++now);
+        await new Promise((go) => setTimeout(go, 0));
+        now--;
+        return h.host.data(f);
+      },
+    });
+    const list = Array.from({ length: 100 }, (_, i) => face(`Family ${i % 7}`, `h${i}`, 100 + i));
+    const res = await r.sync(list);
+    expect(most).toBe(FACES_AT_ONCE);
+    expect(res.loaded).toBe(99);
+    expect(res.failed).toEqual(['Family 3 103: file unavailable']);
+    r.dispose();
   });
 
   it('retries failed faces at once on the next sync, and drops faces that fail to parse', async () => {

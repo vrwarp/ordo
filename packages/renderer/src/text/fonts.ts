@@ -159,6 +159,8 @@ export type FontHost = {
   retry?: { firstMs: number; maxMs: number };
   /** Reading a face's file, and parsing it, each fail after this long (default 15 s). */
   timeoutMs?: number;
+  /** Text asked for a family that has no face here: a drawer that reads its fonts as they are needed looks for one. */
+  missed?(family: string, scope: string): void;
 };
 
 /** Which font strings a resolver builds: `live` (the default: today's) or `bake` (the picture's, see the header). */
@@ -212,6 +214,11 @@ const familyKey = (scope: string, family: string) => `${scope}\u0000${family.tri
 
 const DEFAULT_RETRY = { firstMs: 2000, maxMs: 300_000 };
 const DEFAULT_TIMEOUT_MS = 15_000;
+/**
+ * Faces read and parsed at once, over all families. A library may list thousands (a Korean family comes in about a hundred
+ * slices a weight), and a browser refuses every request past some 2,800 in flight (`ERR_INSUFFICIENT_RESOURCES`).
+ */
+export const FACES_AT_ONCE = 16;
 /** The family name of a face loaded only to see whether it loads (never added to a face set). */
 const PROBE_NAME = 'o-probe';
 
@@ -224,6 +231,15 @@ function defaultTimer(fn: () => void, ms: number): () => void {
   const t = setTimeout(fn, ms);
   return () => clearTimeout(t);
 }
+
+/** How loading one face went: the face, or why not. */
+type LoadedFace = {
+  key: string;
+  file: FontFile;
+  face?: FaceLike;
+  data?: ArrayBuffer | string;
+  error: string;
+};
 
 type Active = {
   name: string;
@@ -346,6 +362,9 @@ export class FontResolver implements FontEnv {
   readonly #used = new Set<string>();
   readonly #listeners = new Set<(c: FontChange) => void>();
   #disposed = false;
+  /** Faces loading now (`FACES_AT_ONCE`), and those that wait for a place, first come first served. */
+  #loading = 0;
+  readonly #waiting: (() => void)[] = [];
   /** The blank face's quoted family, last in every bake font string: set only in the bake profile. */
   readonly #blank: string = '';
   /** What the bake profile's `font` looked at since `bakeReset`. */
@@ -386,15 +405,7 @@ export class FontResolver implements FontEnv {
    * `onChange`.
    */
   async sync(files: readonly FontFile[]): Promise<FontSyncResult> {
-    const groups = new Map<string, FontFile[]>();
-    for (const f of files) {
-      if (!f || typeof f.family !== 'string' || !f.family.trim() || typeof f.hash !== 'string' || !f.hash)
-        continue;
-      const key = familyKey(f.scope ?? '', f.family);
-      const g = groups.get(key);
-      if (g) g.push(f);
-      else groups.set(key, [f]);
-    }
+    const groups = this.#grouped(files);
     const ready = new Set<string>();
     for (const fam of this.#families.values()) {
       if (groups.has(fam.key)) continue;
@@ -409,6 +420,31 @@ export class FontResolver implements FontEnv {
       }
       fam.want = new Map((fam.active?.files ?? []).map((f) => [faceKey(f), f]));
     }
+    return this.#want(groups, ready);
+  }
+
+  /**
+   * As `sync`, for the families in `files` alone, each with all the faces it should have: the others stay as they are, and
+   * this waits for none of them.
+   */
+  add(files: readonly FontFile[]): Promise<FontSyncResult> {
+    return this.#want(this.#grouped(files), new Set());
+  }
+
+  #grouped(files: readonly FontFile[]): Map<string, FontFile[]> {
+    const groups = new Map<string, FontFile[]>();
+    for (const f of files) {
+      if (!f || typeof f.family !== 'string' || !f.family.trim() || typeof f.hash !== 'string' || !f.hash)
+        continue;
+      const key = familyKey(f.scope ?? '', f.family);
+      const g = groups.get(key);
+      if (g) g.push(f);
+      else groups.set(key, [f]);
+    }
+    return groups;
+  }
+
+  async #want(groups: Map<string, FontFile[]>, ready: Set<string>): Promise<FontSyncResult> {
     const now = this.#now();
     const rounds: Promise<void>[] = [];
     for (const [key, list] of groups) {
@@ -845,7 +881,9 @@ export class FontResolver implements FontEnv {
   }
 
   #name(family: string, scope: string): string | undefined {
-    return this.#active(family, scope)?.name;
+    const name = this.#active(family, scope)?.name;
+    if (name === undefined && family) this.#host?.missed?.(family, scope);
+    return name;
   }
 
   #now(): number {
@@ -929,13 +967,33 @@ export class FontResolver implements FontEnv {
     this.#schedule(fam);
   }
 
-  /** Load one face under `name` from its file (or from `data` already read), each step bounded in time. */
+  /** `#readFace` once there is a place for it: its time limits start then, not while it waits. */
   async #loadFace(
     name: string,
     key: string,
     file: FontFile,
     known?: ArrayBuffer | string,
-  ): Promise<{ key: string; file: FontFile; face?: FaceLike; data?: ArrayBuffer | string; error: string }> {
+  ): Promise<LoadedFace> {
+    if (this.#loading < FACES_AT_ONCE) this.#loading++;
+    else await new Promise<void>((go) => this.#waiting.push(go));
+    try {
+      if (this.#disposed) return { key, file, error: 'disposed' };
+      return await this.#readFace(name, key, file, known);
+    } finally {
+      // The place goes straight to the next in line.
+      const next = this.#waiting.shift();
+      if (next) next();
+      else this.#loading--;
+    }
+  }
+
+  /** Load one face under `name` from its file (or from `data` already read), each step bounded in time. */
+  async #readFace(
+    name: string,
+    key: string,
+    file: FontFile,
+    known?: ArrayBuffer | string,
+  ): Promise<LoadedFace> {
     try {
       const host = this.#host;
       if (!host?.set) throw new Error('no font face set here');

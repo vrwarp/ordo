@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { badRequest, HttpError, notFound } from './errors.ts';
+import { badRequest, gone, HttpError, notFound } from './errors.ts';
 import { PICTURE_SIZES } from './prerenders.ts';
 import { mayBooth } from './access.ts';
 import { PastFiles } from './pastservices.ts';
@@ -11,6 +11,7 @@ import { sendStored } from './send.ts';
 import { validate } from './validate.ts';
 import type { LibraryKit } from './libraryKit.ts';
 import { keepDeckFile, readMultipart } from './multipart.ts';
+import { THUMB_LIMITS } from './thumbs.ts';
 import { params, routeFn, sessionRole, type LibraryApiCtx } from './routeKit.ts';
 
 /** A slide file part's body: 256 KiB of canonical JSON (`SLIDE_FILE_LIMITS.pageBytes`) and slack for whitespace. */
@@ -169,4 +170,75 @@ export function registerFileRoutes(app: FastifyInstance, hub: LibraryApiCtx, kit
       return { ok: true };
     },
   );
+
+  // The thumbnails of slides (design/52), by the key their drawer computed. One that is not there is an answer, not an
+  // error: a page asks for many, and draws them itself.
+  route(
+    'GET',
+    '/presentations/:id/thumbs/:key',
+    'decks',
+    'view',
+    { of: 'presentation', need: 'view' },
+    async (req, reply) => {
+      const { id, key } = params(req);
+      const t = await hub.thumbs.open(id!, key!);
+      // The browser's own cache keeps none: the page keeps those it wants, and forgets them at sign-out.
+      reply.header('Cache-Control', 'no-store');
+      if (!t) return reply.code(204).send();
+      return reply.type('image/jpeg').header('Content-Length', String(t.bytes)).send(t.stream);
+    },
+  );
+  route(
+    'PUT',
+    '/presentations/:id/thumbs/:key',
+    'decks',
+    'full',
+    { of: 'presentation', need: 'edit' },
+    async (req, reply) => {
+      await room(req);
+      const { id, key } = params(req);
+      const body = req.body as Readable | undefined;
+      if (!body || typeof body.pipe !== 'function')
+        throw badRequest('Send the thumbnail as image/jpeg.', 'bad_picture');
+      const parts: Buffer[] = [];
+      let bytes = 0;
+      // Read to its end even when it is too large: what is left of it would be taken for the next request.
+      for await (const part of body as AsyncIterable<Buffer>) {
+        bytes += part.length;
+        if (bytes <= THUMB_LIMITS.bytes) parts.push(part);
+        else if (bytes > 4 * THUMB_LIMITS.bytes) {
+          reply.header('Connection', 'close');
+          break;
+        }
+      }
+      if (bytes > THUMB_LIMITS.bytes) throw new HttpError(413, 'too_large', 'This thumbnail is too large.');
+      req.askAgain();
+      if (!lib.presentations.get(id!)) throw gone('presentation');
+      return reply
+        .code((await hub.thumbs.put(id!, key!, Buffer.concat(parts))) ? 201 : 200)
+        .send({ ok: true });
+    },
+  );
+  route('POST', '/thumbs/missing', 'decks', 'full', 'filtered', async (req) => {
+    const { of } = validate(
+      z
+        .object({
+          of: z
+            .array(z.object({ id: z.string().max(128), keys: z.array(z.string().regex(KEY_RE)).max(2000) }))
+            .max(500),
+        })
+        .strict(),
+      req.body,
+    );
+    if (of.reduce((n, o) => n + o.keys.length, 0) > THUMB_LIMITS.ask)
+      throw badRequest(`Ask for at most ${THUMB_LIMITS.ask} thumbnails at a time`, 'too_many');
+    const missing: { id: string; keys: string[] }[] = [];
+    for (const { id, keys } of of) {
+      // Of a deck they may not change, or that is gone, they have none to give.
+      if (!lib.presentations.get(id) || !lib.access.may(req.viewer, 'presentation', id, 'edit')) continue;
+      const left = await hub.thumbs.missing(id, keys);
+      if (left.length) missing.push({ id, keys: left });
+    }
+    return { missing };
+  });
 }

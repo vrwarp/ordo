@@ -6,11 +6,15 @@
  * making a picture, so the press has nothing to stop.
  */
 let hold: (() => void) | undefined;
+/** When Go live was last pressed, for work that looks before each step instead of being told (services/thumbFill.ts). */
+let pressedAt = Number.NEGATIVE_INFINITY;
+export const goLivePressedAt = (): number => pressedAt;
 
 export function onGoLivePress(fn: (() => void) | undefined): void {
   hold = fn;
 }
 
 export function holdBakesForGoLive(): void {
+  pressedAt = Date.now();
   hold?.();
 }

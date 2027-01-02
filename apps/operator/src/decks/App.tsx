@@ -69,6 +69,9 @@ import { type DecksRoute, practiceHash, presentHash, useDecksRoute } from './rou
 import { noteOpened, opensOnLayouts, startFrom, whoUses } from './templates.ts';
 import { saveAllNow, useUnsavedDecks } from './unsavedDecks.ts';
 
+// What a deck looks like is kept on the hub for everyone (services/thumbStore.ts).
+thumbs.keepWith(() => import('../services/thumbStore.ts').then((m) => m.createThumbStore()));
+
 function Centre(props: { children: ReactNode }) {
   return <div className="center">{props.children}</div>;
 }
