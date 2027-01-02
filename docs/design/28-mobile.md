@@ -793,15 +793,15 @@ the `light` review lists them.
 ```ts
 // packages/protocol, hub → editor sockets (Zod schemas, design/24)
 type Venue = {
-  t: "venue";
+  t: 'venue';
   v: 1;
-  mode: "idle" | "live";
+  mode: 'idle' | 'live';
   planId?: Id;
   planName?: string;
   since?: string; // no cue, no slide text
   lockedPresentationIds: Id[];
 };
-type LibraryPoke = { t: "library.poke"; v: 1; seq: number }; // capped sockets, instead of library.delta
+type LibraryPoke = { t: 'library.poke'; v: 1; seq: number }; // capped sockets, instead of library.delta
 ```
 
 - `venue` is sent after `welcome` and on goLive, End service and lock changes, built once and written to
@@ -899,12 +899,12 @@ builds on:
 
 ```ts
 type PlanOp =
-  | { k: "move"; itemId: Id; after: Id | null } // null = to the top
-  | { k: "add"; item: PlanItem; after: Id | null } // item.id made on the phone
-  | { k: "remove"; itemId: Id }
-  | { k: "arrangement"; itemId: Id; arrangementId?: Id; sections?: Id[] }
-  | { k: "hide"; itemId: Id; hiddenSlides: Id[] }
-  | { k: "background"; itemId: Id; mediaId?: Id };
+  | { k: 'move'; itemId: Id; after: Id | null } // null = to the top
+  | { k: 'add'; item: PlanItem; after: Id | null } // item.id made on the phone
+  | { k: 'remove'; itemId: Id }
+  | { k: 'arrangement'; itemId: Id; arrangementId?: Id; sections?: Id[] }
+  | { k: 'hide'; itemId: Id; hiddenSlides: Id[] }
+  | { k: 'background'; itemId: Id; mediaId?: Id };
 ```
 
 - Each operation is applied to the phone's copy at once and saved with `PUT /plans/:id` and the `rev` it
