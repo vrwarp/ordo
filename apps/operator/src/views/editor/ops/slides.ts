@@ -1,6 +1,16 @@
 import {
+  MANY_PICTURES_ON,
+  pictureCount,
+  type PicturesRefusal,
+  picturesRefusal,
+  SLIDE_PICTURES_MAX,
+} from '@ordo/domain/manyPictures.ts';
+import type { EasyOptions } from '@ordo/domain/prerender.ts';
+import {
   cellBodyOf,
   cellTextObject,
+  dressedSlide,
+  fromImport,
   gcTable,
   newId,
   type ImageObject,
@@ -44,31 +54,131 @@ export const MAX_SECTION_SLIDES = 5000;
 
 /**
  * Why an add was refused (`canAdd`): the slide already holds the most objects the screens draw
- * (`CLAMP.maxObjects`), or the most distinct pictures (`CLAMP.maxImagesPerSlide`).
+ * (`CLAMP.maxObjects`), or a screen could not show every picture of it (`picturesRefusal`).
  */
-export type AddRefusal = 'objects' | 'pictures';
+export type AddRefusal = 'objects' | PicturesRefusal;
 
-/**
- * Whether `adding` can go on slide `s` and every object still be drawn: the render clamp draws at most
- * `CLAMP.maxObjects` objects of a slide and `CLAMP.maxImagesPerSlide` distinct pictures, dropping the
- * topmost, which are the ones just added (design/27 §3.5). Null when it can; else why not. Every add path
- * of the editor asks first (the toolbar, paste, duplicate, a picture or video added).
- */
-export function canAdd(s: Pick<Slide, 'objects'>, adding: readonly SlideObject[]): AddRefusal | null {
-  if (!adding.length) return null;
-  if (s.objects.length + adding.length > CLAMP.maxObjects) return 'objects';
-  const pictures = new Set<string>();
-  for (const o of s.objects) if (o.type === 'image') pictures.add(o.mediaId);
-  const before = pictures.size;
-  for (const o of adding) if (o.type === 'image') pictures.add(o.mediaId);
-  return pictures.size > before && pictures.size > CLAMP.maxImagesPerSlide ? 'pictures' : null;
+/** What `canAdd` and `picturesGuard` ask besides the deck: what `easyPlan` does, and the switch (tests). */
+export type PicturesAsk = Pick<EasyOptions, 'kind' | 'isMotion'> & { many?: boolean };
+
+/** The slide as the deck shows it, with the pictures its layout puts on it. One that keeps a file is drawn from that. */
+function shown(p: Presentation, s: Slide): Slide {
+  if (s.prerender?.file || !p.meta.layouts?.length) return s;
+  const { prerender: _, ...own } = s;
+  return dressedSlide(p, s.prerender ? own : s);
 }
 
-/** What the editor says when an add is refused (`canAdd`). */
-export function addRefusalText(r: AddRefusal): string {
-  return r === 'objects'
-    ? `This slide already has the most objects a slide can show (${CLAMP.maxObjects}): nothing was added. Delete an object or use a new slide.`
-    : `This slide already has the maximum number of images (${CLAMP.maxImagesPerSlide}), so nothing was added. Delete an image or use a new slide.`;
+const refusalOf = (s: Slide, ask: PicturesAsk): PicturesRefusal | undefined =>
+  picturesRefusal(s, ask, ask.many ?? MANY_PICTURES_ON);
+
+/**
+ * Whether `adding` can go on slide `s` of `p` and every object still be drawn: the render clamp draws at most
+ * `CLAMP.maxObjects` objects of a slide and `CLAMP.maxImagesPerSlide` distinct pictures at once, dropping the
+ * topmost, which are the ones just added (design/27 §3.5). More pictures than that go on a slide that the screens
+ * draw whole in another way (`picturesRefusal`, design/29 §1.14). Null when it can; else why not. Every add path
+ * of the editor asks first (the toolbar, paste, duplicate, a picture or video added).
+ */
+export function canAdd(
+  slide: Pick<Slide, 'objects'>,
+  adding: readonly SlideObject[],
+  p?: Presentation,
+  ask: PicturesAsk = {},
+): AddRefusal | null {
+  if (!adding.length) return null;
+  const s: Slide = { id: '', ...slide };
+  if (s.objects.length + adding.length > CLAMP.maxObjects) return 'objects';
+  if (!adding.some((o) => o.type === 'image')) return null;
+  const as = (x: Slide) => (p ? shown(p, x) : x);
+  const next = as({ ...s, objects: [...s.objects, ...adding] });
+  const before = pictureCount(as(s));
+  return (pictureCount(next) > before && refusalOf(next, ask)) || null;
+}
+
+/** What holds the 17th picture back, and what to do about it. */
+const WHY: Record<Exclude<PicturesRefusal, 'many'>, string> = {
+  pictures: 'Delete an image or use a new slide.',
+  effects:
+    'More images fit only on a slide without effects. Remove its effects, delete an image or use a new slide.',
+  video:
+    'More images fit only behind a playing video. Bring the video to the front, delete an image or use a new slide.',
+  plan: 'This slide cannot take more, because too much of it changes while it is shown. Delete an image or use a new slide.',
+};
+
+/**
+ * What the editor says when an add is refused (`canAdd`). `theme`: some of the slide's pictures came with its file or
+ * its layout, where nobody would count them.
+ */
+export function addRefusalText(r: AddRefusal, theme = false): string {
+  if (r === 'objects')
+    return `This slide already has the most objects a slide can show (${CLAMP.maxObjects}): nothing was added. Delete an object or use a new slide.`;
+  const counted = theme ? ' The theme’s own artwork counts too.' : '';
+  return r === 'many'
+    ? `A slide can have at most ${SLIDE_PICTURES_MAX} different images, so nothing was added.${counted} Delete an image or use a new slide.`
+    : `This slide already has the maximum number of images (${CLAMP.maxImagesPerSlide}), so nothing was added.${counted} ${WHY[r]}`;
+}
+
+/** Whether some of the pictures `s` shows are its file's or its layout's. */
+export const hasThemePictures = (p: Presentation, s: Slide): boolean =>
+  shown(p, s).objects.some((o) => o.type === 'image' && (fromImport(o) || o.id.startsWith('layout:')));
+
+/**
+ * The words that refuse a change after which a screen could leave pictures of a slide out, or play none of its
+ * effects, though every screen showed the slide whole before: an effect, a video sent behind the pictures, a picture
+ * on the layout. Each way in is covered here (`change()`). A slide that was so before stays editable, as an import
+ * can bring one, and so does a slide that is new in the deck (`newSlideNote`).
+ */
+export function picturesGuard(
+  was: Presentation,
+  next: Presentation,
+  ask: PicturesAsk = {},
+): string | undefined {
+  if (!(ask.many ?? MANY_PICTURES_ON)) return undefined;
+  for (const [s, before] of changedSlides(was, next)) {
+    if (!before) continue;
+    const why = refusalOf(shown(next, s), ask);
+    if (!why || refusalOf(shown(was, before), ask)) continue;
+    if (pictureCount(shown(next, s)) > pictureCount(shown(was, before)))
+      return addRefusalText(why, hasThemePictures(next, s));
+    return `This slide has more than ${CLAMP.maxImagesPerSlide} images, so this was not changed: ${BREAKS[why]}`;
+  }
+  return undefined;
+}
+
+const BREAKS: Record<PicturesRefusal, string> = {
+  pictures: 'delete some images first.',
+  many: 'delete some images first.',
+  effects: 'the screens would not play effects on it. Delete some images or use a new slide.',
+  video:
+    'the screens could leave out images in front of a playing video. Keep the video in front, or delete some images.',
+  plan: 'the screens could leave some out. Delete some images or use a new slide.',
+};
+
+/** What to say of slides that came into the deck with more pictures than the screens can promise to show as made. */
+export function newSlideNote(
+  was: Presentation,
+  next: Presentation,
+  ask: PicturesAsk = {},
+): string | undefined {
+  if (!(ask.many ?? MANY_PICTURES_ON)) return undefined;
+  for (const [s, before] of changedSlides(was, next)) {
+    const why = before ? undefined : refusalOf(shown(next, s), ask);
+    if (why === 'effects')
+      return `The new slide has more than ${CLAMP.maxImagesPerSlide} images, so the screens show it without its effects.`;
+    if (why === 'video' || why === 'plan')
+      return `The new slide has more than ${CLAMP.maxImagesPerSlide} images, and the screens could leave some out. Delete some, or split it into two slides.`;
+  }
+  return undefined;
+}
+
+/** The slides of `next` that are not as in `was` (all of them after a change of the layouts), each with what it was. */
+function* changedSlides(was: Presentation, next: Presentation): Generator<[Slide, Slide | undefined]> {
+  const laid = was.meta.layouts !== next.meta.layouts;
+  if (!laid && was.sections === next.sections) return;
+  const before = new Map(was.sections.flatMap((x) => x.slides).map((s) => [s.id, s]));
+  for (const s of next.sections.flatMap((x) => x.slides)) {
+    const b = before.get(s.id);
+    if (laid || b !== s) yield [s, b];
+  }
 }
 
 /** Find options: `case` matches case; `wholeWord` matches only whole words (Unicode letters and digits). */

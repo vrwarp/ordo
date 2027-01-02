@@ -242,6 +242,7 @@ describe('the Object panel sections (M9 render-seams)', () => {
     expect(OBJECT_SECTIONS.map((s) => s.id)).toEqual([
       'table',
       'chart',
+      'qr',
       'picture-effects',
       'shape-effects',
       'picture-look',

@@ -414,6 +414,23 @@ describe('editing the layouts of a file', () => {
     expect(by('B content').objects).toHaveLength(2);
     expect(all(done)[0]).toBe(all(p)[0]);
   });
+  it('opening them changes no background; a new one on "Every slide" goes where its earlier one was', () => {
+    const p = addLayoutSlide(deck([imported('s'), imported('t', { theme: 'b' })]), 'B content', 't').p;
+    const open = withLayouts(p, all(p)[0]);
+    expect(all(open)).toEqual(all(p));
+    for (const l of open.meta.layouts!.slice(1))
+      expect(l.slide).toBe(p.meta.layouts!.find((x) => x.id === l.id)!.slide);
+    const next = followLayouts(
+      open,
+      updateLayout(open, EVERY_LAYOUT, (l) => ({ ...l, slide: { ...l.slide, objects: [bg('new', c(9))] } })),
+    );
+    const fill = (s: Slide) => (s.objects[0] as ShapeObject).fill;
+    // The white of the first theme, on its layouts and on the file's own slides; not what the second theme has.
+    for (const id of ['A title', 'A content', 'A picture']) expect(fill(slideOf(next, id))).toEqual(c(9));
+    expect(all(next).map(fill)).toEqual([c(9), c(9), NAVY]);
+    for (const id of ['B content', 'B photo'])
+      expect(next.meta.layouts!.find((l) => l.id === id)).toBe(open.meta.layouts!.find((l) => l.id === id));
+  });
   it('a copy stays in its theme; past the most there is none', () => {
     const r = addLayout(deck(), 'A content');
     expect(r.p.meta.layouts![2]).toMatchObject({ name: 'A content copy', theme: 'a' });
@@ -495,6 +512,24 @@ describe('a deck file of ordo', () => {
     expect(layoutGroups(made!)).toEqual(layoutGroups(p));
     for (const g of layoutGroups(p)) expect(deckLayouts(made!, g.id)).toEqual(deckLayouts(p, g.id));
     expect(all(made!).map((s) => s.theme)).toEqual(all(p).map((s) => s.theme));
+  });
+  it('keeps a slide that only has a record as a slide to edit, not as a picture of it, and leaves the record', async () => {
+    let made: Presentation | undefined;
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      made = JSON.parse(init.body) as Presentation;
+      return new Response(init.body, { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    const p = deck();
+    const record = { why: ['count' as const], live: [] };
+    const sections = p.sections.map((x) => ({
+      ...x,
+      slides: x.slides.map((s) => ({ ...s, prerender: record })),
+    }));
+    const nothing = () => undefined;
+    const { file } = await saveDeckFile({ ...p, sections }, nothing, [], nothing);
+    await openDeckFile(file, [], nothing, undefined, async () => true);
+    expect(all(made!).map((s) => s.objects.length)).toEqual(all(p).map((s) => s.objects.length));
+    expect(all(made!).some((s) => s.prerender)).toBe(false);
   });
 });
 

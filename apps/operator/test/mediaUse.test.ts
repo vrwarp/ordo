@@ -6,6 +6,7 @@ import {
   mediaUsedIn,
   playlistsUsing,
   presentationsUsing,
+  setAside,
 } from '../src/lib/mediaUse.ts';
 
 const pres = (id: string, title: string, slides: unknown[], extra: Partial<Presentation> = {}) =>
@@ -73,5 +74,18 @@ describe('media library hygiene (design/27 §11 item 15)', () => {
     expect(mediaInUseText('Organ', [{ title: 'Welcome' }], [{ name: 'Sunday' }, { name: 'Easter' }])).toMatch(
       /^“Organ” is used by the presentation “Welcome” and 2 playlists: “Sunday”, “Easter”\. /,
     );
+  });
+});
+
+describe('the pictures of imported presentations', () => {
+  const all = [media('photo'), media('art', ['pptx']), media('used', ['pptx']), media('page', ['document'])];
+  const ids = (l: { id: string }[]) => l.map((m) => m.id);
+
+  it('are set aside unless asked for, except those the open deck shows; an upload never is', () => {
+    const { shown, aside } = setAside(all, false, new Set(['used']));
+    expect(ids(shown)).toEqual(['photo', 'used']);
+    expect(ids(aside)).toEqual(['art', 'page']);
+    expect(ids(setAside(all, false).shown)).toEqual(['photo']);
+    expect(setAside(all, true)).toEqual({ shown: all, aside: [] });
   });
 });

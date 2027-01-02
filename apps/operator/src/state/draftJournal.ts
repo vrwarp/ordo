@@ -414,11 +414,19 @@ function holdPage(): void {
     navigator.locks?.request(`${LOCK}${page}`, () => new Promise<void>(() => undefined)),
   ).catch(() => undefined);
 }
-async function openPages(): Promise<Set<string>> {
+const openPages = async (): Promise<Set<string>> => (await pagesKnown()) ?? new Set();
+/** Undefined: this browser does not tell (no https, or no Web Locks). */
+async function pagesKnown(): Promise<Set<string> | undefined> {
   const all = await Promise.resolve(navigator.locks?.query()).catch(() => undefined);
-  return new Set(
-    (all?.held ?? []).flatMap((l) => (l.name?.startsWith(LOCK) ? [l.name.slice(LOCK.length)] : [])),
+  return (
+    all &&
+    new Set((all.held ?? []).flatMap((l) => (l.name?.startsWith(LOCK) ? [l.name.slice(LOCK.length)] : [])))
   );
+}
+/** Whether the page that wrote it is gone for certain. False where that cannot be told: another tab may be at work on it. */
+export async function surelyLeft(d: StoredDraft): Promise<boolean> {
+  const open = await pagesKnown();
+  return !!open && !!d.entry.page && !open.has(d.entry.page);
 }
 /** The page before a reload lets go of its lock in its own time. */
 const LET_GO_MS = 400;

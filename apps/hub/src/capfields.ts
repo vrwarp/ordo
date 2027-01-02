@@ -9,6 +9,8 @@
  */
 import { isDeepStrictEqual } from 'node:util';
 import type { Media, Playlist, PlaylistItem, Presentation, Slide } from '@ordo/domain';
+import { pictureCount } from '@ordo/domain/manyPictures.ts';
+import { PICTURE_COUNTS } from '@ordo/domain/prerender.ts';
 import { HttpError } from './errors.ts';
 
 export type CapField =
@@ -113,11 +115,21 @@ export function presentationRefusal(
       if (!same(old?.pptx, s.pptx)) return { field: 'pptx', slideId: id };
       // A slide's pre-render record and its Draw as (design/29 §1.8): a phone can neither forge nor orphan a slide
       // file's reference, nor change how a detailed slide is drawn.
-      if (!same(old?.prerender, s.prerender) || !same(old?.draw, s.draw))
+      if ((!same(old?.prerender, s.prerender) && !picturesRecord(old, s)) || !same(old?.draw, s.draw))
         return { field: 'prerender', slideId: id };
     }
   }
   return undefined;
+}
+
+/**
+ * Whether the record the two differ in is the one the hub itself gives a slide past 16 pictures at a save and takes off
+ * again (`planPictures`): an Undo on the phone, or words typed while a save was under way, send the slide without it.
+ */
+function picturesRecord(old: Slide | undefined, s: Slide): boolean {
+  const plain = (r: Slide['prerender']) => !r || (!r.file && !r.uses && r.why.every((w) => w === 'count'));
+  const many = (x: Slide | undefined) => !!x && pictureCount(x) > PICTURE_COUNTS.pictures;
+  return plain(old?.prerender) && plain(s.prerender) && (many(old) || many(s));
 }
 
 type Item = PlaylistItem;

@@ -25,6 +25,7 @@ import {
   tileOf,
   withPreset,
 } from './ops/shapes.ts';
+import { pairOf } from './ops/shapeText.ts';
 import { adjLabel } from './shapeAdjLabels.ts';
 import {
   allShapes,
@@ -680,7 +681,11 @@ export function ShapeGeometryEditor(props: {
     [],
   );
   useEffect(() => () => writer.dispose(), [writer]);
-  const words = preset && WITH_TEXT.has(preset) && objects ? calloutWords(objects, o) : undefined;
+  // Words in the shape's group are its own: the panel switches to them (ObjectPanel.tsx).
+  const words =
+    preset && WITH_TEXT.has(preset) && objects && !pairOf(objects, o.id)
+      ? calloutWords(objects, o)
+      : undefined;
   const tag = useFieldTag();
   return (
     <div className="col shp-geom" style={{ gap: 6 }} data-shape-geom-edit data-field={tag('geom')}>

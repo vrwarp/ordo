@@ -502,6 +502,40 @@ button.panel-hint::after {
   min-width: 40px;
   text-align: right;
 }
+.qr-form,
+.qr-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.qr-section {
+  gap: 4px;
+  align-items: flex-start;
+}
+.qr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.qr-field input {
+  width: 100%;
+  min-width: 0;
+}
+.qr-form > span,
+.qr-says {
+  overflow-wrap: anywhere;
+}
+.qr-why {
+  color: var(--red);
+  font-size: 12px;
+}
+.ed-fbar-name.qr-bar-link {
+  display: inline-block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .prog-gallery {
   gap: 8px;
 }
@@ -521,6 +555,7 @@ button.panel-hint::after {
     gap: 8px;
   }
   .shp-search,
+  .qr-field input,
   .prog-field input {
     min-height: 44px;
     font-size: 16px;

@@ -235,7 +235,12 @@ export function deckItems(p: Presentation, access: ItemAccess, locked: boolean, 
   const lists = homeListsNow();
   const team = lists?.shelves.find((s) => !!lentTo && s.place === placeOfTeam(lentTo))?.name ?? '';
   const one: Record<DeckAct, () => MenuItem[]> = {
-    copy: () => [{ label: 'Make a copy', onSelect: () => void copyDeck(p) }],
+    copy: () => [
+      { label: 'Make a copy', onSelect: () => void copyDeck(p) },
+      ...(p.kind === 'song'
+        ? []
+        : [{ label: 'Save as template…', onSelect: () => ask({ do: 'template', id: p.id }) }]),
+    ],
     rename: () => [renameItem(p, locked)],
     share: () => [{ label: 'Share…', onSelect: () => shareDeck(p.id) }],
     downloads: () => downloadItems(p.id),

@@ -43,6 +43,7 @@ export {
   ObjectOrigin,
   VerseMark,
   Passage,
+  PROMPT_MAX,
   TextObject,
   ImageCrop,
   ImageObject,
@@ -191,5 +192,7 @@ export {
   PhoneSettings,
   MotionSettings,
   GuestSettings,
+  NewItemAccess,
+  NewItemSettings,
   GeneralSettings,
 } from './schemas/settings.ts';

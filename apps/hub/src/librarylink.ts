@@ -192,6 +192,7 @@ export const SETTINGS_NOT_FOR_OUTPUTS: ReadonlySet<string> = new Set([
   'music',
   'serviceParts',
   'guests',
+  'newItems',
 ]);
 
 /** Is a library change part of what outputs read from their config (`affectsContext` less the keys above)? */

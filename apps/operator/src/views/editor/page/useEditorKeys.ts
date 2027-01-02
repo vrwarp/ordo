@@ -13,6 +13,7 @@ import {
   inlineText,
   markExternalClipboard,
   tableKey,
+  tabSelection,
   tabTyping,
   cutSelection,
   cutSlideSelection,
@@ -29,22 +30,23 @@ import {
   fillPictureFrame,
   tryPasteObjectsFromClipboard,
   tryPasteSlidesFromClipboard,
-  ungroupSelection,
   lockSelection,
   selectAllOnSlide,
   groupSelection,
-  groupCommandFor,
   writeLastObjectClip,
   writeLastSlideClip,
   writeLastTableCellClip,
 } from '../actions.ts';
+import { groupCommandFor, ungroupSelection } from '../actions/groups.ts';
 import { lockShortcut, selectionShortcut } from '../selectionKeys.ts';
 import { moveToCell } from '../canvas/tables.ts';
-import { escapeSelection } from '../ops/group.ts';
+import { escapeFromPair, pairSelected } from '../ops/shapeText.ts';
+import { typeInShape } from '../actions/shapeText.ts';
 import { uploadFiles } from '../../library/mediaShared.tsx';
 import {
   canEditorClipboard,
   composing,
+  controlOnCanvas,
   editorUndoes,
   historyKey,
   keyLetter,
@@ -79,6 +81,7 @@ import { deleteSlides, duplicateSlides, pickAllSlides, pickedSlides, pickSlide }
 import { stopPaint, usePaint } from '../textCommands.ts';
 import { verseKey } from '../verseTools.ts';
 import type { EditorTools } from '../editorTools.ts';
+import { editQr, qrEditable } from '../qrEdit.ts';
 import { chartGridOpen, closeChartGrid } from '../chartGrid.tsx';
 import { setNotesDockOpen } from './editorUi.ts';
 
@@ -226,7 +229,7 @@ export function useEditorKeys({
           : null
         : (html && htmlToRichText(html, curTheme.textBoxDefaults)) || (plain ? { text: plain } : null);
       if (richSlice?.text.trim()) {
-        const baseObj = newText(curTheme, '');
+        const baseObj = newText(curTheme, '', !!deckKeys.current);
         const { object } = pasteRichText(baseObj, 0, 0, richSlice);
         addToSlide(st.slideId, object);
         return true;
@@ -444,6 +447,15 @@ export function useEditorKeys({
         return;
       }
 
+      // Decks: Tab on the slide goes from thing to thing on it (a table's cells first), and past the last one, or the
+      // first with Shift, to the controls as usual.
+      if (mine && !mine.grid && e.key === 'Tab' && !ctrl && !e.altKey && place === 'canvas' && !hidden) {
+        if (st.inlineEditingId || composing(e) || controlOnCanvas(e.target)) return;
+        const cells = !readOnly && !!o && tableKey(e, o, readOnly, { tabRow: tools.tableTabRow });
+        if (cells || tabSelection(e.shiftKey)) e.preventDefault();
+        return;
+      }
+
       const picked = useCountdownPick.getState().slideId;
       if (!o && picked && picked === st.slideId && place === 'canvas' && !hidden && !ctrl && !e.altKey) {
         const del = e.key === 'Delete' || e.key === 'Backspace';
@@ -478,9 +490,21 @@ export function useEditorKeys({
         nudge(d[0]!, d[1]!);
         return;
       }
+      if (
+        e.key === 'Enter' &&
+        (st.objectIds.length === 1 || pairSelected(currentSlide()?.objects ?? [], st.objectIds)) &&
+        typeInShape(o.id)
+      ) {
+        e.preventDefault();
+        return;
+      }
       if (e.key === 'Enter' && o.type === 'text') {
         e.preventDefault();
         startInlineEditing(o.id);
+      }
+      if (e.key === 'Enter' && qrEditable(o)) {
+        e.preventDefault();
+        editQr(o.id);
       }
       if (e.key === 'Escape') {
         if (usePaint.getState().paint) {
@@ -490,7 +514,7 @@ export function useEditorKeys({
         stopInlineEditing();
         // 0.18 ES3 (`GROUP_INSIDE_ON`): a member selected alone goes up to its group first.
         const cur = currentSlide();
-        const up = tools.groupInside && cur ? escapeSelection(cur, st.objectIds) : undefined;
+        const up = tools.groupInside && cur ? escapeFromPair(cur, st.objectIds) : undefined;
         if (up) selectObjects(up.ids, up.primary);
         else selectObject(undefined);
       }

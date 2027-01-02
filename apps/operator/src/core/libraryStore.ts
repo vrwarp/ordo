@@ -53,6 +53,8 @@ export function withDefaults(s: Partial<Settings> | undefined): Settings {
     motion: { enabled: s?.motion?.enabled === true, moving: s?.motion?.moving !== false },
     // Off unless the hub says on, like `phones`.
     guests: { enabled: s?.guests?.enabled === true },
+    // An older hub keeps every new deck private, whatever it is.
+    newItems: s?.newItems ?? { templates: 'mine', decks: 'mine' },
     music: s?.music ?? [],
     serviceParts: s?.serviceParts,
     ...(s?.rooms && s.rooms.length > 1 ? { rooms: s.rooms } : {}),

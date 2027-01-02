@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import type { Place } from './deckList.ts';
+import type { ForWhom } from './templates.ts';
 import type { Shared } from './shareRules.ts';
+
+/** What a template's file becomes. */
+export type OpenAs = { as: 'deck' } | { as: 'template'; who?: ForWhom };
 
 /** Decks' own dialogs, opened from anywhere: they are loaded when the first one is asked for (Dialogs.tsx). */
 export type Ask =
@@ -12,6 +16,14 @@ export type Ask =
   | { do: 'team'; id: string }
   | { do: 'booth' }
   | { do: 'keep'; id: string }
+  /** Saves a deck, or a template, as a new template. */
+  | { do: 'template'; id: string }
+  /** Which of the church's fonts go into the file of template `id`. */
+  | { do: 'file-fonts'; id: string; fonts: string[] }
+  /** A file with a template is opened: what it is to be here. Undefined: nothing. */
+  | { do: 'open-template'; title: string; done: (as: OpenAs | undefined) => void }
+  /** The slides of a template. */
+  | { do: 'look'; id: string }
   | { do: 'repeat'; id: string; slideId?: string };
 
 export const useAsk = create<{ ask?: Ask }>(() => ({}));

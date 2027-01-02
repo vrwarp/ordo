@@ -4,6 +4,7 @@
  * the canvas selects, the selection actions on the store (one undo step each), and the Object panel's group
  * note, group box and locked state.
  */
+import { ungroupSelection } from '../src/views/editor/actions/groups.ts';
 import {
   type Box,
   DEFAULT_THEME,
@@ -601,7 +602,7 @@ describe('the selection actions (one undo step each)', () => {
     actions.reorderSelection('back');
     // Above the locked imported background (OBJECT_LOCK_ON on; off, the bottom: reorderObjects' off case above).
     expect(ids(draft()).slice(1, 3)).toEqual(st.objectIds);
-    actions.ungroupSelection();
+    ungroupSelection();
     expect(hasGroup(currentObjects())).toBe(false);
     undo();
     undo();

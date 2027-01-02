@@ -30,6 +30,7 @@ export type IconName =
   | 'image'
   | 'audio'
   | 'timer'
+  | 'qr'
   | 'action'
   | 'folder'
   | 'tag'
@@ -131,6 +132,7 @@ const PATHS: Record<IconName, string> = {
   video: 'M3.5 6h9v8h-9zM12.5 8.5 16.5 6.5v7l-4-2',
   image: 'M3.5 4.5h13v11h-13zM7 8a1 1 0 1 0 0 .01M4 14l4-4 3 3 2.5-2.5L16 13',
   audio: 'M4 8.5h3l4-3v9l-4-3H4zM14 7.5a3.5 3.5 0 0 1 0 5M15.8 5.8a6 6 0 0 1 0 8.4',
+  qr: 'M3.5 3.5h5v5h-5zM11.5 3.5h5v5h-5zM3.5 11.5h5v5h-5zM5.9 6h.2M13.9 6h.2M5.9 14h.2M11.5 11.5h2v2h-2M16.5 11.5v2M11.5 16.5h1.5M15 15v1.5h1.5',
   timer: 'M8 3.5h4M10 6.5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM10 9.5v2.5l1.8 1.2',
   action: 'M11 3.5 5.5 10.5H10l-1 6 5.5-7H10l1-6z',
   folder: 'M3.5 5.5h4.5l1.5 1.8h7v8.2h-13z',

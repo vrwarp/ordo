@@ -192,7 +192,8 @@ fail just as surely as a live command could break the current one, so readiness 
 10. **Song-wide changes say so.** Fixing words, hiding everywhere, duplicating a slide and a background on
     all slides change the song in every plan. The phone names how many plans use it and asks for a second
     tap when there is more than one. Typo fixes are song-wide by intent.
-11. **Announcement templates are presentations tagged `template`.** "Add from template" copies a template
+11. **Announcement templates are presentations tagged `template`.** (As built, a template has a mark of its own
+    and not a tag: [design/50](50-deck-templates.md) §3.) "Add from template" copies a template
     slide into this service's own announcements deck, never into a shared loop without asking.
 12. **Live safety stays the hub's**: the 423 lock on the live playlist and its presentations, and the copy
     frozen at goLive. The phone adds no live path. Live now is a small push with the plan's name and lock

@@ -1,6 +1,6 @@
 import type { Presentation, Slide, SlideObject } from '@ordo/domain';
 import type { ReactNode } from 'react';
-import { ChartSection, EffectsSection } from './editorParts.tsx';
+import { ChartSection, EffectsSection, QrSection } from './editorParts.tsx';
 import { effectsSummary, effectsTarget } from './effects.ts';
 import type { EditorTools } from './editorTools.ts';
 import type { UserLock } from './ops/userLock.ts';
@@ -126,6 +126,16 @@ export const OBJECT_SECTIONS: readonly ObjectSection[] = [
     Component: ChartSection,
     group: 'content',
     home: 'chart',
+  },
+  // A QR code: what it opens, in place of the shape fields and of an opacity that would make it hard to scan.
+  {
+    id: 'qr',
+    order: OBJECT_SECTION_ORDER.opacity,
+    applies: (o) => o.type === 'shape' && !!o.qr,
+    replaces: ['shape', 'shapeContent', 'shapeLook', 'opacity'],
+    Component: QrSection,
+    group: 'content',
+    home: 'qr',
   },
   // Track E (design-editor-tools §3.3): Effects after Picture and after Shape, with EFFECTS_EDIT_ON.
   {

@@ -1,5 +1,13 @@
 /** Settings, their versions, and output tokens. Library process. */
-import { type Look, type MusicPlaylist, newId, type Output, mergeById } from '@ordo/domain';
+import {
+  type NewItemAccess,
+  type NewItemSettings,
+  type Look,
+  type MusicPlaylist,
+  newId,
+  type Output,
+  mergeById,
+} from '@ordo/domain';
 import { SETTINGS_BODY, type Settings, type SettingsKey } from '@ordo/protocol';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -9,6 +17,7 @@ import { newToken, SETTINGS_KEYS, settingsFor, stripTokens } from './librarysett
 import { mayBooth } from './access.ts';
 import { checkSharedMedia, savedByName } from './enforce.ts';
 import { validate } from './validate.ts';
+import { logAccess } from './accesslog.ts';
 import type { LibraryKit } from './libraryKit.ts';
 import { params, roomFor, routeFn, sessionRole, type LibraryApiCtx } from './routeKit.ts';
 
@@ -18,6 +27,11 @@ const oneAudioMaster = (mine: Output[], merged: Output[]): Output[] => {
   return merged.filter((o) => o.audioMaster).length > 1 && chosen !== undefined
     ? merged.map((o) => ({ ...o, audioMaster: o.id === chosen }))
     : merged;
+};
+const NEW_ITEM_WORDS: Record<NewItemAccess, string> = {
+  edit: 'everyone can edit',
+  view: 'everyone can view',
+  mine: 'only who made it',
 };
 /** `PATCH /settings/:key`: the document the change was made from, and with the change; checked as the key's own body. */
 const SettingsChange = z.object({ base: z.unknown(), value: z.unknown() }).strict();
@@ -50,11 +64,24 @@ export function registerSettingsRoutes(app: FastifyInstance, hub: LibraryApiCtx,
   /** Checks a settings document as whoever sends it may save it, and saves it. */
   const saveSetting = (req: FastifyRequest, key: SettingsKey, sent: unknown) => {
     if (
-      key === 'guests' &&
+      (key === 'guests' || key === 'newItems') &&
       hub.cfg.accounts.on &&
       !(req.principal?.kind === 'session' && req.principal.person?.admin === true)
     )
-      throw forbidden('Only an admin can change Guest Decks access.');
+      throw forbidden(
+        key === 'guests'
+          ? 'Only an admin can change Guest Decks access.'
+          : 'Only an admin can change who has what people make.',
+      );
+    if (key === 'newItems' && hub.cfg.accounts.on) {
+      const { templates, decks } = sent as NewItemSettings;
+      logAccess(lib.db, {
+        by: req.principal,
+        ip: req.ip,
+        what: 'new_items',
+        about: `new templates: ${NEW_ITEM_WORDS[templates]}; new decks: ${NEW_ITEM_WORDS[decks]}`,
+      });
+    }
     const room = roomFor(lib, req.raw);
     let value = sent as Settings[SettingsKey];
     if (key === 'outputs') {
@@ -80,6 +107,10 @@ export function registerSettingsRoutes(app: FastifyInstance, hub: LibraryApiCtx,
     const key = settingsKey(req);
     return saveSetting(req, key, validate(SETTINGS_BODY[key], req.body, key));
   });
+  // From Decks' own page, for an admin who has no Booth.
+  route('PUT', '/new-items', 'admin', 'full', 'none', async (req) =>
+    saveSetting(req, 'newItems', validate(SETTINGS_BODY.newItems, req.body, 'newItems')),
+  );
   // What the pages send (design/39 step 0): the document as it was when the change was made, and with the change. Only
   // the change goes in, so two people who save different things in one document both keep theirs.
   route('PATCH', '/settings/:key', 'operate', 'full', 'none', async (req) => {

@@ -18,9 +18,19 @@ const FILE_NUMBER = '‹#›';
 export const isPictureFrame = (o: SlideObject): o is ShapeObject =>
   o.type === 'shape' && o.origin?.role === 'picture';
 
-/** A slide without its empty picture places: only an editor shows them. */
+const forEditors = (o: SlideObject): boolean =>
+  isPictureFrame(o) || (o.type === 'text' && o.prompt !== undefined);
+
+/** A slide without what only an editor shows: its empty picture places, and what its empty text boxes ask for. */
 export function withoutFrames(s: Slide): Slide {
-  return s.objects.some(isPictureFrame) ? { ...s, objects: s.objects.filter((o) => !isPictureFrame(o)) } : s;
+  if (!s.objects.some(forEditors)) return s;
+  const objects = s.objects.flatMap((o): SlideObject[] => {
+    if (isPictureFrame(o)) return [];
+    if (o.type !== 'text' || o.prompt === undefined) return [o];
+    const { prompt: _p, ...rest } = o;
+    return [rest];
+  });
+  return { ...s, objects };
 }
 
 /** A full-slide shape or picture: what a layout's things are drawn over, not under. */
@@ -190,6 +200,18 @@ export function dressing(
   return { art, at };
 }
 
+/**
+ * Whether the deck draws on `s` what the slide does not store: `more` when what is stored lacks it (a layout's objects,
+ * a number still stored as its mark), `number` when it stores the number it had.
+ */
+export function drawsOver(p: Pick<Presentation, 'meta'>, s: Slide): 'more' | 'number' | undefined {
+  const { prerender: _, ...own } = s;
+  if (dressing(p, own).art.length) return 'more';
+  const boxes = s.objects.filter((o) => !!numberIn(o)) as TextObject[];
+  if (!boxes.length) return undefined;
+  return boxes.some((o) => o.text.includes(FILE_NUMBER) || o.text.includes(NUMBER_MARK)) ? 'more' : 'number';
+}
+
 type Made = { layouts: unknown; n: number; slide: Slide };
 const made = new WeakMap<Slide, Made>();
 
@@ -238,7 +260,7 @@ export function dressedSlide(p: Pick<Presentation, 'meta' | 'sections'>, s: Slid
 
 /** What a screen is given of a deck: its slides as they are shown, without what only its editors need. */
 export function shownDeck(p: Presentation): Presentation {
-  const frames = p.sections.some((sec) => sec.slides.some((s) => s.objects.some(isPictureFrame)));
+  const frames = p.sections.some((sec) => sec.slides.some((s) => s.objects.some(forEditors)));
   // Without layouts only a slide's own number is put in: that of a file's slide, or of one pasted from another deck.
   if (!p.meta.layouts && !p.meta.themes && !p.meta.guides && !frames) return dressedDeck(p);
   const { layouts: _l, themes: _t, guides: _g, ...meta } = p.meta;

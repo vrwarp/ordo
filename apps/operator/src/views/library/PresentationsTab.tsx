@@ -24,6 +24,7 @@ import { bandUsed } from '../../lib/bandPlan.ts';
 import { useBand } from '../../state/band.ts';
 import { playedText } from '../../lib/played.ts';
 import { chunk, PAGES, useChunk } from '../../pages.ts';
+import { DialogHost } from '../../components/DialogHost.tsx';
 import { NewSongHost, warmNewSong } from './NewSongHost.tsx';
 import { OwnerLine, OwnerTag } from './OwnerTag.tsx';
 
@@ -314,6 +315,7 @@ export function PresentationsTab() {
   const tag = useUi((s) => s.libraryTag);
   const setTag = (libraryTag?: string) => setUi({ libraryTag });
   const [newSong, setNewSong] = useState(false);
+  const [fromTemplate, setFromTemplate] = useState(false);
   // The dialog's chunk state, read only (NewSongHost and the button start the load): the button's aria-busy.
   const newSongStatus = useChunk(PAGES.newSong, false);
   const byId = useMemo(() => new Map(lib.presentations.map((p) => [p.id, p])), [lib.presentations]);
@@ -494,6 +496,15 @@ export function PresentationsTab() {
         >
           <Icon name="plus" size={12} />
           New presentation
+        </button>
+        <button
+          type="button"
+          className="small"
+          disabled={closedFolder}
+          title={closedFolder ? CLOSED_FOLDER : 'Start a presentation from one of the church’s templates'}
+          onClick={() => setFromTemplate(true)}
+        >
+          From a template…
         </button>
       </div>
       <VirtualList
@@ -802,6 +813,14 @@ export function PresentationsTab() {
           { id: 'pres-inspector', size: 296, min: 230, max: 440, content: inspectorPane },
         ]}
       />
+      {fromTemplate && (
+        <DialogHost
+          chunk={PAGES.fromTemplate}
+          props={{ folderId: folderId ?? undefined, onClose: () => setFromTemplate(false) }}
+          name="fromTemplate"
+          title="Start from a template"
+        />
+      )}
       {newSong && <NewSongHost onClose={() => setNewSong(false)} folderId={folderId ?? undefined} />}
     </>
   );

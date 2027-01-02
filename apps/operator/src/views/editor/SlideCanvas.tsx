@@ -36,7 +36,7 @@ import {
 } from './editorStore.ts';
 import { releaseBackingField } from './editorKeys.ts';
 import { dragSelection, transformSelection } from './actions.ts';
-import { updateObject } from './ops.ts';
+import { updateObject, updateSlide } from './ops.ts';
 import { fillableFrame, heldIds, lockBadges, userLockOf } from './ops/userLock.ts';
 import {
   boxFromCorner,
@@ -46,8 +46,8 @@ import {
   groupOutline,
   isLocked,
   keepsAspect,
-  releaseSelection,
 } from './ops/group.ts';
+import { holdsWords, pairOf, pairSelected, pairWords, releaseInPair, withPairBox } from './ops/shapeText.ts';
 import { promptFor } from './prompts.ts';
 import { useOriginalOver } from './original.ts';
 import { isBackdrop as isDeckBackdrop } from './ops/deckLook.ts';
@@ -134,6 +134,11 @@ export function SlideCanvas(props: {
   readOnly: boolean;
   /** Double-tap on a text box (touch): edit its text. */
   onEditText?: (objectId: string) => void;
+  /**
+   * A shape, or its words, pressed twice: type in it, the caret where `at` says in the words (`touch`: by a finger).
+   * Whether there is anything to type in.
+   */
+  onTypeIn?: (objectId: string, touch: boolean, at: (wordsId: string) => number) => boolean;
   /** Touch: tools for the selected object, floated just above or below it (objectToolsSpot). */
   objectTools?: ReactNode;
   /** Desktop / Proposal B: rich contextual formatting bar floated above or below the selected object. */
@@ -161,8 +166,12 @@ export function SlideCanvas(props: {
   onDropFiles?: (files: File[], at: { x: number; y: number }) => void;
   /** Decks: misspelled words are marked. */
   spelling?: boolean;
+  /** A layout: its placeholders with a prompt are outlined too, to tell them from fixed text. */
+  frames?: boolean;
   /** A press on nothing: what lies behind the objects may be meant (a countdown, design/38). */
   onEmpty?: () => void;
+  /** A click on something the slide's layout draws (`dressing`), which is not the slide's own. */
+  onArt?: (id: string) => void;
   /** What lies behind the objects is chosen: the slide has a frame. */
   emptyChosen?: boolean;
   /** Drawn over the slide, in its size on the screen. */
@@ -290,8 +299,12 @@ export function SlideCanvas(props: {
   // 0.18 ES4 (`GROUP_SCALE_ON`): a whole group (2+ members of one group) resizes from its corners only, keeping
   // its aspect, and its content scales with it; a temporary multi-selection keeps 0.15.0's free resize.
   const groupScale = useEditorTools().groupScale;
+  // A shape with its words is one thing: resized freely by the shape, its words wrapped again in it at their size.
+  // So is the frame round it while its words are typed.
+  const pair = pairSelected(drawn.objects, objectIds) ?? pairOf(drawn.objects, typingIn);
   const wholeGroup =
     groupScale &&
+    !pair &&
     selected.length > 1 &&
     selected[0]!.origin?.group !== undefined &&
     selected.every((o) => o.origin?.group === selected[0]!.origin?.group) &&
@@ -312,7 +325,10 @@ export function SlideCanvas(props: {
     transformer: tr,
   });
   const artDrawn = useCallback(() => onDrawn('layout-art'), [onDrawn]);
-  const renderNode = (o: SlideObject) => {
+  // The box of a shape being resized with its words: they wrap as it goes.
+  const [pairBox, setPairBoxLive] = useState<Box>();
+  const renderNode = (stored: SlideObject) => {
+    const o = pairBox && pair?.text === stored ? pairWords(pair, pairBox) : stored;
     const isInline = inlineEditingId === o.id;
     const isPrimarySelected = selectedId === o.id && selectedCount === 1;
     return (
@@ -344,6 +360,7 @@ export function SlideCanvas(props: {
           startInlineEditing(id, at === undefined ? range : { start: at, end: at, caret: at }, cell);
         }}
         onPickPicture={fillableFrame(o, { objectLock: lockOn }) ? props.onPickPicture : undefined}
+        onTypeIn={props.readOnly || !props.onTypeIn ? undefined : typeIn}
         onEditText={
           (o.type === 'text' || isTable(o)) && !props.readOnly && props.onEditText
             ? () => props.onEditText?.(o.id)
@@ -362,7 +379,7 @@ export function SlideCanvas(props: {
     const t = tr.current;
     if (!t) return;
     // Follow-up 0.17.0 item 2: only the members a lock does not hold, or the frame of a wholly held selection.
-    const free = objectIds.filter((id) => !held.has(id));
+    const free = (pair ? [pair.shape.id] : objectIds).filter((id) => !held.has(id));
     const ns = props.readOnly
       ? []
       : (free.length ? free : objectIds)
@@ -370,13 +387,17 @@ export function SlideCanvas(props: {
           .filter((n): n is Konva.Shape => !!n);
     t.nodes(ns);
     t.getLayer()?.batchDraw();
-  }, [objectIds, slide, props.readOnly, measured, held]);
+  }, [objectIds, slide, props.readOnly, measured, held, pair?.shape.id]);
   const [liveBox, setLiveBox] = useState<Box | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset any in-flight live preview box when selection changes
   useEffect(() => {
     setLiveBox(null);
   }, [objectIds]);
-  const restBox = selected.length > 1 ? groupBox(selected) : selected[0] && drawnBox(selected[0]);
+  const restBox = pair
+    ? pair.shape.box
+    : selected.length > 1
+      ? groupBox(selected)
+      : selected[0] && drawnBox(selected[0]);
   const selBox = liveBox ?? restBox;
   // A long press under a finger (Alt-click's touch equivalent) is pending. `at`: the press event's own time.
   const press = useRef<
@@ -532,7 +553,7 @@ export function SlideCanvas(props: {
       const r = release.current;
       release.current = undefined;
       if (!r || e?.type === 'pointercancel') return;
-      const sel = releaseSelection({ objects: drawn.objects }, { ids: r.before }, r.id, r);
+      const sel = releaseInPair({ objects: drawn.objects }, { ids: r.before }, r.id, r);
       if (sel) selectObjects(sel.ids, sel.primary);
     },
     dragStart(o, e) {
@@ -570,7 +591,9 @@ export function SlideCanvas(props: {
         for (const [id, q] of d.from) {
           const m = nodes.current.get(id);
           // The others follow once they drag (the Transformer starts them on the first move, by this delta).
-          if (m && (id === o.id || m.isDragging())) m.position({ x: q.x + dx, y: q.y + dy });
+          // The words of a shape are not the Transformer's: they go along by themselves.
+          if (m && (id === o.id || id === pair?.text.id || id === pair?.shape.id || m.isDragging()))
+            m.position({ x: q.x + dx, y: q.y + dy });
         }
         useEditor.setState({ guides: snapped.guides });
         overlayFollow();
@@ -646,7 +669,12 @@ export function SlideCanvas(props: {
         // A locked object does not turn (move, resize, delete and z-order only).
         rotation: isLocked(o) ? (o.box.rotation ?? 0) : Math.round(n.rotation() * 10) / 10,
       };
-      change((p) => updateObject(p, slide.id, o.id, (ob) => ({ ...ob, box })));
+      setPairBoxLive(undefined);
+      change((p) =>
+        pair
+          ? updateSlide(p, slide.id, (s) => withPairBox(s, pair.shape.id, box))
+          : updateObject(p, slide.id, o.id, (ob) => ({ ...ob, box })),
+      );
     },
   };
   /** The Transformer's box over a multi-object selection, as a slide Box (`boxFromCorner`). */
@@ -786,19 +814,19 @@ export function SlideCanvas(props: {
   const overlay = useRef<Konva.Layer>(null);
   const overlayFollow = () => {
     overlay.current?.batchDraw();
-    if (selected.length === 1) {
-      const o = selected[0]!;
+    if (selected.length === 1 || pair) {
+      const o = pair?.shape ?? selected[0]!;
       const n = nodes.current.get(o.id);
       if (n) {
-        setLiveBox(
-          liveNodeBox(o, drawnHeight(o), {
-            x: n.x(),
-            y: n.y(),
-            scaleX: n.scaleX(),
-            scaleY: n.scaleY(),
-            rotation: n.rotation(),
-          }),
-        );
+        const box = liveNodeBox(o, drawnHeight(o), {
+          x: n.x(),
+          y: n.y(),
+          scaleX: n.scaleX(),
+          scaleY: n.scaleY(),
+          rotation: n.rotation(),
+        });
+        setLiveBox(box);
+        if (pair && tr.current?.isTransforming()) setPairBoxLive(box);
       }
     }
   };
@@ -874,6 +902,23 @@ export function SlideCanvas(props: {
   const marqueeFeed = useRef<MarqueeFeed | undefined>(undefined);
   const marqueeRef = useRef<{ drag: MarqueeDrag; stop: () => void } | undefined>(undefined);
   useEffect(() => () => marqueeRef.current?.stop(), []);
+  /** The layout's topmost object under a place of the slide that none of its own objects is at. */
+  const artUnder = (pos: { x: number; y: number }): string | undefined =>
+    props.dressing?.art.findLast((o) => {
+      const b = toLocalBoxPoint(o.box, pos.x, pos.y);
+      // A frame is its line, not all it goes around.
+      const hollow = o.type === 'shape' && !o.fill && !o.gradient;
+      const edge = hollow ? Math.max(12, (o.stroke?.width ?? 0) * 2) : Number.POSITIVE_INFINITY;
+      const inside = Math.min(b.x, b.y, o.box.w - b.x, o.box.h - b.y);
+      return inside >= -4 && inside <= edge;
+    })?.id;
+  const clickedArt = (pos: { x: number; y: number } | undefined | null): boolean => {
+    const art = pos && props.onArt && artUnder(pos);
+    if (!art) return false;
+    selectObject(undefined);
+    props.onArt!(art);
+    return true;
+  };
   const pressEmpty = (
     e: Konva.KonvaEventObject<MouseEvent | TouchEvent>,
     touch: boolean,
@@ -896,6 +941,7 @@ export function SlideCanvas(props: {
     });
     const pos = pointerOnSlide(e.target.getStage(), 1);
     if (what === 'clear' || !pos) {
+      if (clickedArt(pos)) return;
       if (backdrop) return void backdrop();
       const typing = !!useEditor.getState().inlineEditingId;
       selectObject(undefined);
@@ -904,7 +950,7 @@ export function SlideCanvas(props: {
     }
     startMarquee(pos, touch, !touch && !!ev.shiftKey, {
       clicked: (out) => {
-        if (out === 'keep') return;
+        if (out === 'keep' || clickedArt(pos)) return;
         if (backdrop) return backdrop();
         selectObject(undefined);
         props.onEmpty?.();
@@ -1004,10 +1050,29 @@ export function SlideCanvas(props: {
     window.addEventListener('touchend', onUp);
     window.addEventListener('keydown', onKey, true);
   };
+  /** Type in the shape pressed twice, or in the words of one: whether it takes any. The first press selected it. */
+  const typeIn = (o: SlideObject, e: Konva.KonvaEventObject<Event>, touch: boolean): boolean => {
+    if (!useEditor.getState().objectIds.includes(o.id)) return false;
+    if (!pairOf(drawn.objects, o.id) && !holdsWords(o)) return false;
+    const pos = pointerOnSlide(e.target.getStage(), scale);
+    return props.onTypeIn!(o.id, touch, (id) => {
+      const words = drawn.objects.find((x) => x.id === id);
+      return pos && words?.type === 'text' ? hitTestObjectOffset(words, pos.x, pos.y) : 0;
+    });
+  };
   // 0.18 ES3: a member selected alone shows its group's box dashed (hidden while it is dragged or resized).
   const outline =
     groupInside && !liveBox && !props.readOnly
-      ? groupOutline({ objects: drawn.objects }, objectIds, drawnBox)
+      ? groupOutline(
+          { objects: drawn.objects },
+          // A shape and its words are one member of a larger group, and alone no group to show.
+          !pair
+            ? objectIds
+            : groupMembers({ objects: drawn.objects }, pair.shape.id).length > 2
+              ? [pair.shape.id]
+              : [],
+          drawnBox,
+        )
       : undefined;
   // The guides, crop and adjust handles, the Transformer, the group outline and the marquee: in the objects layer, over
   // the objects (with EDIT_LAYER_ON drawn live after the snapshots, editLayerDraw.ts).
@@ -1260,7 +1325,7 @@ export function SlideCanvas(props: {
         ))}
         {slide.objects.map((o) =>
           o.type === 'text' &&
-          !o.text &&
+          (!o.text || props.frames) &&
           o.origin?.src === 'ordo' &&
           o.origin.ph &&
           inlineEditingId !== o.id ? (
@@ -1269,7 +1334,7 @@ export function SlideCanvas(props: {
               o={o}
               prompt={promptFor(o, slide, asShown, props.backgroundMediaId, scale)}
               scale={scale}
-              readOnly={!!props.readOnly}
+              readOnly={!!props.readOnly || !!o.text}
             />
           ) : null,
         )}

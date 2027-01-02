@@ -3,7 +3,7 @@ import { GeneratedSpec as SpecSchema } from '@ordo/domain';
 import { MOTION_SCENES, motionScene, presetSpec } from '@ordo/renderer/motion/index.ts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /*
  * Generated backgrounds in the operator (design/32, ADR 0023): the picker offers them only where the venue uses them
@@ -30,6 +30,7 @@ const { generatedBackground, STILL_FAILED } = await import('../src/services/gene
 const { withDefaults } = await import('../src/core/libraryStore.ts');
 const { SETTINGS_KEYS } = await import('../src/lib/libraryData.ts');
 const { useLibrary } = await import('../src/state/library.ts');
+const { startApp } = await import('../src/state/session.ts');
 const { BackgroundPicker, MediaPickerDialog } = await import('../src/views/editor/BackgroundPicker.tsx');
 const { default: GeneratedMixer } = await import('../src/views/editor/GeneratedMixer.tsx');
 const {
@@ -162,6 +163,35 @@ describe('the background picker', () => {
     expect(movesNote(items[1], { enabled: true, moving: true })).toBeUndefined();
     expect(movesNote(items[0], { enabled: true, moving: true })).toMatch(/screens move it/);
     expect(movesNote(items[0], undefined)).toMatch(/as a still/);
+  });
+});
+
+describe('the pictures of imported presentations in the picker', () => {
+  const draw = () =>
+    renderToStaticMarkup(
+      createElement(MediaPickerDialog, {
+        title: 'x',
+        kinds: ['image'] as Media['kind'][],
+        onPick: () => {},
+        onClose: () => {},
+      }),
+    );
+  afterEach(() => startApp('booth'));
+
+  it('are set aside in Decks, with a switch and a word when nothing else is there; Booth lists all', () => {
+    const art = media('art', { tags: ['pptx'] });
+    store([art, media('photo')]);
+    expect(draw()).toContain('aria-label="art"');
+    expect(draw()).not.toContain('Slide images');
+    startApp('decks');
+    expect(draw()).toContain('aria-label="photo"');
+    expect(draw()).not.toContain('aria-label="art"');
+    expect(draw()).toContain('Slide images');
+    expect(draw()).not.toContain('data-slide-images-aside');
+    store([art]);
+    expect(draw()).toContain('1 slide image from an imported presentation is hidden.');
+    store([media('photo')]);
+    expect(draw()).not.toContain('Slide images');
   });
 });
 

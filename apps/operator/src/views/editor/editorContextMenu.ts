@@ -1,7 +1,8 @@
-import { openLayout } from './ops/layouts.ts';
+import { canFillIn, isPlaceholder, openLayout, setPlaceholder } from './ops/layouts.ts';
 import { isBackdrop } from './ops/deckLook.ts';
 import {
   cellTextObject,
+  EVERY_LAYOUT,
   type ImageObject,
   type Media,
   placeCells,
@@ -59,13 +60,12 @@ import {
   setTableBandedRows,
   setTableHeaderRow,
   splitTableCell,
-  ungroupSelection,
   groupSelection,
-  groupCommandFor,
   hasLockedBackground,
   lockSelection,
   unlockBackground,
 } from './actions.ts';
+import { groupCommandFor, ungroupSelection } from './actions/groups.ts';
 import { startCrop } from './CropControl.tsx';
 import {
   change,
@@ -102,6 +102,9 @@ import { canChangeShape, canFlip, withFlip, withPreset } from './ops/shapes.ts';
 import { coversSlide, similarObjects } from './ops/slides.ts';
 import { type UserLock, userLockOf } from './ops/userLock.ts';
 import { writeObject } from './objectWrite.ts';
+import { typeInShape } from './actions/shapeText.ts';
+import { holdsWords, pairSelected, wordsOf } from './ops/shapeText.ts';
+import { editQr } from './qrEdit.ts';
 import { type AlignTo, placementArea, presetIn } from './placement.ts';
 import { deleteSlideAction, duplicateSlideAction } from './slideActions.ts';
 import { fitTable } from './tableFit.ts';
@@ -237,6 +240,7 @@ function buildTextObjectMenu(o: TextObject, args: CanvasContextMenuArgs): Contex
   const area = placementArea(p);
   const contrast = contrastOf(o.style);
   const similar = similarObjects(p, slide.id, o.id).length;
+  const layout = openLayout(p, slide.id);
 
   return normalizeContextMenuEntries([
     { label: 'Edit text', shortcut: 'Enter', disabled: readOnly, onSelect: () => args.onEditText(o.id) },
@@ -291,6 +295,14 @@ function buildTextObjectMenu(o: TextObject, args: CanvasContextMenuArgs): Contex
         disabled: readOnly,
         onSelect: () => change((q) => updateSlide(q, slide.id, (s) => ({ ...s, lyricObjectId: o.id }))),
       },
+    !!layout &&
+      layout.id !== EVERY_LAYOUT &&
+      canFillIn(o) && {
+        label: 'Placeholder to fill in on each slide',
+        checked: isPlaceholder(o),
+        disabled: readOnly,
+        onSelect: () => change((q) => setPlaceholder(q, layout.id, o.id, !isPlaceholder(o))),
+      },
     similar > 0 && {
       label: `Apply to ${similar} similar ${similar === 1 ? 'box' : 'boxes'}…`,
       disabled: readOnly,
@@ -310,6 +322,15 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
   return normalizeContextMenuEntries([
     !!o.chart && { label: 'Edit data', disabled: readOnly, onSelect: () => openChartGrid(o.id) },
     !!o.chart && { kind: 'separator' },
+    holdsWords(o) && {
+      label: wordsOf(slide.objects, o.id) ? 'Edit text' : 'Add text',
+      shortcut: 'Enter',
+      disabled: readOnly,
+      onSelect: () => void typeInShape(o.id),
+    },
+    holdsWords(o) && { kind: 'separator' },
+    !!o.qr && { label: 'Change link…', shortcut: 'Enter', disabled: readOnly, onSelect: () => editQr(o.id) },
+    !!o.qr && { kind: 'separator' },
     ...clipboardEntries(args),
     { kind: 'separator' },
     isPictureFrame(o) &&
@@ -378,6 +399,12 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
       },
     alignSubmenu(readOnly),
     arrangeSubmenu(readOnly),
+    args.objectIds.length > 1 && {
+      label: 'Ungroup',
+      shortcut: args.tools018?.groupCmd ? fmtShortcut('G', { shift: true }) : undefined,
+      disabled: readOnly,
+      onSelect: () => ungroupSelection(),
+    },
     { label: 'Open the Object panel', onSelect: () => args.onOpenInspector('object') },
     { kind: 'separator' },
     { label: 'Delete', shortcut: 'Del', danger: true, disabled: readOnly, onSelect: () => deleteSelection() },
@@ -1004,6 +1031,10 @@ function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
       },
     ]);
   }
+
+  // A shape with its words is the shape.
+  const pair = pairSelected(slide.objects, objectIds);
+  if (pair) return buildShapeObjectMenu(pair.shape, args);
 
   // Multi-selection (2+ objects)
   if (selectedObjs.length > 1) {

@@ -14,7 +14,8 @@ import { Icon } from '../../../components/Icons.tsx';
 import { Menu } from '../../../components/Menu.tsx';
 import type { AppMode } from '../../../components/appMode.ts';
 import { PeopleHere } from '../DeckTools.tsx';
-import { copySelection, cutSelection, ungroupSelection, groupSelection } from '../actions.ts';
+import { copySelection, cutSelection, groupSelection } from '../actions.ts';
+import { ungroupSelection } from '../actions/groups.ts';
 import { change, type EditorState, redo, save, undo } from '../editorStore.ts';
 import { newShape, newText, type ZOrder } from '../ops.ts';
 import { CommentsButton } from '../CommentsPanel.tsx';
@@ -165,7 +166,7 @@ export function TouchBar({
           disabled={!!insertWhy}
           title={insertWhy}
           items={[
-            { label: 'Text', onSelect: () => add(newText(theme)) },
+            { label: 'Text', onSelect: () => add(newText(theme, undefined, app.decks)) },
             { label: 'Image…', name: 'Image', onSelect: () => setImagePick(true) },
             { label: 'Video…', name: 'Video', onSelect: () => setVideoPick(true) },
             { label: 'Rectangle', onSelect: () => add(newShape('rect')) },

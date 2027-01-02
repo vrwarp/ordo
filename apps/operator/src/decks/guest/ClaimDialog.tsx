@@ -97,6 +97,9 @@ export function ClaimDialog() {
           undefined,
           async () => false,
           false,
+          undefined,
+          // A guest's deck is theirs, whatever the church's default is (design/50 §6).
+          { who: 'mine' },
         );
         upsertLocal('presentations', imported.deck);
         importedIds.push(d.id);

@@ -1,3 +1,4 @@
+import { isTemplate } from '@ordo/domain';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { folderPath } from '../lib/playlistFolders.ts';
 import { confirmDialog } from './Confirm.tsx';
@@ -182,7 +183,7 @@ export function CommandPalette({
     }
 
     for (const p of presentations) {
-      if (p.archived) continue;
+      if (p.archived || isTemplate(p)) continue;
       const slideCount = p.sections.reduce((sum, sec) => sum + sec.slides.length, 0);
       items.push({
         id: `pres-${p.id}`,

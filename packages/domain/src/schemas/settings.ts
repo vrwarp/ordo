@@ -83,6 +83,15 @@ export const GuestSettings = z.object({
 });
 export type GuestSettings = z.infer<typeof GuestSettings>;
 
+/** Who can open what a person makes, until they say otherwise (design/50 §6). */
+export const NewItemAccess = z.enum(['edit', 'view', 'mine']);
+export type NewItemAccess = z.infer<typeof NewItemAccess>;
+export const NewItemSettings = z.object({
+  templates: NewItemAccess.default('edit').catch('edit'),
+  decks: NewItemAccess.default('mine').catch('mine'),
+});
+export type NewItemSettings = z.infer<typeof NewItemSettings>;
+
 export const GeneralSettings = z.object({
   venueName: z.string().max(200).default('ordo'),
   timeZone: z.string().max(100).default('UTC'),

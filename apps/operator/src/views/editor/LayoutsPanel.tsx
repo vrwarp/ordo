@@ -1,24 +1,37 @@
-import { dressing, EVERY_LAYOUT, type DeckLayout, type Presentation, type Slide } from '@ordo/domain';
+import {
+  dressing,
+  EVERY_LAYOUT,
+  type DeckLayout,
+  type Presentation,
+  PROMPT_MAX,
+  type Slide,
+} from '@ordo/domain';
 import { useMemo, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { toast } from '../../state/toasts.ts';
 import { SlidePic, ThemeSwitch } from './DeckTools.tsx';
-import { change, selectSlide, useEditor } from './editorStore.ts';
+import { change, selectObject, selectSlide, useEditor } from './editorStore.ts';
 import {
   addLayout,
+  addPlaceholder,
   BASIC,
+  canFillIn,
   deckLayouts,
   hasNumbers,
+  isPlaceholder,
   layoutGroupOf,
   layoutGroups,
   layoutLabel,
   nextLayout,
   removeLayout,
   setNumbers,
+  setPlaceholder,
+  setPrompt,
   updateLayout,
   withLayouts,
   withPrompts,
 } from './ops/layouts.ts';
+import { userLockOf } from './ops/userLock.ts';
 
 /** Opens the deck's layouts on the canvas: at the open slide's, at one of its theme, else at "Every slide". */
 export function editLayouts(at?: string): void {
@@ -112,7 +125,8 @@ export function LayoutsPanel({
       <div className="deck-layouts-now">
         {every ? (
           <p className="muted small">
-            What you put here is on every slide: a logo, a line, the slide number.
+            This is the slide master. What you put here is on every slide: a logo, a line, the slide number. A
+            new background goes to the layouts and slides without a background of their own.
           </p>
         ) : (
           <>
@@ -155,6 +169,7 @@ export function LayoutsPanel({
             Slide numbers
           </label>
         )}
+        {!every && <Placeholder open={open} readOnly={readOnly} />}
         <div className="row">
           <button type="button" className="small" disabled={readOnly} onClick={add}>
             {every ? 'New layout' : 'Copy layout'}
@@ -185,6 +200,68 @@ export function LayoutsPanel({
   );
 }
 
+/** What is filled in on each slide of the open layout: a new box for it, or the chosen text box and its prompt. */
+function Placeholder({ open, readOnly }: { open: DeckLayout; readOnly: boolean }) {
+  const id = useEditor((s) => (s.objectIds.length > 1 ? undefined : s.objectId));
+  const o = open.slide.objects.find((x) => x.id === id);
+  const box = canFillIn(o) ? o : undefined;
+  const on = !!box && isPlaceholder(box);
+  const off = readOnly || (!!box && userLockOf(box) === 'all');
+  const add = () => {
+    let made: string | undefined;
+    change((q) => {
+      const r = addPlaceholder(q, open.id);
+      made = r.id;
+      return r.p;
+    });
+    if (made) selectObject(made);
+  };
+  return (
+    <div className="deck-layouts-box">
+      <button
+        type="button"
+        className="small"
+        disabled={readOnly}
+        onClick={add}
+        title="A text box that is filled in on each slide. Other text stays the same on all of them."
+      >
+        Add placeholder
+      </button>
+      {box && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={on}
+            disabled={off}
+            onChange={(e) => {
+              const want = e.target.checked;
+              change((q) => setPlaceholder(q, open.id, box.id, want));
+            }}
+          />
+          Placeholder to fill in on each slide
+        </label>
+      )}
+      {on && (
+        <label className="field">
+          <span>Prompt</span>
+          <textarea
+            rows={2}
+            maxLength={PROMPT_MAX}
+            placeholder="Double-click to add words"
+            title="Shown in the empty box while editing, never on a screen"
+            value={box.text || (box.prompt ?? '')}
+            disabled={off}
+            onChange={(e) => {
+              const words = e.target.value;
+              change((q) => setPrompt(q, open.id, box.id, words), `prompt:${box.id}`);
+            }}
+          />
+        </label>
+      )}
+    </div>
+  );
+}
+
 const themeOf = (p: Presentation, l: DeckLayout) =>
   p.meta.themes?.some((t) => t.id === l.theme) ? l.theme! : BASIC;
 
@@ -198,7 +275,7 @@ function LayoutPic({ p, l }: { p: Presentation; l: DeckLayout }) {
         objects: [...l.slide.objects.slice(0, at), ...art, ...l.slide.objects.slice(at)],
       });
     const own = l.slide.objects.map((o) =>
-      o.type === 'text' && o.origin?.ph && !o.text ? { ...o, text: sample(o.origin.ph) } : o,
+      o.type === 'text' && o.origin?.ph && !o.text ? { ...o, text: o.prompt ?? sample(o.origin.ph) } : o,
     );
     return { ...l.slide, objects: [...own.slice(0, at), ...art, ...own.slice(at)] };
   }, [p.meta.layouts, p.meta.themes, l]);

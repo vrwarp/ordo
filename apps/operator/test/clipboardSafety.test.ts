@@ -5,7 +5,7 @@
  *   `ph`, `role`; the group stays so a pair still selects as one);
  * - the `data-ordo-objects` and `data-ordo-rich` payloads carry a format (`v`): ordo reads its own and the
  *   unversioned first format, and leaves a newer one alone;
- * - every add path stops at what the screens draw (`canAdd`: 200 objects, 16 pictures of a slide);
+ * - every add path stops at what the screens draw (`canAdd`: 200 objects of a slide, and more than 16 pictures only where they can all be shown);
  * - the HTML reader stays linear and bounded on hostile HTML (the random inputs are in
  *   `clipboardHtml.fuzz.test.ts`).
  */
@@ -23,6 +23,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useToasts } from '../src/state/toasts.ts';
 import * as actions from '../src/views/editor/actions.ts';
 import {
+  change,
   currentObjects,
   openPresentation,
   selectObjects,
@@ -247,12 +248,12 @@ describe('an object paste from the system clipboard', () => {
 describe('every add stops at what the screens draw (canAdd)', () => {
   const full = () => Array.from({ length: 200 }, (_, i) => text(`t${i}`));
 
-  it('refuses past 200 objects and past 16 distinct pictures', () => {
+  it('refuses past 200 objects and, with MANY_PICTURES_ON off, past 16 distinct pictures', () => {
     expect(canAdd({ objects: full().slice(1) }, [text('x')])).toBeNull();
     expect(canAdd({ objects: full() }, [text('x')])).toBe('objects');
     expect(canAdd({ objects: full().slice(2) }, [text('x'), text('y'), text('z')])).toBe('objects');
     const pics = Array.from({ length: 16 }, (_, i) => picture(`p${i}`, `m${i}`));
-    expect(canAdd({ objects: pics }, [picture('n', 'm16')])).toBe('pictures');
+    expect(canAdd({ objects: pics }, [picture('n', 'm16')], undefined, { many: false })).toBe('pictures');
     // Another copy of a picture the slide already shows costs nothing.
     expect(canAdd({ objects: pics }, [picture('n', 'm3')])).toBeNull();
     expect(canAdd({ objects: pics }, [text('x')])).toBeNull();
@@ -285,11 +286,95 @@ describe('every add stops at what the screens draw (canAdd)', () => {
     expect(currentObjects()).toHaveLength(1);
   });
 
-  it('a 17th picture is refused, with its own message', () => {
-    openPresentation(deck(Array.from({ length: 16 }, (_, i) => picture(`p${i}`, `m${i}`))));
+  // Each way in on a slide of `n` pictures, with one more at hand that it does not have.
+  const pictures = (n: number) => Array.from({ length: n }, (_, i) => picture(`p${i}`, `m${i}`));
+  const shown = () => new Set(objectsOn('s1').map((o) => (o.type === 'image' ? o.mediaId : o.id))).size;
+  const fade = [{ target: { objectId: 'p0' }, effect: 'fade', start: 'click', ms: 500 }] as Slide['build'];
+  const withBuild = (n: number) => {
+    const d = deck(pictures(n));
+    d.sections[0]!.slides[0]!.build = fade;
+    return d;
+  };
+
+  it('a 17th picture is added to a slide that the screens can show whole: toolbar, paste, Replace', async () => {
+    openPresentation(deck(pictures(16)));
+    selectSlide('s1');
+    expect(actions.addToSlide('s1', picture('n', 'm99'))).toBe(true);
+    expect(useToasts.getState().list).toEqual([]);
+    const html = actions.tryPasteObjectsFromClipboard({
+      getData: (t: string) => (t === 'text/html' ? payload([picture('x', 'm98')]) : 'x'),
+    } as DataTransfer);
+    expect(await html).toHaveLength(1);
+    expect(shown()).toBe(18);
+    selectObjects(['p0']);
+    actions.duplicateSelection();
+    expect(objectsOn('s1')).toHaveLength(19);
+    actions.replacePictureWith('p0', { id: 'm97', width: 10, height: 10 } as never);
+    expect(shown()).toBe(19);
+    expect(useToasts.getState().list).toEqual([]);
+  });
+
+  it('a 17th picture is refused on a slide with effects, and the message says what to do', () => {
+    openPresentation(withBuild(16));
     expect(actions.mayAdd('s1', picture('n', 'm99'))).toBe(false);
-    expect(lastToast()).toMatch(/maximum number of images \(16\)/);
+    expect(lastToast()).toMatch(/maximum number of images \(16\).*without effects/);
+    expect(lastToast()).not.toMatch(/theme/);
     expect(actions.mayAdd('s1', picture('n', 'm0'))).toBe(true);
+    openPresentation({
+      ...deck(pictures(16).map((o) => ({ ...o, origin: { src: 'pptx' } }) as never)),
+      id: 'theme',
+    });
+    change((p) => ({
+      ...p,
+      sections: p.sections.map((x) => ({
+        ...x,
+        slides: x.slides.map((s) => (s.id === 's1' ? { ...s, build: fade } : s)),
+      })),
+    }));
+    expect(actions.mayAdd('s1', picture('n', 'm99'))).toBe(false);
+    expect(lastToast()).toMatch(/theme’s own artwork counts too/);
+  });
+
+  it('50 different pictures are the most', () => {
+    openPresentation(deck(pictures(50)));
+    expect(actions.addToSlide('s1', picture('n', 'm99'))).toBe(false);
+    expect(lastToast()).toMatch(/at most 50 different images/);
+    expect(actions.addToSlide('s1', picture('n', 'm3'))).toBe(true);
+  });
+
+  it('what would leave pictures of such a slide out is refused: an effect, a video sent to the back', () => {
+    openPresentation(deck(pictures(20)));
+    selectSlide('s1');
+    const edit = (fn: (s: Slide) => Slide) =>
+      change((p) => ({
+        ...p,
+        sections: p.sections.map((x) => ({ ...x, slides: x.slides.map((s) => (s.id === 's1' ? fn(s) : s)) })),
+      }));
+    edit((s) => ({ ...s, build: fade }));
+    expect(lastToast()).toMatch(/more than 16 images, so this was not changed: the screens would not play/);
+    const clip = { ...picture('v', 'm0'), play: { mediaId: 'clip' } } as never;
+    edit((s) => ({ ...s, objects: [clip, ...s.objects] }));
+    expect(lastToast()).toMatch(/Keep the video in front/);
+    expect(objectsOn('s1')).toHaveLength(20);
+    expect(useEditor.getState().canUndo).toBe(false);
+    edit((s) => ({ ...s, objects: [...s.objects, clip] }));
+    expect(objectsOn('s1')).toHaveLength(21);
+  });
+
+  it('a slide an import made so stays editable, and a copy of it in the deck is said', () => {
+    openPresentation(withBuild(20));
+    change((p) => ({
+      ...p,
+      sections: p.sections.map((x) => ({
+        ...x,
+        slides: [
+          ...x.slides.map((s) => (s.id === 's1' ? { ...s, notes: 'n' } : s)),
+          { ...x.slides[0]!, id: 's9' },
+        ],
+      })),
+    }));
+    expect(useEditor.getState().draft!.sections[0]!.slides.map((s) => s.id)).toContain('s9');
+    expect(lastToast()).toMatch(/shows? it without its effects/);
   });
 });
 

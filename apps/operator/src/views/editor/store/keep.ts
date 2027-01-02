@@ -12,7 +12,7 @@ import {
   waits,
 } from './sessions.ts';
 import { autoSave, sayUnsaved, shownElsewhere, told } from './autosave.ts';
-import { keeping, puttingIn, savePresentationById } from './save.ts';
+import { keeping, putBack, puttingIn, savePresentationById } from './save.ts';
 import { closedNow } from './closed.ts';
 import { errorText, toast } from '../../../state/toasts.ts';
 import { content, isDraftDirty, unanswered } from './sent.ts';
@@ -84,6 +84,7 @@ async function keepPresentation(id: string): Promise<boolean> {
 export function dropDraft(id: string): void {
   sessions.delete(id);
   unanswered.delete(id);
+  putBack.delete(id);
   const s = useEditor.getState();
   if (s.id === id && s.base) {
     setHistory(new History<Presentation>(200, 800));
@@ -113,6 +114,7 @@ export async function discardPresentationById(id: string): Promise<void> {
   // Nothing newer to read: it is shown as it was saved last.
   if (closedNow(id) === 'gone') return dropDraft(id);
   sessions.delete(id);
+  putBack.delete(id);
   syncRegistryForSession(undefined, id);
   if (useEditor.getState().id === id) {
     const libP = useLibrary.getState().data.presentations.find((p) => p.id === id);
@@ -207,6 +209,7 @@ export function resetEditorSessionsForTests(): void {
   told.clear();
   unanswered.clear();
   puttingIn.clear();
+  putBack.clear();
   wantPresentation(undefined);
   setHistory(new History<Presentation>(200, 800));
   useEditor.setState({

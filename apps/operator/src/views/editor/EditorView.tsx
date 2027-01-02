@@ -4,8 +4,10 @@ import {
   arrangedSections,
   type Box,
   hasSongChart,
+  isTemplate,
   type Media,
   dressing,
+  EVERY_LAYOUT,
   SVG_HEAD_BYTES,
   slideNumber,
   type SlideObject,
@@ -35,7 +37,7 @@ import { useLiveIds, useMediaLookup } from '../../hooks.ts';
 import { useProfile } from '../../lib/capabilities.ts';
 import { useLibrary } from '../../state/library.ts';
 import { roleNow, useSession } from '../../state/session.ts';
-import { toast } from '../../state/toasts.ts';
+import { dismissToast, toast } from '../../state/toasts.ts';
 import {
   addToSlide,
   insertOnSlide,
@@ -45,8 +47,8 @@ import {
   duplicateSelection,
   fillPictureFrame,
   reorderSelection,
-  groupCommandFor,
 } from './actions.ts';
+import { groupCommandFor } from './actions/groups.ts';
 import { previewLooks } from '../../lib/lookPreviews.ts';
 import { uploadFiles } from '../library/mediaShared.tsx';
 import { ConflictDialog } from './ConflictDialog.tsx';
@@ -66,6 +68,7 @@ import {
   selectObject,
   selectSlide,
   currentSlide,
+  slideInEdit,
   startInlineEditing,
   stopInlineEditing,
   undo,
@@ -92,8 +95,9 @@ import { deckTheme } from './deckTheme.ts';
 import { themeColors } from './ops/deckLook.ts';
 import { ThemeDialog } from './ThemeDialog.tsx';
 import type { DeckTool } from './DecksHeader.tsx';
-import { layoutArtOf, LayoutsPanel } from './LayoutsPanel.tsx';
+import { editLayouts, layoutArtOf, LayoutsPanel } from './LayoutsPanel.tsx';
 import { openLayout } from './ops/layouts.ts';
+import { TemplateBar } from './TemplateBar.tsx';
 import { useSlidePicks } from './slidePicks.ts';
 import { insertCharacters, putCaret, stopPaint } from './textCommands.ts';
 import { SongBandDialog } from '../band/SongBand.tsx';
@@ -125,6 +129,10 @@ import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
 import { setEditorFontScope } from '../../services/fonts.ts';
 import './groupSelectionAction.tsx';
 import { openPanelSection } from './panelFolds.ts';
+import { QrDialog } from './editorParts.tsx';
+import { typeInShape, wordsIn } from './actions/shapeText.ts';
+import { holdsWords, wordsOf } from './ops/shapeText.ts';
+import { editQr, qrEditable, useQrEdit } from './qrEdit.ts';
 import { BoothBar } from './page/BoothBar.tsx';
 import { MediaPickers } from './page/MediaPickers.tsx';
 import { ModeSwitch } from './page/ModeSwitch.tsx';
@@ -175,6 +183,9 @@ const NUDGES = [
   ['Down', 0, 1, 180],
   ['Right', 1, 0, 90],
 ] as const;
+
+/** The message about something a layout draws, one at a time. */
+let artSaid: number | undefined;
 
 /** The full slide editor (prd/03, design/15). */
 export function EditorView({
@@ -298,9 +309,10 @@ export function EditorView({
     };
   }, [libRev, baseRev, ed.saving, closed]);
   const presentRef = useRef<((fromHere: boolean) => void) | undefined>(undefined);
-  presentRef.current = app.present
-    ? (fromHere) => app.present?.(id, fromHere ? useEditor.getState().slideId : undefined)
-    : undefined;
+  presentRef.current =
+    app.present && !(libP && isTemplate(libP))
+      ? (fromHere) => app.present?.(id, fromHere ? useEditor.getState().slideId : undefined)
+      : undefined;
   const hubConnected = useLive((s) => s.hubConnected);
   const [step, setStep] = useState<(typeof STEPS)[number]>(10);
   // Look previews: open by default on a touch device in landscape, collapsed in narrow portrait and on
@@ -415,6 +427,8 @@ export function EditorView({
     [],
   );
   // Track I: the Insert panel (coarse Add, the palette's gallery entries) and the stage-text note (§4.5).
+  const qrId = useQrEdit((s) => s.id);
+  useEffect(() => () => editQr(undefined), []);
   const [insertPanel, setInsertPanel] = useState<{ initial?: InsertKindId } | undefined>();
   const addBtn = useRef<HTMLButtonElement>(null);
   const islandAnchor = useRef<HTMLElement | null>(null);
@@ -448,7 +462,7 @@ export function EditorView({
       })),
     );
   }, [tools]);
-  const slide = p ? getSlide(p, ed.slideId) : undefined;
+  const slide = slideInEdit(p, ed.slideId, ed.shapeWords);
   const obj = slide?.objects.find((o) => o.id === ed.objectId);
   // The deck's layouts are open: one of them is on the canvas (design/31 W13).
   const layout = app.decks ? openLayout(p, slide?.id) : undefined;
@@ -620,13 +634,17 @@ export function EditorView({
     !ed.saving &&
     otherRev >= libP.rev &&
     libP.rev !== dismissedRev;
+  const template = app.decks && isTemplate(p);
   const banners = (
     <>
+      {template && closed !== 'gone' && (
+        <TemplateBar p={p} closed={closed} layouts={!!layout} locked={deckLocked} />
+      )}
       <DraftBanner id={id} closed={!!closed} margin={BANNER_MARGIN} />
       <EditorBanners
         live={live.has(id)}
         own={
-          closed ? (
+          closed && !(template && closed === 'view' && !ed.dirty) ? (
             <ClosedBar p={p} why={closed} unsaved={ed.dirty} margin={BANNER_MARGIN} />
           ) : !deckLocked && ed.notYours && ed.dirty && !ed.saving ? (
             <NotYoursBar p={p} margin={BANNER_MARGIN} />
@@ -703,7 +721,7 @@ export function EditorView({
   };
   const insertAction = (kind: InsertKindId) => {
     if (insertWhyNow()) return;
-    if (kind === 'text') insertObjects([newText(theme, 'Your words')]);
+    if (kind === 'text') insertObjects([newText(theme, 'Your words', app.decks)]);
     else if (kind === 'image' || kind === 'video') {
       setStageLens('canvas');
       if (kind === 'image') setImagePick(true);
@@ -729,6 +747,18 @@ export function EditorView({
     });
   };
   insertRef.current = { act: insertAction, why: insertWhyNow, textEffects: insertTextEffects };
+  /** A press on what a layout draws (`dressing`): whose it is, and the way there. */
+  const pressedArt = (artId: string) => {
+    const from = p.meta.layouts?.find((l) => l.slide.objects.some((o) => `layout:${o.id}` === artId));
+    if (!from) return;
+    if (artSaid !== undefined) dismissToast(artSaid);
+    artSaid = toast(
+      from.id === EVERY_LAYOUT ? 'This is on every slide.' : `This is on the layout “${from.name}”.`,
+      'info',
+      8000,
+      { label: 'Edit layouts', run: () => editLayouts(from.id) },
+    );
+  };
   const bgId = slide ? shownBackground(p, slide) : p.backgroundMediaId;
   const countdown = slide?.backgroundMediaId ? media(slide.backgroundMediaId)?.countdown : undefined;
   const editText = (objectId?: string) => {
@@ -738,6 +768,14 @@ export function EditorView({
     setTab('object');
     setDrawerOpen(true);
     focusTextEditor();
+  };
+  const typeIn = (objectId: string, touch: boolean, at: (wordsId: string) => number): boolean => {
+    if (readOnly) return false;
+    if (!touch) return typeInShape(objectId, at);
+    // A finger types in the panel, as in any text box.
+    const words = wordsIn(objectId);
+    if (words !== undefined) editText(words);
+    return words !== undefined;
   };
   const openDrawerTab = (target: EditorUiState['tab']) => {
     if (drawerOpen && tab === target) {
@@ -833,9 +871,17 @@ export function EditorView({
             ))}
           </select>
         </span>
-        {obj.type === 'text' && (
-          <button type="button" onClick={() => editText()}>
-            Edit text
+        {obj.type === 'text' || holdsWords(obj) ? (
+          <button
+            type="button"
+            onClick={() => (obj.type === 'text' ? editText() : typeIn(obj.id, true, () => 0))}
+          >
+            {obj.type === 'text' || wordsOf(slide?.objects ?? [], obj.id) ? 'Edit text' : 'Add text'}
+          </button>
+        ) : null}
+        {qrEditable(obj) && (
+          <button type="button" onClick={() => editQr(obj.id)}>
+            Change link
           </button>
         )}
         <button type="button" onClick={() => selectObject(undefined)}>
@@ -1153,6 +1199,7 @@ export function EditorView({
                     zoom={zoom}
                     avoidTopRight={finding ? { w: 344, h: 430 } : undefined}
                     onEditText={editText}
+                    onTypeIn={typeIn}
                     {...(app.decks
                       ? {
                           verses: layout ? undefined : p,
@@ -1164,6 +1211,8 @@ export function EditorView({
                           onPickPicture: layout ? undefined : setReplacePicId,
                           onDropFiles: (files, at) => void dropFiles(files, at),
                           spelling: !layout,
+                          onArt: layout || deckLocked ? undefined : pressedArt,
+                          frames: !!layout,
                         }
                       : {})}
                     objectTools={objectTools}
@@ -1307,6 +1356,7 @@ export function EditorView({
           )}
         </>
       )}
+      {qrId && !readOnly && <QrDialog key={qrId} id={qrId} onClose={() => editQr(undefined)} />}
       {app.decks && deckTool === 'link' && <LinkDialog onClose={() => setDeckTool(undefined)} />}
       {app.decks && deckTool === 'alt' && <AltDialog onClose={() => setDeckTool(undefined)} />}
       {app.decks && deckTool === 'shortcuts' && <ShortcutsDialog onClose={() => setDeckTool(undefined)} />}
@@ -1315,7 +1365,7 @@ export function EditorView({
           onClose={() => setDeckTool(undefined)}
           onInsert={(c) =>
             insertCharacters(c, () => {
-              insertObjects([newText(theme, c)], { edit: true });
+              insertObjects([newText(theme, c, app.decks)], { edit: true });
               putCaret(c.length, c.length, false);
             })
           }

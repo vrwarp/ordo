@@ -162,3 +162,56 @@ describe('PUT /presentations/:id re-plans with the hub answer', () => {
       expect(slidesOf(saved)[0]!.prerender).toEqual({ why: ['count'], live: want });
     });
 });
+
+describe('a slide past 16 pictures gets its record at a save (design/29 §1.14)', () => {
+  const hubs: TestHub[] = [];
+  afterEach(async () => {
+    for (const h of hubs.splice(0)) await h.cleanup();
+  });
+  // The pictures are not in the library: a deck may name one that is gone.
+  const pictures = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `i${i}`,
+      type: 'image' as const,
+      mediaId: `m${i}`,
+      box: box(i * 30, 0, 20, 20),
+      fit: 'cover' as const,
+      opacity: 1,
+      radius: 0,
+    }));
+
+  for (const [on, moving, want] of [
+    ['on', 'on', { why: ['count'], live: [] }],
+    ['on', 'off', { why: ['count'], live: [] }],
+    ['off', 'off', undefined],
+  ] as const)
+    it(`pictures ${on}, moving ${moving}: POST, and a PUT that adds the 17th, store ${JSON.stringify(want)}`, async () => {
+      const h = await startHub({
+        prerender: prerenderConfig(on),
+        prerenderMoving: prerenderMovingConfig(moving, false),
+      });
+      hubs.push(h);
+      const ed = await login(h.url, EDIT_PIN);
+      const create = (n: number) =>
+        ed.json<Presentation>('/presentations', {
+          method: 'POST',
+          json: { ...presentationOf([{ id: 'a', objects: pictures(n) } as Slide]), kind: 'slides' },
+        });
+      expect(slidesOf(await create(17))[0]!.prerender).toEqual(want);
+      const p = await create(16);
+      expect(slidesOf(p)[0]!.prerender).toBeUndefined();
+      const sections = p.sections.map((x) => ({
+        ...x,
+        slides: x.slides.map((s) => ({ ...s, objects: pictures(17) })),
+      }));
+      const saved = await ed.json<Presentation>(`/presentations/${p.id}`, {
+        method: 'PUT',
+        json: { ...p, sections },
+      });
+      expect(slidesOf(saved)[0]!.prerender).toEqual(want);
+      if (on === 'off') return;
+      // Under a key, so that a computer makes its picture.
+      const { keys } = await ed.json<{ keys: unknown[] }>(`/presentations/${p.id}/prerenders`);
+      expect(keys).toHaveLength(1);
+    });
+});

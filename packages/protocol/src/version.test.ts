@@ -311,9 +311,13 @@ import { APP_VERSION } from './index.ts';
 // not. The digest holds the band's fixes of the same day as well (bandLive.ts).
 // 0.50.0 for a Bible passage over what is live (design/49): `LiveState.passage`, the events `passage.show`, `passage.part` and
 // `passage.end`, and the action `biblePassage`. A 0.49.1 screen would refuse such a state, or show the slide under it.
+// 0.51.0 for QR codes: `ShapeObject.qr`, the text a code opens. A 0.50.0 editor would strip it when it saves, and the code's
+// link could not be changed any more.
+// 0.52.0 for deck templates and the slide master (design/50, design/31 W13): `meta.template`, `meta.fromTemplate`, `TextObject.prompt`
+// and the setting `newItems`. A 0.51.0 editor would strip what an empty box asks for when it saves, and list templates as decks.
 const RECORDED = {
-  version: '0.50.0',
-  digest: '472278aec18feeed857c72bee6c8c32a3a6f67eb9765e76713ff9227a50e4f07',
+  version: '0.52.0',
+  digest: 'b1f5cef246ed7ce5759ecf8b86163e0c5391590e0b74d48b0af3b270784699e8',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */

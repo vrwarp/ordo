@@ -30,10 +30,10 @@ import { apiJson } from './pptxlive.ts';
  * M4 item B (apps/operator/src/views/editor/M4.md; design/27 §11 item 5, §15 M4 exit "move and resize a
  * shape+text pair as one, then edit one member with Alt-click"): the church deck's rounded box and its
  * text are one PowerPoint shape, imported as a ShapeObject and a TextObject sharing `origin.group`. A click
- * selects both; a drag moves them together, the Transformer's corner and the group box's W field resize them
- * together (0.18 ES4: a whole group's text scales with it), its rotate handle turns them about the group centre and 'Rotate by' turns
- * them back, arrows nudge both, Align to slide (the floating bar's Align menu and the drawer's align bar)
- * moves both as one block; Alt-click selects the text alone to edit it; Delete
+ * selects both, as one thing (the panel's switch says which of the two it is about); a drag moves them together, the
+ * Transformer's corner and the W field resize the shape and wrap its words again in it at their size, its rotate handle
+ * turns both and the Rotation field turns them back, arrows nudge both, the drawer's align bar moves both;
+ * a double-click types in the words; Alt-click selects the text alone to edit it; Delete
  * takes the pair away and Undo brings it back. After save and reload the presentation JSON is identical.
  * Its port: e2e/ports.ts row 'editor-group'.
  */
@@ -56,38 +56,6 @@ const union = (a: Box, b: Box): Box => {
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y, rotation: 0 };
 };
 const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
-
-/**
- * A text style with its content scaled by `k`, by groupScale.ts's rule (0.18 ES4), written out here so the
- * test does not reuse the code it checks: font size times k rounded to 1 px (never below 12 px unless it was
- * smaller), lengths times k rounded to 0.5 px and at least 0, shadow offsets rounded to 0.5 px, letter spacing
- * to 0.5 px.
- */
-function scaledStyle(st: Obj['style'], k: number): Obj['style'] {
-  type Len = number | undefined;
-  const s = structuredClone(st) as Record<string, unknown> & {
-    fontSizePx: number;
-    padding?: number;
-    letterSpacing?: number;
-    insets?: { l: number; t: number; r: number; b: number };
-    outline?: { width: number } | null;
-    shadow?: { dx: number; dy: number; blur: number } | null;
-    glow?: { radius: number } | null;
-    fill?: { radius?: number } | null;
-  };
-  const half = (v: number) => Math.round(v * k * 2) / 2;
-  const len = (v: Len) => Math.max(0, half(v ?? 0));
-  s.fontSizePx = Math.max(Math.min(s.fontSizePx, 12), Math.round(s.fontSizePx * k));
-  s.padding = len(s.padding);
-  if (s.letterSpacing !== undefined) s.letterSpacing = half(s.letterSpacing);
-  if (s.insets) s.insets = { l: len(s.insets.l), t: len(s.insets.t), r: len(s.insets.r), b: len(s.insets.b) };
-  if (s.outline) s.outline = { ...s.outline, width: len(s.outline.width) };
-  if (s.shadow)
-    s.shadow = { ...s.shadow, dx: half(s.shadow.dx), dy: half(s.shadow.dy), blur: len(s.shadow.blur) };
-  if (s.glow) s.glow = { ...s.glow, radius: len(s.glow.radius) };
-  if (s.fill) s.fill = { ...s.fill, radius: len(s.fill.radius) };
-  return s as Obj['style'];
-}
 
 /** A mouse drag between two slide points, in steps, as a volunteer's. */
 async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
@@ -116,13 +84,23 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     const PAIR = 4; // the fifth slide
     const { shape, text } = pairOf(slides[PAIR]!);
     expect(text.text).toBe(CHURCH.pair.text);
-    let style = structuredClone(text.style);
-    const offset = { x: text.box.x - shape.box.x, y: text.box.y - shape.box.y };
+    const { style } = text;
+    // A rounded rectangle's corners take the same share of its shorter side from every edge of its words.
+    const share = (text.box.x - shape.box.x) / Math.min(shape.box.w, shape.box.h);
+    /** The words are in the shape's text area, at the size they came with. */
+    const wordsIn = (q: { shape: Obj; text: Obj }) => {
+      const s = q.shape.box;
+      const cut = share * Math.min(s.w, s.h);
+      const area = { x: s.x + cut, y: s.y + cut, w: s.w - 2 * cut, h: s.h - 2 * cut };
+      for (const k of ['x', 'y', 'w', 'h'] as const) expect(q.text.box[k], k).toBeCloseTo(area[k], 0);
+      expect(q.text.style).toEqual(style);
+    };
+    wordsIn({ shape, text });
 
     await openEditor(page, PORT, p.id, { edopts: ED1_CLOSE_OFF });
     await openSlide(page, PAIR + 1);
 
-    // ---- A click on the text selects the pair; the panel says so and edits the group box.
+    // ---- A click on the text selects the pair; the panel switches between the two, its box is the shape's.
     await expect(async () => {
       await clickObject(page, text);
       const s = await editorState(page);
@@ -133,13 +111,12 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     await frames(page);
     // 0.16.0 OPTIONS_PANEL_ON: the group's box (W, H, Align to slide) is in the Arrange group.
     await openPanelGroup(page, 'arrange');
-    const note = page.locator('[data-group-note]');
-    // 0.18 ES2 (GROUP_CMD_ON): a whole group reads 'Group of N'.
-    await expect(note).toContainText('Group of 2 (from PowerPoint)');
-    const groupField = (name: string) =>
-      page.locator('[data-group-box] label.field', { hasText: new RegExp(`^${name}$`) }).locator('input');
-    const g0 = union(shape.box, text.box);
-    await expect(groupField('W')).toHaveValue(String(Math.round(g0.w * 1000) / 1000));
+    const side = page.getByRole('group', { name: 'Settings of' });
+    await expect(side.getByRole('button', { name: 'Shape' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-group-note]')).toHaveCount(0);
+    const field = (name: string) =>
+      page.locator('.drawer-open label.field', { hasText: new RegExp(`^${name}$`) }).locator('input');
+    await expect(field('W')).toHaveValue(String(shape.box.w));
 
     // ---- Drag the pair 200 x 100 slide px: both move by the same delta (the group box snaps as one).
     const c0 = centre(text.box);
@@ -152,71 +129,29 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     expect(now.text.box).toEqual({ ...text.box, x: text.box.x + d.x, y: text.box.y + d.y });
     expect(now.shape.box).toMatchObject({ w: shape.box.w, h: shape.box.h });
 
-    // ---- Resize with the Transformer's bottom-right corner, 300 slide px in along the diagonal: a whole group
-    // keeps its aspect (0.18 ES4, GROUP_SCALE_ON), both scale about the group box, and the text size scales with
-    // it (to 1 px); the text keeps its place in the box.
-    const g1 = union(now.shape.box, now.text.box);
-    const k0 = (g1.w - 300) / g1.w;
-    await drag(page, { x: g1.x + g1.w, y: g1.y + g1.h }, { x: g1.x + g1.w - 300, y: g1.y + g1.h * k0 });
+    // ---- Resize with the Transformer's bottom-right corner, 300 slide px in and 60 up: both sides go as they are
+    // dragged, and the words wrap again in the shape.
+    const g1 = now.shape.box;
+    await drag(page, { x: g1.x + g1.w, y: g1.y + g1.h }, { x: g1.x + g1.w - 300, y: g1.y + g1.h - 60 });
     await expect.poll(async () => (await pairNow(page, PAIR)).shape.box.w).toBeLessThan(shape.box.w - 200);
     now = await pairNow(page, PAIR);
-    const g2 = union(now.shape.box, now.text.box);
-    const sx = g2.w / g1.w;
-    const sy = g2.h / g1.h;
-    expect(Math.abs(g2.w - (g1.w - 300))).toBeLessThanOrEqual(15);
-    expect(Math.abs(sx - sy)).toBeLessThan(0.01);
-    expect(now.text.box.w).toBeCloseTo(text.box.w * sx, 0);
-    expect(now.text.box.h).toBeCloseTo(text.box.h * sy, 0);
-    expect(now.text.box.x - now.shape.box.x).toBeCloseTo(offset.x * sx, 0);
-    expect(now.text.box.y - now.shape.box.y).toBeCloseTo(offset.y * sy, 0);
-    expect(
-      Math.abs(
-        (now.text.style as { fontSizePx: number }).fontSizePx -
-          (style as { fontSizePx: number }).fontSizePx * sx,
-      ),
-    ).toBeLessThanOrEqual(1);
-    // From here on the text keeps this scaled style.
-    style = structuredClone(now.text.style);
+    expect(Math.abs(now.shape.box.w - (g1.w - 300))).toBeLessThanOrEqual(15);
+    expect(Math.abs(now.shape.box.h - (g1.h - 60))).toBeLessThanOrEqual(15);
+    wordsIn(now);
 
-    // ---- The group box's W field: the pair 1000 px wide exactly, the text scaled with it. 0.18 ES4
-    // (GROUP_SCALE_ON, design/15 'Group'): a whole group's W/H scale its content by the typed side's factor,
-    // W typed / the group box's W as the field shows it (selectionBoxWrite's `contentScale`), with
-    // groupScale.ts's rounding (font to 1 px, lengths to 0.5 px).
-    await expect(groupField('W')).toHaveValue(String(Math.round(g2.w * 1000) / 1000));
-    const kW = 1000 / Number(await groupField('W').inputValue());
-    await groupField('W').fill('1000');
-    await groupField('W').press('Enter');
-    const groupW = async () => {
-      const q = await pairNow(page, PAIR);
-      return union(q.shape.box, q.text.box).w;
-    };
-    await expect.poll(groupW).not.toBe(g2.w);
+    // ---- The W field: the shape 1000 px wide exactly, as high as it was.
+    const g2 = now.shape.box;
+    await field('W').fill('1000');
+    await field('W').press('Enter');
+    await expect.poll(async () => (await pairNow(page, PAIR)).shape.box).toEqual({ ...g2, w: 1000 });
     now = await pairNow(page, PAIR);
-    expect(union(now.shape.box, now.text.box).w).toBeCloseTo(1000, 2);
-    expect(now.text.style).toEqual(scaledStyle(style, kW));
-    // 0.18 ES4 (GROUP_SCALE_ON): a whole group's W scales its text by the typed side (bdae332), as the corner
-    // resize above: the size to 1 px, the insets and padding by the same factor; nothing else of the style changes.
-    {
-      type Sized = { fontSizePx: number; padding?: number; insets?: Record<'l' | 't' | 'r' | 'b', number> };
-      const kw = 1000 / g2.w;
-      const was = style as Sized;
-      const got = now.text.style as Sized;
-      expect(Math.abs(got.fontSizePx - was.fontSizePx * kw)).toBeLessThanOrEqual(1);
-      for (const side of ['l', 't', 'r', 'b'] as const)
-        expect(got.insets![side]).toBeCloseTo(was.insets![side] * kw, 0);
-      expect(got.padding!).toBeCloseTo(was.padding! * kw, 0);
-      const { fontSizePx: _a, padding: _b, insets: _c, ...rest } = got;
-      const { fontSizePx: _d, padding: _e, insets: _f, ...restWas } = was;
-      expect(rest).toEqual(restWas);
-    }
-    // From here on the text keeps this scaled style.
-    style = structuredClone(now.text.style);
+    wordsIn(now);
 
-    // ---- A quarter turn with the Transformer's rotate handle (50 screen px above the group box, snapping at
-    // 90°): both turn about the group centre. 'Rotate by' -90 turns them back.
+    // ---- A quarter turn with the Transformer's rotate handle (50 screen px above the shape, snapping at
+    // 90°): both turn about the shape's centre. Rotation 0 turns them back.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     const unturned = now;
-    const g3 = union(now.shape.box, now.text.box);
+    const g3 = now.shape.box;
     const zoom = (await page.locator('.canvasbox [data-stage-box]').first().boundingBox())!.width / 1920;
     const gc = centre(g3);
     const handle = { x: gc.x, y: g3.y - 50 / zoom };
@@ -231,11 +166,10 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     expect(tc1.y).toBeCloseTo(gc.y + (tc0.x - gc.x), 0);
     expect(centre(now.shape.box).x).toBeCloseTo(gc.x, 0);
     expect(now.text.box.w).toBeCloseTo(unturned.text.box.w, 2);
-    const turnBy = page.locator('[data-group-box] label.field', { hasText: /^Rotate by/ }).locator('input');
-    await turnBy.fill('-90');
-    await turnBy.press('Enter');
+    const turn = page.getByRole('spinbutton', { name: 'Rotation' }).first();
+    await turn.fill('0');
+    await turn.press('Enter');
     await expect.poll(async () => (await pairNow(page, PAIR)).text.box.rotation).toBe(0);
-    await expect(turnBy).toHaveValue('0');
     now = await pairNow(page, PAIR);
     for (const k of ['x', 'y', 'w', 'h'] as const) {
       expect(now.text.box[k]).toBeCloseTo(unturned.text.box[k], 1);
@@ -250,31 +184,21 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     now = await pairNow(page, PAIR);
     expect(now.shape.box.x).toBe(before.shape.box.x + 3);
 
-    // ---- Align to slide moves the pair as one block: from the floating bar's Align menu (left edge), then
-    // from the drawer's align bar (bottom edge). The text keeps its place in its shape.
+    // ---- Align to slide moves the pair as one block, from the drawer's align bar: the left edge, then the
+    // bottom one. The text keeps its place in its shape.
     const inShape = (q: { shape: Obj; text: Obj }) => ({
       x: q.text.box.x - q.shape.box.x,
       y: q.text.box.y - q.shape.box.y,
     });
     const placed = inShape(now);
-    // The floating bar shows while the drawer's Object tab is closed.
-    await closePanel(page);
-    await page
-      .locator('.ed-floating-inner')
-      .getByRole('button', { name: /^Align/ })
-      .click();
-    await page.getByRole('menuitem', { name: 'Align left' }).click();
+    const align = page.getByRole('group', { name: 'Align to slide' });
+    await align.getByRole('button', { name: 'Align to slide: left' }).click();
     await expect.poll(async () => (await pairNow(page, PAIR)).shape.box.x).toBe(0);
     now = await pairNow(page, PAIR);
     expect(inShape(now).x).toBeCloseTo(placed.x, 6);
     expect(inShape(now).y).toBeCloseTo(placed.y, 6);
     expect(now.shape.box.y).toBe(before.shape.box.y);
-    await page.getByRole('button', { name: 'More object options' }).click();
-    await openPanelGroup(page, 'arrange');
-    await page
-      .getByRole('group', { name: 'Align to slide' })
-      .getByRole('button', { name: 'Align to slide: bottom' })
-      .click();
+    await align.getByRole('button', { name: 'Align to slide: bottom' }).click();
     await expect
       .poll(async () => {
         const q = await pairNow(page, PAIR);
@@ -292,7 +216,7 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
       await clickObject(page, now.text, { alt: true });
       expect((await editorState(page)).objectIds).toEqual([text.id]);
     }).toPass({ timeout: 15_000 });
-    await expect(note).toContainText('Inside a group of 2');
+    await expect(side.getByRole('button', { name: 'Text' })).toHaveAttribute('aria-pressed', 'true');
     const shapeBefore = now.shape;
     await selectRange(page, 0, 'Coffee'.length);
     await page.keyboard.type('Tea');
@@ -300,6 +224,28 @@ test('the rounded box and its text: move and resize as one, Alt-click the text t
     now = await pairNow(page, PAIR);
     expect(now.shape).toEqual(shapeBefore);
     expect(now.text.style).toEqual(style);
+
+    // ---- Escape, then a double-click on the words or on the shape beside them: the words are typed in, and when that
+    // is done the pair is selected again.
+    await closePanel(page);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await editorState(page)).objectIds).toEqual([]);
+    for (const [x, y] of [
+      [now.text.box.x + now.text.box.w / 2, now.text.box.y + now.text.box.h / 2],
+      [now.shape.box.x + now.shape.box.w * 0.75, now.shape.box.y + 6],
+    ] as const) {
+      const spot = await canvasPoint(page, x, y);
+      await page.waitForTimeout(500);
+      await page.mouse.dblclick(spot.x, spot.y);
+      await expect.poll(async () => (await editorState(page)).inline?.objectId).toBe(text.id);
+      await page.keyboard.press('Escape');
+      await expect.poll(async () => (await editorState(page)).objectIds).toEqual([shape.id, text.id]);
+    }
+    await clickObject(page, now.text, { alt: true });
+    await expect.poll(async () => (await editorState(page)).objectIds).toEqual([text.id]);
+    // The next click is one of its own, not the second of a double-click.
+    await page.waitForTimeout(500);
 
     // ---- Delete the pair (Escape, then a click selects it again) and undo.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

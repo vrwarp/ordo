@@ -1,8 +1,14 @@
 import { api, ApiFailure, fileUrl, upload } from '@ordo/client';
 import {
+  backgroundOf,
   drawnGeomRefs,
   drawnMediaIds,
+  drawnShapeFileRefs,
   type Font,
+  type ImageObject,
+  isTemplate,
+  layoutArt,
+  type NewItemAccess,
   CountdownSpec,
   type Media,
   newId,
@@ -13,8 +19,10 @@ import {
   slideMediaIds,
   slideWithNumber,
 } from '@ordo/domain';
+import { comesWithOrdo } from '../lib/missingFonts.ts';
 import { readZip, writeZip } from '../lib/zip.ts';
 import { drawSlide } from '../services/slidePictures.ts';
+import { backdrop } from '../views/editor/ops/deckLook.ts';
 import { uploadMedia } from '../services/upload.ts';
 import { placeQuery } from './homeStore.ts';
 
@@ -52,6 +60,8 @@ type DeckFile = {
   format: typeof FORMAT;
   version: number;
   title: string;
+  /** A template (design/50 §7); an older ordo opens it as a deck. */
+  template?: true;
   sections: Presentation['sections'];
   backgroundMediaId?: string;
   look?: Presentation['meta']['look'];
@@ -63,9 +73,22 @@ type DeckFile = {
   fonts: FileFont[];
 };
 
+/** What an object draws from files only the hub has: a shape's outline, a picture's cut, a decoration. */
+const needsFile = (o: Slide['objects'][number]): boolean => drawnShapeFileRefs({ objects: [o] }).length > 0;
+
 /** Whether a slide's own objects are all of it: no file of its own on the hub (geometry, slide file, page picture). */
 const standsAlone = (s: Slide): boolean =>
-  !s.prerender && !drawnGeomRefs(s).length && !slideContent(s).pictureMediaId;
+  !s.prerender?.file && !drawnGeomRefs(s).length && !slideContent(s).pictureMediaId;
+
+const fullPicture = (mediaId: string): ImageObject => ({
+  id: newId(),
+  type: 'image',
+  mediaId,
+  box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
+  fit: 'contain',
+  opacity: 1,
+  radius: 0,
+});
 
 const ext = (mime: string) =>
   (
@@ -104,6 +127,25 @@ export function familiesOf(sections: Presentation['sections']): Set<string> {
   return out;
 }
 
+/** The families of all of a deck: its slides, its layouts and its themes. */
+function familiesIn(
+  p: Pick<Presentation, 'sections'> & { meta: Partial<Presentation['meta']> },
+): Set<string> {
+  const out = familiesOf([
+    ...p.sections,
+    { id: '', label: '', short: '', slides: (p.meta.layouts ?? []).map((l) => l.slide) },
+  ]);
+  for (const t of p.meta.themes ?? []) out.add(t.look.titleFont).add(t.look.bodyFont);
+  return out;
+}
+/** A font somebody added to the library: it goes along in a file, those of ordo are at the other church too. */
+const uploaded = (f: Font): boolean => !f.scope && !f.standIn && f.source !== 'bundled' && !f.unicodeRange;
+/** The families of a deck that its file would hold. */
+export const uploadedFamilies = (p: Presentation, fonts: readonly Font[]): string[] => {
+  const of = familiesIn(p);
+  return [...new Set(fonts.filter((f) => of.has(f.family) && uploaded(f)).map((f) => f.family))].sort();
+};
+
 /** `v` with every string that is a key of `map` replaced: how a deck's media ids become this hub's. */
 export function swapIds<T>(v: T, map: ReadonlyMap<string, string>): T {
   if (typeof v === 'string') {
@@ -128,6 +170,8 @@ export type SaveDeckOpts = {
   cacheName?: string;
   guest?: boolean;
   sanitizeForGuest?: { stripNotes: boolean };
+  /** Families whose fonts stay out of the file: their license may not let them be passed on. */
+  withoutFonts?: ReadonlySet<string>;
 };
 
 function sanitizeObjectsForGuest(
@@ -197,7 +241,13 @@ export async function saveDeckFile(
   let done = 0;
   for (const s of all) {
     if (standsAlone(s)) {
-      const { pptx: _p, imported: _i, digest: _d, ...keep } = s as Slide & { digest?: unknown };
+      const {
+        pptx: _p,
+        imported: _i,
+        prerender: _r,
+        digest: _d,
+        ...keep
+      } = s as Slide & { digest?: unknown };
       if (guestSanitize) {
         const sanitized: Slide = {
           ...keep,
@@ -231,23 +281,13 @@ export async function saveDeckFile(
         ...(s.hidden && !guestSanitize ? { hidden: true } : {}),
         ...(s.layout ? { layout: s.layout } : {}),
         ...(s.theme ? { theme: s.theme } : {}),
-        objects: [
-          {
-            id: newId(),
-            type: 'image',
-            mediaId: id,
-            box: { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 },
-            fit: 'contain',
-            opacity: 1,
-            radius: 0,
-          },
-        ],
+        objects: [fullPicture(id)],
       } as Slide);
     }
     onProgress((++done / Math.max(1, all.length)) * 0.4);
   }
   const sections = sourceSections.map((s) => ({ ...s, slides: s.slides.map((x) => slides.get(x.id)!) }));
-  const layouts =
+  const given =
     guestSanitize && p.meta.layouts
       ? p.meta.layouts.map((l) => ({
           ...l,
@@ -257,6 +297,41 @@ export async function saveDeckFile(
           },
         }))
       : p.meta.layouts;
+  // A layout's art that needs the hub's files is one picture, under its boxes: a slide added to the deck shows it there.
+  const layouts =
+    given &&
+    (await Promise.all(
+      given.map(async (l) => {
+        if (!l.slide.objects.some(needsFile)) return l;
+        const art = new Set(layoutArt(l.slide));
+        const back = backgroundOf(l.slide);
+        const id = newId();
+        const name = `picture-${id}`;
+        const drawn = { ...l.slide, objects: l.slide.objects.filter((o) => back.includes(o) || art.has(o)) };
+        files.set(name, await drawSlide(drawn, p, media, 1920, drawOpts));
+        list.push({
+          id,
+          name: `${p.title} (${l.name})`,
+          kind: 'image',
+          file: name,
+          fileName: `${id}.jpg`,
+          loop: false,
+          isBackground: false,
+        });
+        const plain = back.filter((o) => !needsFile(o));
+        return {
+          ...l,
+          slide: {
+            ...l.slide,
+            objects: [
+              ...(plain.length ? plain : [backdrop({ r: 255, g: 255, b: 255, a: 1 })]),
+              fullPicture(id),
+              ...l.slide.objects.filter((o) => !back.includes(o) && !art.has(o)),
+            ],
+          },
+        };
+      }),
+    ));
   const have = new Set(list.map((m) => m.id));
   const wanted = new Set<string>(p.backgroundMediaId ? [p.backgroundMediaId] : []);
   for (const s of [...sections.flatMap((x) => x.slides), ...(layouts ?? []).map((l) => l.slide)]) {
@@ -286,14 +361,10 @@ export async function saveDeckFile(
     }
     onProgress(0.4 + (++done / Math.max(1, wanted.size)) * 0.4);
   }
-  const families = familiesOf([
-    ...sections,
-    { id: '', label: '', short: '', slides: (layouts ?? []).map((l) => l.slide) },
-  ]);
-  for (const t of p.meta.themes ?? []) families.add(t.look.titleFont).add(t.look.bodyFont);
+  const families = familiesIn({ sections, meta: { ...p.meta, layouts } });
   const faces: FileFont[] = [];
   for (const f of fonts) {
-    if (!families.has(f.family) || f.scope || f.standIn || f.source === 'bundled' || f.unicodeRange) continue;
+    if (!families.has(f.family) || !uploaded(f) || opts?.withoutFonts?.has(f.family)) continue;
     if (!files.has(f.file.hash)) files.set(f.file.hash, await readBlob(f.file.hash));
     faces.push({
       family: f.family,
@@ -307,6 +378,7 @@ export async function saveDeckFile(
     format: FORMAT,
     version: VERSION,
     title: p.title,
+    ...(isTemplate(p) && !guestSanitize ? { template: true as const } : {}),
     sections,
     ...(p.backgroundMediaId ? { backgroundMediaId: p.backgroundMediaId } : {}),
     ...(p.meta.look ? { look: p.meta.look } : {}),
@@ -373,6 +445,7 @@ export function readDeckJson(text: string): DeckFile {
     format: FORMAT,
     version: v.version,
     title: str(v.title, 1000) || 'Untitled deck',
+    ...(v.template === true ? { template: true as const } : {}),
     sections: v.sections,
     ...(str(v.backgroundMediaId) ? { backgroundMediaId: v.backgroundMediaId } : {}),
     ...(v.look ? { look: v.look } : {}),
@@ -382,6 +455,18 @@ export function readDeckJson(text: string): DeckFile {
     media,
     fonts,
   };
+}
+
+/** What a file says it is, before anything of it is opened; undefined when it is none of ours. */
+export async function deckFileHead(file: Blob): Promise<{ title: string; template: boolean } | undefined> {
+  try {
+    const json = (await readZip(file)).get('deck.json');
+    if (!json || json.size > 60_000_000) return undefined;
+    const d = readDeckJson(await json.text());
+    return { title: d.title, template: !!d.template };
+  } catch {
+    return undefined;
+  }
 }
 
 /** Open a deck file into this hub's library: its media, the fonts missing here, then the deck. */
@@ -396,7 +481,9 @@ export async function openDeckFile(
   aside = false,
   /** Whose it is, in no folder (`newIn`). */
   team?: string,
-): Promise<{ deck: Presentation; missing: number }> {
+  /** As a template; and whom it is for, where that is asked or must not be the church's default. */
+  { template = false, who }: { template?: boolean; who?: NewItemAccess } = {},
+): Promise<{ deck: Presentation; missing: number; noFont: string[] }> {
   const zip = await readZip(file);
   const json = zip.get('deck.json');
   if (!json || json.size > 60_000_000) throw new Error(DAMAGED);
@@ -420,16 +507,21 @@ export async function openDeckFile(
   const known = new Set(have.filter((f) => !f.scope && !f.standIn).map((f) => f.family.toLowerCase()));
   let fonts = d.fonts.filter((f) => !known.has(f.family.toLowerCase()));
   if (fonts.length && !(await addFonts([...new Set(fonts.map((f) => f.family))]))) fonts = [];
+  // What its words are set in and nobody here has: they are drawn in another font.
+  const brought = new Set(fonts.map((f) => f.family.toLowerCase()));
+  const noFont = [...familiesIn({ sections: d.sections, meta: own.data })]
+    .filter((f) => !comesWithOrdo(f) && !known.has(f.toLowerCase()) && !brought.has(f.toLowerCase()))
+    .sort();
   const map = new Map<string, string>();
   const steps = wanted.length + fonts.length + 1;
-  const uploaded = new Map<string, string>();
+  const sent = new Map<string, string>();
   let done = 0;
   let missing = 0;
   for (const m of wanted) {
     const blob = zip.get(`files/${m.file}`);
     // Two countdowns can look the same at their beginning: five minutes, and one to 5:00.
     const what = m.countdown ? `${m.file} ${JSON.stringify(m.countdown.spec)}` : m.file;
-    const same = uploaded.get(what);
+    const same = sent.get(what);
     if (same) map.set(m.id, same);
     else if (!blob) missing++;
     else {
@@ -445,7 +537,7 @@ export async function openDeckFile(
           () => undefined,
         );
         map.set(m.id, made.id);
-        uploaded.set(what, made.id);
+        sent.set(what, made.id);
         await api(`/media/${made.id}`, { method: 'PUT', json: { name: m.name, loop: m.loop } }).catch(
           () => undefined,
         );
@@ -478,7 +570,10 @@ export async function openDeckFile(
       if (typeof x?.id === 'string') map.set(x.id, newId());
   }
   for (const l of layouts ?? []) map.set(l.slide.id, newId());
-  const deck = await api<Presentation>(`/presentations${team && !folderId ? `?${placeQuery(team)}` : ''}`, {
+  const query = new URLSearchParams(team && !folderId ? placeQuery(team) : '');
+  if (who) query.set('for', who);
+  const q = query.toString();
+  const deck = await api<Presentation>(`/presentations${q && `?${q}`}`, {
     method: 'POST',
     json: {
       ...(folderId ? { folderId } : {}),
@@ -490,6 +585,7 @@ export async function openDeckFile(
           kind: 'slides',
           meta: {
             tags: [],
+            ...(template ? { template: true } : {}),
             ...(d.look ? { look: d.look } : {}),
             ...(layouts ? { layouts } : {}),
             ...(themes ? { themes } : {}),
@@ -505,5 +601,5 @@ export async function openDeckFile(
     },
   });
   onProgress(1);
-  return { deck, missing };
+  return { deck, missing, noFont };
 }

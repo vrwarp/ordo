@@ -174,6 +174,12 @@ export const PORT_TABLE = {
     spec: 'team-decks.spec.ts',
     what: '0 hub with accounts, 1 the pretend Google',
   },
+  'decks-templates': {
+    offset: 605,
+    count: 3,
+    spec: 'decks-templates.spec.ts',
+    what: '0 hub with accounts, 1 the pretend Google, 2 the hub of another church',
+  },
   'decks-songs': { offset: 717, count: 1, spec: 'decks-songs.spec.ts', what: 'hub' },
   'pages-demo': {
     offset: 85,
@@ -392,6 +398,12 @@ export const PORT_TABLE = {
     count: 1,
     spec: 'live-frame.spec.ts',
     what: 'hub without LibreOffice and ORDO_PRERENDER=on (a crowded slide, the late frame, the switches, effects past one frame, an ordinary slide)',
+  },
+  'many-pictures': {
+    offset: 472,
+    count: 1,
+    spec: 'many-pictures.spec.ts',
+    what: 'hub without LibreOffice and ORDO_PRERENDER=on (a slide past 16 images: made in Decks, shown without and with its picture)',
   },
   // live-by-ref (design/29 §2.3 M2): a hub killed and restarted during a 6 MiB service kept by reference.
   'live-by-ref': {

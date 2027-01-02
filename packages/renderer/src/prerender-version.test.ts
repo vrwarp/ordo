@@ -707,7 +707,9 @@ const RECORDED = {
   // `effectReach` is exported. The banner is a live layer; no picture of a slide holds it.
   // A Bible passage over what is live (design/49; same pixels, PRERENDER_VERSION unchanged): plan.ts `planFrame` takes the slide
   // layer from the passage while one is up (`passageView`). It says which slide is drawn; how one is drawn is untouched.
-  digest: '53abfdc5a4e71007d2482f94eb981e779ab9716796fb0c48cea75e33247031b0',
+  // Deck templates (design/50; same pixels, PRERENDER_VERSION unchanged): defaults.ts has the default of a setting,
+  // `DEFAULT_NEW_ITEMS`, which no drawing reads.
+  digest: '9aa3f4d3d8909329bf02d62f8f30fc7f293e7b85e45e150740f7c95b080971f1',
 };
 
 /** The source without comments and layout. */

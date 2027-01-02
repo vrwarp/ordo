@@ -10,6 +10,7 @@ import {
   MusicPlaylists,
   ServiceParts,
   GuestSettings,
+  NewItemSettings,
   newId,
   DEFAULT_AUDIO,
   DEFAULT_KEYMAP,
@@ -36,6 +37,7 @@ export const SETTINGS_SCHEMAS: Record<SettingsKey, z.ZodType> = {
   music: MusicPlaylists,
   serviceParts: ServiceParts,
   guests: GuestSettings,
+  newItems: NewItemSettings,
 };
 export const SETTINGS_KEYS = Object.keys(SETTINGS_SCHEMAS) as SettingsKey[];
 
