@@ -1,7 +1,8 @@
-import { openLayout } from './ops/layouts.ts';
+import { canFillIn, isPlaceholder, openLayout, setPlaceholder } from './ops/layouts.ts';
 import { isBackdrop } from './ops/deckLook.ts';
 import {
   cellTextObject,
+  EVERY_LAYOUT,
   type ImageObject,
   type Media,
   placeCells,
@@ -240,6 +241,7 @@ function buildTextObjectMenu(o: TextObject, args: CanvasContextMenuArgs): Contex
   const area = placementArea(p);
   const contrast = contrastOf(o.style);
   const similar = similarObjects(p, slide.id, o.id).length;
+  const layout = openLayout(p, slide.id);
 
   return normalizeContextMenuEntries([
     { label: 'Edit text', shortcut: 'Enter', disabled: readOnly, onSelect: () => args.onEditText(o.id) },
@@ -293,6 +295,14 @@ function buildTextObjectMenu(o: TextObject, args: CanvasContextMenuArgs): Contex
         label: 'Make lyric box',
         disabled: readOnly,
         onSelect: () => change((q) => updateSlide(q, slide.id, (s) => ({ ...s, lyricObjectId: o.id }))),
+      },
+    !!layout &&
+      layout.id !== EVERY_LAYOUT &&
+      canFillIn(o) && {
+        label: 'Placeholder to fill in on each slide',
+        checked: isPlaceholder(o),
+        disabled: readOnly,
+        onSelect: () => change((q) => setPlaceholder(q, layout.id, o.id, !isPlaceholder(o))),
       },
     similar > 0 && {
       label: `Apply to ${similar} similar ${similar === 1 ? 'box' : 'boxes'}…`,

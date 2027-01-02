@@ -31,6 +31,9 @@ import {
   relayoutSlide,
 } from './ops/layouts.ts';
 
+/** What opens the layouts to edit is called, with the name people know from Google Slides and PowerPoint. */
+export const EDIT_LAYOUTS = 'Edit layouts (slide master)';
+
 /** What each layout looks like, with words in it, for its tile. */
 const SAMPLE = {
   title: 'Title',
@@ -200,6 +203,7 @@ export function LayoutMenu({
   apply,
   icon,
   onFind,
+  onLayouts,
 }: {
   p: Presentation;
   disabled: boolean;
@@ -208,6 +212,8 @@ export function LayoutMenu({
   icon?: boolean;
   /** Opens "Slides from a deck or file", offered under the layouts. */
   onFind?: () => void;
+  /** Opens the deck's layouts to edit, offered under them; absent while the deck is locked. */
+  onLayouts?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
@@ -259,6 +265,19 @@ export function LayoutMenu({
           >
             <Icon name="upload" size={16} />
             From a deck or file…
+          </button>
+        )}
+        {onLayouts && (
+          <button
+            type="button"
+            className="layout-find"
+            onClick={() => {
+              setOpen(false);
+              onLayouts();
+            }}
+          >
+            <Icon name="grid" size={16} />
+            {EDIT_LAYOUTS}
           </button>
         )}
       </InsertPopover>

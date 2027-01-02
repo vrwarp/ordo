@@ -37,12 +37,26 @@ function bare(s: Slide, o: SlideObject): boolean {
   }
   return boxes > 0;
 }
-const unfilled = (s: Slide) => (o: SlideObject) => isPictureFrame(o) || (isLayoutPart(o) && bare(s, o));
+/** What only an editor shows whole: an empty picture place, what an empty box asks for, and a part beside no words. */
+const forEditors =
+  (s: Slide) =>
+  (o: SlideObject): boolean =>
+    isPictureFrame(o) || (o.type === 'text' && o.prompt !== undefined) || (isLayoutPart(o) && bare(s, o));
 
-/** A slide without its empty picture places, and without what its layout draws for words not written: only an editor shows them. */
+/**
+ * A slide without what only an editor shows: its empty picture places, what its empty text boxes ask for, and what its
+ * layout draws for words that are not written.
+ */
 export function withoutFrames(s: Slide): Slide {
-  const empty = unfilled(s);
-  return s.objects.some(empty) ? { ...s, objects: s.objects.filter((o) => !empty(o)) } : s;
+  const hidden = forEditors(s);
+  if (!s.objects.some(hidden)) return s;
+  const objects = s.objects.flatMap((o): SlideObject[] => {
+    if (isPictureFrame(o) || (isLayoutPart(o) && bare(s, o))) return [];
+    if (o.type !== 'text' || o.prompt === undefined) return [o];
+    const { prompt: _p, ...rest } = o;
+    return [rest];
+  });
+  return { ...s, objects };
 }
 
 /** A full-slide shape or picture: what a layout's things are drawn over, not under. */
@@ -60,6 +74,9 @@ export function backgroundOf(s: Pick<Slide, 'objects'>): SlideObject[] {
   const n = s.objects.findIndex((o) => o.origin?.role !== 'bg');
   return n < 0 ? s.objects : s.objects.slice(0, n);
 }
+
+/** The ready-made layout whose picture is the whole slide. */
+export const FULL_PICTURE = 'photo';
 
 /** What a layout adds to its slides: all but its boxes to fill in, its background and what its slides store themselves. */
 export function layoutArt(s: Slide): SlideObject[] {
@@ -212,8 +229,10 @@ export function dressing(
     ...(every ? layoutArt(every.slide) : []),
     ...(own && own !== every ? layoutArt(own.slide) : []),
   ].map((o) => ({ ...(n === undefined ? o : numbered(o, n)), id: `layout:${o.id}` }));
+  // On ordo's full-screen image the picture is the slide: what is on every slide stays under it.
+  const under = (o: SlideObject) => (own?.id === FULL_PICTURE ? o.origin?.role === 'bg' : backs(o));
   let at = 0;
-  while (at < s.objects.length && backs(s.objects[at]!)) at++;
+  while (at < s.objects.length && under(s.objects[at]!)) at++;
   return { art, at };
 }
 
@@ -277,7 +296,7 @@ export function dressedSlide(p: Pick<Presentation, 'meta' | 'sections'>, s: Slid
 
 /** What a screen is given of a deck: its slides as they are shown, without what only its editors need. */
 export function shownDeck(p: Presentation): Presentation {
-  const frames = p.sections.some((sec) => sec.slides.some((s) => s.objects.some(unfilled(s))));
+  const frames = p.sections.some((sec) => sec.slides.some((s) => s.objects.some(forEditors(s))));
   // Without layouts only a slide's own number is put in: that of a file's slide, or of one pasted from another deck.
   if (!p.meta.layouts && !p.meta.themes && !p.meta.guides && !frames) return dressedDeck(p);
   const { layouts: _l, themes: _t, guides: _g, ...meta } = p.meta;

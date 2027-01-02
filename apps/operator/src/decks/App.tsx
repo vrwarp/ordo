@@ -1,4 +1,5 @@
 import { DEMO, setLocalTransport } from '@ordo/client';
+import { isTemplate } from '@ordo/domain';
 import type { AuthMeRes } from '@ordo/protocol';
 import { type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type AppMode, AppModeContext } from '../components/appMode.ts';
@@ -36,7 +37,7 @@ import { ArrivalOver, ArrivalPage, useMustStay } from '../views/auth/ArrivalHost
 import { LoginView } from '../views/auth/LoginView.tsx';
 import { archiveDeck, copyDeck, newDeck, removeDeck } from './actions.ts';
 import { checkBibleOn, useBibleOn } from './bibleOn.ts';
-import { shareDeck, useAsk } from './dialogs.ts';
+import { ask, shareDeck, useAsk } from './dialogs.ts';
 import { downloadItems } from './download.ts';
 import { useGuestMode } from './guest/guestMode.ts';
 import { Home } from './Home.tsx';
@@ -58,10 +59,12 @@ import {
   PracticePage,
   PresenterView,
   PrintPage,
+  TemplatesPage,
 } from './pages.tsx';
 import { openPractice, restorePractice } from './practice.ts';
 import { phonePresentItems, presentItems, startPresenting, stillItem } from './present.ts';
 import { type DecksRoute, practiceHash, presentHash, useDecksRoute } from './route.ts';
+import { noteOpened, opensOnLayouts, startFrom, whoUses } from './templates.ts';
 import { saveAllNow, useUnsavedDecks } from './unsavedDecks.ts';
 
 function Centre(props: { children: ReactNode }) {
@@ -244,7 +247,10 @@ function Shell({
   const asked = useDecksRoute();
   // Without accounts (or in Guest Mode) there is no people page, and an unknown address opens the decks.
   const accounts = useSession((s) => !guest && !!(s.me?.accounts || s.offlinePerson));
-  const route: DecksRoute = asked.name === 'people' && !accounts ? { name: 'home' } : asked;
+  const route: DecksRoute =
+    (asked.name === 'people' && !accounts) || (asked.name === 'templates' && guest)
+      ? { name: 'home' }
+      : asked;
   const attempted = useLibrary((s) => s.attempted);
   const loaded = useLibrary((s) => s.loaded);
   const fonts = useLibrary((s) => s.data.fonts);
@@ -296,6 +302,10 @@ function Shell({
     if (!signedOut && !guest) void requestPersistentStorage();
   }, [signedOut, guest]);
   useUnsavedDecks(route.name === 'edit' ? route.id : undefined, signedOut || phone);
+  // What is searched for among the decks is not what is searched for among the templates.
+  const searched = route.name === 'templates' ? 'templates' : 'decks';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another page
+  useEffect(() => setQ(''), [searched]);
   // Which decks the service at the church locks (GET /live/summary).
   useEffect(() => (signedOut || guest ? undefined : watchVenueLive('edit')), [signedOut, guest]);
   useEffect(() => (guest ? undefined : saveForOthers()), [guest]);
@@ -336,6 +346,19 @@ function Shell({
       remove: (id) => void removeDeck(id),
       archive: (id) => void archiveDeck(id),
       slidesFrom: async (file, tell) => (await import('./slidesFrom.ts')).slidesFrom(file, tell),
+      ...(guest
+        ? {}
+        : {
+            template: {
+              use: (p) => startFrom(p),
+              saveAs: (id) => ask({ do: 'template', id }),
+              opened: (p) => {
+                noteOpened(p);
+                return opensOnLayouts(p.id);
+              },
+              others: whoUses,
+            },
+          }),
       file: (p) => [
         {
           label: 'New deck',
@@ -345,7 +368,16 @@ function Shell({
           label: 'Import a deck…',
           onSelect: () => void (location.hash = '#/import'),
         },
-        { label: 'Make a copy', onSelect: () => void copyDeck(p) },
+        ...(isTemplate(p) ? [] : [{ label: 'Make a copy', onSelect: () => void copyDeck(p) }]),
+        ...(guest || p.kind === 'song'
+          ? []
+          : [
+              ...(isTemplate(p) ? [{ label: 'Use template', onSelect: () => void startFrom(p) }] : []),
+              {
+                label: isTemplate(p) ? 'Save as new template…' : 'Save as template…',
+                onSelect: () => ask({ do: 'template', id: p.id }),
+              },
+            ]),
         ...(bible
           ? [
               {
@@ -383,6 +415,7 @@ function Shell({
     );
   else if (route.name === 'edit') body = <EditorView key={route.id} id={route.id} />;
   else if (route.name === 'import') body = <ImportPage />;
+  else if (route.name === 'templates') body = <TemplatesPage q={q} phone={phone} />;
   else if (route.name === 'copyright') body = <CopyrightPage />;
   else if (route.name === 'print') body = <PrintPage key={route.id} id={route.id} />;
   else if (route.name === 'present') body = <PresenterView id={route.id} />;
@@ -598,7 +631,7 @@ function TopBar({
         <input
           type="search"
           className="decks-search"
-          aria-label="Search decks"
+          aria-label={route.name === 'templates' ? 'Search templates' : 'Search decks'}
           placeholder="Search names and words on slides"
           value={q}
           onChange={(e) => onSearch(e.target.value)}

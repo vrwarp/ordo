@@ -14,6 +14,7 @@ import {
   DEFAULT_SERVICE_PARTS,
   DEFAULT_MOTION,
   DEFAULT_GUESTS,
+  DEFAULT_NEW_ITEMS,
   upgradeStoredSurfaces,
   Look,
   Output,
@@ -28,6 +29,7 @@ import {
   withoutActionRows,
   PRERENDER_LIMITS,
   settingIn,
+  withTemplateOf,
 } from '@ordo/domain';
 import { EMBEDDED_FONTS_ON } from '@ordo/pptx-scene/version.ts';
 import type {
@@ -399,6 +401,7 @@ export class Library {
       music: [],
       serviceParts: [...DEFAULT_SERVICE_PARTS],
       guests: DEFAULT_GUESTS,
+      newItems: DEFAULT_NEW_ITEMS,
     };
     const ins = this.db.prepare(
       `INSERT OR IGNORE INTO settings (key, rev, json, updated_at) VALUES (?, 1, ?, ?)`,
@@ -463,6 +466,7 @@ export class Library {
       music: [],
       serviceParts: [...DEFAULT_SERVICE_PARTS],
       guests: DEFAULT_GUESTS,
+      newItems: DEFAULT_NEW_ITEMS,
     };
   }
 
@@ -818,7 +822,7 @@ export class Library {
     const old = this.revision(id, rev);
     const cur = this.presentations.must(id);
     return this.savePresentation(
-      { ...old, id, rev: cur.rev, ...this.whereItIs(cur), ...(kind ? { kind } : {}) },
+      withTemplateOf(cur, { ...old, id, rev: cur.rev, ...this.whereItIs(cur), ...(kind ? { kind } : {}) }),
       { expectedRev: cur.rev, by, keys },
     );
   }

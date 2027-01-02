@@ -169,8 +169,12 @@ export function SlideCanvas(props: {
   onDropFiles?: (files: File[], at: { x: number; y: number }) => void;
   /** Decks: misspelled words are marked. */
   spelling?: boolean;
+  /** A layout: its placeholders with a prompt are outlined too, to tell them from fixed text. */
+  frames?: boolean;
   /** A press on nothing: what lies behind the objects may be meant (a countdown, design/38). */
   onEmpty?: () => void;
+  /** A click on something the slide's layout draws (`dressing`), which is not the slide's own. */
+  onArt?: (id: string) => void;
   /** What lies behind the objects is chosen: the slide has a frame. */
   emptyChosen?: boolean;
   /** Drawn over the slide, in its size on the screen. */
@@ -914,6 +918,23 @@ export function SlideCanvas(props: {
   const marqueeFeed = useRef<MarqueeFeed | undefined>(undefined);
   const marqueeRef = useRef<{ drag: MarqueeDrag; stop: () => void } | undefined>(undefined);
   useEffect(() => () => marqueeRef.current?.stop(), []);
+  /** The layout's topmost object under a place of the slide that none of its own objects is at. */
+  const artUnder = (pos: { x: number; y: number }): string | undefined =>
+    props.dressing?.art.findLast((o) => {
+      const b = toLocalBoxPoint(o.box, pos.x, pos.y);
+      // A frame is its line, not all it goes around.
+      const hollow = o.type === 'shape' && !o.fill && !o.gradient;
+      const edge = hollow ? Math.max(12, (o.stroke?.width ?? 0) * 2) : Number.POSITIVE_INFINITY;
+      const inside = Math.min(b.x, b.y, o.box.w - b.x, o.box.h - b.y);
+      return inside >= -4 && inside <= edge;
+    })?.id;
+  const clickedArt = (pos: { x: number; y: number } | undefined | null): boolean => {
+    const art = pos && props.onArt && artUnder(pos);
+    if (!art) return false;
+    selectObject(undefined);
+    props.onArt!(art);
+    return true;
+  };
   const pressEmpty = (
     e: Konva.KonvaEventObject<MouseEvent | TouchEvent>,
     touch: boolean,
@@ -936,6 +957,7 @@ export function SlideCanvas(props: {
     });
     const pos = pointerOnSlide(e.target.getStage(), 1);
     if (what === 'clear' || !pos) {
+      if (clickedArt(pos)) return;
       if (backdrop) return void backdrop();
       const typing = !!useEditor.getState().inlineEditingId;
       selectObject(undefined);
@@ -944,7 +966,7 @@ export function SlideCanvas(props: {
     }
     startMarquee(pos, touch, !touch && !!ev.shiftKey, {
       clicked: (out) => {
-        if (out === 'keep') return;
+        if (out === 'keep' || clickedArt(pos)) return;
         if (backdrop) return backdrop();
         selectObject(undefined);
         props.onEmpty?.();
@@ -1320,7 +1342,7 @@ export function SlideCanvas(props: {
         ))}
         {slide.objects.map((o) =>
           o.type === 'text' &&
-          !o.text &&
+          (!o.text || props.frames) &&
           o.origin?.src === 'ordo' &&
           o.origin.ph &&
           inlineEditingId !== o.id ? (
@@ -1329,7 +1351,7 @@ export function SlideCanvas(props: {
               o={o}
               prompt={promptFor(o, slide, asShown, props.backgroundMediaId, scale)}
               scale={scale}
-              readOnly={!!props.readOnly}
+              readOnly={!!props.readOnly || !!o.text}
             />
           ) : null,
         )}

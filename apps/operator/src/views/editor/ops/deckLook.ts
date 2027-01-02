@@ -4,6 +4,7 @@ import {
   type DeckLook,
   type DeckTheme,
   dressedSlide,
+  FULL_PICTURE,
   hexToRgba,
   isLayoutPart,
   isPictureFrame,
@@ -147,7 +148,7 @@ function shown(o: TextObject): { font: string; color: Rgba } {
 export function lookOf(p: Presentation): DeckLook {
   if (p.meta.look) return p.meta.look;
   // What a layout sets in white on a picture, or in the accent colour, is not what the deck's words look like.
-  const slides = p.sections.flatMap((s) => s.slides).filter((s) => s.layout !== 'photo');
+  const slides = p.sections.flatMap((s) => s.slides).filter((s) => s.layout !== FULL_PICTURE);
   const texts = slides.flatMap((s) =>
     s.objects.filter((o): o is TextObject => o.type === 'text' && !isAccentBox(o)),
   );

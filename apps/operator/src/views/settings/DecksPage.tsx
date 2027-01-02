@@ -2,6 +2,7 @@ import { api } from '@ordo/client';
 import { translationLabel } from '@ordo/domain';
 import { useEffect, useState } from 'react';
 import { Check } from '../../components/fields.tsx';
+import { NewItemsSection } from './NewItemsSection.tsx';
 import { saveSettings, useLibrary } from '../../state/library.ts';
 import { useSession } from '../../state/session.ts';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -11,6 +12,7 @@ export function DecksPage() {
   return (
     <div className="col" style={{ gap: 12, maxWidth: 640 }}>
       <h2>Decks</h2>
+      <NewItemsSection />
       <GuestDecksSection />
       <BibleKeysCard />
     </div>

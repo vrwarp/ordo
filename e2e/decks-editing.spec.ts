@@ -19,6 +19,8 @@ type Obj = {
   id: string;
   type: string;
   text?: string;
+  prompt?: string;
+  fill?: { b: number };
   alt?: string;
   link?: string;
   box: { x: number; y: number; w: number; h: number; rotation?: number };
@@ -577,8 +579,21 @@ test('slides: several at once, side by side, and the deck’s own layouts', asyn
     // Slide numbers, then a logo on every slide, and a title moved in its layout.
     await menu(page, 'Insert', 'Slide numbers');
     await expect.poll(async () => (await draft(page)).meta.layouts?.length).toBe(13);
-    await menu(page, 'Slide', 'Edit layouts');
-    await expect(page.getByRole('complementary', { name: 'Layouts' })).toBeVisible();
+    // The layouts open from the Slide menu and from both pickers of a layout.
+    const panel = page.getByRole('complementary', { name: 'Layouts' });
+    await menu(page, 'Slide', 'Edit layouts (slide master)');
+    await expect(panel).toBeVisible();
+    for (const picker of ['Layout', 'New slide']) {
+      const button = page
+        .getByRole('toolbar', { name: 'Tools' })
+        .getByRole('button', { name: picker, exact: true });
+      await expect(button).toBeDisabled();
+      await page.getByRole('button', { name: 'Done' }).click();
+      await button.click();
+      await shot(page, `picker-${picker}`);
+      await page.getByRole('button', { name: 'Edit layouts (slide master)' }).click();
+      await expect(panel).toBeVisible();
+    }
     await page.getByRole('button', { name: 'Every slide' }).click();
     await shot(page, 'layouts');
     await menu(page, 'Insert', 'Text box');
@@ -599,9 +614,57 @@ test('slides: several at once, side by side, and the deck’s own layouts', asyn
       )
       .toBe(title.box.y + 10);
     await shot(page, 'layout-points');
+
+    // A box of its own that asks for something, one that stays as it is, and a background for every slide.
+    await page.keyboard.press('Escape');
+    await panel.getByRole('button', { name: 'Add placeholder' }).click();
+    await panel.getByLabel('Prompt').fill('Hymn number');
+    await shot(page, 'placeholder');
+    await menu(page, 'Insert', 'Text box');
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('Sing along');
+    await page.keyboard.press('Escape');
+    const turn = panel.getByLabel('Placeholder to fill in on each slide');
+    await expect(turn).not.toBeChecked();
+    await turn.click();
+    await expect(panel.getByLabel('Prompt')).toHaveValue('Sing along');
+    await turn.click();
+    await expect(turn).not.toBeChecked();
+    await page.getByRole('button', { name: 'Every slide' }).click();
+    const back = async () =>
+      (await slides(page)).map((s) => s.objects.find((o) => o.origin?.role === 'bg')?.fill?.b);
+    const white = await back();
+    await menu(page, 'Slide', 'Slide options');
+    const side = page.getByRole('complementary', { name: 'Side panel' });
+    const hex = side.getByLabel('Hex color');
+    await hex.fill('#dbeafe');
+    await hex.press('Enter');
+    await expect.poll(back).toEqual(white.map(() => 254));
+    await menu(page, 'Slide', 'Slide options');
+    await shot(page, 'background');
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(back).toEqual(white);
+    await page.getByRole('button', { name: 'Redo' }).click();
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(cards(page).first()).toBeVisible();
     await shot(page, 'numbered');
+
+    // A new slide in the layout asks for the hymn, and is on the new background.
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Title and points', exact: true }).click();
+    await expect.poll(async () => (await slides(page)).length).toBe(was.length + 1);
+    await expect(page.locator('.ed-prompt')).toContainText(['', '', 'Hymn number']);
+    await shot(page, 'asks');
+    const made = await openSlide(page);
+    const asks = made.objects.find((o) => o.prompt === 'Hymn number')!;
+    expect(asks).toMatchObject({ text: '' });
+    expect(made.objects[0]).toMatchObject({ fill: { b: 254 } });
+    await press(page, asks.box.x + 20, asks.box.y + asks.box.h - 20, 2);
+    await page.keyboard.type('Hymn 88');
+    await page.keyboard.press('Escape');
+    await expect
+      .poll(async () => (await openSlide(page)).objects.find((o) => o.id === asks.id)?.text)
+      .toBe('Hymn 88');
   } finally {
     hub.kill();
   }
@@ -1306,9 +1369,11 @@ test('links: a click follows them in the show, on a shared deck and in the Power
     const [made] = (await (await a.get('presentations')).json()) as Draft[];
     const list = made!.sections.flatMap((s) => s.slides);
     const words = list[0]!.objects.find((o) => o.origin?.ph === 'title')!;
-    const end = words.text!.length;
+    words.text = 'Lesson title';
+    const end = words.text.length;
     words.runs = [{ start: end - 5, end, link: `http://decks.localhost:${PORT}/?away` }];
     const sub = list[0]!.objects.find((o) => o.type === 'text' && o !== words)!;
+    sub.text = 'Week 1';
     sub.link = `slide:${list[3]!.id}`;
     expect((await a.put(`presentations/${made!.id}`, { data: made })).ok()).toBe(true);
     await expect.poll(async () => (await slides(page))[0]!.objects.some((o) => o.link)).toBe(true);

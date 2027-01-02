@@ -102,6 +102,25 @@ describe('a link to one deck', () => {
     expect(JSON.stringify(v2)).not.toContain('hidden words');
   });
 
+  it('shows an empty box as nothing: what it asks for is for editors', async () => {
+    const box = {
+      id: newId(),
+      type: 'text',
+      text: '',
+      prompt: 'Sermon title',
+      box: { x: 0, y: 0, w: 900, h: 200, rotation: 0 },
+      style: { fontFamily: 'Inter', fontSizePx: 60, color: { r: 0, g: 0, b: 0, a: 1 } },
+      opacity: 1,
+      origin: { src: 'ordo', ph: 'title' },
+    };
+    const p = await deck([{ objects: [box] as never }]);
+    expect(JSON.stringify(p)).toContain('Sermon title');
+    const l = await link(p);
+    const v = (await (await guest(l)).json(`/shared/${l.id}`)) as Shared;
+    expect(v.slides).toHaveLength(1);
+    expect(JSON.stringify(v)).not.toContain('Sermon title');
+  });
+
   it('opens nothing else of the hub', async () => {
     const p = await deck([{}]);
     const other = await deck([{}]);

@@ -1,4 +1,5 @@
 import { onBackLinkClick } from '../../lib/useHistoryLayer.ts';
+import { NewItemsSection } from '../settings/NewItemsSection.tsx';
 import { useSession } from '../../state/session.ts';
 import { AccessLogPage, PeoplePage, TeamsPage } from './index.ts';
 import './people.css';
@@ -8,6 +9,7 @@ export const PEOPLE_TABS = [
   ['people', 'People'],
   ['teams', 'Teams'],
   ['history', 'Access history'],
+  ['sharing', 'New decks'],
 ] as const;
 export type PeopleTab = (typeof PEOPLE_TABS)[number][0];
 
@@ -42,6 +44,7 @@ export function PeopleHome({ tab }: { tab: PeopleTab }) {
       {tab === 'people' && <PeoplePage />}
       {tab === 'teams' && <TeamsPage />}
       {tab === 'history' && <AccessLogPage />}
+      {tab === 'sharing' && <NewItemsSection />}
     </div>
   );
 }

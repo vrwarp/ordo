@@ -26,6 +26,9 @@ const CHAIN_ONLY: ReadonlySet<string> = new Set(
   ].map(fontKey),
 );
 
+/** Whether every ordo has this family, whatever a library says: it comes with the hub. */
+export const comesWithOrdo = (family: string): boolean => CHAIN_ONLY.has(fontKey(family));
+
 export type MissingFont = { family: string; presentations: number };
 
 /**

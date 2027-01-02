@@ -31,6 +31,13 @@ describe('an empty picture place', () => {
   });
 });
 
+it('what an empty text box asks for is on no screen', () => {
+  const asks = slide({ ...words, text: '', prompt: 'Song and key' });
+  expect(withoutFrames(asks).objects).toEqual([{ ...words, text: '' }]);
+  const p = { meta: {}, sections: [{ slides: [asks] }] } as unknown as Presentation;
+  expect(shownDeck(p).sections[0]!.slides[0]!.objects).toEqual([{ ...words, text: '' }]);
+});
+
 describe('what a file’s layouts put on a slide (design/31 §4.7)', () => {
   const bg = { id: 'bg', type: 'shape', origin: { src: 'pptx', role: 'bg' } };
   const photo = { id: 'photo', type: 'image', origin: { src: 'pptx', role: 'bg' } };

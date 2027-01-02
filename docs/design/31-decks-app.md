@@ -584,6 +584,19 @@ What people who come from Google Slides missed in the editor (owner, 2026-12-24)
   print, exports and previews are given dressed slides, so no drawing code knows of layouts. An edited layout moves the
   boxes of its slides wherever they still had its earlier value (`followLayouts`). A deck gets layouts of its own the first time
   someone edits them.
+- **The slide master** (2027-01-01). Somebody who made templates never found the layouts. "Edit layouts (slide master)" is in the Slide menu
+  and under the Layout and New slide pickers on a computer.
+  - _Its background._ A background is each layout's and slide's own, never drawn from the master. A new one on "Every slide" goes to the layouts
+    that show what is on every slide and still had the earlier one, from them to their slides, and to slides of no layout, such as imported ones
+    (`followBackground`). One chosen for a slide or layout stays. A slide kept as a file, or as the picture of a page, is left alone.
+    Opening the layouts changes nothing.
+  - _Placeholders._ An ordinary text box on a layout is the same on every slide. One with `origin.ph` is filled in on each: "Add placeholder", or the
+    box's check mark. The words a placeholder has on the layout are its prompt, and go to the slides as `TextObject.prompt` (at most
+    200 characters). `withoutFrames` and `shownDeck` take the prompt out of whatever is shown, sent or exported.
+  - _Names._ Each placeholder of a layout has its own `ph` (`body:k3x9a2c`), a copy too (`withOwnNames`): by it a slide's box is followed and words
+    find their box again. A box made fixed keeps the name in `origin.role` (`was title`), and has it back when it is turned on again.
+  - _The slides' boxes stay_ whatever becomes of the placeholder. A new one is on slides made from then on, and on those put in the layout again.
+  - _The starting decks_ ask with prompts where they had filler. `starterDeck` is the picture on Home, `newStarterDeck` the deck.
 - **Links** (`domain/links.ts` `safeLink`): web, mail and phone addresses, or `slide:<id>`; anything else is no link. In a show Decks sends
   the audience window where the links are, and that window opens them, since only a clicked page may. The shared page lays real
   links over its pictures, the PowerPoint file clear shapes. An import keeps links and descriptions; a link to a slide
@@ -738,8 +751,12 @@ the network or loads the page again in the middle of a talk. None of that ends t
   of theme, and goes when the slide gets another layout. An older build leaves it there then, and takes the new layouts for a blank one.
 - **Layout** keeps every word: a list is shared out over steps and points, and a date joins what happened then ("1998: We moved here"). Words
   take the look of the layout they come to where they still had that of the one before. A picture goes from picture place to picture place.
+- **A full-screen image** is the whole slide: what is on "Every slide" lies under it (`dressing`), and shows while there is no picture.
+- **In ordo's templates** ([design/50](50-deck-templates.md)) each layout keeps clear of what is on every slide (`clear`, `on` in `ordoTemplates.ts`).
 - **A deck that stores layouts of its own** (edited ones, or slide numbers) keeps the list it has; the new ones are not put into it.
-- **Starting decks**: Worship night, Youth night and Giving too. All but Blank and Sermon store a theme (`meta.look`), each another one. Speaker
+- **Starting decks**: Worship night, Youth night and Giving too. All but Blank and Sermon store a theme (`meta.look`), each another one. What
+  is filler is asked for and never on a screen (`newStarterDeck`). With templates of the church's own on Home, the last of these starters are
+  only on the page of all templates, under "Simple starts". Speaker
   notes say where songs and passages come from. Giving has no code but a marked place for one (`ops/qrPlace.ts`: a picture place with `ph`
   `qr`, "Add a QR code" on the slide); Insert, QR code fills it too.
 
@@ -753,6 +770,7 @@ the network or loads the page again in the middle of a talk. None of that ends t
 - **Behind a picture, a video or a countdown** no color is guessed. Where the words are hard to read on what lies under them (the samples of the
   "Hard to read" hint) a message offers "Make it readable": dark or light where one of them reads on nearly all of it, else light with the
   outline and shadow. They go again with the picture.
+- **A new background on "Every slide"** takes the words of the layouts and slides it reaches along (`followLayouts`, `painted`).
 - Booth shares it, for slides in the deck's colors; songs are left alone.
 
 ### 4.9 What is left, and in which order (2026-12-29)

@@ -21,6 +21,8 @@ export type Part = {
   cell?: number;
   /** Its words, or what the picture is called. */
   label: string;
+  /** What an empty box of a layout asks for. */
+  asks?: string;
   /** Not to be changed: locked on a computer, or art of an imported file. */
   locked: boolean;
 };
@@ -36,7 +38,14 @@ export function partsOf(slide: Slide): Part[] {
   for (const o of slide.objects) {
     if (isLayoutPart(o)) continue;
     const at = { id: o.id, y: o.box.y, x: o.box.x, locked: !!o.locked || userLockOf(o) === 'all' };
-    if (o.type === 'text') out.push({ ...at, key: o.id, kind: 'text', label: oneLine(o.text) });
+    if (o.type === 'text')
+      out.push({
+        ...at,
+        key: o.id,
+        kind: 'text',
+        label: oneLine(o.text),
+        ...(o.text || !o.prompt ? {} : { asks: oneLine(o.prompt) }),
+      });
     else if (o.type === 'image') {
       if (o.origin?.role === 'bg' || (at.locked && covers(o))) continue;
       // A video's picture is the video's.

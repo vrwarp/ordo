@@ -710,7 +710,9 @@ const RECORDED = {
   // A progress chart's label says the amount before the goal (PRERENDER_VERSION unchanged): chart/ppt.ts writes the one label
   // `goalLabelled` names in its stored order. Such a chart carries the mark `chartGoal` in its picture's key (`drawnPart`),
   // so its stored pictures are keyed anew; every other chart draws the same pixels.
-  digest: '04f4e9aecb6814bd266b09b4925146ec5a8ef66000e8fc4c32dc6af52dce638e',
+  // Deck templates (design/50; same pixels, PRERENDER_VERSION unchanged): defaults.ts has the default of a setting,
+  // `DEFAULT_NEW_ITEMS`, which no drawing reads.
+  digest: 'd3b1dad96174f52bfccade59e949aca1e8e971c348b58c3f2604e928d9b559b1',
 };
 
 /** The source without comments and layout. */

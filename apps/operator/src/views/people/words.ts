@@ -235,6 +235,8 @@ function sentence(r: AccessLogRow): string {
       return `${who} made a link to a deck, for people without an account.`;
     case 'link_ended':
       return `${who} ended a link to a deck.`;
+    case 'new_items':
+      return `${who} changed who has what people make: ${about}.`;
     case 'hand_over':
       return `${who} handed over files ${rest ? `${name}: ${countWords(rest)}` : about}.`;
     default:

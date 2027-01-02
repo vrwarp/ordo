@@ -1,5 +1,5 @@
 import { api, ApiFailure } from '@ordo/client';
-import { DEFAULT_THEME, newId, type Presentation } from '@ordo/domain';
+import { DEFAULT_THEME, isTemplate, newId, type Presentation } from '@ordo/domain';
 import {
   ACCOUNT_CODES,
   ACCOUNT_ROUTES,
@@ -24,7 +24,7 @@ import { nameForNextUse } from './deckList.ts';
 import { boothWarning, type Shared, takeOutWords } from './shareRules.ts';
 import { goWhereItLands, homeListsNow, landing, placeQuery } from './homeStore.ts';
 import { editHash } from './route.ts';
-import { starterDeck, type StarterId } from './starters.ts';
+import { newStarterDeck, type StarterId } from './starters.ts';
 import { saidTrashed } from '../services/trash.ts';
 
 /**
@@ -40,7 +40,7 @@ export function refused(e: unknown, what: 'deck' | 'folder'): string {
 
 /** `team`: whose it is when it goes into no folder (`newIn`). */
 export async function newDeck(starter: StarterId, wanted?: string, team?: string): Promise<void> {
-  const s = starterDeck(starter);
+  const s = newStarterDeck(starter);
   // A folder that is only to be looked at takes nothing new.
   const folderId = landing(homeListsNow(), wanted);
   const p: Presentation = {
@@ -321,10 +321,14 @@ export async function trashDeck(id: string): Promise<void> {
   const a = accessTo(data, 'presentations', id);
   const team = teamOf(a);
   const used = usedBy(id);
+  const template = isTemplate(deck);
   const text = [
+    ...(template ? ['Nobody can start a deck from it any more. Decks made from it stay as they are.'] : []),
     `It goes to the trash for 30 days. ${team ? `Anyone in ${a.owner?.name ?? 'Booth'} can restore it.` : 'You can restore it.'}`,
     ...(!team && (a.shared || a.booth || a.everyone || a.teams?.length)
-      ? ['The people you share it with lose it too.']
+      ? template
+        ? []
+        : ['The people you share it with lose it too.']
       : []),
     ...(used ? [`It is in ${used}. A service leaves it out while it is in the trash.`] : []),
   ].join('\n\n');
@@ -332,7 +336,7 @@ export async function trashDeck(id: string): Promise<void> {
   if (!(await deleteDeck(deck))) return;
   await useUnsaved.getState().items[`pres:${id}`]?.discard();
   void saidTrashed(id, deck.title);
-  location.hash = '#/';
+  location.hash = template ? '#/templates' : '#/';
 }
 
 /**

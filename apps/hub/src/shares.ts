@@ -369,7 +369,8 @@ export class Shares {
     // Without Decks they are not theirs to open or share (`levelOf`), so there is nothing to offer.
     if (v.kind !== 'person' || !v.decks) return [];
     const row = this.lib.db.prepare(
-      `SELECT id, title, updated_at AS updatedAt FROM presentations WHERE id = ? AND archived = 0`,
+      `SELECT id, title, updated_at AS updatedAt FROM presentations
+        WHERE id = ? AND archived = 0 AND json_extract(json, '$.meta.template') IS NULL`,
     );
     const { access } = this.lib;
     const others = [...(access.visible(v, 'presentation', 'decks') ?? [])].flatMap(([id, a]) =>

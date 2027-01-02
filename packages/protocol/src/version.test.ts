@@ -313,11 +313,13 @@ import { APP_VERSION } from './index.ts';
 // `passage.end`, and the action `biblePassage`. A 0.49.1 screen would refuse such a state, or show the slide under it.
 // 0.51.0 for QR codes: `ShapeObject.qr`, the text a code opens. A 0.50.0 editor would strip it when it saves, and the code's
 // link could not be changed any more.
-// 0.52.0 for colours chosen in a chart: `ChartFill.was` and `ChartLine.was`, which of the chart's own colours a chosen one stands in
-// for. A 0.51.0 editor would strip them when it saves, and the chosen colour could not go back, nor be told from the chart's own.
+// 0.52.0 for deck templates and the slide master (design/50, design/31 W13): `meta.template`, `meta.fromTemplate`, `TextObject.prompt`
+// and the setting `newItems`. A 0.51.0 editor would strip what an empty box asks for when it saves, and list templates as decks.
+// 0.53.0 for colours chosen in a chart: `ChartFill.was` and `ChartLine.was`, which of the chart's own colours a chosen one stands in
+// for. A 0.52.0 editor would strip them when it saves, and the chosen colour could not go back, nor be told from the chart's own.
 const RECORDED = {
-  version: '0.52.0',
-  digest: '8819e21add03321cce92053eabf9bc4607d32e60a99e502005a96c6044bdecf4',
+  version: '0.53.0',
+  digest: 'b7f7397099882c062835e01984d52e5e609c80e73eee45ba64c98a712674fc89',
 };
 
 /** Sources whose meaning every client shares with the hub, relative to the repository root. */
