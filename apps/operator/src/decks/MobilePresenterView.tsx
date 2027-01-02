@@ -11,7 +11,7 @@ import { controller } from '../services/controller.ts';
 import { reopen, showScreens, useShow } from '../services/show.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
-import { useSoundWaits } from '../state/soundClick.ts';
+import { useNextPlays } from '../state/mediaClick.ts';
 import { MobilePracticeBar, MobilePracticeTotal, useScreenOn } from './PracticeClock.tsx';
 import {
   type MobilePresenterFocus,
@@ -141,7 +141,7 @@ export function MobilePresenterView(props: {
   );
 
   const soundBlocked = useShow((s) => !s.windowClosed && !!s.soundBlocked);
-  const soundWaits = useSoundWaits();
+  const nextPlays = useNextPlays();
 
   // Floating status notice (highest priority first; never shifts layout)
   const notice:
@@ -273,8 +273,8 @@ export function MobilePresenterView(props: {
   const showNotice = notice && (!notice.dismissible || dismissed !== notice.key);
   const screenBadge = black ? 'BLACK' : wordsOff ? 'TEXT HIDDEN' : '';
   const nextIndex = nextCue ? all.findIndex((c) => c.index === nextCue.index) : -1;
-  const nextNumLabel = soundWaits
-    ? 'Plays the sound'
+  const nextNumLabel = nextPlays
+    ? `Plays the ${nextPlays}`
     : byClick
       ? `Click ${made + 1} of ${clicks}`
       : nextIndex >= 0

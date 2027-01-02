@@ -212,8 +212,11 @@ prevents loss, so a lock that fails never costs work.
   view, which the slides would cover. A reload ends the show. The hub lets a page of its own origin frame the output app.
 - **Sound** plays from the audience window through the computer's default output, without the venue's channel
   routing; the speaker's own page plays none.
-  - A slide's sound or video that starts on click: F8 plays it. For a sound the first Next (or click) on its slide does that too, and
-    the one after it goes on (`state/soundClick.ts`); the presenter view says "Next plays the sound". Booth's Next does not.
+  - A slide's video or sound that starts on click is played by Next, or a click on the slides (`state/mediaClick.ts`). The slide's own
+    clicks (design/36) come first, in their order; then the video; then the sound; then the next slide. Each is played once by Next
+    while its slide is up, and again when the slide comes up again (Back, a round of Repeat). Nothing waits for what would seem
+    to do nothing: a muted sound, a file that was still processing when the show began. The presenter view says "Next plays the
+    video". F8 plays it too. Booth's Next goes on at once.
   - A browser plays nothing before somebody clicks. The click on Present counts, also for a window or a frame it opens. Where
     none does (the slides' window or a room computer was loaded again), the slides and the presenter view say that the
     sound is blocked, and a click on the slides brings it (design/18).

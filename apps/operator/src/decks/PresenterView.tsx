@@ -14,7 +14,7 @@ import { dismissShowManualBanner, reopen, showScreens, slideCount, useShow } fro
 import { stillHash, useThumb } from '../services/thumbs.ts';
 import { useLibrary } from '../state/library.ts';
 import { useLive } from '../state/live.ts';
-import { useSoundWaits } from '../state/soundClick.ts';
+import { useNextPlays } from '../state/mediaClick.ts';
 import { openAtSlide } from '../views/editor/editorStore.ts';
 import { MobilePresenterView } from './MobilePresenterView.tsx';
 import { PracticeBar, useScreenOn } from './PracticeClock.tsx';
@@ -128,7 +128,7 @@ export function PresenterView({ id }: { id: string }) {
   const tvSilent = useShow((s) => s.where === 'tv' && !s.windowClosed && !!s.tvSilent);
   const tvPlainer = useShow((s) => s.where === 'tv' && !s.windowClosed && !!s.tvPlainer);
   const soundBlocked = useShow((s) => !s.windowClosed && !!s.soundBlocked);
-  const soundWaits = useSoundWaits();
+  const nextPlays = useNextPlays();
   const tvLoops = useShow((s) => (s.where === 'tv' && !s.windowClosed ? (s.tvLoops ?? 0) : 0));
   const every = useLive((s) => s.state.cues);
   const held = useLive((s) => s.state.held);
@@ -464,10 +464,10 @@ export function PresenterView({ id }: { id: string }) {
                   click {made} of {clicks}
                 </span>
               )}
-              {soundWaits && (
-                <span className="clicks" data-sound-waits>
-                  <Icon name="audio" size={14} />
-                  Next plays the sound
+              {nextPlays && (
+                <span className="clicks" data-next-plays={nextPlays}>
+                  <Icon name={nextPlays === 'video' ? 'video' : 'audio'} size={14} />
+                  Next plays the {nextPlays}
                 </span>
               )}
               <TypedNumber />

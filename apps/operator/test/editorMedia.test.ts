@@ -426,12 +426,25 @@ describe('SlideSoundPanel', () => {
     expect(out).toMatch(/value="3"/);
   });
 
-  it('says in Decks how a sound on click is played, where a click is Next', () => {
-    const s = slide('s1', [], { audio: { mediaId: 'song', start: 'click' } });
-    const panel = createElement(SlideSoundPanel, { slide: s, media: lookup, readOnly: false });
-    const says = 'The first click or Next on this slide plays it';
-    expect(html(panel)).not.toContain(says);
-    expect(html(createElement(AppModeContext.Provider, { value: { decks: true } }, panel))).toContain(says);
+  it('says in Decks what On click is there, and nothing of a playlist', () => {
+    const s = slide('s1', [newVideo(CLIP)], { audio: { mediaId: 'song', start: 'click' } });
+    const o = s.objects[0]!;
+    const clicked = { ...o, play: { ...(o as { play: object }).play, start: 'click' } } as never;
+    const panels = [
+      createElement(SlideSoundPanel, { slide: s, media: lookup, readOnly: false }),
+      createElement(VideoPanel, { o: clicked, slide: s, media: lookup, readOnly: false }),
+    ];
+    for (const panel of panels) {
+      const says = 'Next on this slide plays it, after any animations';
+      expect(html(panel)).not.toContain(says);
+      const decks = html(createElement(AppModeContext.Provider, { value: { decks: true } }, panel));
+      expect(decks).toContain(says);
+      expect(decks).not.toContain('playlist');
+    }
+    expect(html(panels[0]!)).toContain('Counts the shown slides in this presentation in the playlist');
+    expect(html(createElement(AppModeContext.Provider, { value: { decks: true } }, panels[0]!))).toContain(
+      'Counts the slides shown, starting with this one.',
+    );
   });
 
   it('warns about a missing sound', () => {
