@@ -554,49 +554,56 @@ export class Workshop {
     return withEnter(s, enter);
   }
 
+  /** A new deck, empty or a copy of another. What is on it is `edit`'s. */
+  async create(g: Grant, q: { title: string; copy_of?: string }, host: string): Promise<Said> {
+    const from = q.copy_of ? this.deck(g, q.copy_of) : undefined;
+    const title = q.title.trim();
+    if (!title) throw new Ask('A new deck needs a title.');
+    const {
+      folderId: _f,
+      createdAt: _c,
+      updatedAt: _u,
+      ...rest
+    } = from ? structuredClone(from) : ({ sections: [], arrangements: [] } as unknown as Presentation);
+    const meta = { ...(from?.meta ?? { tags: [] }) };
+    delete meta.template;
+    const p = withOrigin(
+      { ...rest, id: newId(), rev: 1, title, kind: 'slides', archived: false, meta },
+      from,
+    );
+    const saved = await this.save(g, p, undefined, q.copy_of);
+    return {
+      text: [
+        this.line('Made', saved, host),
+        'It is private to the person. Give them the link.',
+        from ? this.slideIds(saved) : 'It has no slides yet: ordo_edit_deck adds them.',
+      ].join('\n'),
+    };
+  }
+  private line(did: string, p: Presentation, host: string): string {
+    return `${did} "${p.title}" | deck ${p.id} | rev ${p.rev} | ${slidesOf(p).length} slides | ${this.url(p, host)}`;
+  }
+  private slideIds(p: Presentation): string {
+    return `Slides: ${slidesOf(p)
+      .map((s, i) => `${i + 1} ${s.id}`)
+      .join(', ')}`;
+  }
+
   async edit(
     g: Grant,
-    q: { deck?: string; copy_of?: string; title?: string; rev?: number; changes: ChangeIn[]; look?: boolean },
+    q: { deck: string; rev: number; title?: string; changes: ChangeIn[]; look?: boolean },
     host: string,
   ): Promise<Said> {
-    if (q.deck && q.copy_of)
-      throw new Ask('Give deck to change one, or copy_of to start from a copy; not both.');
-    let p: Presentation;
-    if (q.deck) {
-      p = this.deck(g, q.deck);
-      const why = this.relied(g, p);
-      if (why)
-        throw new Ask(
-          `"${p.title}" is not changed from here: ${why}. Send the same with copy_of in place of deck, to work in a private copy, and tell the person.`,
-        );
-      if (q.rev !== undefined && q.rev !== p.rev)
-        throw new Ask(
-          `"${p.title}" was changed since you read it: it is at rev ${p.rev} now. Read the slides you mean to change again.`,
-        );
-    } else {
-      const from = q.copy_of ? this.deck(g, q.copy_of) : undefined;
-      if (!q.title?.trim()) throw new Ask('A new deck needs a title.');
-      const {
-        folderId: _f,
-        createdAt: _c,
-        updatedAt: _u,
-        ...rest
-      } = from ? structuredClone(from) : ({ sections: [], arrangements: [] } as unknown as Presentation);
-      const meta = { ...(from?.meta ?? { tags: [] }) };
-      delete meta.template;
-      p = withOrigin(
-        {
-          ...rest,
-          id: newId(),
-          rev: 1,
-          title: q.title.trim(),
-          kind: 'slides',
-          archived: false,
-          meta,
-        },
-        from,
+    let p = this.deck(g, q.deck);
+    const why = this.relied(g, p);
+    if (why)
+      throw new Ask(
+        `"${p.title}" is not changed from here: ${why}. Make a private copy with ordo_create_deck (copy_of), change that, and tell the person.`,
       );
-    }
+    if (q.rev !== p.rev)
+      throw new Ask(
+        `"${p.title}" was changed since you read it: it is at rev ${p.rev} now. Read the slides you mean to change again.`,
+      );
     this.fontsThere(q.changes);
     const touched = new Set<string>();
     for (const [i, c] of q.changes.entries())
@@ -609,13 +616,9 @@ export class Workshop {
     if (q.title?.trim()) p = { ...p, title: q.title.trim() };
     if (slidesOf(p).length > SLIDES_MAX)
       throw new Ask(`Nothing was changed: a deck has at most ${SLIDES_MAX} slides here.`);
-    const saved = await this.save(g, p, q.deck ? p.rev : undefined, q.copy_of);
+    const saved = await this.save(g, p, p.rev);
     const all = slidesOf(saved);
-    const text = [
-      `${q.deck ? 'Changed' : 'Made'} "${saved.title}" | deck ${saved.id} | rev ${saved.rev} | ${all.length} slides | ${this.url(saved, host)}`,
-      ...(q.deck ? [] : ['It is private to the person. Give them the link.']),
-      `Slides: ${all.map((s, i) => `${i + 1} ${s.id}`).join(', ')}`,
-    ].join('\n');
+    const text = `${this.line('Changed', saved, host)}\n${this.slideIds(saved)}`;
     const ids = [...touched].filter((id) => all.some((s) => s.id === id));
     if (q.look === false || !ids.length) return { text };
     try {

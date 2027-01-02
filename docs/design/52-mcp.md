@@ -180,12 +180,13 @@ which songs are missing and where to bring in the SongSelect file.
 **Changed on 2027-01-02, after the owner: "the agents' capability is far greater than what we give them credit for."** The first version of this section had an assistant fill in
 layouts, and read an outline. That took a limit of trust for a limit of skill. What it may not do without asking stays (§4). What it can do on a slide has no limit of ours.
 
-| Tool               | In                                                               | Out                                                                                                  |
-| ------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `ordo_find_decks`  | Words; decks, templates or pictures                              | Title, ID, slides, and whether it can be changed or only copied                                      |
-| `ordo_read_slides` | Deck; optional slides                                            | The outline, or everything on the slides in the words that `ordo_edit_deck` takes                    |
-| `ordo_see_slides`  | Deck, up to 6 slides                                             | **Pictures**, and what measuring found                                                               |
-| `ordo_edit_deck`   | A new deck, a copy, or a deck and its version; a list of changes | The slides that changed, **as pictures**, with the same findings. All of a call is saved, or nothing |
+| Tool               | In                                                  | Out                                                                                                  |
+| ------------------ | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `ordo_find_decks`  | Words; decks, templates or pictures                 | Title, ID, slides, and whether it can be changed or only copied                                      |
+| `ordo_read_slides` | Deck; optional slides                               | The outline, or everything on the slides in the words that `ordo_edit_deck` takes                    |
+| `ordo_see_slides`  | Deck, up to 6 slides                                | **Pictures**, and what measuring found                                                               |
+| `ordo_create_deck` | A title; optionally a deck or template to copy      | A new private deck: its ID, version and link                                                         |
+| `ordo_edit_deck`   | A deck and the version last read; a list of changes | The slides that changed, **as pictures**, with the same findings. All of a call is saved, or nothing |
 
 - **A slide is a free canvas.** Text with every look, shapes and any SVG path, pictures, tables, charts, gradients, shadows, builds, transitions, notes, and slides that go on by themselves. Written in
   px and the words of CSS, which models know. Templates are where a deck can start, not what it can be.
@@ -348,6 +349,7 @@ can go on by itself. A word that breaks in the middle is found.
 - **Pictures**: `ordo_add_pictures` gives a link for 15 minutes and 20 pictures. The person opens it and chooses files, or an assistant that can send files puts them there. They
   become that person's own, and only PNG, JPEG, WebP and GIF are taken. The hub fetches nothing from an address that an assistant names.
 - **Decks without Booth**: the yes may be given in Decks, from a link on Booth's sign-in, and the assistant then gets the tools for decks alone.
+- **Starting a deck is a tool of its own** (owner), `ordo_create_deck`, so that changing one always names the version that was read.
 - **Fewer filters** (owner): `ordo_find_songs` takes `queries`, `has_chords` and `limit`.
 
 **Still missing**

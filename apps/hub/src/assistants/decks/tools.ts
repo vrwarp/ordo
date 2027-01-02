@@ -9,7 +9,7 @@ Design for a room: people read from 20 meters. Few words, 60 px and more for wha
 After every change you get pictures of the slides. They are small on purpose: what you cannot read in them, nobody in the room can. Look at them, mend what is not right, and look again before you say that it is done.
 Work on at most five or six slides in a call. Give what you will change later an id of your own.
 A passage of the Bible is an element of type passage with its reference: ordo puts in the words. Do not type verses from memory.
-Only private decks of the person are changed. Anything else is worked on in a copy (copy_of). Nothing here shares or deletes a deck.`;
+Only private decks of the person are changed. Anything else is worked on in a copy (ordo_create_deck with copy_of). Nothing here shares or deletes a deck.`;
 
 /** All that can be written, in words: as a schema it would be some 15,000 tokens before anybody has asked anything. */
 const FORMAT = `CHANGES, each {"do": ...}. slide and after: an id, or a number from 1; after also "start" or "end".
@@ -100,11 +100,30 @@ For shapes, icons and drawings use the shape element, and for QR codes the qr el
     async () => answer('ordo_add_pictures', () => shop.addPictures(grant, host)),
   );
   server.registerTool(
+    'ordo_create_deck',
+    {
+      title: 'Start a deck',
+      description:
+        'Start a new private deck: empty, or a copy of a deck or a template (copy_of). Then put slides on it with ordo_edit_deck. Gives its id, rev and link, and the slides of a copy, which keep their ids.',
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      inputSchema: z.object({
+        title: z.string().min(1).max(200),
+        copy_of: z.string().max(200).optional().describe('the id of a deck or a template'),
+      }),
+    },
+    async (q) => answer('ordo_create_deck', () => shop.create(grant, q, host)),
+  );
+  server.registerTool(
     'ordo_edit_deck',
     {
-      title: 'Make or change a deck',
-      description: `Make a new private deck (title), start from a copy (title and copy_of: a deck or a template), or change one (deck and its rev). Changes are made in order, all or none, and saved as one version that can be undone in ordo. Answers with pictures of the slides that changed.
-Example: {"title":"Be still","changes":[{"do":"add","id":"s1","background":"#0b1d33","elements":[{"type":"text","id":"title","x":120,"y":340,"w":1680,"h":400,"text":"Be still","size":220,"weight":800,"color":"#ffffff","valign":"middle","spans":[{"find":"still","color":"#ffd166"}]}]}]}
+      title: 'Change a deck',
+      description: `Put slides on a deck, or change what is there. Changes are made in order, all or none, and saved as one version that can be undone in ordo. Answers with pictures of the slides that changed.
+Example: {"deck":"<id>","rev":1,"changes":[{"do":"add","id":"s1","background":"#0b1d33","elements":[{"type":"text","id":"title","x":120,"y":340,"w":1680,"h":400,"text":"Be still","size":220,"weight":800,"color":"#ffffff","valign":"middle","spans":[{"find":"still","color":"#ffd166"}]}]}]}
 
 ${FORMAT}`,
       annotations: {
@@ -114,10 +133,9 @@ ${FORMAT}`,
         openWorldHint: false,
       },
       inputSchema: z.object({
-        deck: z.string().max(200).optional(),
-        rev: z.number().int().optional().describe('the rev you read or were last given'),
-        copy_of: z.string().max(200).optional(),
-        title: z.string().max(200).optional(),
+        deck: z.string().max(200),
+        rev: z.number().int().describe('the rev you read or were last given'),
+        title: z.string().max(200).optional().describe('another title'),
         changes: z
           .array(z.looseObject({ do: z.enum(['add', 'change', 'duplicate', 'move', 'remove']) }))
           .max(40)

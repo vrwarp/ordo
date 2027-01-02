@@ -178,6 +178,22 @@ describe('on a hub where decks are on trial', () => {
   };
   const names = async (k: string) =>
     ((await rpc(k, 'tools/list', {})) as { tools: { name: string }[] }).tools.map((t) => t.name);
+  /** A new deck with these changes made to it: at rev 2, then. */
+  const deckWith = async (
+    { title, ...more }: { title: string; changes: object[]; look?: boolean },
+    k = key,
+  ) => {
+    const made = await tool('ordo_create_deck', { title }, k);
+    return made.refused ? made : tool('ordo_edit_deck', { deck: deckOf(made.text), rev: 1, ...more }, k);
+  };
+  /** Changes of a deck as it is now. */
+  const change = async (deck: string, changes: object[]) =>
+    tool('ordo_edit_deck', {
+      deck,
+      rev: (await maria.json<Presentation>(`/presentations/${deck}`)).rev,
+      look: false,
+      changes,
+    });
   const deckOf = (t: string) => /deck (\S+)/.exec(t)![1]!;
   const add = (id: string, ...elements: object[]) => ({ do: 'add', id, background: '#101820', elements });
 
@@ -203,7 +219,7 @@ describe('on a hub where decks are on trial', () => {
   });
 
   it('makes a private deck, and says in its history who did it', async () => {
-    const r = await tool('ordo_edit_deck', { title: 'Mine', changes: [add('s1', text())], look: false });
+    const r = await deckWith({ title: 'Mine', changes: [add('s1', text())], look: false });
     const id = deckOf(r.text);
     expect(r.text).toContain(`/#/edit/${id}`);
     expect((await ben.fetch(`/presentations/${id}`)).status).toBe(404);
@@ -213,12 +229,11 @@ describe('on a hub where decks are on trial', () => {
 
   it('makes all of a call or nothing, and nothing over somebody’s later change', async () => {
     const id = deckOf(
-      (await tool('ordo_edit_deck', { title: 'All', changes: [add('s1', text({ id: 't' }))], look: false }))
-        .text,
+      (await deckWith({ title: 'All', changes: [add('s1', text({ id: 't' }))], look: false })).text,
     );
     const bad = await tool('ordo_edit_deck', {
       deck: id,
-      rev: 1,
+      rev: 2,
       look: false,
       changes: [
         { do: 'remove', slide: 's1' },
@@ -232,36 +247,35 @@ describe('on a hub where decks are on trial', () => {
     expect((await maria.json<Presentation>(`/presentations/${id}`)).sections[0]!.slides).toHaveLength(1);
     await tool('ordo_edit_deck', {
       deck: id,
-      rev: 1,
+      rev: 2,
       look: false,
       changes: [{ do: 'change', slide: 's1', set: [{ id: 't', text: 'Two' }] }],
     });
     const late = await tool('ordo_edit_deck', {
       deck: id,
-      rev: 1,
+      rev: 2,
       look: false,
       changes: [{ do: 'remove', slide: 's1' }],
     });
-    expect(late).toMatchObject({ refused: true, text: expect.stringContaining('is at rev 2 now') });
+    expect(late).toMatchObject({ refused: true, text: expect.stringContaining('is at rev 3 now') });
   });
 
   it('changes no deck that others rely on: it offers a copy, which is private', async () => {
     const mine = deckOf(
-      (await tool('ordo_edit_deck', { title: 'Shared', changes: [add('s1', text())], look: false })).text,
+      (await deckWith({ title: 'Shared', changes: [add('s1', text())], look: false })).text,
     );
     await maria.json(`/presentations/${mine}/shares`, {
       method: 'PUT',
       json: { with: { kind: 'everyone' }, can: 'edit' },
     });
     for (const k of [key, letIn(ben, true)]) {
-      const no = await tool('ordo_edit_deck', { deck: mine, changes: [], look: false }, k);
-      expect(no).toMatchObject({ refused: true, text: expect.stringContaining('copy_of') });
+      const no = await tool('ordo_edit_deck', { deck: mine, rev: 2, changes: [], look: false }, k);
+      expect(no).toMatchObject({
+        refused: true,
+        text: expect.stringContaining('ordo_create_deck (copy_of)'),
+      });
     }
-    const copy = await tool(
-      'ordo_edit_deck',
-      { copy_of: mine, title: 'A copy', changes: [], look: false },
-      letIn(ben, true),
-    );
+    const copy = await tool('ordo_create_deck', { copy_of: mine, title: 'A copy' }, letIn(ben, true));
     expect((await maria.fetch(`/presentations/${deckOf(copy.text)}`)).status).toBe(404);
     expect(
       (await ben.json<Presentation>(`/presentations/${deckOf(copy.text)}`)).sections[0]!.slides,
@@ -270,14 +284,15 @@ describe('on a hub where decks are on trial', () => {
 
   it('tells nobody of a deck they may not open', async () => {
     const id = deckOf(
-      (await tool('ordo_edit_deck', { title: 'Xylophone', changes: [add('s1', text())], look: false })).text,
+      (await deckWith({ title: 'Xylophone', changes: [add('s1', text())], look: false })).text,
     );
     const k = letIn(ben, true);
     expect((await tool('ordo_find_decks', { query: 'Xylophone' }, k)).text).toContain('No decks found');
     for (const [name, args] of [
       ['ordo_read_slides', { deck: id }],
       ['ordo_see_slides', { deck: id, slides: [1] }],
-      ['ordo_edit_deck', { copy_of: id, title: 'x', changes: [] }],
+      ['ordo_create_deck', { copy_of: id, title: 'x' }],
+      ['ordo_edit_deck', { deck: id, rev: 2, changes: [] }],
     ] as const)
       expect(await tool(name, args, k)).toMatchObject({
         refused: true,
@@ -326,17 +341,9 @@ describe('on a hub where decks are on trial', () => {
     expect(t).toContain('notes: For me alone');
     // The outline only says that there are some.
     expect((await tool('ordo_read_slides', { deck: id })).text).toMatch(/\+ notes$/);
-    const no = await tool('ordo_edit_deck', {
-      deck: id,
-      look: false,
-      changes: [{ do: 'change', slide: verse.id, set: [{ id: 'v', text: 'Other words' }] }],
-    });
+    const no = await change(id, [{ do: 'change', slide: verse.id, set: [{ id: 'v', text: 'Other words' }] }]);
     expect(no).toMatchObject({ refused: true, text: expect.stringContaining('cannot be typed over') });
-    await tool('ordo_edit_deck', {
-      deck: id,
-      look: false,
-      changes: [{ do: 'change', slide: verse.id, set: [{ id: 'v', size: 99 }] }],
-    });
+    await change(id, [{ do: 'change', slide: verse.id, set: [{ id: 'v', size: 99 }] }]);
     const kept = (await maria.json<Presentation>(`/presentations/${id}`)).sections[0]!.slides[0]!
       .objects[0] as TextObject;
     expect(kept.text).toContain(ESV);
@@ -345,7 +352,7 @@ describe('on a hub where decks are on trial', () => {
   });
 
   it('takes slides by number, clears one, and knows its fonts', async () => {
-    const r = await tool('ordo_edit_deck', {
+    const r = await deckWith({
       title: 'N',
       look: false,
       changes: [
@@ -359,7 +366,7 @@ describe('on a hub where decks are on trial', () => {
     expect(p.sections[0]!.slides.map((s) => s.id)).toEqual(['b', 'a']);
     // The background stays.
     expect(p.sections[0]!.slides[0]!.objects.map((o) => o.origin?.role ?? o.id)).toEqual(['bg', 'y']);
-    const no = await tool('ordo_edit_deck', {
+    const no = await deckWith({
       title: 'F',
       changes: [add('a', text({ font: 'Comic Sans' }))],
     });
@@ -376,7 +383,7 @@ describe('on a hub where decks are on trial', () => {
   });
 
   it('looks a passage up itself', async () => {
-    const r = await tool('ordo_edit_deck', {
+    const r = await deckWith({
       title: 'Psalm',
       look: false,
       changes: [add('s1', { type: 'passage', ref: 'Psalm 46:10', x: 0, y: 0, w: 900, h: 400 })],
@@ -389,7 +396,7 @@ describe('on a hub where decks are on trial', () => {
 
   it('marks words in a passage, and leaves out what was not asked for', async () => {
     const at = { type: 'passage', ref: 'John 3:16-17', x: 0, w: 900, h: 400 };
-    const r = await tool('ordo_edit_deck', {
+    const r = await deckWith({
       title: 'Marked',
       look: false,
       changes: [
@@ -420,7 +427,7 @@ describe('on a hub where decks are on trial', () => {
 
   it('puts a QR code on a slide as the editor makes it', async () => {
     const at = { type: 'qr', id: 'code', x: 1300, y: 300, w: 500, h: 420 };
-    const r = await tool('ordo_edit_deck', {
+    const r = await deckWith({
       title: 'Sign up',
       look: false,
       changes: [add('s1', { ...at, text: 'church.example/retreat' })],
@@ -439,12 +446,7 @@ describe('on a hub where decks are on trial', () => {
     const t = (await tool('ordo_read_slides', { deck: id, slides: [1] })).text;
     expect(t).toContain('"type":"qr"');
     expect(t).toContain('"text":"https://church.example/retreat"');
-    const set = (o: object) =>
-      tool('ordo_edit_deck', {
-        deck: id,
-        look: false,
-        changes: [{ do: 'change', slide: 1, set: [{ id: 'code', ...o }] }],
-      });
+    const set = (o: object) => change(id, [{ do: 'change', slide: 1, set: [{ id: 'code', ...o }] }]);
     await set({ text: 'https://church.example/new' });
     expect(await code()).toMatchObject({ qr: 'https://church.example/new' });
     expect(await set({ fill: '#ff0000' })).toMatchObject({
@@ -460,7 +462,7 @@ describe('on a hub where decks are on trial', () => {
   it.skipIf(!CHROMIUM)(
     'draws every picture 640 x 360, and says what somebody in the room would notice',
     async () => {
-      const r = await tool('ordo_edit_deck', {
+      const r = await deckWith({
         title: 'Look',
         changes: [
           add(
@@ -609,6 +611,7 @@ for (const [mode, start] of [
         'ordo_read_slides',
         'ordo_see_slides',
         'ordo_add_pictures',
+        'ordo_create_deck',
         'ordo_edit_deck',
       ]);
     });
@@ -621,12 +624,14 @@ for (const [mode, start] of [
       expect((await dora.fetch(`/media/${m.id}`)).status).toBe(200);
       const other = addPerson(h, { name: 'Ben' });
       expect((await other.fetch(`/media/${m.id}`)).status).toBe(404);
+      const deck = /deck (\S+)/.exec(await say('ordo_create_deck', { title: 'With a photo' }))![1]!;
       const made = await say('ordo_edit_deck', {
-        title: 'With a photo',
+        deck,
+        rev: 1,
         look: false,
         changes: [{ do: 'add', elements: [{ type: 'image', media: m.id, x: 0, y: 0, w: 1920, h: 1080 }] }],
       });
-      expect(made).toContain('Made "With a photo"');
+      expect(made).toContain('Changed "With a photo" | deck');
     });
 
     it('takes nothing but pictures, and nothing without a link that still counts', async () => {
