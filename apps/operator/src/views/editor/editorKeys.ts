@@ -202,3 +202,9 @@ export function stepSlide(
 
 /** 0.16.0 SO-3: the editor's shortcut combos a ProPresenter hot key may never take (one list, in @ordo/domain). */
 export { EDITOR_SHORTCUT_COMBOS } from '@ordo/domain/hotkeys.ts';
+
+/** Whether a key writes a letter (or begins one, in an input method), and not the space bar, which may move the page. */
+export function typesAKey(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  return e.key === 'Process' || (e.key !== ' ' && [...e.key].length === 1);
+}

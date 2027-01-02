@@ -1,3 +1,4 @@
+import { useAppMode } from '../../components/appMode.ts';
 import { importedObject } from '@ordo/domain/objectOrigin.ts';
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
@@ -45,6 +46,8 @@ export function FoldGroup(props: {
   const { id, group, summary } = props;
   const imported = props.imported ?? false;
   const main = props.main ?? false;
+  // In Decks it holds just that, and Arrange is the menu in the title row.
+  const { decks } = useAppMode();
   const open = useFoldState(id, group, summary, imported, main);
   // The first-shown state is remembered for the session (a summary emptied later keeps the group as it opened).
   useEffect(() => {
@@ -63,7 +66,9 @@ export function FoldGroup(props: {
         <span className="fold-caret">
           <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
         </span>
-        <span className="fold-title">{GROUP_LABEL[group]}</span>
+        <span className="fold-title">
+          {decks && group === 'arrange' ? 'Position and size' : GROUP_LABEL[group]}
+        </span>
         {summary.length > 0 && <span className="fold-summary">{summary.join(', ')}</span>}
       </button>
       {props.action && <div className="fold-action">{props.action}</div>}

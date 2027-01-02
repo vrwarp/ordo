@@ -39,7 +39,7 @@ import { isLocked } from './ops/group.ts';
 import { pairSelected } from './ops/shapeText.ts';
 import { canFlip, withFlip } from './ops/shapes.ts';
 import { insertMenuLines } from './insertMenu.ts';
-import { ORDER_ICON, ORDERS } from './ObjectActions.tsx';
+import { ORDER_ICON, ORDER_KEY, ORDERS } from './ObjectActions.tsx';
 import { groupCommandFor } from './actions/groups.ts';
 import { turnSelection } from './actions/selection.ts';
 import { groupSelection } from './actions.ts';
@@ -644,6 +644,7 @@ export function DecksHeader(h: DecksHeaderProps) {
           items: ORDERS.map(([to, label]) => ({
             label,
             icon: ORDER_ICON[to],
+            shortcut: ORDER_KEY[to],
             onSelect: () => reorderSelection(to),
           })),
         },

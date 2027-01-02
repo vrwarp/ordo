@@ -83,7 +83,7 @@ import {
 } from './editorStore.ts';
 import { pickCountdown } from './countdownPick.ts';
 import { endChoices, loops, makePlaying, playInPlace, posterOnly, STARTS, setPlay } from './mediaOps.ts';
-import { ORDER_ICON, ORDERS } from './ObjectActions.tsx';
+import { ORDER_ICON, ORDER_KEY, ORDERS } from './ObjectActions.tsx';
 import { LOCKED_LABEL } from './objectName.ts';
 import { applyToSimilarBoxes } from './ObjectSlideOps.tsx';
 import { markOverride, newShape, newText, resetSlideToTheme, updateObject, updateSlide } from './ops.ts';
@@ -198,7 +198,7 @@ function alignSubmenu(disabled: boolean): ContextMenuEntry {
   };
 }
 
-function arrangeSubmenu(disabled: boolean): ContextMenuEntry {
+function arrangeSubmenu(disabled: boolean, keys = false): ContextMenuEntry {
   return {
     kind: 'submenu',
     label: 'Arrange',
@@ -206,6 +206,7 @@ function arrangeSubmenu(disabled: boolean): ContextMenuEntry {
     items: ORDERS.map(([to, label]) => ({
       label,
       icon: ORDER_ICON[to],
+      ...(keys ? { shortcut: ORDER_KEY[to] } : {}),
       disabled,
       onSelect: () => reorderSelection(to),
     })),
@@ -328,7 +329,7 @@ function buildTextObjectMenu(o: TextObject, args: CanvasContextMenuArgs): Contex
       onSelect: () => void applyToSimilarBoxes(o.id),
     },
     { kind: 'separator' },
-    arrangeSubmenu(readOnly),
+    arrangeSubmenu(readOnly, args.decks),
     { label: 'Open the Object panel', onSelect: () => args.onOpenInspector('object') },
     { kind: 'separator' },
     { label: 'Delete', shortcut: 'Del', danger: true, disabled: readOnly, onSelect: () => deleteSelection() },
@@ -405,7 +406,7 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
         ],
       },
     alignSubmenu(readOnly),
-    arrangeSubmenu(readOnly),
+    arrangeSubmenu(readOnly, args.decks),
     args.objectIds.length > 1 && {
       label: 'Ungroup',
       shortcut: args.tools018?.groupCmd ? fmtShortcut('G', { shift: true }) : undefined,
@@ -564,7 +565,7 @@ function buildImageOrVideoMenu(o: ImageObject, args: CanvasContextMenuArgs): Con
     ...videoEntries,
     { kind: 'separator' },
     alignSubmenu(readOnly),
-    arrangeSubmenu(readOnly),
+    arrangeSubmenu(readOnly, args.decks),
     { label: 'Open the Object panel', onSelect: () => args.onOpenInspector('object') },
     { kind: 'separator' },
     { label: 'Delete', shortcut: 'Del', danger: true, disabled: readOnly, onSelect: () => deleteSelection() },
@@ -824,7 +825,7 @@ function buildTableMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMen
     },
     { kind: 'separator' },
     alignSubmenu(readOnly),
-    arrangeSubmenu(readOnly),
+    arrangeSubmenu(readOnly, args.decks),
     { label: 'Open the Object panel', onSelect: () => args.onOpenInspector('object') },
     { kind: 'separator' },
     {
@@ -1087,7 +1088,7 @@ function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
       },
       { kind: 'separator' },
       alignSubmenu(readOnly),
-      arrangeSubmenu(readOnly),
+      arrangeSubmenu(readOnly, args.decks),
       args.tools018?.groupCmd &&
         groupCommandFor(slide.objects, args.objectIds) === 'group' && {
           label: 'Group',
@@ -1120,7 +1121,7 @@ function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
       ...clipboardEntries(args),
       { kind: 'separator' },
       alignSubmenu(readOnly),
-      arrangeSubmenu(readOnly),
+      arrangeSubmenu(readOnly, args.decks),
       { label: 'Open the Object panel', onSelect: () => args.onOpenInspector('object') },
       { kind: 'separator' },
       {

@@ -89,7 +89,7 @@ export function deleteSelection(tools: LockTools = tools018Of()): void {
 }
 
 /** Duplicate the selection; the copies become the selection (the primary's copy the primary). */
-export function duplicateSelection(): void {
+export function duplicateSelection(by?: { dx: number; dy: number }): void {
   const { objectIds, objectId } = useEditor.getState();
   if (refused(currentObjects())) return;
   let copies: string[] = [];
@@ -98,7 +98,8 @@ export function duplicateSelection(): void {
     tried = true;
     const r = duplicateObjects(p, slideId, ids);
     copies = r.ids;
-    return r.p;
+    // A copy is put 20 px off; one dragged out goes where it was let go.
+    return by && copies.length ? moveObjects(r.p, slideId, copies, by.dx - 20, by.dy - 20) : r.p;
   });
   if (copies.length) selectObjects(copies, objectId ? copies[objectIds.indexOf(objectId)] : undefined);
   else if (tried && currentObjects().length)

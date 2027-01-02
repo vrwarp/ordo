@@ -1,10 +1,14 @@
+import { CURATED } from '../src/views/editor/shapeCatalog.ts';
 import { ShapeObject, type SlideObject } from '@ordo/domain';
 import { geomBounds, shapeGeometry } from '@ordo/renderer';
 import { describe, expect, it } from 'vitest';
 import {
   addCurvePoint,
+  drawnLine,
   fromSlide,
+  lineOnSlide,
   toSlide,
+  withLength,
   curvePoints,
   hasOwnPoints,
   lineEnds,
@@ -191,6 +195,62 @@ describe('Change shape between lines', () => {
   });
 });
 
+describe('Change shape, from every tile to every other', () => {
+  const ends = (o: ShapeObject) => {
+    const q = lineEnds(o) ?? curvePoints(o);
+    return q && ([toSlide(o, q[0]!), toSlide(o, q.at(-1)!)] as const);
+  };
+  it('what comes out is what was picked: seen, filled or a line, with its own knobs, and back again', () => {
+    for (const a of CURATED)
+      for (const b of CURATED) {
+        const why = `${a} to ${b}`;
+        const fresh = newPresetShape(b, AT, INK);
+        const o = withPreset(newPresetShape(a, AT, INK), b);
+        ShapeObject.parse(o);
+        expect([o.shape, o.geom?.preset], why).toEqual([fresh.shape, fresh.geom?.preset]);
+        expect(hasOwnPoints(o), why).toBe(hasOwnPoints(fresh));
+        if (fresh.fill) expect([!!o.fill, o.ends], why).toEqual([true, undefined]);
+        else expect(!!o.stroke, why).toBe(true);
+        if (!hasOwnPoints(o)) expect(Math.min(o.box.w, o.box.h), why).toBeGreaterThan(40);
+        const back = withPreset(o, a);
+        expect([back.shape, back.geom?.preset], `${why} and back`).toEqual(
+          Object.values((({ shape, geom }) => ({ shape, p: geom?.preset }))(newPresetShape(a, AT, INK))),
+        );
+      }
+  });
+  it('a line changed to another kind of line keeps its two ends', () => {
+    const kinds = [
+      'line',
+      'arrow',
+      'doubleArrow',
+      'straightConnector1',
+      'bentConnector3',
+      'curvedConnector3',
+    ];
+    for (const a of kinds)
+      for (const b of kinds)
+        for (const [x, y] of [
+          [700, 500],
+          [100, 120],
+          [900, 320],
+          [300, 800],
+        ] as const) {
+          const from = drawnLine(newPresetShape(a, AT, INK), { x: 300, y: 300 }, { x, y })!;
+          const [p, q] = ends(from)!;
+          const [r, s] = ends(ShapeObject.parse(withPreset(from, b)))!;
+          const off = Math.hypot(p.x - r.x, p.y - r.y) + Math.hypot(q.x - s.x, q.y - s.y);
+          expect(off, `${a} to ${b} at ${x},${y}`).toBeLessThan(2);
+        }
+  });
+  it('a shape changed to a curve is worked by its points, and edited has no fill to draw', () => {
+    const o = withPreset(newPresetShape('ellipse', AT, INK), 'curvedConnector3');
+    const pts = curvePoints(o)!;
+    const next = ShapeObject.parse(withCurve(o, moveCurvePoint(pts, 0, { x: -50, y: -20 })));
+    expect(next.fill).toBeUndefined();
+    expect(curvePoints(next)).toHaveLength(pts.length);
+  });
+});
+
 describe('a line by its two ends (lineCurve.ts)', () => {
   it('lines, arrows and connectors have no resize box; shapes with an open outline keep theirs', () => {
     for (const p of [
@@ -318,5 +378,40 @@ describe('where a line’s end takes hold (lineSnap.ts)', () => {
     // Exactly there, where a line nearly level would have been put level.
     const end = moveLineEnd(newPresetShape('arrow', AT, INK), 1, { x: 1300, y: 13 }, 0.5, 'exact').box;
     expect(end.rotation).not.toBe(0);
+  });
+});
+
+describe('a line by numbers (LinePlace.tsx)', () => {
+  const made = (preset: 'arrow' | 'bentConnector3', a: [number, number], b: [number, number]) =>
+    drawnLine(newPresetShape(preset, AT, INK), { x: a[0], y: a[1] }, { x: b[0], y: b[1] })!;
+  it('starts and ends where it was drawn, whichever way it runs', () => {
+    for (const to of [
+      [900, 700],
+      [100, 700],
+      [100, 50],
+      [900, 50],
+      [900, 300],
+      [500, 900],
+    ] as [number, number][]) {
+      const [a, b] = lineOnSlide(made('arrow', [500, 300], to))!;
+      for (const [p, q] of [
+        [a, [500, 300]],
+        [b, to],
+      ] as const) {
+        expect(Math.hypot(p.x - q[0]!, p.y - q[1]!), `${to}`).toBeLessThan(0.3);
+      }
+      // An elbow has at least a px of height.
+      const [c, d] = lineOnSlide(made('bentConnector3', [500, 300], to))!;
+      expect(Math.hypot(c.x - 500, c.y - 300) + Math.hypot(d.x - to[0], d.y - to[1]), `${to}`).toBeLessThan(
+        1.2,
+      );
+    }
+  });
+  it('a length keeps its start and direction; none, or a wrong one, changes nothing', () => {
+    const o = made('arrow', [500, 300], [800, 700]);
+    const [a, b] = lineOnSlide(ShapeObject.parse(withLength(o, 250)))!;
+    expect(Math.hypot(a.x - 500, a.y - 300)).toBeLessThan(0.3);
+    expect(Math.hypot(b.x - 650, b.y - 500)).toBeLessThan(0.3);
+    for (const n of [0, -4, Number.NaN]) expect(withLength(o, n)).toBe(o);
   });
 });

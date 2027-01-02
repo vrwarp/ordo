@@ -464,7 +464,10 @@ export function ShapeOutlineFields({
   set,
   tag = noTag,
   slider,
+  word = 'Outline',
 }: Props & {
+  /** What it is called: a line's own stroke is no outline (Decks). */
+  word?: string;
   /** ed1 EO-1: the width as a slider and a field, with the slide the shape is on; without it, a field alone. */
   slider?: { slideId: string };
 }) {
@@ -474,7 +477,7 @@ export function ShapeOutlineFields({
   return (
     <>
       <div className="prop-line" data-has-stroke={!!o.stroke} data-field={tag('stroke')}>
-        <span className="prop-line-label">Outline</span>
+        <span className="prop-line-label">{word}</span>
         <div className="row" style={{ gap: 6, alignItems: 'center' }}>
           {/* Beside the slider the colour is its swatch alone (its hex is in the popover), so the width fits. */}
           <OutlinePill o={o} disabled={disabled} set={set} swatchOnly={!!slider} />

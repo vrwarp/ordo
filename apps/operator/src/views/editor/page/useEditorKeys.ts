@@ -1,3 +1,4 @@
+import { isTable } from '../canvas/tables.ts';
 import { SVG_HEAD_BYTES } from '@ordo/domain';
 import { type RefObject, useCallback, useEffect, useRef } from 'react';
 import { toast } from '../../../state/toasts.ts';
@@ -42,12 +43,14 @@ import { groupCommandFor, ungroupSelection } from '../actions/groups.ts';
 import { lockShortcut, selectionShortcut } from '../selectionKeys.ts';
 import { moveToCell } from '../canvas/tables.ts';
 import { escapeFromPair, pairSelected } from '../ops/shapeText.ts';
+import { reorderSelection } from '../actions/selection.ts';
 import { typeInShape } from '../actions/shapeText.ts';
 import { uploadFiles } from '../../library/mediaShared.tsx';
 import {
   canEditorClipboard,
   composing,
   controlOnCanvas,
+  typesAKey,
   editorUndoes,
   historyKey,
   keyLetter,
@@ -507,6 +510,20 @@ export function useEditorKeys({
         duplicateSelection();
         return;
       }
+      // Decks, as Google Slides: Ctrl/Cmd with Up or Down is the order, all the way with Shift.
+      if (
+        mine &&
+        ctrl &&
+        !e.altKey &&
+        place === 'canvas' &&
+        !hidden &&
+        (e.key === 'ArrowUp' || e.key === 'ArrowDown')
+      ) {
+        e.preventDefault();
+        const up = e.key === 'ArrowUp';
+        reorderSelection(e.shiftKey ? (up ? 'front' : 'back') : up ? 'forward' : 'backward');
+        return;
+      }
       if (place !== 'canvas' || ctrl || e.altKey) return;
       // A selected table's cells: Enter, Tab, Escape and Delete (design/15 "Table editing").
       if (tableKey(e, o, readOnly, { tabRow: tools.tableTabRow })) {
@@ -536,6 +553,24 @@ export function useEditorKeys({
       if (e.key === 'Enter' && o.type === 'text') {
         e.preventDefault();
         startInlineEditing(o.id);
+      }
+      // Decks: a letter typed with a box, a shape or a cell selected goes in after its words. The field takes the focus
+      // here, so the key itself types in it (one of an input method too).
+      if (
+        mine &&
+        !mine.grid &&
+        !hidden &&
+        !st.inlineEditingId &&
+        typesAKey(e) &&
+        !controlOnCanvas(e.target)
+      ) {
+        const one = st.objectIds.length === 1 || !!pairSelected(currentSlide()?.objects ?? [], st.objectIds);
+        if (!one) return;
+        if (isTable(o)) {
+          if (st.cell !== undefined) tableKey({ key: 'Enter', shiftKey: false }, o, readOnly);
+        } else if (o.type === 'text') startInlineEditing(o.id, { start: o.text.length, end: o.text.length });
+        else typeInShape(o.id);
+        return;
       }
       if (e.key === 'Enter' && qrEditable(o)) {
         e.preventDefault();

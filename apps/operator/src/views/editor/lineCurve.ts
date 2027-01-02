@@ -31,11 +31,15 @@ export function isCurveGeom(g: ShapeGeom | undefined): boolean {
   );
 }
 
-/** The points of a curve, or undefined for an object that is not one (or is filled, or has too many pieces). */
+/**
+ * The points of a curve, or undefined for an object that is not one (or is filled, or has too many pieces). A curved
+ * connector may have a fill kept from the shape it was, which it does not draw.
+ */
 export function curvePoints(o: ShapeObject): Pt[] | undefined {
   const { w, h } = o.box;
-  if (!o.stroke || o.fill || o.gradient || !(w > 0 && h > 0 && Number.isFinite(w + h))) return undefined;
-  if (!(o.geom?.preset ? CURVED.test(o.geom.preset) : isCurveGeom(o.geom))) return undefined;
+  if (!o.stroke || !(w > 0 && h > 0 && Number.isFinite(w + h))) return undefined;
+  if (!(o.geom?.preset ? CURVED.test(o.geom.preset) : isCurveGeom(o.geom) && !o.fill && !o.gradient))
+    return undefined;
   const { paths } = shapeGeometry(o);
   const path = paths[0];
   if (paths.length !== 1 || !path?.stroke) return undefined;
@@ -94,8 +98,9 @@ export function withCurve(o: ShapeObject, pts: readonly Pt[]): ShapeObject {
   const p = (i: number) => `${num(pts[i]!.x - x0)} ${num(pts[i]!.y - y0)}`;
   let d = `M${p(0)}`;
   for (let i = 1; i + 2 < pts.length; i += 3) d += ` C${p(i)} ${p(i + 1)} ${p(i + 2)}`;
+  const { fill: _f, gradient: _g, ...rest } = o;
   return {
-    ...o,
+    ...rest,
     box: { ...o.box, x: cx - w / 2, y: cy - h / 2, w, h },
     geom: { paths: [{ d, w, h, fill: 'none' }] },
   };
@@ -168,6 +173,8 @@ export function pieceMiddles(pts: readonly Pt[]): Pt[] {
 
 /** Presets that run from one corner of their box to the other: a straight line, and the elbow connectors. */
 const CORNERED = /^(line|straightConnector1|bentConnector[2-5])$/;
+/** The height of a plain line's box (`newArrow`). */
+const PLAIN_H = 20;
 /** How near level or upright a dragged end makes a straight line before it is put so (screen px). */
 const LEVEL_PX = 5;
 
@@ -247,6 +254,36 @@ export function moveLineEnd(
     else if (Math.abs(moved.x - fixed.x) * scale < LEVEL_PX) moved = { x: fixed.x, y: moved.y };
   }
   return i === 0 ? between(o, moved, fixed) : between(o, fixed, moved);
+}
+
+/** Where a straight line or an elbow connector starts and ends on the slide; undefined for others. */
+export function lineOnSlide(o: ShapeObject): [Pt, Pt] | undefined {
+  const ends = lineEnds(o);
+  return ends && [toSlide(o, ends[0]), toSlide(o, ends[1])];
+}
+
+/** `to`, what the line `from` was changed into, from where that began to where it ended. Not a line: as it is. */
+export function keepEnds(from: ShapeObject, to: ShapeObject): ShapeObject {
+  const at = lineEnds(from) ?? curvePoints(from);
+  if (!at) return to;
+  const [a, b] = [toSlide(from, at[0]!), toSlide(from, at[at.length - 1]!)];
+  // A plain line is turned to lie as it does, which is no turn of the connector it becomes; its box is a thin strip.
+  const box = {
+    ...to.box,
+    h: to.geom ? to.box.h : from.geom ? PLAIN_H : to.box.h,
+    rotation: from.geom ? to.box.rotation : 0,
+  };
+  return drawnLine({ ...to, box }, a, b) ?? to;
+}
+
+/** `o`, a line of two ends, made `length` long from its start, in its direction. */
+export function withLength(o: ShapeObject, length: number): ShapeObject {
+  const at = lineOnSlide(o);
+  if (!at || !(length > 0) || !Number.isFinite(length)) return o;
+  const [a, b] = at;
+  const n = len(sub(b, a));
+  const to = n > 0 ? { x: (b.x - a.x) / n, y: (b.y - a.y) / n } : { x: 1, y: 0 };
+  return between(o, a, { x: a.x + to.x * length, y: a.y + to.y * length });
 }
 
 /** A new line, arrow or connector (straight, elbow or curved) from `a` to `b` on the slide; undefined for others. */

@@ -1153,8 +1153,10 @@ points between, two controls a piece, a faint point in the middle of each piece 
 double click that removes one (12 pieces at most). The first edit stores the connector as `geom.paths`; the box is
 fitted to the curve. A straight line, an arrow or an elbow connector has its two ends. An end near the
 middle of a side or a corner of something takes hold there (`lineSnap.ts`; it is not tied to it), drawn or dragged. None of these has a resize box
-or a rotation marker (the panel's Position and size still has every number); several selected objects do. Change shape to Line, Arrow or Double arrow gives
-the line that tile's heads, whatever it had. Slider and handle drags are one undo step (`geom:<id>:adj`) and one write per frame, read
+or a rotation marker (Position and size has its two ends and, when straight, its length, in Decks: `LinePlace.tsx`); several selected objects do. Change shape to Line, Arrow or Double arrow gives
+the line that tile's heads, whatever it had. In Decks a drag let go with Alt (or Ctrl, but on a
+Mac) puts a copy there and leaves the thing where it was; Ctrl or Cmd with Up or Down is the order, all the way with
+Shift; a letter typed with a text box, a shape or a cell selected goes in after its words. Slider and handle drags are one undo step (`geom:<id>:adj`) and one write per frame, read
 against the live lock. Arrange (Position and size) gains Flip horizontal and vertical for shapes and pictures; a
 picture's Crop to shape (any closed preset, None first) replaces the two-mask choice, in the Picture section and
 the picture bar; the context menu's Change shape and Flip use the same writes. Tested by `test/shapeTools.test.ts`

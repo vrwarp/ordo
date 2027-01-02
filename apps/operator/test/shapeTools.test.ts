@@ -293,6 +293,40 @@ describe('handle solver (shapeHandles.ts)', () => {
     expect(Math.max(aside!.x, aside!.y)).toBeGreaterThanOrEqual(37);
     expect([aside!.x - aside!.dx, aside!.y - aside!.dy]).toEqual([tight[0]!.x, tight[0]!.y]);
   });
+  it('every handle of every preset shows at every setting, and none lies on another', () => {
+    let seen = 0;
+    const wrong: string[] = [];
+    for (const id of PRESET_GEOMS.keys())
+      for (const [w, h] of [
+        [300, 200],
+        [400, 400],
+        [800, 300],
+      ] as const)
+        for (const coarse of [false, true]) {
+          const scale = coarse ? 1 : 0.5;
+          const look = (name: string, v: number) => {
+            const o = {
+              type: 'shape',
+              box: { x: 0, y: 0, w, h },
+              geom: { preset: id, ...storeAdj([[name, v]]) },
+            } as unknown as ShapeObject;
+            const shown = canvasHandles(o, scale, coarse);
+            seen++;
+            if (shown.length !== shapeHandles(id, w, h, [[name, v]]).length)
+              wrong.push(`${id} ${name} ${v}: lost`);
+            for (const [i, x] of shown.entries())
+              for (const y of shown.slice(0, i))
+                if (!(Math.hypot(x.x - y.x, x.y - y.y) * scale >= 13.9))
+                  wrong.push(`${id} ${name} ${v}: on another`);
+          };
+          for (const hd of shapeHandles(id, w, h))
+            for (const r of hd.refs)
+              for (let k = 0; k <= 12; k++) look(r.name, Math.round(r.lo + ((r.hi - r.lo) * k) / 12));
+        }
+    expect(seen).toBeGreaterThan(20_000);
+    expect(wrong).toEqual([]);
+  });
+
   it('a curved connector keeps its handle wherever it is dragged, the resize anchors included', () => {
     for (const coarse of [false, true])
       for (let adj = -20_000; adj <= 120_000; adj += 1_000) {
