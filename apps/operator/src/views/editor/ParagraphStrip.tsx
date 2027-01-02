@@ -1,6 +1,6 @@
 import { useFieldTag } from '../../components/fieldTag.ts';
 import { autoNumberLabel, type TextObject, type TextPara } from '@ordo/domain';
-import { setParagraphs } from './actions.ts';
+import { removeBullets, setParagraphs } from './actions.ts';
 import { Select } from '../../components/fields.tsx';
 import { Radios } from '../../components/Radios.tsx';
 import { MixedNumber, Stepper } from './formatControls.tsx';
@@ -120,17 +120,16 @@ function bulletLook(b: TextPara['bullet'] | undefined): NonNullable<TextPara['bu
 }
 
 /**
- * The patch of a List choice for the paragraphs of `range`: no bullet, a character bullet, or numbering
- * (keeping 'Start at' when it was numbered already). A list started where the paragraphs have no indent
+ * The patch of a List choice for the paragraphs of `range`: a character bullet, or numbering (keeping 'Start at' when it
+ * was numbered already); none is `removeBullets`. A list started where the paragraphs have no indent
  * gets a hanging one (`hangFor`).
  */
 export function listPatch(
   o: TextObject,
   range: TextRange,
   sel: SelectionParas,
-  choice: ListChoice,
+  choice: Exclude<ListChoice, 'none'>,
 ): ParaPatch {
-  if (choice === 'none') return { bullet: undefined };
   const cur = sel.mixed.includes('bullet') ? undefined : sel.para.bullet;
   const bullet = bulletLook(cur);
   if (choice.startsWith('auto:')) {
@@ -252,6 +251,7 @@ export function ParagraphStrip({
       readOnly={readOnly || !!o.locked}
       sel={sel}
       onParas={(patch, key) => setParagraphs(o.id, range.start, range.end, patch, key)}
+      onNoList={() => removeBullets(o.id, range.start, range.end)}
       onStep={(f, delta) => {
         for (const c of paraSteps(o, range, f, delta)) setParagraphs(o.id, c.at, c.at, c.patch, f);
       }}
@@ -267,6 +267,8 @@ export function ParagraphStripView(props: {
   sel: SelectionParas;
   /** Apply `patch` to the paragraphs touched; `key` coalesces a field changed step by step. */
   onParas: (patch: ParaPatch, key?: string) => void;
+  /** The List choice "No bullets". */
+  onNoList: () => void;
   /** Level or indent − / +. */
   onStep: (f: 'level' | 'indentPx', delta: number) => void;
 }) {
@@ -317,7 +319,11 @@ export function ParagraphStripView(props: {
                 ? []
                 : { value: list, label: numbered ? 'Numbers (from PowerPoint)' : `Bullet ${list.slice(5)}` },
             )}
-            onChange={(v) => props.onParas(listPatch(o, props.range, sel, v as ListChoice))}
+            onChange={(v) => {
+              const choice = v as ListChoice;
+              if (choice === 'none') props.onNoList();
+              else props.onParas(listPatch(o, props.range, sel, choice));
+            }}
           />
           {numbered && (
             <MixedNumber

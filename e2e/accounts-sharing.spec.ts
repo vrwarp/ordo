@@ -282,3 +282,60 @@ test('sharing: whoever may edit a deck shares and moves it, and its owner is tol
     await google.close();
   }
 });
+
+test('a deck to look at only says so while the connection is away, and nothing of changes', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const google = await startPretendGoogle(portOf('accounts-sharing', 1));
+  const hub = HubProcess.fresh(PORT);
+  Object.assign(hub.env, google.env, { ORDO_ADMIN_EMAILS: who('Ruth').email });
+  await hub.start();
+  try {
+    const enter = async (name: string): Promise<Page> => {
+      const page = await computer(browser);
+      google.person = who(name);
+      await page.goto(DECKS);
+      await page.locator('[data-google]').click();
+      await expect(search(page)).toBeVisible();
+      return page;
+    };
+    const ruth = await enter('Ruth');
+    await ask(ruth, 'POST', 'invitations', {
+      kind: 'address',
+      email: who('Cleo').email,
+      decks: true,
+      booth: 'none',
+      admin: false,
+      teams: [],
+    });
+    const cleo = await enter('Cleo');
+    const deck = await makeDeck(ruth, 'The Good Samaritan', 'Luke 10');
+    const { people } = await ask<{ people: { id: string; name: string }[] }>(ruth, 'GET', 'share-targets');
+    await ask(ruth, 'PUT', `presentations/${deck.id}/shares`, {
+      with: { kind: 'user', id: people.find((p) => p.name === 'Cleo')!.id },
+      can: 'view',
+    });
+    await cleo.goto(`${DECKS}/#/edit/${deck.id}`);
+    const line = cleo.locator('.hub-said').first();
+    await expect(line).toHaveText('View only');
+
+    const gone = new Promise((r) => hub.proc!.once('exit', r));
+    hub.proc!.kill('SIGTERM');
+    await gone;
+    hub.kill();
+    await expect(line).toContainText('View only · Offline', { timeout: 25_000 });
+    await line.getByRole('button', { name: 'Offline: what this means' }).click();
+    const why = cleo.getByRole('dialog', { name: 'You’re offline' });
+    await expect(why).toContainText('You see it as it was when you were last connected.');
+    await expect(why).not.toContainText(/your (latest )?changes|saved|keep editing/i);
+    if (process.env.ORDO_SHOTS)
+      await cleo.screenshot({ path: `${process.env.ORDO_SHOTS}/view-only-offline.png` });
+    await cleo.keyboard.press('Escape');
+    await hub.start();
+    await expect(line).toHaveText('View only', { timeout: 40_000 });
+  } finally {
+    hub.kill();
+    await google.close();
+  }
+});

@@ -3,6 +3,7 @@ import type { SlideObject } from '@ordo/domain';
 import { change, selectObject, useEditor } from '../editorStore.ts';
 import { freshGroup } from '../ops/group.ts';
 import { addRefusalText, canAdd, hasThemePictures } from '../ops/index.ts';
+import { qrIntoPlace } from '../ops/qrPlace.ts';
 import { addObject, getSlide, updateSlide } from '../ops.ts';
 import { pinLyricBox, stageTextChanges } from '../insertPlace.ts';
 import { toast } from '../../../state/toasts.ts';
@@ -69,7 +70,11 @@ export function insertOnSlide(
   }
   change((p) => {
     let q = text ? updateSlide(p, slideId, (sl) => pinLyricBox(p, sl)) : p;
-    for (const o of objects) q = addObject(q, slideId, o);
+    for (const o of objects) {
+      const at = getSlide(q, slideId);
+      const placed = at && qrIntoPlace(at, o);
+      q = placed ? updateSlide(q, slideId, () => placed) : addObject(q, slideId, o);
+    }
     return q;
   });
   const after = getSlide(useEditor.getState().draft!, slideId);

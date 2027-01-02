@@ -43,6 +43,8 @@ export interface ChartHost {
   readonly look?: boolean;
   /** `CHART_PPT_ON` (`@ordo/domain` chartPpt.ts): whether `d` is laid out at PowerPoint's measures (`ppt.ts`). */
   readonly ppt?: (d: ChartData) => boolean;
+  /** Whether `d` is ordo's own progress chart, whose label says the amount before the goal (`goalLabelled`). */
+  readonly goal?: (d: ChartData) => boolean;
   /** A palette gradient over the box (x, y, w, h); absent: its first stop, as before. */
   readonly gradient?: (
     ctx: Ctx2D,
@@ -93,7 +95,7 @@ export function chartMarks(
       ctx.font = font(style);
       return ctx.measureText(text).width;
     },
-    h.ppt?.(d) ? { ppt: true } : h.look ? { look: true } : {},
+    h.ppt?.(d) ? { ppt: true, ...(h.goal?.(d) ? { valueFirst: true } : {}) } : h.look ? { look: true } : {},
   );
   memo?.set(d, { w, h: hh, gen: env.generation, fonts, marks });
   return marks;

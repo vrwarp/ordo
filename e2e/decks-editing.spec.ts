@@ -364,6 +364,155 @@ test('a pasted list has one bullet a line, and a new text box holds what is type
   }
 });
 
+test('the title lets go of the keys, and words pasted on a placeholder chosen with one press go into it', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    const title = page.getByLabel('Deck title');
+    const focus = () => page.evaluate(() => document.activeElement?.tagName);
+    const texts = async () =>
+      (await openSlide(page)).objects.filter((o) => o.type === 'text').map((o) => [o.origin?.ph, o.text]);
+    // Chinese is twice as wide: the field holds all of it.
+    await title.fill('春天的茶文化与茶艺');
+    await expect.poll(() => title.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    await title.fill('Calm Focus');
+    await title.press('Enter');
+    await expect.poll(focus).toBe('BODY');
+
+    // A finger's press, and one a script makes, take the focus from the title as a mouse does.
+    const p = await at(page, 960, 460);
+    const cdp = await page.context().newCDPSession(page);
+    for (const way of ['touch', 'script'] as const) {
+      await page.keyboard.press('Escape');
+      await title.focus();
+      if (way === 'touch') {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [p] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } else
+        await page.evaluate(({ x, y }) => {
+          const t = document.elementFromPoint(x, y)!;
+          const init = { clientX: x, clientY: y, bubbles: true, cancelable: true, button: 0 };
+          t.dispatchEvent(
+            new PointerEvent('pointerdown', { ...init, buttons: 1, pointerId: 1, isPrimary: true }),
+          );
+          t.dispatchEvent(new MouseEvent('mousedown', { ...init, buttons: 1 }));
+          t.dispatchEvent(new PointerEvent('pointerup', { ...init, pointerId: 1, isPrimary: true }));
+          t.dispatchEvent(new MouseEvent('mouseup', init));
+        }, p);
+      await expect.poll(focus, { message: way }).toBe('BODY');
+    }
+    await expect(title).toHaveValue('Calm Focus');
+
+    const paste = (words: string) =>
+      page.evaluate((t) => {
+        const data = new DataTransfer();
+        data.setData('text/plain', t);
+        document.activeElement!.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+        );
+      }, words);
+    const boxes = (await texts()).length;
+    // A press elsewhere first: two on one place would type in the box.
+    await press(page, 1850, 1050);
+    await press(page, 960, 460);
+    await paste('Pasted title\n');
+    await expect.poll(texts).toContainEqual(['title', 'Pasted title']);
+    expect(await texts()).toHaveLength(boxes);
+    // It has words now: what is pasted is a box of its own, as before.
+    await paste('Another');
+    await expect.poll(texts).toContainEqual([undefined, 'Another']);
+
+    // A list's box gives each line its bullet, once.
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Title and points', exact: true }).click();
+    await expect
+      .poll(async () => (await openSlide(page)).objects.some((o) => o.origin?.ph === 'body'))
+      .toBe(true);
+    await press(page, 960, 650);
+    await paste('• One\n• Two');
+    const body = async () => (await openSlide(page)).objects.find((o) => o.origin?.ph === 'body')!;
+    await expect.poll(async () => (await body()).text).toBe('One\nTwo');
+    expect((await body()).paras?.map((x) => x?.bullet?.char)).toEqual(['•', '•']);
+
+    // With the box chosen and nothing typed in, the panel's list is every paragraph's, and so is none.
+    await press(page, 960, 650, 2);
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Three');
+    await expect.poll(async () => (await body()).text).toBe('One\nTwo\nThree');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Format options' }).click();
+    const list = page.getByRole('group', { name: 'Paragraph' }).getByLabel('List');
+    if (!(await list.isVisible()))
+      await page.getByText('Lists, indents, and paragraph spacing', { exact: true }).click();
+    const choose = async (name: string) => {
+      await list.click();
+      await page.getByRole('option', { name, exact: true }).click();
+    };
+    await choose('Numbers 1. 2. 3.');
+    await expect
+      .poll(async () => (await body()).paras?.map((x) => x?.bullet?.auto))
+      .toEqual(['arabicPeriod', 'arabicPeriod', 'arabicPeriod']);
+    await choose('No bullets');
+    // And the indent that came with them goes.
+    await expect
+      .poll(async () => JSON.stringify((await body()).paras))
+      .not.toMatch(/bullet|indentPx|firstLinePx/);
+    await page.keyboard.press('Escape');
+    await menu(page, 'Edit', 'Undo');
+    await expect.poll(async () => (await body()).paras?.[0]?.bullet?.auto).toBe('arabicPeriod');
+
+    // A hidden slide is said on the deck's card.
+    await menu(page, 'Slide', 'Hide slide');
+    await expect.poll(async () => (await openSlide(page)).hidden).toBe(true);
+    await expect(page.locator('.gs-saved')).toHaveText('Saved');
+    await page.getByRole('link', { name: 'Decks home' }).click();
+    await expect(page.locator('.deck-card', { hasText: 'Calm Focus' }).locator('.deck-meta')).toContainText(
+      '1 slide · 1 hidden · ',
+    );
+  } finally {
+    hub.kill();
+  }
+});
+
+test('menus: a click on the name the pointer has just opened keeps it open, and passing over a name does not open it', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    const name = (n: string) =>
+      page.getByRole('group', { name: 'Menus' }).getByRole('button', { name: n, exact: true });
+    const open = () => page.locator('.gs-menu[aria-expanded=true]').allTextContents();
+    await name('File').click();
+    expect(await open()).toEqual(['File']);
+    // At once, before the pointer has rested there.
+    await name('Edit').click();
+    expect(await open()).toEqual(['Edit']);
+    // After it opened by the pointer alone.
+    await name('View').hover();
+    await expect.poll(open).toEqual(['View']);
+    await name('View').click();
+    expect(await open()).toEqual(['View']);
+    // Another click is meant to close it.
+    await name('View').click();
+    expect(await open()).toEqual([]);
+    // From File to an item of it, across Edit.
+    await name('File').click();
+    const edit = (await name('Edit').boundingBox())!;
+    await page.mouse.move(edit.x + 4, edit.y + edit.height - 2);
+    await page.mouse.move(edit.x + 30, edit.y + edit.height + 40, { steps: 2 });
+    await page.waitForTimeout(300);
+    expect(await open()).toEqual(['File']);
+  } finally {
+    hub.kill();
+  }
+});
+
 test('slides: several at once, side by side, and the deck’s own layouts', async ({ browser }) => {
   const hub = HubProcess.fresh(PORT);
   await hub.start();
@@ -429,7 +578,7 @@ test('slides: several at once, side by side, and the deck’s own layouts', asyn
 
     // Slide numbers, then a logo on every slide, and a title moved in its layout.
     await menu(page, 'Insert', 'Slide numbers');
-    await expect.poll(async () => (await draft(page)).meta.layouts?.length).toBe(8);
+    await expect.poll(async () => (await draft(page)).meta.layouts?.length).toBe(13);
     // The layouts open from the Slide menu and from both pickers of a layout.
     const panel = page.getByRole('complementary', { name: 'Layouts' });
     await menu(page, 'Slide', 'Edit layouts (slide master)');
@@ -1526,6 +1675,178 @@ test('words in a shape, and a QR code: on the slide, in the show and on a shared
     await expect
       .poll(async () => readQr(await show.screenshot()), { timeout: 20_000 })
       .toBe(`http://decks.localhost:${PORT}/?kids`);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a layout drawn for what is said: a big number, steps and a timeline, and a picture place for a QR code', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Next steps/);
+    await expect(cards(page)).toHaveCount(6);
+    await shot(page, 'starter-next-steps');
+
+    // The place for the code is filled from the slide, and no code came with the deck.
+    expect(JSON.stringify(await slides(page))).not.toContain('"qr":"http');
+    await cards(page).nth(4).click();
+    await page.getByRole('button', { name: 'Add a QR code' }).click();
+    await page.getByLabel('Link', { exact: true }).fill('church.example/groups');
+    await page.getByRole('button', { name: 'Add QR code' }).click();
+    await expect
+      .poll(async () => (await openSlide(page)).objects.at(-1))
+      .not.toMatchObject({ origin: { role: 'picture' } });
+    const code = (await openSlide(page)).objects.find((o) => 'qr' in o)!;
+    expect(code.box).toMatchObject({ x: 1080, y: 190, w: 700, h: 700 });
+    await expect.poll(async () => readQr(await page.screenshot())).toBe('https://church.example/groups');
+    await page.keyboard.press('Escape');
+
+    // A list becomes steps, and a list again.
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Title and points' }).click();
+    await expect(cards(page)).toHaveCount(7);
+
+    const spot = page.locator('.ed-canvas canvas, canvas').first();
+    const b = (await spot.boundingBox())!;
+
+    await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height * 0.6);
+    await page.keyboard.type('Come');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Stay');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Serve');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await menu(page, 'Slide', 'Apply layout', 'Steps');
+    const steps = async () =>
+      (await openSlide(page)).objects.filter((o) => /^body:step/.test(o.origin?.ph ?? '')).map((o) => o.text);
+    await expect.poll(steps).toEqual(['Come', 'Stay', 'Serve']);
+    await shot(page, 'layout-steps');
+    await page.keyboard.press('Control+m');
+    await expect.poll(async () => (await openSlide(page)).layout).toBe('steps');
+    await expect.poll(steps).toEqual(['', '', '']);
+    await cards(page).nth(5).click();
+    await menu(page, 'Slide', 'Apply layout', 'Title and points');
+    await expect
+      .poll(async () => (await openSlide(page)).objects.find((o) => o.origin?.ph === 'body')?.text)
+      .toBe('Come\nStay\nServe');
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a color under Background keeps the words readable, and Undo brings both back', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Sermon/);
+    const color = async (ph: string) =>
+      (await openSlide(page)).objects.find((o) => o.origin?.ph === ph)!.style!.color as { r: number };
+    const before = await color('title');
+    await page.getByRole('button', { name: 'Background', exact: true }).click();
+    const row = page.getByRole('group', { name: 'Background color' });
+    await shot(page, 'background-colors');
+    // The theme's title color: the title would be gone on it.
+    await row.getByRole('button', { name: 'Theme title' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect.poll(async () => (await color('title')).r).toBe(250);
+    await expect.poll(async () => (await color('subTitle')).r).toBe(250);
+    await shot(page, 'background-readable');
+    await page.getByRole('button', { name: 'Undo' }).first().click();
+    await expect.poll(() => color('title')).toEqual(before);
+
+    // Every slide at once.
+    await page.getByRole('button', { name: 'Background', exact: true }).click();
+    await row.getByRole('radio', { name: 'All 6 slides without an image' }).click();
+    await row.getByRole('button', { name: 'Theme title' }).click();
+    await expect
+      .poll(async () =>
+        (await slides(page)).every((s) =>
+          s.objects.every((o) => o.type !== 'text' || (o.style!.color as { r: number }).r === 250),
+        ),
+      )
+      .toBe(true);
+
+    // A dark picture behind dark words is said, and helped with.
+    await menu(page, 'Edit', 'Undo');
+    await menu(page, 'Insert', 'Countdown…');
+    await page.getByText('Count the stars').click();
+    await page.getByRole('button', { name: 'Make it readable' }).click({ timeout: 20_000 });
+    await expect.poll(async () => (await color('title')).r).toBe(250);
+    await page.getByRole('button', { name: 'Remove countdown' }).click();
+    await expect.poll(() => color('title')).toEqual(before);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('the colors of a chart: one for a slice, back to automatic, and kept when the theme changes', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Blank deck/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    await menu(page, 'Insert', 'Chart…');
+    await page.locator('[data-chart="pie"]').click();
+    await page.getByRole('button', { name: 'Done' }).click();
+    type Chart = {
+      fills: { color: { r: number; g: number; b: number }; was?: number }[];
+      texts: { color: { r: number } }[];
+    };
+    const chart = async () =>
+      (await openSlide(page)).objects.map((o) => (o as unknown as { chart?: Chart }).chart).find(Boolean)!;
+    const colors = page.getByRole('group', { name: 'Chart colors' });
+    if (!(await colors.isVisible())) await page.getByRole('button', { name: 'Format options' }).click();
+    await colors.getByRole('button', { name: 'Color of Second' }).click();
+    await page.getByRole('button', { name: 'Theme accent 4' }).first().click();
+    await page.keyboard.press('Escape');
+    const chosen = async () => (await chart()).fills.filter((f) => f.was !== undefined);
+    await expect.poll(async () => (await chosen()).length).toBe(1);
+    const [mine] = await chosen();
+    await shot(page, 'chart-colors');
+
+    const was = await chart();
+    await menu(page, 'Slide', 'Change theme…');
+    await page.getByRole('button', { name: 'Night' }).click();
+    await page.getByRole('button', { name: 'Use on every slide' }).click();
+    await expect.poll(async () => (await chart()).texts[0]!.color.r).toBe(255);
+    expect((await chart()).fills[0]).not.toEqual(was.fills[0]);
+    expect(await chosen()).toEqual([mine]);
+    await shot(page, 'chart-theme');
+    await page.keyboard.press('Control+z');
+    await expect.poll(chart).toEqual(was);
+
+    await colors.getByRole('button', { name: 'Automatic color for Second' }).click();
+    await expect.poll(async () => (await chosen()).length).toBe(0);
+
+    // More names than can be read from far away: it says so, and holds nothing up.
+    const few = page.locator('[data-chart-names]');
+    await expect(few).toHaveCount(0);
+    await page.getByRole('button', { name: 'Edit data' }).first().click();
+    await page.getByLabel('Row 1 label').focus();
+    await page.locator('[data-chart-data]').evaluate((el) => {
+      const data = new DataTransfer();
+      const rows = Array.from({ length: 20 }, (_, i) => `Neighborhood group ${i + 1}\t${i + 1}`);
+      data.setData('text/plain', rows.join('\n'));
+      el.querySelector('[data-cell="1:0"]')!.dispatchEvent(
+        new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }),
+      );
+    });
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.locator('[data-chart-type="column"]').click();
+    await expect(few).toHaveText('Too many names to read from far away. Try a bar chart.');
+    await shot(page, 'chart-names');
+    await page.locator('[data-chart-type="bar"]').click();
+    await expect(few).toHaveText('Too many names to read from far away. Try fewer rows.');
   } finally {
     hub.kill();
   }

@@ -3823,7 +3823,10 @@ on a hub with it (0.947), nothing on one without (0.490, the table listed missin
 `packages/renderer/src/chart/ppt.ts` (flat) and `ppt3d.ts` (solids) lay a chart out by rules fitted to PowerPoint for
 the web's pictures of public test decks, and `packages/pptx-scene/src/chart.ts` reads what they need. `chartPpt.ts`
 (`@ordo/domain`) is the switch; it has a converter version bit, so a Re-import rebuilds stored charts, and a mark in
-the picture key. An unlabelled, axis-less progress bar keeps its own layout (`pptChart`).
+the picture key. An unlabelled, axis-less progress bar keeps its own layout (`pptChart`). In a data label PowerPoint writes the
+category before the value, whatever a list says. Ordo's own progress chart is the exception (`goalLabelled`): its label is
+stored and drawn as amount, then goal ("$40,000 of $100,000"), and its picture key has the mark `chartGoal`, so that a
+picture from before is never used again.
 
 - **Sizes** are in the chart's text size F (18 pt = 24 px at 96 dpi) and in px at 96 dpi, not in shares of the box.
 - **Value axes.** The step is the smallest of 1, 2 and 5 (and tens of them) whose whole intervals fit: at most

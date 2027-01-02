@@ -1,6 +1,8 @@
 import {
   backgroundOf,
   EVERY_LAYOUT,
+  FULL_PICTURE,
+  isLayoutPart,
   isPictureFrame,
   newId,
   type Presentation,
@@ -41,11 +43,11 @@ const sorted = (_k: string, v: unknown): unknown =>
     ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
     : v;
 
-/** Shapes and pictures that were put on a slide by hand: words are the slide's own, and a box to fill in is the layout's. */
+/** Shapes and pictures that were put on a slide by hand: words are the slide's own, and a box to fill in and what is drawn for it are the layout's. */
 const byHand = (s: Slide): SlideObject[] => {
   const back = backgroundOf(s);
   return s.objects.filter(
-    (o) => o.type !== 'text' && !o.origin?.ph && !isPictureFrame(o) && !back.includes(o),
+    (o) => o.type !== 'text' && !o.origin?.ph && !isPictureFrame(o) && !isLayoutPart(o) && !back.includes(o),
   );
 };
 
@@ -58,8 +60,10 @@ export function pastedOn(p: Presentation): Pasted[] {
   const of = slides.length;
   if (of < 3) return [];
   const out: Pasted[] = [];
-  const fresh = slideOf(withLayouts(p), nextLayout(p, slides.at(-1)));
-  const has = (s: Slide) => backgroundOf(s).length > 0 || !!s.backgroundMediaId;
+  // The dark ground of a full-screen image is that layout's, whatever the others are on.
+  const own = (s: Slide) => s.layout === FULL_PICTURE;
+  const fresh = slideOf(withLayouts(p), nextLayout(p, slides.findLast((s) => !own(s)) ?? slides.at(-1)));
+  const has = (s: Slide) => !own(s) && (backgroundOf(s).length > 0 || !!s.backgroundMediaId);
   const groups: Slide[][] = [];
   for (const s of slides) {
     if (!has(s)) continue;

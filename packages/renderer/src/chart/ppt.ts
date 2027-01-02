@@ -307,6 +307,8 @@ function smoothed(pts: [number, number][]): [number, number][] {
 /** The layout's shared readings of one chart. */
 export interface Cx {
   d: ChartData;
+  /** Ordo's own progress chart: its label says the amount, then the goal (`goalLabelled`). */
+  valueFirst?: boolean;
   W: number;
   H: number;
   out: Mark[];
@@ -525,9 +527,11 @@ export function layoutPpt(
   measure: Measure,
   /** Plots a chart with a third dimension (`ppt3d.ts`). */
   deep?: (c: Cx, area: Rect) => void,
+  valueFirst = false,
 ): Mark[] {
   const c: Cx = {
     d,
+    valueFirst,
     W,
     H,
     out: [],
@@ -606,7 +610,8 @@ export function labelText(
 ): string {
   const code = c.d.fmts?.[l.fmt ?? s.fmt ?? -1];
   const parts: string[] = [];
-  // PowerPoint's own order, whatever the list's: series, category, value, percent.
+  // PowerPoint's own order, whatever the list's: series, category, value, percent. A progress chart's: amount, goal.
+  if (c.valueFirst && cat) return [formatValue(v, code), cat].join(l.sep ?? ', ').slice(0, 200);
   if (l.show.includes('series') && s.name) parts.push(s.name);
   if (l.show.includes('category') && cat) parts.push(cat);
   if (l.show.includes('value')) parts.push(formatValue(v, code));

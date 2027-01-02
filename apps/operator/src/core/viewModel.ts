@@ -217,6 +217,7 @@ function liveSignature(l: LiveSlice, view: LiveState): string {
     l.look,
     l.stateKnown,
     l.hubRefused,
+    l.hubAnswers,
     l.ownCache.ready,
     l.ownCache.total,
     l.ownCache.failed,

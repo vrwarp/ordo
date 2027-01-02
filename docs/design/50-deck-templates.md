@@ -241,6 +241,8 @@ The mark, what a template leaves out (`templateFrom`) and the origin are in `pac
 - **Templates that come with ordo** are drawn in code (`decks/ordoTemplates.ts`) and are no files: a look, a few shapes on "Every slide" and
   prompts. So nothing is downloaded, no picture or font has a license to ask about, and a test holds each to what this design asks of a template.
   There are ten. A deck made from one records no origin.
+- **Under ordo's own** the page lists the simple starting decks too (`starters.ts`), which Home leaves out when the church's templates need the room:
+  the strip has seven cards, the blank one, at most three of the church's, and ordo's first.
 - **On the cards** an empty box shows what it asks for, or a template of prompts would look empty.
 - **"Put it back"** saves what this page had when the template was opened, as a new version. After a reload of the page there is nothing to put back.
 - **"Make a copy" is not offered for a template**: Use template makes a deck of it, and Save as new template another template.

@@ -11,7 +11,21 @@ import {
 import { describe, expect, it } from 'vitest';
 import { wordsOf } from '../src/spelling/spelling.ts';
 import { listKey, startedList } from '../src/views/editor/autoList.ts';
-import { openPresentation, useEditor } from '../src/views/editor/editorStore.ts';
+import { removeBullets, setParagraphs } from '../src/views/editor/actions.ts';
+import { titleWidth } from '../src/views/editor/DecksHeader.tsx';
+import {
+  openPresentation,
+  paragraphRange,
+  selectObject,
+  setTextRange,
+  startInlineEditing,
+  stopInlineEditing,
+  undo,
+  useEditor,
+} from '../src/views/editor/editorStore.ts';
+import { emptyPlaceholder } from '../src/views/editor/ops/clipboard.ts';
+import { withoutBullets } from '../src/views/editor/ops/text.ts';
+import { textFormat } from '../src/views/editor/textFormat.ts';
 import { newText } from '../src/views/editor/ops.ts';
 import { addLayoutSlide, followLayouts, setNumbers, updateLayout } from '../src/views/editor/ops/layouts.ts';
 import { moveSlides, pickedSlides, pickSlide, useSlidePicks } from '../src/views/editor/slidePicks.ts';
@@ -66,6 +80,96 @@ describe('lists that start as they are typed', () => {
     expect(listKey(out, 'Enter', false, 0, 0)!.paras?.[0]?.bullet).toBeUndefined();
     expect(listKey(text('One'), 'Tab', false, 0, 0)).toBeUndefined();
   });
+});
+
+describe('the paragraphs of a whole box', () => {
+  const list = (n: number): TextObject['paras'] =>
+    Array.from({ length: n }, () => ({ bullet: { char: '•' }, indentPx: 54, firstLinePx: -54 }));
+  const open = () => {
+    const p = deck([slide('a', { objects: [text('One\nTwo\nThree', { paras: list(3) })] })]);
+    openPresentation({ ...p, arrangements: [], themeId: 'default' } as unknown as Presentation);
+    selectObject('t');
+  };
+  const box = () => useEditor.getState().draft!.sections[0]!.slides[0]!.objects[0] as TextObject;
+  const range = () => paragraphRange(useEditor.getState(), box().text);
+
+  it('a caret left by typing is no choice of one; the caret being typed at, one in the panel and a selection are', () => {
+    open();
+    const all = { start: 0, end: 13 };
+    expect(range()).toEqual(all);
+    startInlineEditing('t', { start: 9, end: 9 });
+    expect(range()).toEqual({ start: 9, end: 9 });
+    stopInlineEditing();
+    expect(range()).toEqual(all);
+    setTextRange({ start: 5, end: 5, panel: true });
+    expect(range()).toEqual({ start: 5, end: 5 });
+    setTextRange({ start: 0, end: 5 });
+    expect(range()).toEqual({ start: 0, end: 5 });
+  });
+  it('numbers, then none, for all of them: one step each', () => {
+    open();
+    const { start, end } = range();
+    setParagraphs('t', start, end, { bullet: { auto: 'arabicPeriod' } });
+    expect(box().paras!.map((q) => q?.bullet?.auto)).toEqual(Array(3).fill('arabicPeriod'));
+    removeBullets('t', start, end);
+    expect(box().paras ?? []).toEqual([]);
+    undo();
+    expect(box().paras!.map((q) => q?.bullet?.auto)).toEqual(Array(3).fill('arabicPeriod'));
+    undo();
+    expect(box().paras).toEqual(list(3));
+  });
+  it('the box’s alignment is that of paragraphs with one of their own too', () => {
+    open();
+    setParagraphs('t', 0, 0, { align: 'right' });
+    const f = textFormat({ o: box(), range: { start: 0, end: 0 }, off: false, setStyle: () => {} });
+    expect(f.align).toBeUndefined();
+    f.setAlign('center');
+    expect(box().paras!.map((q) => q?.align ?? box().style.align)).toEqual(Array(3).fill('center'));
+  });
+});
+
+it('without its bullet a paragraph loses the indent that made room for it, and keeps the rest', () => {
+  const o = text('One\nTwo\nmore\nThree\nFour\nFive', {
+    paras: [
+      { bullet: { char: '•' }, indentPx: 54, firstLinePx: -54 },
+      // Moved in by 72 as well, with a second line of its own.
+      { bullet: { auto: 'arabicPeriod' }, indentPx: 126, firstLinePx: -54, align: 'right' },
+      { soft: true },
+      // An indent somebody gave it first: the list changed nothing.
+      { bullet: { char: '•' }, indentPx: 40 },
+      // No bullet: a hanging line that is its own.
+      { indentPx: 54, firstLinePx: -54 },
+      { bullet: { char: '•' }, indentPx: 54, firstLinePx: -54 },
+    ],
+  });
+  expect(withoutBullets(o, 0, o.text.indexOf('Five') - 1).paras).toEqual([
+    null,
+    { indentPx: 72, align: 'right' },
+    { soft: true },
+    { indentPx: 40 },
+    { indentPx: 54, firstLinePx: -54 },
+    { bullet: { char: '•' }, indentPx: 54, firstLinePx: -54 },
+  ]);
+});
+
+it('a deck title’s field is as wide as its words: Chinese, Japanese, Korean and emoji count double', () => {
+  expect(titleWidth('')).toBe(8);
+  expect(titleWidth('Sunday')).toBe(8);
+  expect(titleWidth('Calm Focus Manifesto')).toBe(22);
+  expect(titleWidth('春天的茶文化')).toBe(14);
+  expect(titleWidth('주일 예배')).toBe(11);
+  expect(titleWidth('🎄 Carols')).toBe(11);
+  expect(titleWidth('春'.repeat(50))).toBe(46);
+});
+
+it('only a layout’s box with no words in it takes the ones pasted', () => {
+  const ph = { origin: { src: 'ordo', ph: 'body' } };
+  expect(emptyPlaceholder(text('', ph))).toBe(true);
+  expect(emptyPlaceholder(text(' \n', ph))).toBe(true);
+  expect(emptyPlaceholder(text('Words', ph))).toBe(false);
+  expect(emptyPlaceholder(text(''))).toBe(false);
+  expect(emptyPlaceholder(text('', { ...ph, lock: 'all' }))).toBe(false);
+  expect(emptyPlaceholder(text('', { ...ph, locked: true }))).toBe(false);
 });
 
 it('several slides move together, in their order, also to another section', () => {

@@ -33,10 +33,13 @@ import {
   startInlineEditing,
   stopInlineEditing,
   useEditor,
+  setTextRange,
 } from './editorStore.ts';
-import { releaseBackingField } from './editorKeys.ts';
+import { isTypingTarget, releaseBackingField } from './editorKeys.ts';
+import { TEXT_FIELD_ID } from './fieldSelection.ts';
 import { dragSelection, transformSelection } from './actions.ts';
 import { updateObject, updateSlide } from './ops.ts';
+import { isQrPlace } from './ops/qrPlace.ts';
 import { fillableFrame, heldIds, lockBadges, userLockOf } from './ops/userLock.ts';
 import {
   boxFromCorner,
@@ -212,11 +215,24 @@ export function SlideCanvas(props: {
     const multi = (e: TouchEvent) => {
       if (e.touches.length > 1) e.preventDefault();
     };
+    // A press on the canvas takes the focus from a field beside it (the title, the notes, the panel), which commits what
+    // was typed there. Of itself a browser does so for a mouse only: Konva keeps a finger's press to itself, and a
+    // press made by a script moves no focus. The slide's own text field stays: it is typed in from here.
+    const leaveField = (e: Event) => {
+      const f = document.activeElement;
+      if (f instanceof HTMLElement && isTypingTarget(f) && f.id !== TEXT_FIELD_ID && !el.contains(f))
+        f.blur();
+      const { textRange, inlineEditingId } = useEditor.getState();
+      if (textRange.panel && !inlineEditingId && (e as PointerEvent).pointerType === 'mouse')
+        setTextRange({ ...textRange, panel: false });
+    };
+    el.addEventListener('pointerdown', leaveField, true);
     el.addEventListener('gesturestart', stop);
     el.addEventListener('gesturechange', stop);
     el.addEventListener('touchmove', multi, { passive: false });
     return () => {
       ro.disconnect();
+      el.removeEventListener('pointerdown', leaveField, true);
       el.removeEventListener('gesturestart', stop);
       el.removeEventListener('gesturechange', stop);
       el.removeEventListener('touchmove', multi);
@@ -1318,7 +1334,8 @@ export function SlideCanvas(props: {
           >
             {props.onPickPicture && !props.readOnly && fillableFrame(o, { objectLock: lockOn }) && (
               <button type="button" onClick={() => props.onPickPicture?.(o.id)}>
-                <Icon name="image" size={16} /> Add an image
+                <Icon name={isQrPlace(o) ? 'qr' : 'image'} size={16} />{' '}
+                {isQrPlace(o) ? 'Add a QR code' : 'Add an image'}
               </button>
             )}
           </div>

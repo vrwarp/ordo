@@ -511,10 +511,16 @@ What differs from §3, and why:
   live view, Settings or Setup, and nothing outside imports Decks), not by a `DECKS_FORBIDDEN` bundle list.
 - **W2.** On a hub with accounts Decks also lists a person's own songs while Booth does not have them, which are otherwise in no list at all.
 - **W4, a deck that was left.** Unsaved work is saved from every page of Decks, not only from the deck's own (`decks/unsavedDecks.ts`): whoever
-  goes home right after the last word loses nothing. Its card says "Not saved yet" until then, and with the hub away a line on
-  every page says that changes are kept on this computer (`decks/HubAway.tsx`; on a phone they stay on the phone until Done, and the
-  line is inside its editor). What cannot be saved by itself, because the deck is
+  goes home right after the last word loses nothing. Its card says "Not saved yet" until then. What cannot be saved by itself, because the deck is
   gone or may only be viewed now, is offered as a copy.
+- **The connection is said where "Saved" is** (`state/hubSaid.ts`, `components/HubSaid.tsx`), three seconds after it went, so a hub that
+  restarts says nothing. "Saved · Updates paused": no live updates, while the hub answers and decks are saved (design/17 "Decks
+  without live updates"). "Offline" and "Offline · Not saved yet": no hub. A (?) beside the words opens a dialog on whether the
+  work is safe, what still works and what to do, with "Try again now". While updates are paused the (?) stays through "Saving…". What is
+  said when signed out and of a deck that is gone has no (?). One to look at only says "View only · Offline" or
+  "View only · Updates paused", and its dialog how old what it shows may be. Home and the other pages say it in the top bar, in room that is always
+  there; a tablet's editor hangs it under its full row. Nothing moves. Practice and the presenter view say nothing. A
+  save that goes otherwise than the last answer of the hub has the hub asked at once. The phone's editor keeps its line (design/28 §17.8).
 - **A page that could not be downloaded.** Decks' pages and windows come from the page registry's `chunk` (`decks/pages.tsx`, design/24), so
   Try again loads one again, or reloads Decks where the browser keeps the failure. It does not reload while a show is on, and says so; only the presenter
   view itself does, as a show cannot be driven without it, and only where the show goes on after a reload (another screen, a window, a TV). What is
@@ -551,8 +557,11 @@ itself (LibreOffice and python-pptx open it); more than two people in a deck.
   Slide, Arrange), one toolbar that shows the chosen object's own controls (in
   a second row where the window is too narrow for them), the slide strip with plain numbers on the
   left, and the notes as a plain page under the slide. Booth's toolbar is untouched. A tablet keeps the touch toolbar.
+  With a menu open the pointer opens another once it has rested on its name for a moment, so that the way to an item may cross
+  one; a click that follows at once keeps it open. Enter in the title gives the keys back to the slide, and so does a press on
+  the canvas, by mouse, finger or script.
 - **Home**: a strip to start a deck (Blank deck, Sermon, Announcements, Lesson; one click makes it), search in the
-  top bar, and cards with Present and a menu. Beside the strip's heading is **Open with presentation code** (`#/pair`), the same
+  top bar, and cards with Present, a menu and the number of slides shown, with the hidden ones beside it. Beside the strip's heading is **Open with presentation code** (`#/pair`), the same
   button the sign-in screen has: a room computer that somebody is signed in on takes a code too. A guest (Guest Decks) has it
   on the sign-in screen only.
 - **Present on another computer (code)…** (`decks/guest/PairDialog.tsx`) is the shared dialog: Escape and the browser's Back close
@@ -602,6 +611,8 @@ What people who come from Google Slides missed in the editor (owner, 2026-12-24)
 - **Words in a shape and QR codes** (2027-01-01, ADR 0043; in Booth too): design/15 "Words in a shape" and "QR codes".
 - **Tab with nothing typed in** selects the slide's next thing, Shift+Tab the one before (`tabSelection`; design/15 "Accessibility").
 - **Written bullets** ("• One") lose the bullet where they are pasted into a paragraph that has its own (`pasteRichText`; also in Booth).
+- **Words pasted with an empty placeholder selected** go into it in its own formatting (`emptyPlaceholder`); with any other box
+  selected they are a new box, as in Booth.
 - **A new text box** shrinks its words to fit, as the boxes of the layouts do: + Text, words pasted on the slide, a special character and
   the phone's (`newText`'s `shrink`). Boxes from before stay as they are, and so do WordArt and Booth's.
 - **Several slides** (`slidePicks.ts`), the grid, own guides, automatic lists (`autoList.ts`), Paint format, even spacing, special
@@ -688,6 +699,20 @@ What an imported PowerPoint file brings along for new slides, as Google Slides s
   with the same title, brackets left out, or the same CCLI number; lines not in all of them are marked.
 - **Changing**: a bar above a song's slide has its order, lines per slide, look and background. The look "of the song" is
   taken from the library again; words changed in the deck stay.
+- **Lines per slide** (2027-01-01; `ops/deckLines.ts`, apart from Booth's re-flow, which stays strict): the slides of each section are
+  cut anew from all their words. Every field of a slide is placed there once. A label, hot key, stream text and where the slide came
+  from are in nobody's way; a slide that keeps just its words keeps its label, any other has none. A transition, time or
+  animation only on the first slide stays there. Another setting that differs (also the background) leaves the section as it is, and
+  the message has "Change anyway": the first slide's for all of it, a step of its own for Undo. A picture, video, shape, text box or sound of one
+  slide's own, and slides only some of which are hidden, leave it too, without that button. A slide without words stays in its place. Where
+  lines only have to be fewer, slides that differ are each cut for themselves, with what they have. Words in a box made for fewer
+  lines get smaller where they would not fit.
+- **Two languages** in two boxes are cut in step, where on every slide the lines of one go evenly into those of the other. Which boxes
+  have words and which a church's name is told from the same place on the song's other slides. In the deck's theme both languages are
+  in one box, so a later change of the lines there can part them; the lines chosen when the song is added, or before the look is
+  changed, keep them together.
+- **Checked** over the 78 songs of `reference/propresenter` (`test/deckLines.reference.test.ts`): a section stays in 10 of them at four
+  lines, 2 for a background, 8 for content in files made to try ProPresenter out.
 - **Repeats**: `followSongs` runs in the editor's `change`, beside `followLayouts`. Notes and whether a slide is hidden are each
   singing's own. A repeat deleted whole, a chorus pasted once more and a slide added to one are told apart by their keys.
 - **Locks**: the hub still gives one lock to a page. A page takes a held slide's repeats as held too (`heldBy`), so two people
@@ -733,6 +758,38 @@ the network or loads the page again in the middle of a talk. None of that ends t
   it can't be reached and may show an older slide, until it is heard again. One that ended the session is "disconnected".
 - **A reload takes the room up again**, from the show's mark in the tab. A clicker's keys from before are not done again.
 - **End show** ends the pairing, and keeps trying for about a minute where the network is away.
+
+### 4.8b More layouts and starting decks, as built (2027-01-01)
+
+- **Five layouts more** (`ops/layouts.ts`): Image with text, Full-screen image, Big number, Steps (three) and Timeline (four points). Twelve
+  in all, three in a row in the picker, two on a phone.
+- **What a layout draws** (a step's number, the line of a timeline, the shade under a title on a picture) is stored on the slide, so an older
+  build shows it too: an object with `origin` `{ src: 'ordo', role: 'deco' }` and no `ph` (`isLayoutPart`), its `shapeId` the step or point it
+  is of. A screen shows it only beside words (`withoutFrames`). It takes the theme's first accent that can be read (`accentOf`), follows a change
+  of theme, and goes when the slide gets another layout. An older build leaves it there then, and takes the new layouts for a blank one.
+- **Layout** keeps every word: a list is shared out over steps and points, and a date joins what happened then ("1998: We moved here"). Words
+  take the look of the layout they come to where they still had that of the one before. A picture goes from picture place to picture place.
+- **A full-screen image** is the whole slide: what is on "Every slide" lies under it (`dressing`), and shows while there is no picture.
+- **In ordo's templates** ([design/50](50-deck-templates.md)) each layout keeps clear of what is on every slide (`clear`, `on` in `ordoTemplates.ts`).
+- **A deck that stores layouts of its own** (edited ones, or slide numbers) keeps the list it has; the new ones are not put into it.
+- **Starting decks**: Worship night, Group night and Next steps too. All but Blank and Sermon store a theme (`meta.look`), each another one. What
+  is filler is asked for and never on a screen (`newStarterDeck`). With templates of the church's own on Home, the last of these starters are
+  only on the page of all templates, under "Simple starts". Speaker
+  notes say where songs and passages come from. Next steps (ways to get involved; not about money) has no code but a marked place for one (`ops/qrPlace.ts`: a picture place with `ph`
+  `qr`, "Add a QR code" on the slide); Insert, QR code fills it too.
+
+### 4.8c Words that stay readable, as built (2027-01-01)
+
+- **On another background color** words in the deck's own colors take a near white or near black in the same undo step where the theme's color
+  could not be read, and the theme's again where it can (`ops/readableText.ts`, `readably` around the background's changes in
+  `actions/slides.ts`). The two are colors that no palette offers (`lib/autoInk.ts`), and their last digits say which theme color they stand
+  for: a white that a person chose is never taken for one, and nothing new is stored.
+- **Never touched**: a color someone chose, words of an imported slide, with a box of their own, or on a shape or picture.
+- **Behind a picture, a video or a countdown** no color is guessed. Where the words are hard to read on what lies under them (the samples of the
+  "Hard to read" hint) a message offers "Make it readable": dark or light where one of them reads on nearly all of it, else light with the
+  outline and shadow. They go again with the picture.
+- **A new background on "Every slide"** takes the words of the layouts and slides it reaches along (`followLayouts`, `painted`).
+- Booth shares it, for slides in the deck's colors; songs are left alone.
 
 ### 4.9 What is left, and in which order (2026-12-29)
 

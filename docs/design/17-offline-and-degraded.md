@@ -45,7 +45,10 @@ Trigger: the operator's WebSocket closes, or goes 9 s without a `time.pong` whil
 every 3 s; 30 s when idle), and does not reconnect within the 5 s grace (1 s for a hub that went silent, which took 9 s to notice: design/42 J9). Liveness is judged once a second by
 the time since the last pong. A check that runs more than 2 s late (the operator's own thread was blocked: a
 long task, a garbage collection) does not judge: pongs may be queued behind it, so it pings and judges one
-ping period later, at most 12 s after the last pong; a dead hub is still lost within 12 s. A hub that answers with `bye unauthorized` or
+ping period later, at most 12 s after the last pong; a dead hub is still lost within 12 s. Before its welcome a
+connection has no pong to be judged by: every window gives up an attempt without one after 10 s (`ATTEMPT_MS`, handshake and
+welcome together), then 20 s and at most 30 s for the ones after it, so a hub that is only slow is waited for. An
+attempt given up is no loss: nothing is told of it, and the next follows after the usual backoff. A hub that answers with `bye unauthorized` or
 `forbidden` (an expired session) is not lost: the grace is not armed, the outputs stay on the hub,
 and the operator signs in again ([design/15](15-operator-app.md), Session expiry). Outputs enter degraded mode when
 their own socket closes and they receive a `fallback.hello` from the operator. A refusal that arrives while
@@ -168,6 +171,22 @@ record whole until the copy is saved.
 
 4. If the hub has a different live playlist (another operator went live meanwhile), the
    operator shows a conflict dialog: keep local (adopt with `force`) or take the hub's.
+
+## Decks without live updates
+
+Some networks let the hub's pages and requests through and no WebSocket. Decks loads and saves over HTTP, so there only
+what others change is missing. While its socket is down Decks asks for that (`apps/operator/src/core/changesPoll.ts`): a second
+after the socket went, then every 15 s, with `GET /library/snapshot?since=<seq>`, which answers with a few bytes when nothing
+changed. An answer is taken as the `library.delta` the socket would have brought, so merges and second versions are the same. One
+that left before a save of this page came back is thrown away and asked for again. Questions never overlap, a page
+nobody sees asks nothing, no answer makes the waits 30 and then 60 s, and the socket ends it.
+
+The same questions say whether the hub answers at all (`LiveSlice.hubAnswers`). An error page of a proxy before a dead hub, or
+the sign-in page of a network, is no answer. An ended session (401) makes the page ask who is signed in.
+
+Who is in a deck, the slide locks and the comments were asked for over HTTP before, and go on. What only the socket brings stays
+away: the progress of a job comes from the job's own polling, and changed access shows with the next answer. Booth and the
+screens have none of this: a service has the fallback bus.
 
 ## Going live beside the running service
 

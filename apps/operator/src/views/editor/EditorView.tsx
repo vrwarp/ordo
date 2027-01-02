@@ -31,6 +31,7 @@ import { ImportDialog } from './ImportDialog.tsx';
 import { LockBar, NameDialog, SlideFinder } from './DeckTools.tsx';
 import { useClosed, useDeckLocks, useDeckSaving, useStillThere } from './useDeckEditing.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
+import { useHubSaid } from '../../state/hubSaid.ts';
 import { useLive } from '../../state/live.ts';
 import { useCoarsePointer, useMedia } from '../../components/pointer.ts';
 import { useLiveIds, useMediaLookup } from '../../hooks.ts';
@@ -132,6 +133,7 @@ import { openPanelSection } from './panelFolds.ts';
 import { QrDialog } from './editorParts.tsx';
 import { typeInShape, wordsIn } from './actions/shapeText.ts';
 import { holdsWords, wordsOf } from './ops/shapeText.ts';
+import { isQrPlace } from './ops/qrPlace.ts';
 import { editQr, qrEditable, useQrEdit } from './qrEdit.ts';
 import { BoothBar } from './page/BoothBar.tsx';
 import { MediaPickers } from './page/MediaPickers.tsx';
@@ -313,7 +315,8 @@ export function EditorView({
     app.present && !(libP && isTemplate(libP))
       ? (fromHere) => app.present?.(id, fromHere ? useEditor.getState().slideId : undefined)
       : undefined;
-  const hubConnected = useLive((s) => s.hubConnected);
+  const reached = useLive((s) => s.hubConnected || !!s.hubAnswers);
+  const said = useHubSaid();
   const [step, setStep] = useState<(typeof STEPS)[number]>(10);
   // Look previews: open by default on a touch device in landscape, collapsed in narrow portrait and on
   // the desktop (where the slide canvas keeps its full height until someone opens them).
@@ -343,8 +346,8 @@ export function EditorView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the connection changes
   useEffect(() => {
     const { loadError, refused } = useEditor.getState();
-    if (hubConnected && loadError && !refused[id]) void enterPresentation(id, libP);
-  }, [hubConnected]);
+    if (reached && loadError && !refused[id]) void enterPresentation(id, libP);
+  }, [reached]);
   // The side panel follows the selection (Object while something is selected) and goes back to the panel the user had
   // open. Stepping through Find's matches selects their boxes and leaves the panel alone.
   const backTab = useRef<EditorUiState['tab'] | undefined>(undefined);
@@ -601,16 +604,24 @@ export function EditorView({
     );
   if (!p) return <div className="center muted">Loading…</div>;
   const theme = app.decks ? deckTheme(themeOf(p, themes, general), p, slide) : themeOf(p, themes, general);
+  /** A deck to look at only, with nothing typed in it before it was closed. */
+  const viewing = app.decks && closed === 'view' && !ed.dirty;
   const saveWord = closed
     ? ed.dirty
       ? 'Not saved'
       : closed === 'gone'
         ? 'Not available'
-        : 'View only'
+        : viewing && said
+          ? said === 'offline'
+            ? 'View only · Offline'
+            : 'View only · Updates paused'
+          : 'View only'
     : app.decks && ed.dirty && !role && !isLocalTransport()
       ? 'Signed out: not saved yet'
-      : app.decks && ed.dirty && !hubConnected && !isLocalTransport()
-        ? 'Offline: not saved yet'
+      : said === 'offline'
+        ? ed.dirty
+          ? 'Offline · Not saved yet'
+          : 'Offline'
         : ed.saving
           ? 'Saving…'
           : ed.dirty && ed.notYours === ed.draft
@@ -619,7 +630,10 @@ export function EditorView({
               ? app.decks
                 ? 'Saving…'
                 : 'Save'
-              : 'Saved';
+              : said === 'paused'
+                ? 'Saved · Updates paused'
+                : 'Saved';
+  const saidOff = (!!closed && !viewing) || (ed.dirty && !role);
   // A song in the Lyric Script or a deck in the Speaker Notes view has no stage pane.
   const song = p.kind === 'song';
   const deckNotesStudio = !song && deckMode === 'notes';
@@ -968,6 +982,8 @@ export function EditorView({
           readOnly={readOnly}
           remove={remove}
           saveWord={saveWord}
+          saidOff={saidOff}
+          viewing={viewing}
           scriptStudio={scriptStudio}
           setComments={setComments}
           setFinding={setFinding}
@@ -989,6 +1005,8 @@ export function EditorView({
           closed={closed}
           readOnly={readOnly}
           saveWord={saveWord}
+          saidOff={saidOff}
+          viewing={viewing}
           canSave={!deckLocked && ed.dirty && !ed.saving}
           onSave={() => void save()}
           onBack={onBackClick}
@@ -1208,7 +1226,12 @@ export function EditorView({
                           onGuides: deckLocked
                             ? undefined
                             : (guides) => change((q) => ({ ...q, meta: { ...q.meta, guides } })),
-                          onPickPicture: layout ? undefined : setReplacePicId,
+                          onPickPicture: layout
+                            ? undefined
+                            : (id) =>
+                                isQrPlace(slide?.objects.find((o) => o.id === id))
+                                  ? editQr(id)
+                                  : setReplacePicId(id),
                           onDropFiles: (files, at) => void dropFiles(files, at),
                           spelling: !layout,
                           onArt: layout || deckLocked ? undefined : pressedArt,

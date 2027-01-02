@@ -2,6 +2,7 @@ import { heldBy } from '../../../state/slideLocks.ts';
 import { same } from '../merge.ts';
 import { getSlide, updateSlide } from '../ops.ts';
 import { followShapes, pairOf, withoutWords } from '../ops/shapeText.ts';
+import { chartsReady, followCharts } from './charts.ts';
 import { closedNow } from './closed.ts';
 import { setFollow } from './edit.ts';
 import { selectObject, selectObjects } from './select.ts';
@@ -16,7 +17,12 @@ import { type EditorState, useEditor } from './state.ts';
  */
 
 // The words of a shape go with it.
-setFollow(followShapes);
+setFollow((was, next) => followCharts(was, followShapes(was, next)));
+// A deck with a chart gets what its charts need when it is opened, before the first edit.
+chartsReady(useEditor.getState().draft);
+useEditor.subscribe((s, was) => {
+  if (s.draft?.id !== was.draft?.id) chartsReady(s.draft);
+});
 
 /** The words being worked on: typed in on the slide, or selected alone (a tablet types in the panel). */
 const inHand = (s: EditorState) => s.inlineEditingId ?? (s.objectIds.length === 1 ? s.objectId : undefined);

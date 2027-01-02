@@ -237,6 +237,7 @@ export class Controller {
         // In Decks the library goes from this computer as soon as the hub says that the sign-in ended (state/copies.ts).
         else if (thisApp() === 'decks' && s.status === 'ready') this.core.setKeep(false);
         if (now && now !== was && useLive.getState().hubRefused) this.core.hubResume();
+        else if (now && now !== was) this.core.hubAsk();
         was = now;
       }),
     );
@@ -299,6 +300,7 @@ export class Controller {
       patch.stateKnown = l.stateKnown;
       patch.look = l.look;
       patch.hubRefused = l.hubRefused;
+      patch.hubAnswers = l.hubAnswers;
       patch.ownCache = l.ownCache;
       patch.held = l.held;
       patch.waiting = l.waiting;

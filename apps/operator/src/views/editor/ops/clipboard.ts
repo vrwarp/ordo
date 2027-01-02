@@ -18,7 +18,7 @@ import { cloneSlide, findSlide } from '../ops.ts';
 import { withSlide } from './common.ts';
 import { settled } from './layouts.ts';
 import { MAX_OBJECTS } from './group.ts';
-import { unlockedCopy } from './userLock.ts';
+import { unlockedCopy, userLockOf } from './userLock.ts';
 import { MAX_SECTION_SLIDES } from './slides.ts';
 import { type ParaPatch, type RunPatch, type RunStyle, RUN_FIELDS, VISUAL_RUN_FIELDS } from './text.ts';
 
@@ -349,6 +349,10 @@ function withoutBulletMarks(
       : {}),
   };
 }
+
+/** Whether `o` is a layout's box for words with none in it, free to take some. */
+export const emptyPlaceholder = (o: SlideObject): boolean =>
+  o.type === 'text' && !!o.origin?.ph && !o.text.trim() && !o.locked && userLockOf(o) !== 'all';
 
 /**
  * Splice `slice` into `o` in place of `[start, end)`, preserving rich runs and paragraph styles. A bullet written in a
