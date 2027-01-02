@@ -36,8 +36,13 @@ type TokenClient = { requestAccessToken(): void };
 type View = {
   setMimeTypes(types: string): View;
   setIncludeFolders(on: boolean): View;
+  setParent(id: string): View;
+  setOwnedByMe(on: boolean): View;
+  setStarred(on: boolean): View;
   setEnableDrives(on: boolean): View;
   setMode(mode: unknown): View;
+  /** Google calls it deprecated and names nothing in its place: it may go. */
+  setLabel?(label: string): View;
 };
 type Picker = { setVisible(on: boolean): void; dispose(): void };
 type Builder = {
@@ -176,14 +181,22 @@ function show(
   return new Promise((resolve, reject) => {
     const { picker: g } = lib;
     // Without thumbnails: ordo may not see what was not chosen, so Google would show empty frames.
-    const view = () => new g.DocsView().setMimeTypes(o.types.join(',')).setMode(g.DocsViewMode.LIST);
+    const view = (label: string) => {
+      const v = new g.DocsView().setMimeTypes(o.types.join(',')).setMode(g.DocsViewMode.LIST);
+      v.setLabel?.(label);
+      return v;
+    };
     const b = new g.PickerBuilder()
       .setDeveloperKey(me.key)
       .setAppId(me.appId)
       .setOAuthToken(token)
       .setOrigin(location.origin)
-      .addView(view().setIncludeFolders(true))
-      .addView(view().setIncludeFolders(true).setEnableDrives(true))
+      // No folders: only files that can be imported, as Google sorts them, the last changed first.
+      .addView(view('Recent'))
+      .addView(view('My Drive').setIncludeFolders(true).setParent('root'))
+      .addView(view('Shared with me').setIncludeFolders(true).setOwnedByMe(false))
+      .addView(view('Starred').setIncludeFolders(true).setStarred(true))
+      .addView(view('Shared drives').setIncludeFolders(true).setEnableDrives(true))
       .enableFeature(g.Feature.SUPPORT_DRIVES)
       .setCallback((a) => {
         if (a.action === 'picked') end(() => resolve(a.docs ?? []));

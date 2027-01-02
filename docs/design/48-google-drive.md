@@ -5,7 +5,7 @@ Status: **built** (2026-12-30), not yet tried with a real Google account: the te
 
 ## 1. What it is
 
-**Choose from Google Drive…** where a PowerPoint file can be chosen: the Import page of Decks, "Slides from a deck or file" in its
+**Choose from Google Drive…** where a PowerPoint file can be chosen: the Import page of Decks, "Import a deck" and "Slides from a deck or file" in its
 editor, and Library → Import in Booth. Google's own picker opens over the page. What is chosen there is imported as if it had been
 downloaded and dropped: Google Slides, PowerPoint files (.pptx, .ppsx, .potx, .pptm) and PDFs, from My Drive, shared files and shared drives.
 
@@ -25,6 +25,10 @@ it opens for the address they are signed in with; under a PIN Google asks which 
 
 `lib/googlePicker.ts` has Google's two libraries: Google Identity Services for the token, and the picker. Google allows no other copy of
 them. They are loaded when the button appears, because a browser opens Google's window only right after a click.
+
+The picker's tabs: **Recent** (files that can be imported, without folders, the last changed first), **My Drive** from its top folder,
+**Shared with me**, **Starred** and **Shared drives**. Google calls the call that names a tab (`setLabel`) deprecated and has no other. Without it
+the tabs work and have the names that Google gives them.
 
 While the picker is open no key of ordo's acts, and a dialog under it does not take the focus back (`registerModal`).
 
@@ -81,7 +85,7 @@ The key, the client's ID and the project's number are no secrets. `GET /auth/me`
 ## 8. Open
 
 1. **A real account.** Not known until then: whether Google's libraries load only from the folders of §6, whether a token for `drive.file` opens
-   the address of §4 step 3 (it did with a wider one, for others, up to 33 MB), and Safari on an iPad.
+   the address of §4 step 3 (it did with a wider one, for others, up to 33 MB), whether the tabs have the names of §3, and Safari on an iPad.
 2. **Deck files (.ordo) in Drive.** The picker filters by kind, and Google has none for them.
 3. **Pictures and videos** for the media library.
 4. **The Electron shell** ([apps/shell](../../apps/shell/README.md)): Google does not sign people in inside such apps.

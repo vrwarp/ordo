@@ -126,7 +126,16 @@ function MenuBar({ menus }: { menus: readonly { name: string; items: () => Entry
   );
 }
 
-export type DeckTool = 'look' | 'find' | 'bible' | 'song' | 'link' | 'alt' | 'characters' | 'shortcuts';
+export type DeckTool =
+  | 'look'
+  | 'find'
+  | 'import'
+  | 'bible'
+  | 'song'
+  | 'link'
+  | 'alt'
+  | 'characters'
+  | 'shortcuts';
 
 export type DecksHeaderProps = {
   p: Presentation;
@@ -228,7 +237,7 @@ export function DecksHeader(h: DecksHeaderProps) {
     {
       name: 'File',
       items: () => [
-        ...(app.file?.(p) ?? []).map(fromItem),
+        ...(app.file?.(p, () => h.onTool('import')) ?? []).map(fromItem),
         LINE,
         { label: 'Share…', onSelect: () => app.share?.(p.id) },
         {

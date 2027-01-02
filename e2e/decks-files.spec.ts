@@ -166,6 +166,63 @@ test('editor: a dropped file brings its slides in, and the dialog takes some of 
   });
 });
 
+test('editor: File → Import a deck asks where the slides go, over the open deck', async ({ browser }) => {
+  test.setTimeout(120_000);
+  await onHub(async (a, deck) => {
+    const page = await maria(browser);
+    await page.getByRole('button', { name: /^Sermon/ }).click();
+    await expect(page.getByLabel('Deck title')).toBeVisible();
+    const url = page.url();
+    const id = /#\/edit\/([^?]+)/.exec(url)![1]!;
+    const ids = async () =>
+      slidesOf((await (await a.get(`presentations/${id}`)).json()) as Deck).map((s) => s.id);
+    const before = await ids();
+    const file = { name: 'Guest.pptx', mimeType: PPTX, buffer: deck };
+    const dialog = page.getByRole('dialog', { name: 'Import a deck' });
+    const open = async () => {
+      await page.getByRole('button', { name: 'File', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Import a deck…' }).click();
+      await expect(dialog).toBeVisible();
+    };
+    const choose = (...files: (typeof file)[]) => dialog.locator('input[type="file"]').setInputFiles(files);
+
+    // All of its slides, after the open one; the page stays.
+    await open();
+    await expect(dialog.getByRole('radio', { name: /^Add to this deck/ })).toBeChecked();
+    await shot(page, 'editor-import');
+    await choose({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('no') });
+    await expect(dialog.getByRole('alert')).toContainText('notes.txt');
+    await choose(file);
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(async () => (await ids()).length, { timeout: 60_000 }).toBeGreaterThan(before.length);
+    const after = await ids();
+    const added = after.length - before.length;
+    expect([after[0], ...after.slice(1 + added)]).toEqual(before);
+
+    // Some of them.
+    await open();
+    await dialog.getByRole('radio', { name: /^Choose slides/ }).check();
+    await choose(file, file);
+    await expect(dialog.getByRole('alert')).toContainText('one file at a time');
+    await choose(file);
+    const tiles = page.locator('.slide-finder button');
+    await expect(tiles).toHaveCount(added, { timeout: 60_000 });
+    await tiles.first().click();
+    await page.getByRole('button', { name: 'Add slide', exact: true }).click();
+    await expect.poll(async () => (await ids()).length).toBe(after.length + 1);
+
+    // A deck of its own: this one stays open and as it is.
+    await open();
+    await dialog.getByRole('radio', { name: /^Make a new deck/ }).check();
+    await choose(file);
+    await expect(page.locator('[data-import-corner]')).toContainText('Imported 1 file', { timeout: 60_000 });
+    expect(page.url().split('?')[0]).toBe(url.split('?')[0]);
+    expect((await ids()).length).toBe(after.length + 1);
+    const decks = (await (await a.get('presentations')).json()) as Deck[];
+    expect(decks.filter((d) => d.title === 'Guest')).toHaveLength(1);
+  });
+});
+
 test('editor: the picture place of a layout is filled by a dropped picture, or one picked', async ({
   browser,
 }) => {

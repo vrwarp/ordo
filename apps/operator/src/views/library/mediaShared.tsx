@@ -6,7 +6,7 @@
  */
 import { fileUrl } from '@ordo/client';
 import { formatDuration, type Media } from '@ordo/domain';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icons.tsx';
@@ -116,7 +116,7 @@ export function UploadProgress({ floating }: { floating?: boolean } = {}) {
 export function DropZone(props: {
   onFiles: (f: File[]) => void;
   accept?: string;
-  label?: string;
+  label?: ReactNode;
   touchLabel?: string;
   touchAccept?: string;
   /**
