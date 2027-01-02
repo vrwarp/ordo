@@ -68,7 +68,7 @@ export function isLiveStateShape(x: unknown): x is LiveState {
   if (x.pendingTextEdits !== undefined && !Array.isArray(x.pendingTextEdits)) return false;
   if (x.resolved !== undefined) {
     const r = x.resolved;
-    if (!isObj(r) || !isObj(r.playlist) || !Array.isArray(r.playlist.items)) return false;
+    if (!isObj(r) || !isObj(r.plan) || !Array.isArray(r.plan.items)) return false;
     if (!isObj(r.presentations) || !isObj(r.media)) return false;
   }
   return true;
@@ -96,8 +96,8 @@ export function isLiveEventShape(x: unknown): x is LiveEvent {
       const r = x.resolved;
       return (
         isObj(r) &&
-        isObj(r.playlist) &&
-        Array.isArray(r.playlist.items) &&
+        isObj(r.plan) &&
+        Array.isArray(r.plan.items) &&
         isObj(r.presentations) &&
         isObj(r.media) &&
         (x.keep === undefined || (x.keep === true && isNum(x.at))) &&

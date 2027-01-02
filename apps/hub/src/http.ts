@@ -62,7 +62,7 @@ declare module 'fastify' {
  * - An object: the item the URL names is checked before the handler runs, here, by the one rule: 404 when the caller may
  *   not see it, 403 when they may but not enough.
  * - `filtered`: the handler asks the rule itself (a list, a body that names items, a file).
- * - `booth`: only things that are Booth's alone (playlists, the service), which the access level keeps to Booth.
+ * - `booth`: only things that are Booth's alone (plans, the service), which the access level keeps to Booth.
  * - `link`: a deck link's own secret decides.
  * - `none`: the answer holds nothing about any deck, folder, media item or job.
  */

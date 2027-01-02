@@ -12,7 +12,7 @@ Packages and apps involved:
 
 ## 1. What it is for
 
-The speaker says "turn to Romans 8", and it is not in the playlist. Whoever runs Booth presses **Bible** (F6) beside **Blank
+The speaker says "turn to Romans 8", and it is not in the plan. Whoever runs Booth presses **Bible** (F6) beside **Blank
 slide**, types `rom 8 28-39` and presses Enter. Pressed again, the slide from before is there.
 
 It works as Blank slide does: a cover, not a place in the service. Until now a verse was found in "Find a song or verse"
@@ -21,7 +21,7 @@ the whole service, and followed by the slide from its beginning. That window fin
 
 ## 2. The window
 
-It covers the playlist and the slides and leaves the monitors and the bottom bar free.
+It covers the plan and the slides and leaves the monitors and the bottom bar free.
 
 | You do                   | The window shows                                              | The screens show |
 | ------------------------ | ------------------------------------------------------------- | ---------------- |

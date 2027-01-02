@@ -5,7 +5,7 @@ import {
   LOOK_STAGE,
   type Look,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type Slide,
   type SlideObject,
 } from '@ordo/domain';
@@ -176,7 +176,7 @@ describe('the planner follows slideContent', () => {
   });
 
   /** The clips deck with slide c1 set to show its PowerPoint picture; its clip object imported or not. */
-  function referenceDeck(importedClip: boolean): ResolvedPlaylist {
+  function referenceDeck(importedClip: boolean): ResolvedPlan {
     const clips = withClips.presentations.clips!;
     const sec = clips.sections[0]!;
     const c1 = sec.slides[0]!;

@@ -111,10 +111,11 @@ describe('thumbnail worker: a deck’s faces are read with its first thumbnail (
     vi.useRealTimers();
   });
 
-  const slide = { id: 's1', objects: [] } as unknown as Slide;
   let nextId = 1;
-  async function render(fontScope?: string) {
+  /** `families`: what the slide's text names (any string of a slide may be a family, lib/fontDemand.ts). */
+  async function render(families: string[], fontScope?: string) {
     const id = nextId++;
+    const slide = { id: 's1', objects: [], families } as unknown as Slide;
     const job = {
       slide,
       isSong: false,
@@ -128,17 +129,19 @@ describe('thumbnail worker: a deck’s faces are read with its first thumbnail (
   }
   const fontReads = () => reads.filter((u) => u.startsWith('/f/'));
 
-  it('the list at sign-in reads the library’s faces only; a deck’s thumbnail reads that deck’s, once', async () => {
+  it('the list at sign-in reads nothing; a thumbnail reads the families of its slide, a deck’s own for that deck, once', async () => {
     scope.onmessage!({ data: { t: 'fonts', fonts: library() } });
-    await render();
-    // before: all 210 face files (every deck's) were read at sign-in
-    expect(fontReads()).toHaveLength(LIBRARY);
-    await render('deck-7');
-    expect(fontReads()).toHaveLength(LIBRARY + PER_DECK);
-    expect(fontReads().slice(LIBRARY)).toEqual(['/f/d7f0', '/f/d7f1', '/f/d7f2', '/f/d7f3']);
-    await render('deck-7');
-    await render();
-    expect(fontReads()).toHaveLength(LIBRARY + PER_DECK);
+    await render([]);
+    // before: every face of the library, and before that all 210 (every deck's)
+    expect(fontReads()).toEqual([]);
+    await render(['Lib 3', 'lib 4', 'Deck face 0']);
+    expect(fontReads()).toEqual(['/f/lib3', '/f/lib4']);
+    const own = ['Deck face 0', 'Deck face 1', 'Deck face 2', 'Deck face 3'];
+    await render(own, 'deck-7');
+    expect(fontReads().slice(2)).toEqual(['/f/d7f0', '/f/d7f1', '/f/d7f2', '/f/d7f3']);
+    await render(own, 'deck-7');
+    await render(['Lib 3']);
+    expect(fontReads()).toHaveLength(2 + PER_DECK);
   });
 
   it('a removed font match is out of the worker’s faces before the next thumbnail; an ordinary face stays', async () => {
@@ -156,13 +159,13 @@ describe('thumbnail worker: a deck’s faces are read with its first thumbnail (
       substitute: true as const,
     };
     scope.onmessage!({ data: { t: 'fonts', fonts: [own, match] } });
-    await render();
+    await render([own.family, match.family]);
     expect(drawn.size).toBe(2);
     scope.onmessage!({ data: { t: 'fonts', fonts: [own] } });
-    await render();
+    await render([]);
     expect(drawn.size).toBe(1);
     scope.onmessage!({ data: { t: 'fonts', fonts: [] } });
-    await render();
+    await render([]);
     expect(drawn.size).toBe(1);
   });
 });

@@ -1,13 +1,13 @@
-import { type Playlist, type PlaylistItem, type Presentation, decksOf } from '@ordo/domain';
+import { type Plan, type PlanItem, type Presentation, decksOf } from '@ordo/domain';
 
 /*
- * Playlist items whose deck Booth does not have (design/34 §4.4): not shared with Booth, or deleted. Such an item shows
+ * Plan items whose deck Booth does not have (design/34 §4.4): not shared with Booth, or deleted. Such an item shows
  * its place and the reason, and never a title: whoever took the deck out of Booth may not want its name seen there.
  * With accounts on, Go live leaves these items out and starts the service with the rest.
  */
 
 /**
- * Why Booth does not have a deck, as the hub said (`GET /playlists/:id/check`); no `why`: not answered yet. `owner`: the
+ * Why Booth does not have a deck, as the hub said (`GET /plans/:id/check`); no `why`: not answered yet. `owner`: the
  * name of whose it is, absent for the church's own and from an older hub. `may`: the reader can edit it, and so share it.
  */
 export type MissingDeck = {
@@ -29,7 +29,7 @@ export function missingTitle(m: MissingDeck | undefined): string {
 
 /** What to do about it: the row's second line. */
 export function missingHint(m: MissingDeck | undefined): string {
-  if (m?.why === 'gone') return 'Take it out of the playlist';
+  if (m?.why === 'gone') return 'Take it out of the plan';
   if (m?.why === 'trash')
     return m.restore ? 'Restore it to use it' : 'Whoever it belongs to can restore it for 30 days';
   if (m?.why === 'not_shared')
@@ -53,8 +53,8 @@ export type LeftOutItem = {
   missing: MissingDeck;
 };
 
-/** Where an item is in its playlist, in words: its number as the rows show it, and the header above it. */
-export function placeOf(items: readonly PlaylistItem[], index: number): string {
+/** Where an item is in its plan, in words: its number as the rows show it, and the header above it. */
+export function placeOf(items: readonly PlanItem[], index: number): string {
   let n = 0;
   let under = '';
   for (const it of items.slice(0, index + 1))
@@ -67,12 +67,12 @@ export const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slic
 
 /** The items whose deck is not in this library, in their order. */
 export function leftOutItems(
-  playlist: Pick<Playlist, 'items'>,
+  plan: Pick<Plan, 'items'>,
   presentations: readonly Pick<Presentation, 'id'>[],
   missing?: (deck: string) => MissingDeck | undefined,
 ): LeftOutItem[] {
   const here = new Set(presentations.map((p) => p.id));
-  return playlist.items.flatMap((it, i) =>
+  return plan.items.flatMap((it, i) =>
     decksOf(it).flatMap((d) =>
       here.has(d.presentationId)
         ? []
@@ -80,7 +80,7 @@ export function leftOutItems(
             {
               itemId: d.id,
               deck: d.presentationId,
-              place: `${it.kind === 'loop' ? 'a deck in the loop, ' : ''}${placeOf(playlist.items, i)}`,
+              place: `${it.kind === 'loop' ? 'a deck in the loop, ' : ''}${placeOf(plan.items, i)}`,
               skipped: it.skipped === true,
               missing: missing?.(d.presentationId) ?? {},
             },
@@ -110,6 +110,6 @@ export function goLiveWithout(left: readonly LeftOutItem[]): { title: string; te
     title: one ? 'Go live without this item?' : `Go live without these ${left.length} items?`,
     text: `${one ? 'Booth does not have the deck of this item' : 'Booth does not have the decks of these items'}, so ${
       one ? 'it is' : 'they are'
-    } left out:\n${left.map((l) => `• ${leftOutLine(l)}`).join('\n')}\n\nEverything else in the playlist goes live as usual.`,
+    } left out:\n${left.map((l) => `• ${leftOutLine(l)}`).join('\n')}\n\nEverything else in the plan goes live as usual.`,
   };
 }

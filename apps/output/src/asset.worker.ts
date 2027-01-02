@@ -125,7 +125,7 @@ function onJobMessage(m: ToAsset): void {
       return;
     }
     case 'warmUnits':
-      // D2-1 warm-up: a live playlist with WordArt loads its painter now, so its cues are rarely drawn flat for want
+      // D2-1 warm-up: a live plan with WordArt loads its painter now, so its cues are rarely drawn flat for want
       // of it (a live job never waits for it). Code only; nothing is drawn.
       warmPainters(m.warm.slides);
       state.warmList = { job: m.warm, next: 0 };

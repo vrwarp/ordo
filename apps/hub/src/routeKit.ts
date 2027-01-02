@@ -23,6 +23,7 @@ import type { FontService } from './fonts/service.ts';
 import type { ImportService } from './imports.ts';
 import type { PrerenderKeys } from './prerenderkeys.ts';
 import type { PrerenderStore } from './prerenders.ts';
+import type { ThumbStore } from './thumbs.ts';
 import type { SlideFiles } from './slidefiles.ts';
 import type { JobQueue } from './jobs.ts';
 import type { Library } from './library.ts';
@@ -64,6 +65,8 @@ export type LibraryApiCtx = {
   prerenderKeys: PrerenderKeys;
   /** The pictures of pre-rendered slides (prerenders.ts). */
   prerenders: PrerenderStore;
+  /** The thumbnails of slides (thumbs.ts). */
+  thumbs: ThumbStore;
   live: LiveView;
   /** Close the sockets of an output whose token changed (the live process also notices on its own). */
   disconnectOutput(outputId: string, reason: string): void;
@@ -90,7 +93,7 @@ export type LiveApiCtx = {
    */
   seenOf(v: Viewer, decks: readonly string[]): Promise<readonly string[]>;
   /** A computer runs a service of this room by itself, or does no longer (design/39 §8). */
-  setAlone?(what: { playlistId?: string; name: string; at?: number } | undefined): void;
+  setAlone?(what: { planId?: string; name: string; at?: number } | undefined): void;
   /** The room this process is of, and what runs in every room, on a hub that may have several. */
   roomsNow?(): { here: string; live: readonly RoomLive[] };
   /** Extra fields for GET /health (process supervision state). */

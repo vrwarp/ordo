@@ -4,7 +4,7 @@ import {
   type LiveEvent,
   lyricSlide,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type Slide,
 } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
@@ -39,7 +39,7 @@ function live(slides: Slide[], clicks = true) {
     archived: false,
   };
   const resolved = {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'L',
@@ -51,7 +51,7 @@ function live(slides: Slide[], clicks = true) {
     looks: [],
     files: [],
     manifestId: 'm',
-  } as unknown as ResolvedPlaylist;
+  } as unknown as ResolvedPlan;
   return reduce(initialState(), { k: 'goLive', resolved });
 }
 const next = (at: number): LiveEvent => ({ k: 'next', at });

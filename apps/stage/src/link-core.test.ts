@@ -8,7 +8,7 @@ import {
   LOOK_STAGE,
   parseLyrics,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   songFromParsed,
 } from '@ordo/domain';
 import { initialState, reduce } from '@ordo/live-state';
@@ -50,8 +50,8 @@ const song = songFromParsed(
     linesPerSlide: 2,
   },
 );
-const resolved: ResolvedPlaylist = {
-  playlist: {
+const resolved: ResolvedPlan = {
+  plan: {
     id: 'pl',
     rev: 1,
     name: 'x',
@@ -336,9 +336,9 @@ describe('StageLinkCore', () => {
       arrangements: [],
       archived: false,
     });
-    const service = (id: string, p: Presentation): ResolvedPlaylist => ({
+    const service = (id: string, p: Presentation): ResolvedPlan => ({
       ...resolved,
-      playlist: {
+      plan: {
         id,
         rev: 1,
         name: id,

@@ -14,7 +14,7 @@ import { controller, dispatch, MUTE_DB } from '../../services/controller.ts';
 import { CLEAR_HOLD_MS, useSurfaces } from '../../services/surfaces.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
-import type { OperatorPlaylist } from './useOperatorPlaylist.ts';
+import type { OperatorPlan } from './useOperatorPlan.ts';
 
 function masterHealth(
   h: Record<string, OutputHealthEntry>,
@@ -25,7 +25,7 @@ function masterHealth(
 }
 
 /** Slim 46px broadcast console switcher strip (design/30 §5.1). */
-export function LayerBar({ op }: { op: OperatorPlaylist }) {
+export function LayerBar({ op }: { op: OperatorPlan }) {
   const now = useHubNow(250);
   const s = useLive((x) => x.state);
   const health = useLive((x) => x.health);
@@ -166,7 +166,7 @@ export function LayerBar({ op }: { op: OperatorPlaylist }) {
           type="button"
           className="small"
           disabled={!audioC}
-          title={audioC ? undefined : 'No sound from the playlist is playing'}
+          title={audioC ? undefined : 'No sound from the plan is playing'}
           onClick={() => ctl?.clear('audio')}
         >
           Stop audio

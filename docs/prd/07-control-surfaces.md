@@ -15,9 +15,9 @@ editable in settings and stored on the hub.
 - The deck shows a page of actions with key images and live state: GO, Next, Previous,
   Blank slide, Clear all (with confirm), Clear banner, Logo, Play/Pause, each
   section of the live presentation (V1, C, B with the live section highlighted), and the
-  next three playlist items.
+  next three plan items.
 - Pages: Live (default), Stage (message presets, timer start/stop), and Audio (mute, fades).
-  The Plus model's dials control master gain and scroll the playlist.
+  The Plus model's dials control master gain and scroll the plan.
 - Mapping editor: assign any action to any key, per page, with a label and color. Defaults
   are provided.
 - Device loss and reconnection are handled silently; the deck is redrawn on reconnect.

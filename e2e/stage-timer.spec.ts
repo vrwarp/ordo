@@ -24,12 +24,12 @@ test('a stage timer runs past zero on the stage alone', async ({ page, context }
       page.request.post(`${api}/import/songselect`, { data: { text: SONG } }),
     );
     const pl = await json<{ id: string }>(
-      page.request.post(`${api}/playlists`, {
+      page.request.post(`${api}/plans`, {
         data: { name: 'Sermon', items: [{ id: 'it-1', kind: 'presentation', presentationId: song.id }] },
       }),
     );
     for (const event of [
-      { k: 'goLive', playlistId: pl.id },
+      { k: 'goLive', planId: pl.id },
       { k: 'go', cueIndex: 0, at: Date.now() },
     ]) {
       const r = await page.request.post(`${api}/live/events`, { data: { id: `st-${event.k}`, event } });
@@ -145,12 +145,12 @@ test('a video with a long name: the stage cuts the name and keeps the time left'
     copyFileSync(mp4, long);
     const clip = await uploadMedia(a, long, 'video/mp4');
     const pl = await json<{ id: string }>(
-      a.post('playlists', {
+      a.post('plans', {
         data: { name: 'Videos', items: [{ id: 'v', kind: 'media', mediaId: clip.id, onEnd: 'hold' }] },
       }),
     );
     for (const event of [
-      { k: 'goLive', playlistId: pl.id },
+      { k: 'goLive', planId: pl.id },
       { k: 'go', cueIndex: 0, at: Date.now() },
     ])
       await json(a.post('live/events', { data: { id: `sv-${event.k}`, event } }));
@@ -180,7 +180,7 @@ test('a video with a long name: the stage cuts the name and keeps the time left'
   }
 });
 
-test('the stage timer of a playlist item, and the pre-service one apart from the audience’s countdown', async ({
+test('the stage timer of a plan item, and the pre-service one apart from the audience’s countdown', async ({
   page,
   context,
 }) => {
@@ -209,7 +209,7 @@ test('the stage timer of a playlist item, and the pre-service one apart from the
       data: { ...(await json<object>(page.request.get(`${api}/settings/general`))), timeZone: 'UTC' },
     });
     const [service, crew] = [clock(17), clock(15)];
-    const pl = await post<{ id: string }>('playlists', {
+    const pl = await post<{ id: string }>('plans', {
       name: 'Sunday',
       items: [
         {
@@ -226,7 +226,7 @@ test('the stage timer of a playlist item, and the pre-service one apart from the
     });
     type Item = { id: string; stageTimer?: object; countdownTimer?: { timeOfDay?: string } };
     const item = async (id: string) =>
-      (await json<{ items: Item[] }>(page.request.get(`${api}/playlists/${pl.id}`))).items.find(
+      (await json<{ items: Item[] }>(page.request.get(`${api}/plans/${pl.id}`))).items.find(
         (x) => x.id === id,
       )!;
 
@@ -235,9 +235,9 @@ test('the stage timer of a playlist item, and the pre-service one apart from the
     await page.getByRole('button', { name: 'OK' }).click();
     await expect(page.locator('input.pin')).toHaveCount(0);
     await page.evaluate((id) => {
-      location.hash = `#/playlists/${id}`;
+      location.hash = `#/plans/${id}`;
     }, pl.id);
-    const row = (id: string) => page.locator(`[data-playlist-item="${id}"]`);
+    const row = (id: string) => page.locator(`[data-plan-item="${id}"]`);
     const timer = page.locator('[data-stage-timer-settings]');
     const time = timer.getByLabel('Time it counts down to');
 
@@ -276,7 +276,7 @@ test('the stage timer of a playlist item, and the pre-service one apart from the
     };
     const go = (cueIndex: number) => send({ k: 'go', cueIndex, at: Date.now() });
     const digits = stage.locator('.stage-timer');
-    await send({ k: 'goLive', playlistId: pl.id });
+    await send({ k: 'goLive', planId: pl.id });
 
     await go(0);
     await expect(digits).toHaveText(/^\s*1[45]:\d\d$/, { timeout: 15_000 });

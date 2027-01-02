@@ -10,7 +10,7 @@ const ICON = {
   presentation: 'layers',
   folder: 'folder',
   team: 'users',
-  playlist: 'playlists',
+  plan: 'plans',
   media: 'video',
 } as const;
 

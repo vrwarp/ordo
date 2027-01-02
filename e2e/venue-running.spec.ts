@@ -5,7 +5,7 @@ import { go } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { probeMedia, speakerDeck, TALK } from './pptxdecks.ts';
 import { shows } from './roomshelpers.ts';
-import { cuesSeen, type Laptop, pause, playlist, songs, Venue, watchScreen } from './venue.ts';
+import { cuesSeen, type Laptop, pause, plan, songs, Venue, watchScreen } from './venue.ts';
 
 /** Something new in the service that runs (design/42 step 7), with the hub and without it. */
 
@@ -21,7 +21,7 @@ async function sunday(k: number, hub: 'hub' | 'here') {
     Holy: ['Holy, holy', 'Lord God'],
     Other: ['Beside still waters', 'He leads me'],
   });
-  const id = await playlist(v.api, 'Sunday', [s.Grace!, s.Holy!]);
+  const id = await plan(v.api, 'Sunday', [s.Grace!, s.Holy!]);
   const l = await v.laptop();
   await l.booth();
   await l.getReady();
@@ -30,7 +30,7 @@ async function sunday(k: number, hub: 'hub' | 'here') {
     await l.sees('away');
   }
   const out = await l.launch();
-  await l.openPlaylist(id);
+  await l.openPlan(id);
   await l.goLive(hub);
   return { v, s, l, id, out };
 }
@@ -86,11 +86,11 @@ for (const [k, hub] of (['here', 'hub'] as const).entries()) {
       await expect(l.page.locator('[data-degraded]')).toContainText('Go in love');
       await expect(l.page.locator('[data-slide-grid-pane] .thumb')).toHaveCount(3 + 9 + 2);
       expect(await goes(l, out, 5)).toBeLessThan(budgetMs(2500));
-      // The playlist has both changes for the next time.
+      // The plan has both changes for the next time.
       await l.endService();
       if (hub === 'here') await v.internet.restore();
       await expect
-        .poll(async () => (await (await v.api.get(`playlists/${id}`)).json()).items.length, {
+        .poll(async () => (await (await v.api.get(`plans/${id}`)).json()).items.length, {
           timeout: 60_000,
         })
         .toBe(3);
@@ -126,7 +126,7 @@ test('T8.1 a song nobody planned, found by its words: two GOs, and back to the s
   try {
     await goes(l, out, 0);
     await goes(l, out, 1);
-    // Not in the playlist: "Other" was sung last year. It is on this computer like everything in the library.
+    // Not in the plan: "Other" was sung last year. It is on this computer like everything in the library.
     await l.find('still waters', 'Other');
     await shows(out, 3);
     await expect(l.page.locator('[data-once-back]')).toHaveText('Back to “Grace”');
@@ -144,12 +144,12 @@ test('T8.1 a song nobody planned, found by its words: two GOs, and back to the s
     await l.page.locator('[data-once-back]').click();
     await expect(itemOnAir(l)).toContainText('Holy');
     await shows(out, 5);
-    // The playlist is as it was planned.
+    // The plan is as it was planned.
     await l.endService();
     await v.internet.restore();
     await l.sees('connected');
     await pause(3000);
-    const { items } = await (await v.api.get(`playlists/${id}`)).json();
+    const { items } = await (await v.api.get(`plans/${id}`)).json();
     expect(items).toHaveLength(2);
     expect(JSON.stringify(items)).not.toContain('skipped');
   } finally {

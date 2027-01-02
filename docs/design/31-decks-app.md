@@ -27,7 +27,7 @@ new: a speaker writes a presentation and presents it. Both names are working nam
 ```
                  ┌────────────── hub ──────────────┐
                  │ decks, songs, media, fonts,     │
-                 │ playlists, the live service     │
+                 │ plans, the live service     │
                  └───────┬─────────────────┬───────┘
              op.<venue>  │                 │  decks.<venue>
                  ┌───────┴───────┐ ┌───────┴───────┐
@@ -37,15 +37,15 @@ new: a speaker writes a presentation and presents it. Both names are working nam
               the venue's screens    this computer's screens
 ```
 
-|                                        | Booth                                                    | Decks                                                   |
-| -------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------- |
-| Unit                                   | A playlist                                               | A deck                                                  |
-| Puts on screen                         | A **service**: Go live                                   | A **show**: Present                                     |
-| Runs on                                | The hub                                                  | The computer that presents                              |
-| Songs, playlists, looks, outputs, MIDI | Yes                                                      | Not shown (a song can be copied into a deck, §4.8)      |
-| Editing a deck                         | The editor                                               | The same editor, fewer panels                           |
-| Page Down                              | Next item                                                | Next slide                                              |
-| Sign-in                                | The booth's PIN, or a personal account with Booth access | A personal account; on a hub without accounts, the PINs |
+|                                    | Booth                                                    | Decks                                                   |
+| ---------------------------------- | -------------------------------------------------------- | ------------------------------------------------------- |
+| Unit                               | A plan                                                   | A deck                                                  |
+| Puts on screen                     | A **service**: Go live                                   | A **show**: Present                                     |
+| Runs on                            | The hub                                                  | The computer that presents                              |
+| Songs, plans, looks, outputs, MIDI | Yes                                                      | Not shown (a song can be copied into a deck, §4.8)      |
+| Editing a deck                     | The editor                                               | The same editor, fewer panels                           |
+| Page Down                          | Next item                                                | Next slide                                              |
+| Sign-in                            | The booth's PIN, or a personal account with Booth access | A personal account; on a hub without accounts, the PINs |
 
 ### 1.1 Decided by the owner (2026-12-24)
 
@@ -90,7 +90,7 @@ allow-list already takes any label under the venue domain. A venue adds one reve
 one hosts line (design/22); the wildcard certificate covers it.
 
 **The core worker, with a show.** Today an editor core dispatches nothing. Decks starts it as an editor that may
-run a show: `resolveLocal` (`core/engine.ts`) resolves a playlist value holding the one deck, and the shared
+run a show: `resolveLocal` (`core/engine.ts`) resolves a plan value holding the one deck, and the shared
 reducer runs it in the worker. Nothing about a show is sent to the hub. The snapshot that lets a restarted core
 resume a service lets it resume a show.
 
@@ -156,8 +156,8 @@ Sizes are Claude Code sessions, as in [milestones.md](../milestones.md), and are
 
 ### W4. Two people in one deck (J11)
 
-- **Saves by itself**, two seconds after the last change, through an outbox like the playlists'
-  (`state/playlistOutbox.ts`). The Save button gives way to "Saved", "Saving…" and "Offline: not saved yet"; an
+- **Saves by itself**, two seconds after the last change, through an outbox like the plans'
+  (`state/planOutbox.ts`). The Save button gives way to "Saved", "Saving…" and "Offline: not saved yet"; an
   unsaved draft survives a reload, as today (`draftJournal.ts`), and is saved then without a question unless somebody else
   changed the deck (design/15 "Unsaved drafts across tabs and reloads").
 - **Saves by slide.** Today a save sends the whole presentation with its revision, and two people saving every
@@ -268,19 +268,19 @@ prevents loss, so a lock that fails never costs work.
 ### W8. A PIN for Decks, and shows without the internet (J13)
 
 **The PIN for Decks was not built.** A person with Decks and without Booth is what it was meant to be
-([design/34](34-accounts-and-access.md)): the hub leaves playlists and the booth's settings out of what it sends them, and songs are only to copy.
+([design/34](34-accounts-and-access.md)): the hub leaves plans and the booth's settings out of what it sends them, and songs are only to copy.
 "Before leaving" is built (2026-12-29, [design/43](43-decks-without-the-internet.md)); what follows is the plan it was made from.
 
-- **Why.** Decks hides songs and playlists, but the edit PIN typed at Booth's address still opens them. That is
+- **Why.** Decks hides songs and plans, but the edit PIN typed at Booth's address still opens them. That is
   fine for the team and not for every group leader.
-- **A Decks PIN.** A third role: read and write decks and media, present, import; no songs, playlists, themes,
+- **A Decks PIN.** A third role: read and write decks and media, present, import; no songs, plans, themes,
   fonts to delete, settings or live routes. The hub enforces it on every route and leaves songs out of the
   library it sends. It amends ADR 0010.
 - **Before leaving.** "Keep on this computer" for a deck: the offline download of design/17 (`offlineDownload`),
   given one deck. The show then runs with no connection. It keeps what a show of the deck resolves to (`resolveShow`), so videos
   come along and "Repeat" (design/37 §5) works from it too. A drawn countdown (design/38) has two pictures and `manifestFiles` lists the
   one the screens need; its small picture for the presenter view and the slide list (`stillFile`) has to be added.
-  A service on "This computer only" does the same for a playlist, for those who have Booth (design/39 §4); a speaker with only Decks
+  A service on "This computer only" does the same for a plan, for those who have Booth (design/39 §4); a speaker with only Decks
   has nothing yet. Since 0.41.0 Booth has "Get ready" for every
   session to come (`core/ready.ts`) and cold-start tests (`e2e/venue-laptop.spec.ts`); Decks has neither. So W8 is that check and
   download for a deck, and the same cold start in Decks: that it opens, and knows who it is, on a computer that was off.
@@ -313,8 +313,8 @@ prevents loss, so a lock that fails never costs work.
 
 ### W10. Sunday (J5, J6, J7)
 
-- **Add to a service.** _Done, from Booth's side (design/34 §4.4)._ Share in Decks offers Booth, and the playlist lists a person's own
-  decks with "Share with Booth and add". Booth gets the deck itself and not a copy. Decks has no list of playlists.
+- **Add to a service.** _Done, from Booth's side (design/34 §4.4)._ Share in Decks offers Booth, and the plan lists a person's own
+  decks with "Share with Booth and add". Booth gets the deck itself and not a copy. Decks has no list of plans.
 - **Edits and late decks during a service.** _Saving and importing: done in 0.36.0 (ADR 0034)._ A service keeps the versions it began
   with until whoever runs it takes the new one (next point).
 - **Update to latest.** _Done in 0.41.0 (design/42 step 7), as "Add to this service" and "Replace"._ What is on the screens stays until the
@@ -840,7 +840,7 @@ Each has a default the plan assumes. None blocks A1.
 
 1. **Names.** _Default: Decks and Booth as working names; Booth keeps calling itself ordo on screen._
 2. **When the Decks PIN comes.** _Default: phase C. Until then only people who may have the edit PIN use Decks._
-3. **Announcement loops in Decks?** _Default: listed and presentable._ Since design/37 there are none: a loop is in a playlist,
+3. **Announcement loops in Decks?** _Default: listed and presentable._ Since design/37 there are none: a loop is in a plan,
    and any deck can be presented with Repeat.
 4. **What End show leaves.** _Default: the audience window closes._
 5. **Update show: a button, or on every save?** _Default: a button._

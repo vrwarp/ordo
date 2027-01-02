@@ -107,7 +107,7 @@ test('a scene chosen for a song moves on the screen, and one switch makes it a s
   context,
   page,
 }) => {
-  const { songId, playlistId } = await makeService(api);
+  const { songId, planId } = await makeService(api);
   expect(await json<Motion>(api.get('settings/motion'))).toEqual({ enabled: false, moving: true });
 
   // Off: the picker offers none.
@@ -149,7 +149,7 @@ test('a scene chosen for a song moves on the screen, and one switch makes it a s
   });
 
   // Live on an Audience screen: it moves, and the words over it do not.
-  await goLive(api, playlistId);
+  await goLive(api, planId);
   const out = (await outputs(api)).find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
   const screen = await openRoleWindow(context, out, 'test=1&renderer=2d&motion=force');
   await waitCacheReady(screen);
@@ -527,8 +527,8 @@ test('a screen drawing with WebGPU moves it too', async ({ context }) => {
   const item = (await json<Item[]>(api.get('media'))).find((m) => m.generated);
   test.skip(!item, 'needs the item the first test made');
   await api.put('settings/motion', { data: { enabled: true, moving: true } });
-  const { playlistId } = await makeService(api, { backgroundId: item!.id });
-  await goLive(api, playlistId);
+  const { planId } = await makeService(api, { backgroundId: item!.id });
+  await goLive(api, planId);
   const out = (await outputs(api)).find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
   const screen = await openRoleWindow(context, out, 'test=1&renderer=webgpu&motion=force');
   await waitCacheReady(screen);

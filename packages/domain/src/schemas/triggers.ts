@@ -1,4 +1,4 @@
-/** Triggers: what happens in the room as the service goes on (design/47). They are in playlists, never in decks. */
+/** Triggers: what happens in the room as the service goes on (design/47). They are in plans, never in decks. */
 import { z } from 'zod';
 import { CountdownLength } from './media.ts';
 import { Id, MAX, name } from './primitives.ts';
@@ -62,7 +62,7 @@ export type ServicePart = z.infer<typeof ServicePart>;
 /** The settings document `serviceParts`. */
 export const ServiceParts = z.array(ServicePart).max(SERVICE_PARTS_MAX);
 
-/** The section of a header: which one, and what is different in this playlist. `null`: none of that here. */
+/** The section of a header: which one, and what is different in this plan. `null`: none of that here. */
 export const HeaderPart = z.object({
   typeId: Id,
   presetId: Id.nullable().optional(),
@@ -72,5 +72,5 @@ export const HeaderPart = z.object({
 });
 export type HeaderPart = z.infer<typeof HeaderPart>;
 
-/** A row that is a trigger: its name in the playlist. */
+/** A row that is a trigger: its name in the plan. */
 export const TriggerTitle = z.string().max(MAX.name);

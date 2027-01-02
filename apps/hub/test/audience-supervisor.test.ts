@@ -101,11 +101,11 @@ it('tells the open apps of what is theirs, and of nothing else, across a crash o
   expect(await benWs.next(about(d.id))).toMatchObject({
     changes: [{ id: d.id, entity: { id: d.id }, access: { can: 'view' } }],
   });
-  const pl = await ben.json<{ id: string }>('/playlists', {
+  const pl = await ben.json<{ id: string }>('/plans', {
     method: 'POST',
     json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: d.id }] },
   });
-  await ben.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+  await ben.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
   await share(null);
   expect(await benWs.next((m) => about(d.id)(m) && JSON.stringify(m).includes('"deleted"'))).toMatchObject({
     changes: [{ kind: 'presentation', id: d.id, deleted: true }],

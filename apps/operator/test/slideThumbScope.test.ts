@@ -1,10 +1,10 @@
-import { expandCues, type Playlist, Presentation } from '@ordo/domain';
+import { expandCues, type Plan, Presentation } from '@ordo/domain';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 /**
- * B3 embedded fonts: the live slide grid's and the playlist editor's thumbnails name their presentation, so the thumbnail worker draws a deck's
+ * B3 embedded fonts: the live slide grid's and the plan editor's thumbnails name their presentation, so the thumbnail worker draws a deck's
  * slides with its own embedded faces (`thumbs.scopeOf`), as the editor, the bake and the outputs do.
  */
 const asked: (string | undefined)[] = [];
@@ -35,33 +35,33 @@ const deck = Presentation.parse({
     },
   ],
 });
-const playlist = {
+const plan = {
   id: 'pl',
   rev: 1,
   name: 'Sunday',
   items: [{ id: 'it', kind: 'presentation', presentationId: deck.id }],
-} as Playlist;
+} as Plan;
 
 describe('SlideGrid thumbnails and the deck font scope (B3)', () => {
   it('each slide thumbnail asks for its presentation', async () => {
     const { SlideGrid } = await import('../src/views/live/SlideGrid.tsx');
-    const cues = expandCues({ playlist, presentations: { deck }, media: {} });
-    const op = { playlist, live: false, cues, presentation: () => deck, media: () => undefined };
+    const cues = expandCues({ plan, presentations: { deck }, media: {} });
+    const op = { plan, live: false, cues, presentation: () => deck, media: () => undefined };
     asked.length = 0;
     renderToStaticMarkup(createElement(SlideGrid, { op, viewItem: 0 } as never));
     expect(asked).toEqual(['deck', 'deck']);
   });
 });
 
-describe('the playlist editor preview thumbnails and the deck font scope (B3)', () => {
+describe('the plan editor preview thumbnails and the deck font scope (B3)', () => {
   it('each slide thumbnail asks for its presentation', async () => {
-    const { SelectedItemSlidePreview } = await import('../src/views/playlists/PlaylistEditor.tsx');
+    const { SelectedItemSlidePreview } = await import('../src/views/plans/PlanEditor.tsx');
     asked.length = 0;
     renderToStaticMarkup(
       createElement(SelectedItemSlidePreview, {
-        item: playlist.items[0]!,
-        playlistId: 'pl',
-        playlistName: playlist.name,
+        item: plan.items[0]!,
+        planId: 'pl',
+        planName: plan.name,
         presentation: deck,
         op: {
           presentation: () => deck,

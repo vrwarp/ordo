@@ -1,16 +1,16 @@
 /**
- * D2-3 s-1 (deepen round 2, track S): Convert to song splits a deck's section into parts. A playlist item of that
+ * D2-3 s-1 (deepen round 2, track S): Convert to song splits a deck's section into parts. A plan item of that
  * deck can carry its own per-service section order (`sections`, written through the API while it was a deck). The
  * save that converts it remaps that order to the parts (`sectionSplits`/`remapSectionIds`, read from the stored and
  * the saved presentation: no new stored field), so the service still shows every slide it showed, in order. Off
- * (the song tools' switch, injected through the test-only `songTools`), the save leaves every playlist as 0.13.0 did.
+ * (the song tools' switch, injected through the test-only `songTools`), the save leaves every plan as 0.13.0 did.
  */
 import {
   convertToSong,
   DEFAULT_LYRIC_STYLE,
   expandCues,
   newId,
-  type Playlist,
+  type Plan,
   type Presentation,
   type Slide,
 } from '@ordo/domain';
@@ -50,8 +50,8 @@ const deck = (): Presentation => {
     sections: [...base.sections, { id: newId(), label: 'End', short: 'E', slides: [slide('end', 'amen')] }],
   };
 };
-const shown = (p: Presentation, pl: Playlist) =>
-  expandCues({ playlist: pl, presentations: { [p.id]: p }, media: {}, midiPresets: [] } as never).map(
+const shown = (p: Presentation, pl: Plan) =>
+  expandCues({ plan: pl, presentations: { [p.id]: p }, media: {}, midiPresets: [] } as never).map(
     (c) => c.slideId,
   );
 
@@ -66,11 +66,11 @@ async function run(songTools: boolean | undefined) {
     presentationId: p.id,
     ...(sections ? { sections } : {}),
   });
-  const ordered = await ed.json<Playlist>('/playlists', {
+  const ordered = await ed.json<Plan>('/plans', {
     method: 'POST',
     json: { name: 'Ordered', items: [item([end, first]), item()] },
   });
-  const plain = await ed.json<Playlist>('/playlists', {
+  const plain = await ed.json<Plan>('/plans', {
     method: 'POST',
     json: { name: 'Plain', items: [item()] },
   });
@@ -85,9 +85,9 @@ async function run(songTools: boolean | undefined) {
     first,
     end,
     before,
-    ordered: await ed.json<Playlist>(`/playlists/${ordered.id}`),
+    ordered: await ed.json<Plan>(`/plans/${ordered.id}`),
     orderedRev: ordered.rev,
-    plain: await ed.json<Playlist>(`/playlists/${plain.id}`),
+    plain: await ed.json<Plan>(`/plans/${plain.id}`),
     plainRev: plain.rev,
   };
 }
@@ -103,14 +103,14 @@ describe('Convert to song remaps per-service section orders', () => {
     expect(r.ordered.rev).toBe(r.orderedRev + 1);
     expect(shown(r.q, r.ordered)).toEqual(r.before);
     expect(r.before).toEqual(['end', 'v1', 'c1', 'v2', 'v1', 'c1', 'v2']);
-    // A playlist without an order of its own is not touched.
+    // A plan without an order of its own is not touched.
     expect(r.plain.rev).toBe(r.plainRev);
   });
   it('the default follows the switch (on)', async () => {
     const r = await run(undefined);
     expect(shown(r.q, r.ordered)).toEqual(r.before);
   });
-  it('off: no playlist is changed (0.13.0)', async () => {
+  it('off: no plan is changed (0.13.0)', async () => {
     const r = await run(false);
     expect(r.ordered.rev).toBe(r.orderedRev);
     const it0 = r.ordered.items[0]!;

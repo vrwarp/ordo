@@ -141,6 +141,16 @@ describe('service worker (ADR 0013: network-first navigation, cache-first assets
     expect(((await sw.request(model)) as FakeResponse).body).toBe('model');
   });
 
+  it('a library file it can neither find nor fetch is a network error, not a rejected promise', async () => {
+    const file = `${ORIGIN}/api/v1/files/${'a'.repeat(64)}`;
+    const down = boot(() => Promise.reject(new TypeError('Failed to fetch')));
+    expect(((await down.request(file)) as Response).type).toBe('error');
+    const kept = boot(() => Promise.reject(new TypeError('Failed to fetch')), {
+      [`/__ordo_cache/${'a'.repeat(64)}`]: response('kept'),
+    });
+    expect(((await kept.request(file)) as FakeResponse).body).toBe('kept');
+  });
+
   it('never touches /api, /ws, other origins, POSTs or unknown paths', () => {
     const sw = boot(() => Promise.resolve(response('x')));
     expect(sw.request(`${ORIGIN}/api/v1/auth/me`)).toBeUndefined();

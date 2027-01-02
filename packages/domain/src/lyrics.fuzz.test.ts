@@ -121,7 +121,7 @@ function checkSong(input: string) {
   for (const a of p.arrangements) for (const id of a.sectionIds) expect(ids.has(id)).toBe(true);
   for (const s of p.sections) expect(s.slides.length || s.chart?.length).toBeTruthy();
   const cues = expandCues({
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'x',

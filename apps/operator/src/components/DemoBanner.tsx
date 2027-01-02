@@ -77,7 +77,7 @@ export async function resetDemo(): Promise<void> {
       'Reset demo',
       thisApp() === 'decks'
         ? 'Remove your decks, folders, imports, and settings from this browser and reset to the sample decks?'
-        : 'Remove your songs, playlists, imports, and settings from this browser and start again from the sample service?',
+        : 'Remove your songs, plans, imports, and settings from this browser and start again from the sample service?',
       'Reset',
       true,
     ))

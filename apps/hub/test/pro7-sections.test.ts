@@ -1,12 +1,12 @@
 /**
- * design/47 §8: the headings of imported playlists as sections. The export is made up, with the faults of a real one: a macro
+ * design/47 §8: the headings of imported plans as sections. The export is made up, with the faults of a real one: a macro
  * that sits on a song goes where the song goes, so a set gets the other set's, none, or its own twice.
  */
 import {
   LOOK_STAGE,
   lightSteps,
   partActions,
-  type Playlist,
+  type Plan,
   type Presentation,
   withOfferedParts,
   withOfferedSections,
@@ -84,7 +84,7 @@ const services: Service[] = [
   { first: ['one'], response: ['plain'] },
   { first: ['uno', 'plain'], response: ['two'] },
 ];
-function service(s: Service, n: number): Playlist {
+function service(s: Service, n: number): Plan {
   const items: unknown[] = [];
   const add = (...of: string[]) => {
     for (const x of of)
@@ -100,7 +100,7 @@ function service(s: Service, n: number): Playlist {
   add('#Sermon-10:00a', s.sermon ?? 'sermon');
   add('#Response Worship (10:35)', 'light', ...s.response);
   add('#Post Service', 'light', 'thanks');
-  return { id: `p${n}`, name: `Sunday ${n}`, items } as unknown as Playlist;
+  return { id: `p${n}`, name: `Sunday ${n}`, items } as unknown as Plan;
 }
 
 function church() {
@@ -127,7 +127,7 @@ function church() {
   }));
   c.apply({ macros, stageLooks, messages: [] }, true, () => {});
   const run = (of: Service[] = services) => {
-    const playlists = of.map(service);
+    const plans = of.map(service);
     const names = [...Object.keys(fires), 'plain', 'welcome', 'offering', 'thanks'];
     const presentations = names.map((id) =>
       deck(id, songs.includes(id) ? 'song' : 'slides', id === 'light' || id === 'start' ? [] : undefined),
@@ -139,22 +139,22 @@ function church() {
       name: '',
     }));
     const log: string[] = [];
-    const linked = c.link({ presentations, playlists, macroUses }, true, (l) => log.push(l));
-    return { playlists, linked, log };
+    const linked = c.link({ presentations, plans, macroUses }, true, (l) => log.push(l));
+    return { plans, linked, log };
   };
   const parts = () => (settings.serviceParts as import('@ordo/domain').ServicePart[] | undefined) ?? [];
-  const take = (r: { playlists: Playlist[]; linked: Pro7Linked }) => {
+  const take = (r: { plans: Plan[]; linked: Pro7Linked }) => {
     const { sections } = r.linked;
     settings.serviceParts = withOfferedParts(parts(), sections!.parts);
-    return r.playlists.map((p) => {
-      const to = sections!.playlists.find((x) => x.playlistId === p.id);
+    return r.plans.map((p) => {
+      const to = sections!.plans.find((x) => x.planId === p.id);
       return (to && withOfferedSections(p, to)) ?? p;
     });
   };
   return { settings, run, take, parts };
 }
-/** What each section of a playlist does, in short. */
-const does = (p: Playlist, parts: ReturnType<ReturnType<typeof church>['parts']>) =>
+/** What each section of a plan does, in short. */
+const does = (p: Plan, parts: ReturnType<ReturnType<typeof church>['parts']>) =>
   p.items.flatMap((it, i) => {
     if (it.kind !== 'header') return [];
     const actions = partActions(p, i, parts);
@@ -219,11 +219,11 @@ describe('headings of an import as sections', () => {
     // One Sunday alone, in which the first song has the macro of the other set.
     const next = run([services[2]!]);
     expect(next.linked.sections).toBeUndefined();
-    expect(does(next.playlists[0]!, parts())[1]).toBe('Worship-9:30a: messages, set1, 20 min, fade, lights');
-    expect(next.playlists[0]!.items.some((it) => it.kind === 'trigger')).toBe(false);
+    expect(does(next.plans[0]!, parts())[1]).toBe('Worship-9:30a: messages, set1, 20 min, fade, lights');
+    expect(next.plans[0]!.items.some((it) => it.kind === 'trigger')).toBe(false);
     // What was changed in ordo since stays.
     parts().find((p) => p.id === 'part-worship')!.minutes = 25;
-    expect(does(run([services[0]!]).playlists[0]!, parts())[1]).toContain('25 min');
+    expect(does(run([services[0]!]).plans[0]!, parts())[1]).toContain('25 min');
     // The deck of somebody who was never there before.
     const own = fires.offering;
     fires.sermon = 'set2';
@@ -237,9 +237,9 @@ describe('headings of an import as sections', () => {
 
   it('not taken: the trigger slides are rows, and each item does what its first slide did', () => {
     const { run } = church();
-    const { playlists, linked } = run([services[0]!]);
+    const { plans, linked } = run([services[0]!]);
     expect([...linked.gone].sort()).toEqual(['light', 'start']);
-    const [p] = playlists;
+    const [p] = plans;
     expect(p!.items.filter((it) => it.kind === 'trigger').map((it) => it.title)).toEqual([
       'Pre-Service',
       ...Array(4).fill('Next Lighting Scene'),
@@ -261,11 +261,11 @@ describe('headings of an import as sections', () => {
     }
   });
 
-  it('a playlist somebody has changed since: only the headings that are still there', () => {
+  it('a plan somebody has changed since: only the headings that are still there', () => {
     const { run } = church();
     const r = run([services[0]!]);
-    const to = r.linked.sections!.playlists[0]!;
-    const p = r.playlists[0]!;
+    const to = r.linked.sections!.plans[0]!;
+    const p = r.plans[0]!;
     const less = { ...p, items: p.items.filter((it) => it.id !== to.headers[1]!.id) };
     expect(withOfferedSections(less, to)!.items.filter((it) => it.kind === 'header' && it.part)).toHaveLength(
       5,

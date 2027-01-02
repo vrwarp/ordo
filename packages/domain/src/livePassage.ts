@@ -2,7 +2,7 @@ import type { Cue, LivePassage, LiveState } from './live.ts';
 import type { Presentation } from './schemas.ts';
 
 /*
- * A Bible passage over what is live (design/49). It is no item of the playlist and no cue: it covers the words of the slide
+ * A Bible passage over what is live (design/49). It is no item of the plan and no cue: it covers the words of the slide
  * on air, which stays as it is under it, and whoever draws the slide on air draws the passage while there is one.
  */
 

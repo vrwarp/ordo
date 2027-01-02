@@ -3,14 +3,14 @@ import fc from 'fast-check';
 import {
   type LiveEvent,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   parseLyrics,
   songFromParsed,
 } from '@ordo/domain';
 import { checkInvariants } from './invariants.ts';
 import { initialState, reduce } from './index.ts';
 
-function resolved(): ResolvedPlaylist {
+function resolved(): ResolvedPlan {
   const a: Presentation = {
     ...songFromParsed(parseLyrics('Verse 1\na b\n\nChorus\nc d')),
     backgroundMediaId: 'bg',
@@ -51,7 +51,7 @@ function resolved(): ResolvedPlaylist {
     isBackground: false,
   });
   return {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'x',

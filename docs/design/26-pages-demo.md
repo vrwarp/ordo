@@ -156,15 +156,15 @@ The apps are unchanged except for a build flag (`__ORDO_DEMO__`, `packages/clien
 - `HubConnection.start` never opens a socket. The output and stage windows therefore follow the
   operator over the fallback bus, as they do when the hub is down.
 - Go live goes straight to the local path of design/17 ("Going live without the hub"): the operator
-  resolves the playlist from its library copy and holds the service. No dialog: there is never a hub.
+  resolves the plan from its library copy and holds the service. No dialog: there is never a hub.
 - A banner explains the demo and offers **Reset demo** (clears the browser's stores, by name where
   `indexedDB.databases()` is missing; the demo hub re-seeds from `seed.json`). The top bar says "Demo: runs in this browser".
 
 The service worker answers every `/api/v1/*` request from the pages and workers it controls:
 
-- Library reads and writes (presentations, playlists, themes, folders, settings, media, fonts) against
+- Library reads and writes (presentations, plans, themes, folders, settings, media, fonts) against
   one library document in IndexedDB, started from `seed.json`, with the hub's status codes: deletes
-  answer 204 (a deleted presentation leaves its playlists; a deleted media item's own file goes too), a
+  answer 204 (a deleted presentation leaves its plans; a deleted media item's own file goes too), a
   `POST` with an existing id or deleting the default theme 409, a body the schemas refuse 400 with the
   hub's one-line summary. `PUT /settings/:key` uses the hub's `SETTINGS_BODY` schemas
   (`@ordo/protocol`): unknown keys are 404 and a new output gets a token, so it can be launched.
@@ -211,7 +211,7 @@ three public-domain hymns, Luke 10 (World English Bible) as a reading, a welcome
 demo, two backgrounds drawn by the script, the second hymn's moving aurora (an 8 s seamless loop the script
 draws frame by frame and encodes with ffmpeg, which the Pages job installs for the hub; its first frame as a
 still picture when ffmpeg cannot make it: an SVG would be a still on the screens), and a "Sample service"
-playlist; and for Decks a short sermon with notes, made of its layouts. The sermon is Maria's and
+plan; and for Decks a short sermon with notes, made of its layouts. The sermon is Maria's and
 shared with Booth; a second deck of hers is private; Ben's "Youth night" is in the folder of the team Youth. The exported
 snapshot is what Booth sees, so it has neither of the last two. One audience output and the stage display are enabled.
 

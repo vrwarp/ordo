@@ -4,7 +4,7 @@
  * needed; a changed copy is put together from the bytes of the decks that did not change. The bytes are always those
  * `JSON.stringify` of the whole gives.
  */
-import { type Cue, deckJson, type ResolvedPlaylist, unreadDecks } from '@ordo/domain';
+import { type Cue, deckJson, type ResolvedPlan, unreadDecks } from '@ordo/domain';
 
 /** A deck's id and where its JSON starts and ends in the copy's bytes. */
 export type DeckSpan = [id: string, from: number, to: number];
@@ -15,9 +15,9 @@ export const CUES_PER_TURN = 250;
 const KEY = 'presentations';
 
 /** The parts of `r`'s JSON: text, or the bytes of a deck. */
-function* parts(r: ResolvedPlaylist): Generator<{ deck?: string; json: string | Uint8Array }> {
+function* parts(r: ResolvedPlan): Generator<{ deck?: string; json: string | Uint8Array }> {
   let open = '{';
-  for (const key of Object.keys(r) as (keyof ResolvedPlaylist)[]) {
+  for (const key of Object.keys(r) as (keyof ResolvedPlan)[]) {
     if (key !== KEY) {
       const json = JSON.stringify(r[key]);
       if (json === undefined) continue;
@@ -40,12 +40,12 @@ function* parts(r: ResolvedPlaylist): Generator<{ deck?: string; json: string | 
 }
 
 /** The bytes of `JSON.stringify(r)`; a deck that is as it came is copied, not read. */
-export function copyJson(r: ResolvedPlaylist): Buffer {
+export function copyJson(r: ResolvedPlan): Buffer {
   return Buffer.concat([...parts(r)].map((p) => (typeof p.json === 'string' ? Buffer.from(p.json) : p.json)));
 }
 
 /** The same bytes, in a buffer of their own, and where each deck is in them. */
-export function spannedCopy(r: ResolvedPlaylist): { buffer: Uint8Array; deckSpans: DeckSpan[] } {
+export function spannedCopy(r: ResolvedPlan): { buffer: Uint8Array; deckSpans: DeckSpan[] } {
   const deckSpans: DeckSpan[] = [];
   const out: Uint8Array[] = [];
   let at = 0;
@@ -66,13 +66,13 @@ export function spannedCopy(r: ResolvedPlaylist): { buffer: Uint8Array; deckSpan
 }
 
 /** The copy in `buffer` with its decks unread: everything else is parsed. */
-export function readCopy(buffer: Uint8Array, spans: readonly DeckSpan[]): ResolvedPlaylist {
+export function readCopy(buffer: Uint8Array, spans: readonly DeckSpan[]): ResolvedPlan {
   const all = Buffer.from(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-  if (!spans.length) return JSON.parse(all.toString('utf8')) as ResolvedPlaylist;
+  if (!spans.length) return JSON.parse(all.toString('utf8')) as ResolvedPlan;
   // The decks' braces are left, with the first deck's key and a null for it.
   const r = JSON.parse(
     `${all.toString('utf8', 0, spans[0]![1])}null${all.toString('utf8', spans.at(-1)![2])}`,
-  ) as ResolvedPlaylist;
+  ) as ResolvedPlan;
   r.presentations = unreadDecks(spans.map(([id, from, to]) => [id, all.subarray(from, to)] as const));
   return r;
 }

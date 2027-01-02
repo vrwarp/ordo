@@ -185,10 +185,10 @@ const pictureOf = async (page: Page, nth: number): Promise<Pixels> => {
 };
 
 const toLive = async (): Promise<string[]> => {
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: { name: `Many ${Date.now()}`, items: [{ id: 'i1', kind: 'presentation', presentationId: deckId }] },
   });
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
   const { state } = await apiJson<{ state: { resolved: { degraded?: { reason: string }[] } } }>(a, 'live');
   return (state.resolved.degraded ?? []).map((d) => d.reason);
 };

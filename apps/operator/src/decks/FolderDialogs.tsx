@@ -17,7 +17,7 @@ import {
 } from './deckList.ts';
 import { looksAtBooth, openPlace, useHomeLists } from './homeStore.ts';
 import { readTeam } from './teams.ts';
-import { handsWords, playlistsUse, type Shared } from './shareRules.ts';
+import { handsWords, plansUse, type Shared } from './shareRules.ts';
 
 export function NewFolderDialog(props: { inside?: string; place?: Place; onClose: () => void }) {
   const lists = useHomeLists();
@@ -292,7 +292,7 @@ export function MoveDialog(props: {
                   <b>Who loses access:</b> {effect.loses.join(', ')}
                 </div>
               )}
-              {!!effect.playlists && <div>{playlistsUse(effect.playlists, what)}</div>}
+              {!!effect.plans && <div>{plansUse(effect.plans, what)}</div>}
             </>
           ) : (
             <span>Nobody gains or loses access.</span>

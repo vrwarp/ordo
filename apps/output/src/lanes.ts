@@ -7,7 +7,7 @@ import { SLICE_CAP_MS } from './picture-contract.ts';
  * - **Lanes.** *interactive*: the props layer (a clock flips once a second, rasterized 150 ms ahead of its
  *   boundary), then the live cue's layers, then the armed cue's, then late work (units a slide was shown
  *   without, and the re-draws that fade them in); *bulk*: work for later (the pictures of the cue after the
- *   armed one, the live playlist's units warmed ahead). A job's rank says which; lower ranks go first.
+ *   armed one, the live plan's units warmed ahead). A job's rank says which; lower ranks go first.
  * - **Chains.** Jobs of one chain run one at a time, in rank then arrival order: a layer's content must
  *   reach the renderer in the order its stacks expect it (`LayerStack.offer`), so each layer is a chain. Jobs
  *   of different chains run side by side: one awaiting a file read or a decode (off this thread) never

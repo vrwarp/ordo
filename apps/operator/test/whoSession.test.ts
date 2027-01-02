@@ -217,16 +217,16 @@ describe('drafts', () => {
     };
     setDraftJournalBackendForTests(open('ordo-drafts'));
     const entry = (id: string) =>
-      ({ kind: 'playlist', id, baseRev: 1, draft: {} as never, updatedAt: 1 }) as const;
+      ({ kind: 'plan', id, baseRev: 1, draft: {} as never, updatedAt: 1 }) as const;
     setDraftScope('maria', open);
-    journalPut('playlist:1', entry('1'));
+    journalPut('plan:1', entry('1'));
     // Queued and not written yet: it is Maria's, not Ben's.
     setDraftScope('ben', open);
     expect(await journalReadAll()).toEqual([]);
-    journalPut('playlist:2', entry('2'));
-    expect((await journalReadAll()).map((x) => x.key)).toEqual(['playlist:2']);
+    journalPut('plan:2', entry('2'));
+    expect((await journalReadAll()).map((x) => x.key)).toEqual(['plan:2']);
     setDraftScope('maria', open);
-    expect((await journalReadAll()).map((x) => x.key)).toEqual(['playlist:1']);
+    expect((await journalReadAll()).map((x) => x.key)).toEqual(['plan:1']);
     expect(mem.get('ordo-drafts')?.size).toBe(0);
     setDraftJournalBackendForTests();
   });

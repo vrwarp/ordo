@@ -3,7 +3,7 @@ import { FONTS_LIVE_MESSAGE } from '@ordo/protocol';
 import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import { useAppMode } from '../../components/appMode.ts';
 import { JobProgress } from '../../components/JobProgress.tsx';
-import { useLivePlaylistId } from '../../hooks.ts';
+import { useLivePlanId } from '../../hooks.ts';
 import {
   type FontStand,
   fontKey,
@@ -87,7 +87,7 @@ export type MissingFontRowsProps = {
  */
 export function MissingFontRows(props: MissingFontRowsProps) {
   const fonts = useLibrary((s) => s.data.fonts);
-  const live = useLivePlaylistId() !== undefined;
+  const live = useLivePlanId() !== undefined;
   const { entries, batch } = useFontMatches();
   const may = useMayMatch();
   const adds = useKeepsFonts();

@@ -446,7 +446,7 @@ export function StageTools() {
             {others.length > 0 && (
               <div className="col" style={{ gap: 5, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
                 <span className="prop-section-title" style={{ margin: 0 }}>
-                  Timers in the playlist
+                  Timers in the plan
                 </span>
                 {others.map((t) => (
                   <div key={t.id} className="row" style={{ gap: 6 }}>

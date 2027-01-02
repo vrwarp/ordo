@@ -1,9 +1,9 @@
-import { entriesOf } from './playlistDecks.ts';
+import { entriesOf } from './planDecks.ts';
 import type {
   HeaderPart,
   MidiPreset,
-  Playlist,
-  PlaylistItem,
+  Plan,
+  PlanItem,
   ServicePart,
   ServicePartKind,
   TriggerAction,
@@ -14,8 +14,8 @@ import type {
  * and a running service knows only that list.
  */
 
-export type HeaderItem = Extract<PlaylistItem, { kind: 'header' }>;
-export type TriggerItem = Extract<PlaylistItem, { kind: 'trigger' }>;
+export type HeaderItem = Extract<PlanItem, { kind: 'header' }>;
+export type TriggerItem = Extract<PlanItem, { kind: 'trigger' }>;
 
 /** What a church can set of a section. */
 export type PartField = 'presetId' | 'stageLookId' | 'minutes' | 'musicId';
@@ -57,40 +57,40 @@ export function partSettings(own: HeaderPart, part: ServicePart): Partial<Pick<S
 }
 
 /** The items under the header at `index`, up to the next one. */
-export function underHeader(items: readonly PlaylistItem[], index: number): readonly PlaylistItem[] {
+export function underHeader(items: readonly PlanItem[], index: number): readonly PlanItem[] {
   const next = items.findIndex((it, i) => i > index && it.kind === 'header');
   return items.slice(index + 1, next < 0 ? undefined : next);
 }
 
 /** The place of the header an item is under; -1: none. */
-export function headerIndexOf(items: readonly PlaylistItem[], index: number): number {
+export function headerIndexOf(items: readonly PlanItem[], index: number): number {
   for (let i = index; i >= 0; i--) if (items[i]?.kind === 'header') return i;
   return -1;
 }
 
 /** What the section of the header at `index` does as it begins. */
 export function partActions(
-  playlist: Pick<Playlist, 'items' | 'serviceTime'>,
+  plan: Pick<Plan, 'items' | 'serviceTime'>,
   index: number,
   parts: readonly ServicePart[],
 ): TriggerAction[] {
-  const header = playlist.items[index];
+  const header = plan.items[index];
   const own = header?.kind === 'header' ? header.part : undefined;
   const part = own && parts.find((p) => p.id === own.typeId);
   if (!own || !part) return [];
   const set = partSettings(own, part);
   const { does } = SERVICE_PART_KINDS[part.kind];
   // A loop with a countdown or music of its own keeps to it.
-  const loops = underHeader(playlist.items, index).filter((it) => it.kind === 'loop' && !it.skipped);
-  const has = (f: (l: Extract<PlaylistItem, { kind: 'loop' }>) => unknown) =>
+  const loops = underHeader(plan.items, index).filter((it) => it.kind === 'loop' && !it.skipped);
+  const has = (f: (l: Extract<PlanItem, { kind: 'loop' }>) => unknown) =>
     loops.some((l) => l.kind === 'loop' && entriesOf(l).length > 0 && !!f(l));
   const out: TriggerAction[] = [];
   if (does.includes('background')) out.push({ do: 'clear', what: 'background' });
   if (does.includes('messages')) out.push({ do: 'clear', what: 'messages' });
   if (set.stageLookId) out.push({ do: 'stageLook', lookId: set.stageLookId });
   if (set.minutes) out.push({ do: 'stageTimer', lengthMs: set.minutes * 60_000, warn: true });
-  if (does.includes('countdown') && playlist.serviceTime && !has((l) => l.countdownTimer))
-    out.push({ do: 'countdown', timer: { kind: 'countdownTo', timeOfDay: playlist.serviceTime } });
+  if (does.includes('countdown') && plan.serviceTime && !has((l) => l.countdownTimer))
+    out.push({ do: 'countdown', timer: { kind: 'countdownTo', timeOfDay: plan.serviceTime } });
   if (does.includes('fade')) out.push({ do: 'music' });
   else if (set.musicId && !has((l) => l.musicId || l.audioMediaId))
     out.push({ do: 'music', play: set.musicId });
@@ -99,12 +99,12 @@ export function partActions(
 }
 
 /**
- * A stored playlist with what its sections do in it: what a service runs from is a copy, and a section changed in the
- * settings changes the next service. Never throws: the playlist may be as it was stored, not yet validated.
+ * A stored plan with what its sections do in it: what a service runs from is a copy, and a section changed in the
+ * settings changes the next service. Never throws: the plan may be as it was stored, not yet validated.
  */
-export function withParts<T>(playlist: T, stored: readonly ServicePart[] | undefined): T {
-  const items = (playlist as { items?: unknown } | null | undefined)?.items;
-  if (!Array.isArray(items)) return playlist;
+export function withParts<T>(plan: T, stored: readonly ServicePart[] | undefined): T {
+  const items = (plan as { items?: unknown } | null | undefined)?.items;
+  if (!Array.isArray(items)) return plan;
   const parts = servicePartsOf(stored);
   let any = false;
   const out = (items as unknown[]).map((it, i) => {
@@ -112,14 +112,14 @@ export function withParts<T>(playlist: T, stored: readonly ServicePart[] | undef
     if (typeof h !== 'object' || h?.kind !== 'header' || !(h.part || h.actions)) return it;
     any = true;
     const { actions: _a, ...rest } = h;
-    const actions = h.part ? partActions(playlist as unknown as Playlist, i, parts) : [];
+    const actions = h.part ? partActions(plan as unknown as Plan, i, parts) : [];
     return actions.length ? { ...rest, actions } : rest;
   });
-  return any ? { ...playlist, items: out } : playlist;
+  return any ? { ...plan, items: out } : plan;
 }
 
 /** What an item does as it begins, of a header what its section does (`withParts`). */
-export function actionsOf(it: PlaylistItem | undefined): readonly TriggerAction[] {
+export function actionsOf(it: PlanItem | undefined): readonly TriggerAction[] {
   if (!it) return [];
   if (it.kind === 'header' || it.kind === 'trigger') return it.actions ?? [];
   return it.trigger ?? [];

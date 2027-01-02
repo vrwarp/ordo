@@ -4,7 +4,7 @@ import {
   type LiveEvent,
   type LiveState,
   parseLyrics,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   SIZE_BUDGETS,
   songFromParsed,
 } from '@ordo/domain';
@@ -19,10 +19,10 @@ import {
 } from '../src/lib/liveCore.ts';
 import { TriggerLights } from '../src/lib/midiOut.ts';
 
-function resolved(id = 'pl', name = 'Sunday'): ResolvedPlaylist {
+function resolved(id = 'pl', name = 'Sunday'): ResolvedPlan {
   const a = songFromParsed(parseLyrics('Verse 1\na\nb\n\nChorus\nc\nd'), { linesPerSlide: 1 });
   return {
-    playlist: { id, rev: 1, name, items: [{ id: 'i0', kind: 'presentation', presentationId: a.id }] },
+    plan: { id, rev: 1, name, items: [{ id: 'i0', kind: 'presentation', presentationId: a.id }] },
     presentations: { [a.id]: a },
     media: {},
     fonts: [],
@@ -148,8 +148,8 @@ function liveHubWithLights(): LiveState {
         step: 'next' as const,
         cues: [{ id: `m${i}`, type: 'noteOn' as const, channel: 1, number: 60 + i, value: 127 }],
       })),
-      playlist: {
-        ...r.playlist,
+      plan: {
+        ...r.plan,
         items: of.map((i) => ({
           id: `i${i}`,
           kind: 'presentation' as const,
@@ -250,7 +250,7 @@ describe('LiveCore hub mode', () => {
   it('sends goLive without applying it locally', () => {
     const h = harness();
     h.core.onStatus(true);
-    h.core.submit({ k: 'goLive', playlistId: 'pl' });
+    h.core.submit({ k: 'goLive', planId: 'pl' });
     expect(h.core.view.mode).toBe('idle');
     expect(h.sent[0]).toMatchObject({ t: 'live.event', event: { k: 'goLive' } });
   });
@@ -262,7 +262,7 @@ describe('LiveCore hub mode', () => {
       const h = harness();
       h.core.onStatus(true);
       h.core.onState(initialState());
-      h.core.submit({ k: 'goLive', playlistId: 'pl' });
+      h.core.submit({ k: 'goLive', planId: 'pl' });
       return h;
     };
     const drop = (h: ReturnType<typeof harness>) => {
@@ -291,7 +291,7 @@ describe('LiveCore hub mode', () => {
       const h = pressed();
       drop(h);
       h.fire(GO_LIVE_LOST_MS);
-      expect(h.notices).toMatchObject([{ kind: 'unavailable', command: { k: 'goLive', playlistId: 'pl' } }]);
+      expect(h.notices).toMatchObject([{ kind: 'unavailable', command: { k: 'goLive', planId: 'pl' } }]);
       back(h, initialState());
       expect(sentGoLives(h)).toHaveLength(1);
     });
@@ -321,7 +321,7 @@ describe('LiveCore hub mode', () => {
       const h = harness();
       h.core.onStatus(true);
       h.core.onState(liveHub());
-      h.core.submit({ k: 'goLive', playlistId: 'other', replaces: 'pl' });
+      h.core.submit({ k: 'goLive', planId: 'other', replaces: 'pl' });
       drop(h);
       h.core.activateFallback();
       expect(h.notices.map((n) => n.kind)).toEqual(['unavailable', 'fallback-on']);
@@ -431,7 +431,7 @@ describe('LiveCore fallback authority', () => {
     expect(h.deltas).toHaveLength(1);
     expect(h.deltas[0]).toMatchObject({ fromSeq: hub.seq + 1, seq: hub.seq + 2 });
     expect(h.core.view.live).toBe(1);
-    h.core.submit({ k: 'goLive', playlistId: 'x' });
+    h.core.submit({ k: 'goLive', planId: 'x' });
     expect(h.notices.at(-1)?.kind).toBe('unavailable');
     // No clip plays, so nothing has ended: refused as the hub refuses it (live-core `refuseReport`).
     h.core.externalEvent({ k: 'media.ended', cueIndex: 0, at: 1 });
@@ -452,7 +452,7 @@ describe('LiveCore fallback authority', () => {
     return { h, hub };
   }
 
-  it('adopts when the hub returns with the same playlist and a lower seq', () => {
+  it('adopts when the hub returns with the same plan and a lower seq', () => {
     const { h, hub } = inFallback();
     const local = h.core.view;
     h.core.onStatus(true);
@@ -475,7 +475,7 @@ describe('LiveCore fallback authority', () => {
     expect(h.sent.at(-1)).toMatchObject({ t: 'live.adopt' });
   });
 
-  it('takes the hub state when it is newer for the same playlist', () => {
+  it('takes the hub state when it is newer for the same plan', () => {
     const { h, hub } = inFallback();
     const newer = { ...hub, seq: hub.seq + 10 };
     h.core.onWelcome();
@@ -494,13 +494,13 @@ describe('LiveCore fallback authority', () => {
     expect(hub.seq).toBeLessThan(local.seq);
   });
 
-  it('asks the operator on a playlist conflict, and keep-local adopts with force', () => {
+  it('asks the operator on a plan conflict, and keep-local adopts with force', () => {
     const { h } = inFallback();
     const other = reduce(initialState(), { k: 'goLive', resolved: resolved('other', 'Other') });
     h.core.onWelcome();
     h.core.onState(other);
     expect(h.core.reconcile).toBe('conflict');
-    expect(h.notices.at(-1)).toMatchObject({ kind: 'conflict', hubPlaylist: 'Other' });
+    expect(h.notices.at(-1)).toMatchObject({ kind: 'conflict', hubPlan: 'Other' });
     h.core.resolveConflict('local');
     expect(h.sent.at(-1)).toMatchObject({ t: 'live.adopt', force: true });
   });
@@ -512,7 +512,7 @@ describe('LiveCore fallback authority', () => {
     h.core.onState(other);
     h.core.resolveConflict('hub');
     expect(h.core.authority).toBe('hub');
-    expect(h.core.view.resolved?.playlist.id).toBe('other');
+    expect(h.core.view.resolved?.plan.id).toBe('other');
   });
 
   it('replays commands made while the adoption was in flight', () => {
@@ -566,7 +566,7 @@ describe('LiveCore pending persistence (core restart, design/25)', () => {
     const b = harness(liveHub());
     b.core.restorePending([
       { id: 'old', event: { k: 'next', at: 1 }, at: Date.now() - 120_000 },
-      { id: 'gl', event: { k: 'goLive', playlistId: 'x' } as never, at: Date.now() },
+      { id: 'gl', event: { k: 'goLive', planId: 'x' } as never, at: Date.now() },
       null as never,
       { id: 'ok', event: { k: 'next', at: 1 }, at: Date.now() },
     ]);
@@ -582,20 +582,20 @@ describe('LiveCore going live without the hub (held service, design/17)', () => 
     return h;
   };
 
-  it('goes live from this PC only when asked, resolving the playlist locally', () => {
+  it('goes live from this PC only when asked, resolving the plan locally', () => {
     const h = offline();
     // A plain goLive with the hub away is refused, as before: never automatic.
-    h.core.submit({ k: 'goLive', playlistId: 'pl' });
+    h.core.submit({ k: 'goLive', planId: 'pl' });
     expect(h.core.view.mode).toBe('idle');
     expect(h.notices.at(-1)).toMatchObject({ kind: 'unavailable' });
-    h.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true });
+    h.core.submit({ k: 'goLive', planId: 'pl' }, undefined, { local: true });
     expect(h.core.view.mode).toBe('live');
-    expect(h.core.view.resolved?.playlist.name).toBe('Sunday from cache');
+    expect(h.core.view.resolved?.plan.name).toBe('Sunday from cache');
     expect(h.core.authority).toBe('fallback');
     expect(h.core.held).toBe(true);
     expect(h.fb.hold).toBe(true);
     expect(h.deltas.at(-1)?.event.k).toBe('goLive');
-    expect(h.notices.at(-1)).toMatchObject({ kind: 'local-live', playlist: 'Sunday from cache' });
+    expect(h.notices.at(-1)).toMatchObject({ kind: 'local-live', plan: 'Sunday from cache' });
     // Every command now applies on this PC.
     h.core.submit({ k: 'go', cueIndex: 1, at: 1 });
     expect(h.core.view.live).toBe(1);
@@ -605,17 +605,17 @@ describe('LiveCore going live without the hub (held service, design/17)', () => 
     // The socket came back between the dialog and its confirm: the hub resolves it, nothing is held.
     const h = harness(undefined, { resolveLocal: () => resolved() });
     h.core.onStatus(true);
-    h.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true });
+    h.core.submit({ k: 'goLive', planId: 'pl' }, undefined, { local: true });
     expect(h.core.view.mode).toBe('idle');
     expect(h.core.held).toBe(false);
-    expect(h.sent.at(-1)).toMatchObject({ t: 'live.event', event: { k: 'goLive', playlistId: 'pl' } });
+    expect(h.sent.at(-1)).toMatchObject({ t: 'live.event', event: { k: 'goLive', planId: 'pl' } });
     const bad = harness(undefined, {
       resolveLocal: () => {
         throw new Error('Cannot go live: "Intro video" is still processing');
       },
     });
     bad.core.onStatus(false);
-    bad.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true });
+    bad.core.submit({ k: 'goLive', planId: 'pl' }, undefined, { local: true });
     expect(bad.core.view.mode).toBe('idle');
     expect(bad.core.held).toBe(false);
     expect(bad.notices.at(-1)).toMatchObject({
@@ -626,7 +626,7 @@ describe('LiveCore going live without the hub (held service, design/17)', () => 
 
   it('does not hand a held service to a hub that comes back, whatever the hub holds', () => {
     const h = offline();
-    h.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true });
+    h.core.submit({ k: 'goLive', planId: 'pl' }, undefined, { local: true });
     h.core.submit({ k: 'go', cueIndex: 1, at: 1 });
     h.setHub(true);
     h.core.onStatus(true);
@@ -636,7 +636,7 @@ describe('LiveCore going live without the hub (held service, design/17)', () => 
     h.core.onState(reduce(initialState(), { k: 'goLive', resolved: resolved('other', 'Other') }));
     expect(h.sent.some((m) => m.t === 'live.adopt')).toBe(false);
     expect(h.core.authority).toBe('fallback');
-    expect(h.core.view.resolved?.playlist.name).toBe('Sunday from cache');
+    expect(h.core.view.resolved?.plan.name).toBe('Sunday from cache');
     expect(h.core.view.live).toBe(1);
     expect(h.fb.hold).toBe(true);
     expect(h.notices.filter((n) => n.kind === 'hub-back-held')).toHaveLength(1);
@@ -645,7 +645,7 @@ describe('LiveCore going live without the hub (held service, design/17)', () => 
 
   it('after End service hands the authority back once the hub answers', () => {
     const h = offline();
-    h.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true });
+    h.core.submit({ k: 'goLive', planId: 'pl' }, undefined, { local: true });
     h.setHub(true);
     h.core.onStatus(true);
     h.core.submit({ k: 'endService', at: 2 });
@@ -661,7 +661,7 @@ describe('LiveCore going live without the hub (held service, design/17)', () => 
 
   it('after End service, a hub that is live with another service is followed, never overridden', () => {
     const h = offline();
-    h.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true });
+    h.core.submit({ k: 'goLive', planId: 'pl' }, undefined, { local: true });
     h.setHub(true);
     h.core.onStatus(true);
     h.core.submit({ k: 'endService', at: 2 });
@@ -669,18 +669,18 @@ describe('LiveCore going live without the hub (held service, design/17)', () => 
     const other = reduce(initialState(), { k: 'goLive', resolved: resolved('other', 'Other service') });
     h.core.onState(other);
     expect(h.core.authority).toBe('hub');
-    expect(h.core.view.resolved?.playlist.name).toBe('Other service');
+    expect(h.core.view.resolved?.plan.name).toBe('Other service');
     expect(h.sent.some((m) => m.t === 'live.adopt')).toBe(false);
     expect(h.notices.some((n) => n.kind === 'conflict')).toBe(false);
   });
 
   it('after End service with the hub still away, stays in charge and may go live locally again', () => {
     const h = offline();
-    h.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true });
+    h.core.submit({ k: 'goLive', planId: 'pl' }, undefined, { local: true });
     h.core.submit({ k: 'endService', at: 2 });
     expect(h.notices.at(-1)).toMatchObject({ kind: 'held-ended', hubConnected: false });
     expect(h.core.authority).toBe('fallback');
-    h.core.submit({ k: 'goLive', playlistId: 'pl2' }, undefined, { local: true });
+    h.core.submit({ k: 'goLive', planId: 'pl2' }, undefined, { local: true });
     expect(h.core.held).toBe(true);
     expect(h.fb.hold).toBe(true);
     // When the hub finally returns idle after that second service ended, nothing is transferred.
@@ -695,26 +695,26 @@ describe('LiveCore going live without the hub (held service, design/17)', () => 
 
   it('a goLive asked for during the hand-back after End service waits for the hub to take over', () => {
     const h = offline();
-    h.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true });
+    h.core.submit({ k: 'goLive', planId: 'pl' }, undefined, { local: true });
     h.setHub(true);
     h.core.onStatus(true);
     h.core.submit({ k: 'endService', at: 2 });
     expect(h.core.reconcile).toBe('awaitState');
     h.sent.length = 0;
-    h.core.submit({ k: 'goLive', playlistId: 'pl2' });
+    h.core.submit({ k: 'goLive', planId: 'pl2' });
     // Not refused as "hub unreachable", not sent yet either: the hub has not got the authority back.
     expect(h.notices.some((n) => n.kind === 'unavailable')).toBe(false);
     expect(h.sent.some((m) => m.t === 'live.event')).toBe(false);
     h.core.onState(initialState());
     expect(h.core.authority).toBe('hub');
-    expect(h.sent.at(-1)).toMatchObject({ t: 'live.event', event: { k: 'goLive', playlistId: 'pl2' } });
+    expect(h.sent.at(-1)).toMatchObject({ t: 'live.event', event: { k: 'goLive', planId: 'pl2' } });
     // The hub going away again during the hand-back refuses it instead, so the operator is told.
     const g = offline();
-    g.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true });
+    g.core.submit({ k: 'goLive', planId: 'pl' }, undefined, { local: true });
     g.setHub(true);
     g.core.onStatus(true);
     g.core.submit({ k: 'endService', at: 2 });
-    g.core.submit({ k: 'goLive', playlistId: 'pl2' });
+    g.core.submit({ k: 'goLive', planId: 'pl2' });
     g.setHub(false);
     g.core.onStatus(false);
     expect(g.notices.at(-1)).toMatchObject({ kind: 'unavailable', command: { k: 'goLive' } });
@@ -764,7 +764,7 @@ describe('LiveCore going live without the hub (held service, design/17)', () => 
 describe('LiveCore hand-back size (design/27 §3.4)', () => {
   const MiB = 1024 * 1024;
   /** A live service of one imported presentation: `slides` slides of `chars` characters each. */
-  function bigResolved(slides: number, chars: number): ResolvedPlaylist {
+  function bigResolved(slides: number, chars: number): ResolvedPlan {
     const text = 'y'.repeat(chars);
     const style = {
       fontFamily: 'Calibri',
@@ -780,7 +780,7 @@ describe('LiveCore hand-back size (design/27 §3.4)', () => {
       transform: 'none' as const,
     };
     return {
-      playlist: {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'Big',
@@ -825,7 +825,7 @@ describe('LiveCore hand-back size (design/27 §3.4)', () => {
     };
   }
   /** The hub went away during the service; this PC took over and moved on; the hub is back. */
-  function tookOver(r: ResolvedPlaylist, extra: Partial<LiveCoreDeps> = {}) {
+  function tookOver(r: ResolvedPlan, extra: Partial<LiveCoreDeps> = {}) {
     const h = harness(undefined, extra);
     h.core.onStatus(true);
     const hub = reduce(initialState(), { k: 'goLive', resolved: r });
@@ -885,7 +885,7 @@ describe('LiveCore hand-back size (design/27 §3.4)', () => {
     expect(h.fb.hold).toBe(false);
   });
 
-  it('after End service follows a hub that went on to another playlist, and resumes the marker after a restart', () => {
+  it('after End service follows a hub that went on to another plan, and resumes the marker after a restart', () => {
     // A small limit stands in for a large service.
     const { h } = tookOver(resolved(), { adoptMaxBytes: 1000 });
     h.core.onState(liveHub());
@@ -894,7 +894,7 @@ describe('LiveCore hand-back size (design/27 §3.4)', () => {
     const other = reduce(initialState(), { k: 'goLive', resolved: resolved('other', 'Other service') });
     h.core.onState(other);
     expect(h.core.authority).toBe('hub');
-    expect(h.core.view.resolved?.playlist.name).toBe('Other service');
+    expect(h.core.view.resolved?.plan.name).toBe('Other service');
     expect(h.sent.some((m) => m.t === 'live.adopt')).toBe(false);
     // A core restart during such a hold keeps the marker, so End service still ends the hub's copy.
     const seed = reduce(initialState(), { k: 'goLive', resolved: resolved() });
@@ -1096,7 +1096,7 @@ describe('rooms (design/39 §4): who runs a service', () => {
     const h = harness(undefined, { resolveLocal: () => resolved() });
     h.core.onStatus(true);
     h.core.onState(initialState());
-    h.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true, alone: true });
+    h.core.submit({ k: 'goLive', planId: 'pl' }, undefined, { local: true, alone: true });
     expect([h.core.held, h.core.alone, h.fb.hold, h.core.view.mode]).toEqual([true, true, true, 'live']);
     expect(h.sent.filter((m) => m.t === 'live.event')).toEqual([]);
     expect(h.notices).toEqual([expect.objectContaining({ kind: 'local-live', alone: true })]);
@@ -1113,7 +1113,7 @@ describe('rooms (design/39 §4): who runs a service', () => {
     const h = harness(undefined, { resolveLocal: () => resolved() });
     h.core.onStatus(true);
     h.core.onState(initialState());
-    h.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true });
+    h.core.submit({ k: 'goLive', planId: 'pl' }, undefined, { local: true });
     expect([h.core.held, h.core.alone]).toEqual([false, false]);
     expect(h.sent.at(-1)).toMatchObject({ t: 'live.event', event: { k: 'goLive' } });
   });
@@ -1148,7 +1148,7 @@ describe('what ended here stays ended (design/42 step 1)', () => {
   it('T1.3 the hub’s service that ended here is never shown again, whatever ran since', () => {
     const { h, hub, ended } = tookOver();
     h.core.submit({ k: 'endService', at: 3 });
-    h.core.submit({ k: 'goLive', playlistId: 'pl2' }, undefined, { local: true });
+    h.core.submit({ k: 'goLive', planId: 'pl2' }, undefined, { local: true });
     h.core.submit({ k: 'endService', at: 4 });
     back(h, hub, 's1');
     expect(told(h).at(-1)).toEqual({ t: 'live.endTaken', service: 's1', seq: hub.seq });
@@ -1180,12 +1180,12 @@ describe('what ended here stays ended (design/42 step 1)', () => {
   it('tells the hub while a later service runs here, and that service goes on', () => {
     const { h, hub } = tookOver();
     h.core.submit({ k: 'endService', at: 3 });
-    h.core.submit({ k: 'goLive', playlistId: 'pl2' }, undefined, { local: true });
+    h.core.submit({ k: 'goLive', planId: 'pl2' }, undefined, { local: true });
     back(h, hub, 's1');
     expect(told(h)).toHaveLength(1);
     h.core.onEnded('s1', 'ended');
     expect(h.core.held).toBe(true);
-    expect(h.core.view.resolved?.playlist.id).toBe('pl2');
+    expect(h.core.view.resolved?.plan.id).toBe('pl2');
   });
 
   it('asks when somebody used it since, and does what is answered', () => {
@@ -1214,7 +1214,7 @@ describe('what ended here stays ended (design/42 step 1)', () => {
     const other = reduce(initialState(), { k: 'goLive', resolved: resolved('church', 'English') });
     back(h, other, 's2');
     expect(h.core.authority).toBe('hub');
-    expect(h.core.view.resolved?.playlist.id).toBe('church');
+    expect(h.core.view.resolved?.plan.id).toBe('church');
     expect(h.notices.some((n) => n.kind === 'conflict')).toBe(false);
   });
 
@@ -1222,11 +1222,11 @@ describe('what ended here stays ended (design/42 step 1)', () => {
     const got: unknown[] = [];
     const h = harness(undefined, {
       resolveLocal: (id) => resolved(id),
-      onEnded: ({ began, snap }) => got.push([began, snap.playlist.items[0]!.skipped]),
+      onEnded: ({ began, snap }) => got.push([began, snap.plan.items[0]!.skipped]),
     });
     h.setHub(false);
     h.core.onStatus(false);
-    h.core.submit({ k: 'goLive', playlistId: 'pl' }, undefined, { local: true });
+    h.core.submit({ k: 'goLive', planId: 'pl' }, undefined, { local: true });
     const p = Object.values(h.core.view.resolved!.presentations)[0]!;
     const sl = p.sections[0]!.slides[0]!;
     const o = sl.objects.find((x) => x.type === 'text')!;
@@ -1252,7 +1252,7 @@ describe('a loop that goes round at the hub and here', () => {
   const HOUR = 1_700_000_000_000;
   const loopLive = () => {
     const r = resolved();
-    r.playlist.items = [
+    r.plan.items = [
       {
         id: 'loop',
         kind: 'loop',

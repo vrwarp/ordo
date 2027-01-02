@@ -1,11 +1,5 @@
 import { readFileSync } from 'node:fs';
-import {
-  DEFAULT_GENERAL,
-  DEFAULT_LOOKS,
-  DEFAULT_LYRIC_STYLE,
-  localDigest,
-  resolvePlaylist,
-} from '@ordo/domain';
+import { DEFAULT_GENERAL, DEFAULT_LOOKS, DEFAULT_LYRIC_STYLE, localDigest, resolvePlan } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { localResolveCaps, ownCacheFiles } from '../src/core/localResolve.ts';
 
@@ -47,9 +41,9 @@ describe('the operator PC resolves without pictures', () => {
   });
 
   it('offline resolve gives no W33, no rows and no key set even when inputs offer them', () => {
-    const r = resolvePlaylist(
+    const r = resolvePlan(
       {
-        playlist: {
+        plan: {
           id: 'pl',
           rev: 1,
           name: 'Sunday',
@@ -106,7 +100,7 @@ describe("the operator's own cache and the offline check keep what a screen fetc
       .join('\n');
     expect(src).not.toMatch(/fillOwnCache\(resolved\.files/);
     expect(src.match(/fillOwnCache\(ownCacheFiles\(resolved\)/g)).toHaveLength(2);
-    expect(src).toContain('files = ownCacheFiles(this.d.resolveLocal(playlistId));');
+    expect(src).toContain('files = ownCacheFiles(this.d.resolveLocal(planId));');
     const check = src.slice(src.indexOf('  async offlineCheck('), src.indexOf('  async offlineDownload('));
     expect(check).toContain('const kept = ownCacheFiles(resolved);');
     expect(check).not.toContain('resolved.files');

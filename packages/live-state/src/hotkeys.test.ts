@@ -5,7 +5,7 @@ import {
   type LiveState,
   lyricSlide,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type Slide,
 } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
@@ -36,8 +36,8 @@ const plain: Presentation = {
   sections: [{ id: 'x', label: 'X', short: 'X', slides: [sl('x1')] }],
 };
 function state(): LiveState {
-  const resolved: ResolvedPlaylist = {
-    playlist: {
+  const resolved: ResolvedPlan = {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'x',

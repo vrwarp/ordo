@@ -1,4 +1,4 @@
-import type { Playlist, PlaylistItem, Presentation } from '@ordo/domain';
+import type { Plan, PlanItem, Presentation } from '@ordo/domain';
 import { importPro7 } from '@ordo/importers';
 import { expect, it } from 'vitest';
 import {
@@ -24,7 +24,7 @@ const song = (line: string): Pro7Doc => ({
 });
 const talk = (line: string): Pro7Doc => ({ id: 'TALK', title: 'Sermon', sections: { Slides: [line] } });
 type Lib = ReturnType<typeof importAgain>;
-const EMPTY = { presentations: [] as Presentation[], playlists: [] as Playlist[], kept: NOTHING_KEPT };
+const EMPTY = { presentations: [] as Presentation[], plans: [] as Plan[], kept: NOTHING_KEPT };
 async function bring(
   lib: Lib | typeof EMPTY,
   root: (Pro7List | Pro7Folder)[],
@@ -40,11 +40,11 @@ const sunday = (...items: Pro7List['items']): Pro7Folder[] => [
 
 it('leaves alone what did not change, and keeps both or overwrites what did', async () => {
   const one = await bring(EMPTY, sunday(song('Old line'), talk('Old')));
-  expect(one.playlists[0]!.folderId).toBe('pro7-folder-y');
+  expect(one.plans[0]!.folderId).toBe('pro7-folder-y');
   const same = await bring(one, sunday(song('Old line'), talk('Old')), 'overwrite');
   expect(same.again).toMatchObject({ here: 2, overwritten: 0 });
   expect(same.presentations).toEqual(one.presentations);
-  expect(same.playlists).toEqual(one.playlists);
+  expect(same.plans).toEqual(one.plans);
 
   const changed = sunday(song('New line'), talk('New'));
   const kept = await bring(one, changed);
@@ -59,16 +59,14 @@ it('leaves alone what did not change, and keeps both or overwrites what did', as
   expect(JSON.stringify(over.presentations)).not.toContain('Old');
 });
 
-it('imported again, an item of the playlist keeps what was set on it here', async () => {
-  const skips = (l: Lib) => l.playlists[0]!.items.map((it) => 'skipped' in it && it.skipped);
+it('imported again, an item of the plan keeps what was set on it here', async () => {
+  const skips = (l: Lib) => l.plans[0]!.items.map((it) => 'skipped' in it && it.skipped);
   const one = await bring(EMPTY, sunday(song('Line'), talk('Old')));
   expect(skips(one)).toEqual([false, false]);
-  const { items } = one.playlists[0]!;
+  const { items } = one.plans[0]!;
   const mine = {
     ...one,
-    playlists: [
-      { ...one.playlists[0]!, items: [items[0]!, { ...items[1]!, skipped: true } as PlaylistItem] },
-    ],
+    plans: [{ ...one.plans[0]!, items: [items[0]!, { ...items[1]!, skipped: true } as PlanItem] }],
   };
   expect(skips(await bring(mine, sunday(song('Line'), talk('Old'))))).toEqual([false, true]);
 });
@@ -79,10 +77,10 @@ it('files, moves and deletes folders as the hub does', () => {
   expect(withFolder([a, b], { ...a, parentId: 'b' })).toMatch('into itself');
   expect(withFolder([a], { ...b, parentId: 'gone' })).toMatch('not there');
   const p = { id: 'p', name: 'P', rev: 1, items: [], folderId: 'b' };
-  const up = withoutFolder({ presentations: [], playlists: [p], playlistFolders: [a, b] }, 'b');
-  expect(up).toEqual({ playlists: [{ ...p, folderId: 'a' }], playlistFolders: [a] });
+  const up = withoutFolder({ presentations: [], plans: [p], planFolders: [a, b] }, 'b');
+  expect(up).toEqual({ plans: [{ ...p, folderId: 'a' }], planFolders: [a] });
   expect(withoutFolder({ presentations: [], ...up }, 'a')).toEqual({
-    playlists: [{ id: 'p', name: 'P', rev: 1, items: [] }],
-    playlistFolders: [],
+    plans: [{ id: 'p', name: 'P', rev: 1, items: [] }],
+    planFolders: [],
   });
 });

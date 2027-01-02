@@ -31,10 +31,10 @@ type LiveState = {
 };
 const liveState = async (api: APIRequestContext) => (await json<{ state: LiveState }>(api.get('live'))).state;
 
-async function songPlaylist(api: APIRequestContext, name: string): Promise<string> {
+async function songPlan(api: APIRequestContext, name: string): Promise<string> {
   const song = await json<{ id: string }>(api.post('import/songselect', { data: { text: SONG } }));
   const pl = await json<{ id: string }>(
-    api.post('playlists', {
+    api.post('plans', {
       data: {
         name: `${name} ${Date.now()}`,
         items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }],
@@ -68,7 +68,7 @@ test('Space after a mouse press on Clear all is still the next slide, never a se
   page,
 }) => {
   const api = await operatorApi();
-  await goLive(api, await songPlaylist(api, 'Clear then Space'));
+  await goLive(api, await songPlan(api, 'Clear then Space'));
   await liveView(page);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await liveState(api)).layers.slide.content !== null).toBe(true);
@@ -94,7 +94,7 @@ test('Space after a mouse press on Clear all is still the next slide, never a se
 
 test('Escape closes Diagnostics and a confirmation and leaves the slide on the screens', async ({ page }) => {
   const api = await operatorApi();
-  await goLive(api, await songPlaylist(api, 'Escape'));
+  await goLive(api, await songPlan(api, 'Escape'));
   await liveView(page);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await liveState(api)).layers.slide.content !== null).toBe(true);
@@ -125,7 +125,7 @@ test('Space on a confirmation presses its button: End service ends the service a
   page,
 }) => {
   const api = await operatorApi();
-  await goLive(api, await songPlaylist(api, 'Confirm Space'));
+  await goLive(api, await songPlan(api, 'Confirm Space'));
   await liveView(page);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await liveState(api)).live).toBe(0);
@@ -149,7 +149,7 @@ test('with Diagnostics open, Space and PageDown change nothing; closed, they are
   page,
 }) => {
   const api = await operatorApi();
-  await goLive(api, await songPlaylist(api, 'Diagnostics keys'));
+  await goLive(api, await songPlan(api, 'Diagnostics keys'));
   await liveView(page);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await liveState(api)).live).toBe(0);
@@ -185,7 +185,7 @@ test('with Diagnostics open, Shift+Tab keeps the focus in it: two Spaces press n
   page,
 }) => {
   const api = await operatorApi();
-  await goLive(api, await songPlaylist(api, 'Diagnostics focus'));
+  await goLive(api, await songPlan(api, 'Diagnostics focus'));
   await liveView(page);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await liveState(api)).live).toBe(0);
@@ -216,7 +216,7 @@ test('the End service confirmation holds the focus: Shift+Tab past Cancel wraps 
   page,
 }) => {
   const api = await operatorApi();
-  await goLive(api, await songPlaylist(api, 'Confirm focus'));
+  await goLive(api, await songPlan(api, 'Confirm focus'));
   await liveView(page);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await liveState(api)).live).toBe(0);
@@ -273,7 +273,7 @@ test('Next item past a hidden first slide starts the countdown, and the song bac
     }),
   );
   const pl = await json<{ id: string }>(
-    api.post('playlists', {
+    api.post('plans', {
       data: {
         name: `Entry ${Date.now()}`,
         items: [
@@ -322,7 +322,7 @@ test('after a reload at the venue the operator finds its output windows again', 
         data: before.map((o) => ({ ...o, enabled: o.kind !== 'stage' && o.hostIndex <= 2 })),
       }),
     );
-    await goLive(api, await songPlaylist(api, 'Reload'));
+    await goLive(api, await songPlan(api, 'Reload'));
     await liveView(page);
     const outs = await launchOutputs(page, context, 2);
     const link = page.locator('[data-fallback-link]');
@@ -359,11 +359,11 @@ test('Go live goes ahead without pre-service music that was deleted, and says so
   const api = await operatorApi();
   const song = await json<{ id: string }>(api.post('import/songselect', { data: { text: SONG } }));
   const pl = await json<{ id: string }>(
-    api.post('playlists', {
+    api.post('plans', {
       data: {
         name: `Music ${Date.now()}`,
         items: [
-          // The music was deleted from the library since the playlist was made.
+          // The music was deleted from the library since the plan was made.
           { id: 'i1', kind: 'presentation', presentationId: song.id, audioMediaId: 'deleted-music' },
         ],
       },
@@ -378,7 +378,7 @@ test('Go live goes ahead without pre-service music that was deleted, and says so
     );
   await login(page, OP);
   await page.evaluate((id) => {
-    location.hash = `#/playlists/${id}`;
+    location.hash = `#/plans/${id}`;
   }, pl.id);
   await page.getByRole('button', { name: 'Go live', exact: true }).click();
   await expect(page.getByRole('button', { name: 'End service' })).toBeEnabled({ timeout: 15_000 });

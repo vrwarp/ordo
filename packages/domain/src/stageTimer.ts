@@ -1,4 +1,4 @@
-import type { Id, Look, PlaylistItem, Rgba, StageTimerSpec, TimerSpec } from './schemas.ts';
+import type { Id, Look, PlanItem, Rgba, StageTimerSpec, TimerSpec } from './schemas.ts';
 import { formatDuration, nextTimeOfDay } from './time.ts';
 
 /** What a key, Stream Deck button or MIDI cue names the stage timer by (the `arg` of `timerStart|Stop|Reset`). */
@@ -29,7 +29,7 @@ export type StageTimer = {
   startedAt?: number;
   /** Time used when it was stopped; 0 before it starts. */
   elapsedMs: number;
-  /** The playlist item it came with; absent: started by hand. */
+  /** The plan item it came with; absent: started by hand. */
   itemId?: Id;
 };
 
@@ -93,7 +93,7 @@ export function stageTimerLike(t: TimerSpec): StageTimerSpec | undefined {
 }
 
 /** The item with a stage timer like the countdown it shows the audience, where it has none. */
-export function withStageTimerLike<T extends PlaylistItem>(it: T): T {
+export function withStageTimerLike<T extends PlanItem>(it: T): T {
   if (it.kind === 'header' || it.kind === 'trigger' || it.stageTimer) return it;
   const t = it.kind === 'timer' ? it.timer : 'countdownTimer' in it ? it.countdownTimer : undefined;
   const like = t && stageTimerLike(t);

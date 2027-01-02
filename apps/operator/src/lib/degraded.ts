@@ -3,20 +3,20 @@ import {
   type DegradedKind,
   degradedKind,
   LEFT_OUT_REASON,
-  type Playlist,
-  type PlaylistItem,
-  type ResolvedPlaylist,
+  type Plan,
+  type PlanItem,
+  type ResolvedPlan,
   decksOf,
 } from '@ordo/domain';
 import type { MissingDeck } from './leftOut.ts';
-import { itemTitle } from './playlistItems.ts';
+import { itemTitle } from './planItems.ts';
 
 export type DegradedSummary = {
   /** Whole-service warnings (cueIndex -1): a cached copy, a skipped item, an unreadable presentation. */
   service: string[];
   /**
    * Items the service goes without, on a hub with accounts (design/34 §4.4): which item each comes after, and why. Not its
-   * number in the playlist: the lists of the live page count without it, so the same number is another item there. Never
+   * number in the plan: the lists of the live page count without it, so the same number is another item there. Never
    * the deck's title. Several in the same place share a line; `leftOutCount` items in all. Absent: none.
    */
   leftOut?: string[];
@@ -68,10 +68,10 @@ export function bannerTitle(group: BannerGroup, n: number): string {
  * Duplicate service reasons are collapsed; cue entries are ordered by cue and capped for display.
  */
 export function summarizeDegraded(
-  resolved: ResolvedPlaylist | undefined,
+  resolved: ResolvedPlan | undefined,
   cues: Cue[],
   maxCues = 20,
-  stored?: Pick<Playlist, 'items'>,
+  stored?: Pick<Plan, 'items'>,
   /** Why Booth does not have a deck, where the hub said so: a service started without the hub cannot tell. */
   known?: Readonly<Record<string, MissingDeck>>,
 ): DegradedSummary {
@@ -102,13 +102,13 @@ export function summarizeDegraded(
 }
 
 /**
- * "After “Amazing Grace”: not shared with Booth", in the order of the playlist. The running copy does not have the items,
- * the stored playlist does; of those taken out of it since, nothing can be said but how many there are.
+ * "After “Amazing Grace”: not shared with Booth", in the order of the plan. The running copy does not have the items,
+ * the stored plan does; of those taken out of it since, nothing can be said but how many there are.
  */
 function leftOutRows(
   out: readonly { itemId: string; reason: string }[],
-  resolved: ResolvedPlaylist | undefined,
-  stored: Pick<Playlist, 'items'> | undefined,
+  resolved: ResolvedPlan | undefined,
+  stored: Pick<Plan, 'items'> | undefined,
   known: Readonly<Record<string, MissingDeck>> = {},
 ): string[] {
   const items = stored?.items ?? [];
@@ -123,7 +123,7 @@ function leftOutRows(
     const said = deck && known[deck.presentationId]?.why;
     const why = leftOutWhy(reason, said);
     // A deck of a loop that is on goes by the loop it is missing from.
-    const inLoop = item?.kind === 'loop' && resolved?.playlist?.items.find((it) => it.id === item.id);
+    const inLoop = item?.kind === 'loop' && resolved?.plan?.items.find((it) => it.id === item.id);
     const where = inLoop
       ? `In “${cut(itemTitle(inLoop, wordsOf(resolved)))}”`
       : item && neighbour(items.slice(0, place(itemId)), resolved);
@@ -146,14 +146,14 @@ function leftOutWhy(reason: string, said: MissingDeck['why']): string {
 const TITLE_MAX = 40;
 const cut = (s: string) => (s.length > TITLE_MAX ? `${s.slice(0, TITLE_MAX - 1).trimEnd()}…` : s);
 
-const wordsOf = (resolved: ResolvedPlaylist | undefined) => ({
+const wordsOf = (resolved: ResolvedPlan | undefined) => ({
   presentation: (id: string) => resolved?.presentations[id],
   media: (id: string) => resolved?.media[id],
 });
 
 /** What is on the live page just before the place of an item that is not: the last of `before` this service has. */
-function neighbour(before: readonly PlaylistItem[], resolved: ResolvedPlaylist | undefined): string {
-  const here = new Map(resolved?.playlist?.items.map((it) => [it.id, it]));
+function neighbour(before: readonly PlanItem[], resolved: ResolvedPlan | undefined): string {
+  const here = new Map(resolved?.plan?.items.map((it) => [it.id, it]));
   const last = before.findLast((it) => here.has(it.id));
   const it = last && here.get(last.id);
   if (!it) return 'At the start';
@@ -165,12 +165,12 @@ function neighbour(before: readonly PlaylistItem[], resolved: ResolvedPlaylist |
 /** The title over the lines of `leftOut`. */
 export const leftOutTitle = (n: number): string =>
   n === 1
-    ? 'One item from the playlist isn’t in this service:'
-    : `${n} items from the playlist aren’t in this service:`;
+    ? 'One item from the plan isn’t in this service:'
+    : `${n} items from the plan aren’t in this service:`;
 
 /** A key that changes with the lines, so a dismissal applies only to what was read. */
-export function degradedKey(resolved: ResolvedPlaylist | undefined): string {
+export function degradedKey(resolved: ResolvedPlan | undefined): string {
   if (!resolved?.degraded?.length) return '';
   // Not the copy's id: that changes with everything that is taken into the service (`withTaken`).
-  return JSON.stringify([resolved.playlist?.id, ...resolved.degraded.map((d) => d.reason)]);
+  return JSON.stringify([resolved.plan?.id, ...resolved.degraded.map((d) => d.reason)]);
 }

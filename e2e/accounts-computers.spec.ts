@@ -358,7 +358,7 @@ test('who runs a service without "Keep me signed in" still has the screens after
       arrangements: [{ id: 'a', name: 'Default', sectionIds: ['s'] }],
       archived: false,
     });
-    const sunday = await ask<{ id: string }>(page, 'POST', 'playlists', {
+    const sunday = await ask<{ id: string }>(page, 'POST', 'plans', {
       name: 'Sunday',
       items: [{ id: 'i1', kind: 'presentation', presentationId: deck.id }],
     });
@@ -382,7 +382,7 @@ test('who runs a service without "Keep me signed in" still has the screens after
         async () => {
           await ask(page, 'POST', 'live/events', {
             id: 'golive-1',
-            event: { k: 'goLive', playlistId: sunday.id },
+            event: { k: 'goLive', planId: sunday.id },
           });
           return (await ask<{ mode: string }>(page, 'GET', 'health')).mode;
         },

@@ -356,8 +356,8 @@ export function MidiPage() {
         </div>
         {presets.length === 0 && (
           <span className="muted">
-            Give your lighting cues names (“Lights: Full”, “Stage: Blue”) to choose them in playlists, songs
-            and backgrounds.
+            Give your lighting cues names (“Lights: Full”, “Stage: Blue”) to choose them in plans, songs and
+            backgrounds.
           </span>
         )}
         {presets.map((p) => {

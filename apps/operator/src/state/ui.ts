@@ -2,10 +2,10 @@ import { create } from 'zustand';
 
 /** Per-device UI state, persisted to localStorage (design/15). */
 export type UiState = {
-  selectedPlaylistId?: string;
-  /** Playlist item shown in the slide grid (index into the playlist). */
+  selectedPlanId?: string;
+  /** Plan item shown in the slide grid (index into the plan). */
   viewItemIndex?: number;
-  /** Explicit programmatic scroll target requested by user action (e.g. clicking playlist item). */
+  /** Explicit programmatic scroll target requested by user action (e.g. clicking plan item). */
   scrollToItem?: { index: number; req: number };
   /** Follow the live item in the slide grid. */
   followLive: boolean;
@@ -90,7 +90,7 @@ export function showInLibrary(id: string): void {
 }
 
 let scrollReqId = 0;
-export function requestScrollToPlaylistItem(index: number): void {
+export function requestScrollToPlanItem(index: number): void {
   useUi.setState({
     viewItemIndex: index,
     followLive: false,

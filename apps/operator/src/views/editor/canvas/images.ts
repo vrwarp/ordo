@@ -82,11 +82,19 @@ export function loadDrawerOf(o: SlideObject): void {
     if (loaded) for (const l of imageListeners) l();
   });
 }
+/** Hears of every picture that arrives, until the answer is called. The last to stop lets the old pictures go. */
+export function onImages(fn: () => void): () => void {
+  imageListeners.add(fn);
+  return () => {
+    imageListeners.delete(fn);
+    if (!imageListeners.size) trimImages();
+  };
+}
 export function useImageTick(): number {
   const [n, setN] = useState(0);
   useEffect(() => {
     const fn = () => setN((x) => x + 1);
-    imageListeners.add(fn);
+    const offImages = onImages(fn);
     const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
     fonts?.addEventListener?.('loadingdone', fn);
     // Canvas text resolves through the page's font resolver: redraw once its faces change.
@@ -94,11 +102,10 @@ export function useImageTick(): number {
     // Judge-40 check gochk-1: a font's glyph outlines read: a text raster drawn before them is drawn again.
     const offOutlines = onOutlinesRead(fn);
     return () => {
-      imageListeners.delete(fn);
+      offImages();
       fonts?.removeEventListener?.('loadingdone', fn);
       offFonts();
       offOutlines();
-      if (!imageListeners.size) trimImages();
     };
   }, []);
   return n;

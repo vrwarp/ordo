@@ -14,13 +14,13 @@ export const AWAY_CAPABILITIES: HubCapabilities = {
   prerender: { state: 'off' },
 };
 
-/** It changes decks, playlists, pictures, videos and fonts, imports, and looks up the Bible that comes with ordo. */
+/** It changes decks, plans, pictures, videos and fonts, imports, and looks up the Bible that comes with ordo. */
 const AWAY: readonly RegExp[] = [
   /^(GET|PUT|DELETE) \/presentations\/[^/]+$/,
   /^(GET|POST) \/presentations(\/[^/]+\/editing)?$/,
   /^GET \/templates$/,
-  /^(GET|PUT|DELETE) \/playlists\/[^/]+$/,
-  /^(GET|POST) \/playlists$/,
+  /^(GET|PUT|DELETE) \/plans\/[^/]+$/,
+  /^(GET|POST) \/plans$/,
   /^(GET|PUT|DELETE) \/media\/[^/]+$/,
   /^(GET|POST) \/media$/,
   /^GET \/fonts$/,

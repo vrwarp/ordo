@@ -149,7 +149,7 @@ function People({
   };
   const put = async (w: ShareWith, can: ShareCan | null) => {
     if (w.kind === 'booth' && can === null) {
-      // Asked for now: a playlist may have taken the deck in since this window opened.
+      // Asked for now: a plan may have taken the deck in since this window opened.
       if (!(await outOfBoothAgreed(what, id))) return;
     }
     const r = await change(() => putShare(at, { with: w, can }));
@@ -226,7 +226,7 @@ function People({
             note={
               template
                 ? 'For services: decks can be started from it there'
-                : 'For services: it can be put into a playlist'
+                : 'For services: it can be put into a plan'
             }
             view={view}
             line={booth}

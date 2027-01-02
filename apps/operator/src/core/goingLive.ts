@@ -60,7 +60,7 @@ export type GoingLiveDeps = {
 
 export class GoingLive {
   /** The Go live being prepared on the hub (design/29 M8); a newer Go live or End service replaces it. */
-  private prep?: { playlistId: string; token: number; since: number; title: string; saved: boolean };
+  private prep?: { planId: string; token: number; since: number; title: string; saved: boolean };
   private token = 0;
   private d: GoingLiveDeps;
 
@@ -73,22 +73,22 @@ export class GoingLive {
   }
 
   /** Somebody took the saved copy that was offered (W41). */
-  takeSaved(playlistId: string): void {
-    if (this.prep?.playlistId === playlistId) this.prep.saved = true;
+  takeSaved(planId: string): void {
+    if (this.prep?.planId === planId) this.prep.saved = true;
   }
 
   /**
-   * Go live: the hub first prepares the playlist beside the running service (POST /live/prepare, fetched and
+   * Go live: the hub first prepares the plan beside the running service (POST /live/prepare, fetched and
    * checked off the GO path), while GO, Next and Clear keep applying to the running service; W41's toast shows
    * the progress, and the goLive is sent once the hub reports it ready (or failed: its refusal reaches the
    * Go live dialog as before). No hub connection, or a hub without the route: the goLive is sent at once.
    */
-  async goLive(playlistId: string, aid: string, replaces?: string): Promise<void> {
+  async goLive(planId: string, aid: string, replaces?: string): Promise<void> {
     const token = ++this.token;
     const send = () => {
       if (token !== this.token) return;
       this.endPrep();
-      this.d.submit({ k: 'goLive', playlistId, ...(replaces ? { replaces } : {}) }, aid);
+      this.d.submit({ k: 'goLive', planId, ...(replaces ? { replaces } : {}) }, aid);
     };
     // The connection may go while the hub prepares: sent then it would be refused, and most losses last half a second.
     const sendOnceBack = async () => {
@@ -102,10 +102,10 @@ export class GoingLive {
     if (this.d.waiting().some((w) => isSave(w) && w.state === 'waiting')) await this.d.sendHome();
     if (token !== this.token) return;
     const prep = {
-      playlistId,
+      planId,
       token,
       since: Date.now(),
-      title: this.d.data().playlists.find((p) => p.id === playlistId)?.name ?? 'the playlist',
+      title: this.d.data().plans.find((p) => p.id === planId)?.name ?? 'the plan',
       saved: false,
     };
     this.prep = prep;
@@ -117,7 +117,7 @@ export class GoingLive {
         r = await api<LivePrepareRes>(LIVE_PREPARE_PATH, {
           method: 'POST',
           json: {
-            playlistId,
+            planId,
             ...(seen !== undefined ? { seen } : {}),
             ...(prep.saved ? { saved: true } : {}),
           },
@@ -133,7 +133,7 @@ export class GoingLive {
       const offer =
         live && !prep.saved && r.savedAt !== undefined && Date.now() - prep.since >= SAVED_COPY_OFFER_MS;
       const p: GoLivePrepare = {
-        playlistId,
+        planId,
         title: prep.title,
         pct: Math.max(0, Math.min(100, Math.round(r.pct))),
         live,
@@ -155,35 +155,35 @@ export class GoingLive {
    * countdown's picture, a video) is waited for: without it the hub would refuse the whole item.
    */
   async take(take: Take, aid: string): Promise<void> {
-    const playlistId = this.d.core().view.resolved?.playlist.id;
-    if (!playlistId) return;
+    const planId = this.d.core().view.resolved?.plan.id;
+    if (!planId) return;
     const asked = Date.now();
     if (this.d.core().authority === 'hub' && this.d.waiting().some((w) => isSave(w) && w.state === 'waiting'))
       await this.d.sendHome();
     if (take.aside && Date.now() - asked > TAKE_SHOW_MS)
       return this.d.notTaken('the hub took too long to get it. Try again.');
-    const waited = !take.aside && (await this.prepared(playlistId, take));
+    const waited = !take.aside && (await this.prepared(planId, take));
     if (waited === 'gone') return;
-    this.d.submit({ k: 'goLive', playlistId, take: this.placed(playlistId, take, !!waited) }, aid);
+    this.d.submit({ k: 'goLive', planId, take: this.placed(planId, take, !!waited) }, aid);
   }
 
   /**
    * Waits until every file that `take` needs is ready or has failed. False: nothing had to be waited for. 'gone': the
-   * service ended, or the item was taken out of the playlist again.
+   * service ended, or the item was taken out of the plan again.
    */
-  private async prepared(playlistId: string, take: Take): Promise<boolean | 'gone'> {
+  private async prepared(planId: string, take: Take): Promise<boolean | 'gone'> {
     const since = Date.now();
-    const saved = () => this.d.data().playlists.find((p) => p.id === playlistId)?.items;
+    const saved = () => this.d.data().plans.find((p) => p.id === planId)?.items;
     const ids = (take.items ?? []).map((x) => x.item.id);
     const had = new Set(saved()?.map((it) => it.id));
     let waited = false;
     let told = false;
     for (;;) {
       const { mode, resolved } = this.d.core().view;
-      if (mode !== 'live' || resolved?.playlist.id !== playlistId) return waited ? 'gone' : false;
+      if (mode !== 'live' || resolved?.plan.id !== planId) return waited ? 'gone' : false;
       const now = saved();
       if (now && ids.some((id) => had.has(id) && !now.some((it) => it.id === id))) return 'gone';
-      const waits = this.unready(resolved.playlist, take, Date.now() - since < TAKE_UNKNOWN_MS);
+      const waits = this.unready(resolved.plan, take, Date.now() - since < TAKE_UNKNOWN_MS);
       if (!waits) return waited;
       if (waits.media && !told) {
         told = true;
@@ -206,11 +206,11 @@ export class GoingLive {
     const items = part.items.map((it) =>
       it.kind === 'loop' ? { ...it, entries: it.entries.filter((e) => e.kind !== 'media') } : it,
     );
-    const playlist = { ...part, items };
+    const plan = { ...part, items };
     const decks = Object.fromEntries(d.presentations.map((p) => [p.id, p]));
-    const optional = slideOnlyMedia(playlist, decks);
+    const optional = slideOnlyMedia(plan, decks);
     const media = new Map(d.media.map((m) => [m.id, m]));
-    for (const id of referencedMediaIds(playlist, decks)) {
+    for (const id of referencedMediaIds(plan, decks)) {
       if (optional.has(id)) continue;
       const m = media.get(id);
       if (m ? m.state !== 'ready' && m.state !== 'failed' : unknown) return { ...(m ? { media: m } : {}) };
@@ -219,12 +219,12 @@ export class GoingLive {
   }
 
   /**
-   * `take` with its places as the saved playlist has them now, when it `waited` or the item it comes after is not in the
+   * `take` with its places as the saved plan has them now, when it `waited` or the item it comes after is not in the
    * service (yet).
    */
-  private placed(playlistId: string, take: Take, waited: boolean): Take {
-    const saved = this.d.data().playlists.find((p) => p.id === playlistId)?.items ?? [];
-    const there = new Set(this.d.core().view.resolved?.playlist.items.map((it) => it.id));
+  private placed(planId: string, take: Take, waited: boolean): Take {
+    const saved = this.d.data().plans.find((p) => p.id === planId)?.items ?? [];
+    const there = new Set(this.d.core().view.resolved?.plan.items.map((it) => it.id));
     const items = take.items?.map((x) => {
       const at = saved.findIndex((it) => it.id === x.item.id);
       const keep = at < 0 || (!waited && (x.after === undefined || there.has(x.after)));

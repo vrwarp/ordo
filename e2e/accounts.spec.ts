@@ -150,7 +150,7 @@ test('a private deck is in Booth only while its owner shares it, and a service g
     await toBooth.selectOption('edit');
     await expect(booth.getByText(DRAFT).first()).toBeVisible();
 
-    // It goes into Sunday's playlist beside a deck of the church, and she takes it back.
+    // It goes into Sunday's plan beside a deck of the church, and she takes it back.
     const own = await ask<Item>(booth, 'POST', 'presentations', {
       title: 'Welcome',
       kind: 'slides',
@@ -160,7 +160,7 @@ test('a private deck is in Booth only while its owner shares it, and a service g
       archived: false,
     });
     const item = (id: string, presentationId: string) => ({ id, kind: 'presentation', presentationId });
-    const sunday = await ask<{ id: string }>(booth, 'POST', 'playlists', {
+    const sunday = await ask<{ id: string }>(booth, 'POST', 'plans', {
       name: 'Sunday',
       items: [item('i1', own.id), item('i2', deck.id)],
     });
@@ -170,7 +170,7 @@ test('a private deck is in Booth only while its owner shares it, and a service g
     await expect(booth.getByText(DRAFT)).toHaveCount(0);
 
     // The service starts without it, and says so.
-    await booth.goto(`${BOOTH}/#/playlists/${sunday.id}`);
+    await booth.goto(`${BOOTH}/#/plans/${sunday.id}`);
     await expect(booth.getByText('Not shared with Booth: item 2')).toBeVisible();
     await booth.getByRole('button', { name: 'Go live', exact: true }).click();
     await booth

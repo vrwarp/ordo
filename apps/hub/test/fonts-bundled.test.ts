@@ -238,13 +238,13 @@ describe('fonts on outputs', () => {
       const p = song('Sunday');
       p.sections[0]!.slides = slides.map((t) => lyricSlide(t));
       hub!.lib.savePresentation(p, { create: true });
-      const pl = hub!.lib.playlists.insert({
+      const pl = hub!.lib.plans.insert({
         id: newId(),
         rev: 1,
         name: 'Sunday',
         items: [{ id: newId(), kind: 'presentation', presentationId: p.id }],
       });
-      await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+      await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
       const resolved = (await op.json<{ state: LiveState }>('/live')).state.resolved!;
       // The manifest outputs fill their service cache from.
       const manifest = await out.json<{ files: { hash: string }[] }>('/cache/manifest');

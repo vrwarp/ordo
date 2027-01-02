@@ -5,7 +5,7 @@ import {
   lyricSlide,
   type Media,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type Slide,
 } from '@ordo/domain';
 import { initialState, reduceAll } from '@ordo/live-state';
@@ -69,7 +69,7 @@ function showOf(slides: Slide[], extra: Partial<Presentation> = {}): LiveState {
     ...extra,
   };
   const resolved = {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'pl',
@@ -79,7 +79,7 @@ function showOf(slides: Slide[], extra: Partial<Presentation> = {}): LiveState {
     media: all,
     fonts: [],
     manifestId: 'm',
-  } as unknown as ResolvedPlaylist;
+  } as unknown as ResolvedPlan;
   return reduceAll(initialState(), [{ k: 'goLive', resolved }]);
 }
 const at = (s: LiveState, ...events: LiveEvent[]) => reduceAll(s, events);

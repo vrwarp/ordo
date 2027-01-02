@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import {
   arrangedSections,
   newId,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   type Presentation,
   type Slide,
   type TextObject,
@@ -84,22 +84,22 @@ async function bring(root: (Pro7List | Pro7Folder)[], existing?: 'keep' | 'overw
   return done;
 }
 const list = (name: string, ...items: Pro7List['items']): Pro7List => ({ id: `PL-${name}`, name, items });
-const playlist = (name: string): Playlist => hub.lib.playlists.list().find((p) => p.name === name)!;
+const plan = (name: string): Plan => hub.lib.plans.list().find((p) => p.name === name)!;
 const deck = (title: string): Presentation => hub.lib.presentations.list().find((p) => p.title === title)!;
 const textOf = (s: Slide) =>
   s.objects.flatMap((o) => (o.type === 'text' ? [(o as TextObject).text] : [])).join(' ');
-/** What an item of a playlist puts on the screen, slide by slide. */
+/** What an item of a plan puts on the screen, slide by slide. */
 function shows(name: string, at = 0): string[] {
-  const it = playlist(name).items[at] as Extract<PlaylistItem, { kind: 'presentation' }>;
+  const it = plan(name).items[at] as Extract<PlanItem, { kind: 'presentation' }>;
   return arrangedSections(hub.lib.presentations.must(it.presentationId), it.arrangementId, it.sections)
     .flatMap((s) => s.slides)
     .filter((s) => !it.hiddenSlides?.includes(s.id))
     .map(textOf);
 }
 const put = <T>(path: string, json: unknown) => c.json<T>(path, { method: 'PUT', json });
-/** A playlist made by hand in ordo. */
+/** A plan made by hand in ordo. */
 const made = (name: string, ...items: object[]) =>
-  c.json<Playlist>('/playlists', {
+  c.json<Plan>('/plans', {
     method: 'POST',
     json: { name, items: items.map((it) => ({ id: newId(), ...it })) },
   });
@@ -107,21 +107,21 @@ const made = (name: string, ...items: object[]) =>
 describe('a timer that a slide starts', () => {
   const timed: Pro7Doc = { ...SERMON, timer: { slide: 2, seconds: 2100 } };
   const timer = () => {
-    const it = playlist('Sunday').items[0] as Extract<PlaylistItem, { kind: 'presentation' }>;
+    const it = plan('Sunday').items[0] as Extract<PlanItem, { kind: 'presentation' }>;
     return it.stageTimer;
   };
   it('is the stage timer of the item, also when it is a later slide, and follows ProPresenter', async () => {
     await bring([list('Sunday', timed)]);
     expect(timer()).toEqual({ lengthMs: 2_100_000, warn: true });
-    const { rev } = playlist('Sunday');
+    const { rev } = plan('Sunday');
     await bring([list('Sunday', timed)]);
-    expect(playlist('Sunday').rev).toBe(rev);
+    expect(plan('Sunday').rev).toBe(rev);
     await bring([list('Sunday', { ...timed, timer: { slide: 1, seconds: 2400 } })], 'overwrite');
     expect(timer()).toMatchObject({ lengthMs: 2_400_000 });
   });
 });
 
-describe('J1: an import does not change the playlist for tomorrow', () => {
+describe('J1: an import does not change the plan for tomorrow', () => {
   it.each(['keep', 'overwrite', undefined] as const)('with %s', async (existing) => {
     await bring([list('January', GRACE)]);
     const song = deck('Amazing Grace');
@@ -149,19 +149,19 @@ describe('J1: an import does not change the playlist for tomorrow', () => {
   });
 });
 
-it('J2: a song added in ProPresenter comes in, and what was done to the playlist in ordo stays', async () => {
+it('J2: a song added in ProPresenter comes in, and what was done to the plan in ordo stays', async () => {
   await bring([list('Sunday', GRACE, SERMON)]);
-  const p = playlist('Sunday');
-  const [song, sermon] = p.items as [PlaylistItem, PlaylistItem];
+  const p = plan('Sunday');
+  const [song, sermon] = p.items as [PlanItem, PlanItem];
   const hide = { hiddenSlides: [deck('Sermon').sections[0]!.slides[0]!.id] };
   const timer = { id: newId(), kind: 'timer', timer: { kind: 'elapsed' } };
-  await put(`/playlists/${p.id}`, {
+  await put(`/plans/${p.id}`, {
     ...p,
     serviceTime: '09:30',
     items: [timer, { ...song, clicks: true }, { ...sermon, ...hide }],
   });
   await bring([list('Sunday', GRACE, NEW, SERMON)]);
-  const now = playlist('Sunday');
+  const now = plan('Sunday');
   expect(now).toMatchObject({ id: p.id, serviceTime: '09:30' });
   expect(now.items.map((i) => i.kind)).toEqual(['timer', ...Array(3).fill('presentation')]);
   expect(now.items[1]).toMatchObject({ id: song.id, clicks: true });
@@ -182,7 +182,7 @@ it.each(['keep', 'overwrite'] as const)('J3: what only ordo changed is left alon
   expect(hub.lib.presentations.rev(was.id)).toBe(rev);
 });
 
-it('J4: Keep both adds a fixed typo to the imported playlist, and Overwrite then fixes it everywhere', async () => {
+it('J4: Keep both adds a fixed typo to the imported plan, and Overwrite then fixes it everywhere', async () => {
   const typo = words(GRACE, 'Amazing grace', 'Amazing grase');
   await bring([list('January', typo), list('February', typo)]);
   const fixed = [list('March', GRACE, words(SERMON, 'shepard', 'shepherd'))];
@@ -234,16 +234,16 @@ describe.each([false, true])('J5: the trash gives back what was deleted (account
   it('comes back beside another that has its id, whatever it is', async () => {
     await bring([{ id: 'F', name: '2024', in: [list('Sunday', GRACE)] }]);
     const song = deck('Amazing Grace');
-    const p = playlist('Sunday');
+    const p = plan('Sunday');
     for (const [path, id] of [
       ['presentations', song.id],
-      ['playlists', p.id],
+      ['plans', p.id],
     ])
       expect((await c.fetch(`/${path}/${id}`, { method: 'DELETE' })).status).toBe(204);
     // Nothing takes an id that is in the trash any more; a library from before that may hold one.
     makerScope.run({ owner: null, booth: true, everyone: true }, () => {
       hub.lib.savePresentation({ ...song, title: 'Another' }, { create: true });
-      hub.lib.playlists.insert({ ...p, name: 'Another' });
+      hub.lib.plans.insert({ ...p, name: 'Another' });
     });
     const [one, two] = [await back(), await back()];
     expect(new Set([one.item, two.item, song.id, p.id]).size).toBe(4);
@@ -254,7 +254,7 @@ describe.each([false, true])('J5: the trash gives back what was deleted (account
         .sort(),
     ).toEqual(['Amazing Grace (restored)', 'Another']);
     expect(
-      hub.lib.playlists
+      hub.lib.plans
         .list()
         .map((x) => x.name)
         .sort(),
@@ -262,7 +262,7 @@ describe.each([false, true])('J5: the trash gives back what was deleted (account
   });
 });
 
-it('J10: two versions of a song on purpose, each in its own playlist', async () => {
+it('J10: two versions of a song on purpose, each in its own plan', async () => {
   const youth: Pro7Doc = { ...GRACE, arrangements: { Youth: ['Chorus', 'Verse 1', 'Chorus'] } };
   await bring([list('English', GRACE)]);
   await bring([list('Youth', youth)]);
@@ -274,14 +274,14 @@ it('J10: two versions of a song on purpose, each in its own playlist', async () 
   expect(deck('Amazing Grace').arrangements).toHaveLength(2);
 });
 
-it('goes on after a crash between the songs and the playlists', async () => {
+it('goes on after a crash between the songs and the plans', async () => {
   await bring([list('January', GRACE)]);
   const next = words(GRACE, 'sweet', 'great');
   const path = join(dir, 'crash.proPlaylist');
   writeFileSync(path, await proPlaylist([list('February', next)]));
   const song = deck('Amazing Grace');
   await bring([list('Other', next)]);
-  const done = { media: {}, presentations: { [song.id]: song.id }, playlists: {} };
+  const done = { media: {}, presentations: { [song.id]: song.id }, plans: {} };
   hub.jobs.enqueue('pro7-import', { path, name: 'crash', done }, 'light');
   await hub.jobs.idle();
   expect(shows('February')).toEqual(FULL.map((l) => l.replace('sweet', 'great')));
@@ -292,7 +292,7 @@ it('refuses a choice it does not know', async () => {
   expect((await c.fetch('/import/pro7', { method: 'POST', json })).status).toBe(400);
 });
 
-describe('the folders of playlists', () => {
+describe('the folders of plans', () => {
   const year = (...more: Pro7List[]): Pro7Folder[] => [
     {
       id: 'Y24',
@@ -301,40 +301,40 @@ describe('the folders of playlists', () => {
     },
   ];
   const tree = () => {
-    const folders = hub.lib.playlistFolders.list();
+    const folders = hub.lib.planFolders.list();
     const path = (id?: string): string => {
       const f = folders.find((x) => x.id === id);
       return f ? `${path(f.parentId)}${f.name}/` : '';
     };
-    return hub.lib.playlists
+    return hub.lib.plans
       .list()
       .map((p) => `${path(p.folderId)}${p.name}`)
       .sort();
   };
   const folder = (name: string, parentId?: string) =>
-    c.json<Folder>('/playlist-folders', {
+    c.json<Folder>('/plan-folders', {
       method: 'POST',
       json: { name, ...(parentId ? { parentId } : {}) },
     });
   const move = (p: string, folderId: string | null) =>
-    c.fetch(`/playlists/${p}/folder`, { method: 'PUT', json: { folderId } });
+    c.fetch(`/plans/${p}/folder`, { method: 'PUT', json: { folderId } });
 
   it('come with an import, which leaves what was filed in ordo where it is', async () => {
     await bring(year());
     expect(tree()).toEqual(['2024/20240107', '2024/Easter/20240331']);
     const ours = await folder('Ours');
-    const p = playlist('20240107');
+    const p = plan('20240107');
     expect((await move(p.id, ours.id)).status).toBe(200);
-    const y = hub.lib.playlistFolders.must('pro7-folder-y24');
-    await put(`/playlist-folders/${y.id}`, { ...y, name: 'Last year' });
+    const y = hub.lib.planFolders.must('pro7-folder-y24');
+    await put(`/plan-folders/${y.id}`, { ...y, name: 'Last year' });
     await bring(year(list('20240114', NEW)));
     expect(tree()).toEqual(['Last year/20240114', 'Last year/Easter/20240331', 'Ours/20240107']);
-    expect(hub.lib.playlists.rev(p.id)).toBe(1);
+    expect(hub.lib.plans.rev(p.id)).toBe(1);
   });
 
   it('move their contents up when they are deleted', async () => {
     await bring(year());
-    expect((await c.fetch('/playlist-folders/pro7-folder-y24', { method: 'DELETE' })).status).toBe(204);
+    expect((await c.fetch('/plan-folders/pro7-folder-y24', { method: 'DELETE' })).status).toBe(204);
     expect(tree()).toEqual(['20240107', 'Easter/20240331']);
     await bring(year());
     expect(tree()).toEqual(['20240107', 'Easter/20240331']);
@@ -345,37 +345,36 @@ describe('the folders of playlists', () => {
     const b = await folder('B', a.id);
     for (const to of [a.id, b.id])
       expect(
-        (await c.fetch(`/playlist-folders/${a.id}`, { method: 'PUT', json: { ...a, parentId: to } })).status,
+        (await c.fetch(`/plan-folders/${a.id}`, { method: 'PUT', json: { ...a, parentId: to } })).status,
       ).toBe(409);
     let last = b.id;
     for (let i = 3; i <= 32; i++) last = (await folder(`${i}`, last)).id;
     const deep = { method: 'POST', json: { name: '33', parentId: last } };
-    expect((await c.fetch('/playlist-folders', deep)).status).toBe(400);
+    expect((await c.fetch('/plan-folders', deep)).status).toBe(400);
     const none = { method: 'POST', json: { name: 'x', parentId: 'gone' } };
-    expect((await c.fetch('/playlist-folders', none)).status).toBe(404);
+    expect((await c.fetch('/plan-folders', none)).status).toBe(404);
     const top = await folder('Top');
     expect(
-      (await c.fetch(`/playlist-folders/${a.id}`, { method: 'PUT', json: { ...a, parentId: top.id } }))
-        .status,
+      (await c.fetch(`/plan-folders/${a.id}`, { method: 'PUT', json: { ...a, parentId: top.id } })).status,
     ).toBe(400);
   });
 
-  it('are kept beside a playlist: a save, an older page and a version restored do not move it', async () => {
+  it('are kept beside a plan: a save, an older page and a version restored do not move it', async () => {
     const a = await folder('A');
     const p = await made('Sunday');
     await move(p.id, a.id);
-    const { folderId: _f, ...old } = await c.json<Playlist>(`/playlists/${p.id}`);
-    expect((await put<Playlist>(`/playlists/${p.id}`, { ...old, name: 'Easter' })).folderId).toBe(a.id);
-    const json = hub.db.prepare(`SELECT json FROM playlists WHERE id = ?`).get(p.id) as { json: string };
+    const { folderId: _f, ...old } = await c.json<Plan>(`/plans/${p.id}`);
+    expect((await put<Plan>(`/plans/${p.id}`, { ...old, name: 'Easter' })).folderId).toBe(a.id);
+    const json = hub.db.prepare(`SELECT json FROM plans WHERE id = ?`).get(p.id) as { json: string };
     expect(json.json).not.toContain('folderId');
     await move(p.id, null);
-    const r = await c.json<{ playlist: Playlist }>(`/playlists/${p.id}/restore/1`, { method: 'POST' });
-    expect(r.playlist).toMatchObject({ name: 'Sunday' });
-    expect(r.playlist.folderId).toBeUndefined();
+    const r = await c.json<{ plan: Plan }>(`/plans/${p.id}/restore/1`, { method: 'POST' });
+    expect(r.plan).toMatchObject({ name: 'Sunday' });
+    expect(r.plan.folderId).toBeUndefined();
     // J7: a copy is for another day, not of that year.
     await move(p.id, a.id);
     const copy = { method: 'POST', json: { name: 'Copy', serviceDate: '2027-03-28' } };
-    expect((await c.json<Playlist>(`/playlists/${p.id}/copy`, copy)).folderId).toBeUndefined();
+    expect((await c.json<Plan>(`/plans/${p.id}/copy`, copy)).folderId).toBeUndefined();
   });
 
   it('get back what was in the trash, or the top does when they are gone', async () => {
@@ -383,11 +382,11 @@ describe('the folders of playlists', () => {
     const p = await made('Sunday');
     for (const there of [true, false]) {
       await move(p.id, a.id);
-      await c.fetch(`/playlists/${p.id}`, { method: 'DELETE' });
-      if (!there) await c.fetch(`/playlist-folders/${a.id}`, { method: 'DELETE' });
+      await c.fetch(`/plans/${p.id}`, { method: 'DELETE' });
+      if (!there) await c.fetch(`/plan-folders/${a.id}`, { method: 'DELETE' });
       const [row] = await c.json<TrashRow[]>('/trash');
       await c.fetch(`/trash/${row!.id}/restore`, { method: 'POST' });
-      expect(hub.lib.playlists.must(p.id).folderId).toBe(there ? a.id : undefined);
+      expect(hub.lib.plans.must(p.id).folderId).toBe(there ? a.id : undefined);
     }
   });
 
@@ -395,8 +394,8 @@ describe('the folders of playlists', () => {
     const { seq } = await c.json<LibrarySnapshot>('/library/snapshot');
     const a = await folder('A');
     const r = await c.json<{ changes: { kind: string; id: string }[] }>(`/library/snapshot?since=${seq}`);
-    expect(r.changes).toMatchObject([{ kind: 'playlistFolder', id: a.id }]);
-    expect((await c.json<LibrarySnapshot>('/library/snapshot')).playlistFolders).toHaveLength(1);
+    expect(r.changes).toMatchObject([{ kind: 'planFolder', id: a.id }]);
+    expect((await c.json<LibrarySnapshot>('/library/snapshot')).planFolders).toHaveLength(1);
   });
 
   it('J12: are Booth’s: who has only Decks is sent nothing of them', async () => {
@@ -405,15 +404,15 @@ describe('the folders of playlists', () => {
     const tom = addPerson(hub, { name: 'Tom', booth: 'run', app: 'booth' });
     const { seq } = await maria.json<LibrarySnapshot>('/library/snapshot');
     await folder('2024');
-    expect(await maria.json<object>('/library/snapshot')).not.toHaveProperty('playlistFolders');
+    expect(await maria.json<object>('/library/snapshot')).not.toHaveProperty('planFolders');
     expect(await maria.json(`/library/snapshot?since=${seq}`)).toMatchObject({ changes: [] });
     for (const [method, path] of [
-      ['GET', '/playlist-folders'],
-      ['POST', '/playlist-folders'],
+      ['GET', '/plan-folders'],
+      ['POST', '/plan-folders'],
     ])
       expect(
         (await maria.fetch(path!, { method, ...(method === 'POST' ? { json: { name: 'x' } } : {}) })).status,
       ).toBe(403);
-    expect((await tom.json<LibrarySnapshot>('/library/snapshot')).playlistFolders).toHaveLength(1);
+    expect((await tom.json<LibrarySnapshot>('/library/snapshot')).planFolders).toHaveLength(1);
   });
 });

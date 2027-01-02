@@ -1,10 +1,4 @@
-import {
-  type LiveEvent,
-  type LiveState,
-  type MidiPreset,
-  type PlaylistItem,
-  resolvePlaylist,
-} from '@ordo/domain';
+import { type LiveEvent, type LiveState, type MidiPreset, type PlanItem, resolvePlan } from '@ordo/domain';
 import { initialState, reduce } from '@ordo/live-state';
 import { describe, expect, it } from 'vitest';
 import { isLiveStep, midiDestinationKey, sendsLights, TriggerLights } from '../src/lib/midiOut.ts';
@@ -43,9 +37,9 @@ const header = (id: string, ...ids: string[]) => ({ id, kind: 'header', title: i
 let at = 0;
 /** A service and the window that sends its lights: `sent` are the numbers of the notes. */
 function booth(...items: object[]) {
-  const resolved = resolvePlaylist(
+  const resolved = resolvePlan(
     {
-      playlist: { id: 'P', name: 'P', items: items as PlaylistItem[] },
+      plan: { id: 'P', name: 'P', items: items as PlanItem[] },
       presentation: () => deck,
       media: () => undefined,
       fonts: () => [],

@@ -3,7 +3,7 @@
  * §1.7): GL1-GL5. A bundle names a pre-rendered slide's head, pages, shape files and pictures, and the keys and
  * picture rows of each presentation; a bundle without them still prepares.
  */
-import { type Presentation, type ResolvedPlaylist, degradedKind, newId } from '@ordo/domain';
+import { type Presentation, type ResolvedPlan, degradedKind, newId } from '@ordo/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cpuPool } from '../src/pool.ts';
 import { prepareGoLive } from '../src/golive-worker.ts';
@@ -51,11 +51,11 @@ type Seeded = {
   p: Presentation;
   f: ReturnType<typeof fullOf>;
   key: string;
-  playlistId: string;
+  planId: string;
   pictures: { 3840: string; 1920: string; 640: string };
 };
 
-/** A presentation with a pre-rendered slide, its shape file, three pictures and a playlist, through any base. */
+/** A presentation with a pre-rendered slide, its shape file, three pictures and a plan, through any base. */
 async function seed(base: string, addFile: (hash: string) => void): Promise<Seeded> {
   const ed = await login(base, EDIT_PIN);
   addFile(SHAPE_FILE);
@@ -80,15 +80,15 @@ async function seed(base: string, addFile: (hash: string) => void): Promise<Seed
     1920: await put(1920, 1920, 1080),
     640: await put(640, 640, 360),
   };
-  const pl = await ed.json<{ id: string }>('/playlists', {
+  const pl = await ed.json<{ id: string }>('/plans', {
     method: 'POST',
     json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
   });
-  return { ed, p, f, key: f.key, playlistId: pl.id, pictures };
+  return { ed, p, f, key: f.key, planId: pl.id, pictures };
 }
 
-async function bundleOf(t: TwoProcesses, playlistId: string): Promise<Bundle> {
-  const r = await fetch(`${t.lib.url}/internal/golive/${playlistId}`, {
+async function bundleOf(t: TwoProcesses, planId: string): Promise<Bundle> {
+  const r = await fetch(`${t.lib.url}/internal/golive/${planId}`, {
     headers: { [HEADER_INTERNAL]: 'test-secret' },
   });
   expect(r.status).toBe(200);
@@ -106,7 +106,7 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
         path: `media/${h.slice(0, 2)}/${h}.json`,
       }),
     );
-    const b = await bundleOf(tp, s.playlistId);
+    const b = await bundleOf(tp, s.planId);
     const files = Object.keys(b.files ?? {});
     // CHANGED EXPECTATION (store-2 step 3b, SU6): the pages of the slide file are not listed while GOLIVE_SLIDE_PAGES is off
     // (no screen reads one); `slideHeads` below still names them. Before: the pages were in `files`.
@@ -127,7 +127,7 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
       method: 'POST',
       json: presentationOf([bigSlide('p', 5)], 'Plain'),
     });
-    const pl = await ed.json<{ id: string }>('/playlists', {
+    const pl = await ed.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Plain', items: [{ id: newId(), kind: 'presentation', presentationId: plain.id }] },
     });
@@ -146,14 +146,14 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
         path: `media/${h.slice(0, 2)}/${h}.json`,
       }),
     );
-    const b = await bundleOf(tp, s.playlistId);
+    const b = await bundleOf(tp, s.planId);
     const out = prepareGoLive({
-      playlistId: s.playlistId,
+      planId: s.planId,
       bundle: enc.encode(JSON.stringify(b)),
       takenAt: 1,
     });
     if (!out.ok) throw new Error(out.reason);
-    const r = JSON.parse(dec.decode(out.buffer)) as ResolvedPlaylist;
+    const r = JSON.parse(dec.decode(out.buffer)) as ResolvedPlan;
     const listed = (r.geoms ?? []).map((g) => g.hash);
     // CHANGED EXPECTATION (SU6): no pages in the copy's geoms while GOLIVE_SLIDE_PAGES is off (they were listed before).
     for (const h of [s.f.name, s.pictures[1920]]) expect(listed, h).toContain(h);
@@ -170,12 +170,12 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
     const damaged: Bundle = { ...b, files: { ...b.files } };
     delete damaged.files![s.f.name];
     const bad = prepareGoLive({
-      playlistId: s.playlistId,
+      planId: s.planId,
       bundle: enc.encode(JSON.stringify(damaged)),
       takenAt: 1,
     });
     if (!bad.ok) throw new Error(bad.reason);
-    const br = JSON.parse(dec.decode(bad.buffer)) as ResolvedPlaylist;
+    const br = JSON.parse(dec.decode(bad.buffer)) as ResolvedPlan;
     expect((br.degraded ?? []).some((d) => degradedKind(d.reason) === 'slideFile')).toBe(true);
   });
 
@@ -207,7 +207,7 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
     ins.run(s.p.id, '1'.repeat(64), 1920, cur.standby_id, file('1'), 100);
     ins.run(s.p.id, '2'.repeat(64), 1920, cur.standby_id, file('2'), 200); // newer stand-by of the same slide and size
     ins.run(s.p.id, '3'.repeat(64), 1920, 'f'.repeat(64), file('3'), 300); // neither current nor a stand-by
-    const b = await bundleOf(tp, s.playlistId);
+    const b = await bundleOf(tp, s.planId);
     expect(b.prerenders![s.p.id]).toMatchObject([
       { slideId: 'geo', key: '2'.repeat(64), size: 1920, standby: true },
     ]);
@@ -215,7 +215,7 @@ describe('the library process bundle (GL1, GL2, GL3)', () => {
     expect(Object.keys(b.files!)).not.toContain(file('3'));
     // the current key's own picture beats any stand-by
     ins.run(s.p.id, s.key, 1920, cur.standby_id, file('4'), 50);
-    const c = await bundleOf(tp, s.playlistId);
+    const c = await bundleOf(tp, s.planId);
     expect(c.prerenders![s.p.id]).toMatchObject([{ key: s.key, size: 1920 }]);
     expect(c.prerenders![s.p.id]![0]!.standby).toBeUndefined();
   });
@@ -244,7 +244,7 @@ describe('the bundle route and the picture keys (two processes)', () => {
     tp = await twoProcesses();
     const s = await seed(tp.base, addFile);
     inter(tp);
-    const b = await bundleOf(tp, s.playlistId);
+    const b = await bundleOf(tp, s.planId);
     expect(b.prerenderKeys?.[s.p.id]).toHaveLength(1);
     expect(b.prerenderKeys?.[s.p.id]?.[0]).not.toBe(s.key);
     // the old key's picture is at most a stand-by
@@ -256,7 +256,7 @@ describe('the bundle route and the picture keys (two processes)', () => {
     const s = await seed(tp.base, addFile);
     vi.spyOn(cpuPool(), 'run').mockRejectedValue(new Error('pool down'));
     inter(tp);
-    const b = await bundleOf(tp, s.playlistId);
+    const b = await bundleOf(tp, s.planId);
     expect(b.prerenderKeys?.[s.p.id]).toBeUndefined();
     expect(b.prerenders?.[s.p.id]).toBeUndefined();
     expect(b.slideHeads?.[s.f.name]).toBeDefined();
@@ -275,8 +275,8 @@ describe('the in-process source (GL5)', () => {
       }),
     );
     const op = await login(hub.url, OPERATE_PIN);
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: s.playlistId } });
-    const st = await op.json<{ state: { resolved: ResolvedPlaylist } }>('/live');
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: s.planId } });
+    const st = await op.json<{ state: { resolved: ResolvedPlan } }>('/live');
     const r = st.state.resolved;
     const listed = (r.geoms ?? []).map((g) => g.hash);
     // CHANGED EXPECTATION (SU6): no pages while GOLIVE_SLIDE_PAGES is off (they were listed before).

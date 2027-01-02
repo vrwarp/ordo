@@ -63,7 +63,7 @@ function AddRoom({ onClose }: { onClose(): void }) {
       <div className="col" style={{ gap: 12 }}>
         <span className="muted">
           A room has its own screens, volume, speakers and lights, and a service of its own. Songs, decks,
-          playlists and looks stay shared.
+          plans and looks stay shared.
         </span>
         {first && (
           <TextField
@@ -116,7 +116,7 @@ async function remove(r: Room): Promise<void> {
   if (
     !(await confirmDialog(
       `Remove ${r.name}?`,
-      `Its screens, their links and its volume go with it. Songs, decks and playlists stay.${
+      `Its screens, their links and its volume go with it. Songs, decks and plans stay.${
         last ? ' With one room left, ordo is as it was before you added rooms.' : ''
       }`,
       'Remove',
@@ -204,8 +204,8 @@ export function RoomsPage() {
     <div className="col" style={{ gap: 12, maxWidth: 640 }} data-rooms-page>
       <h2>Rooms</h2>
       <span className="muted">
-        Each room has its own screens, volume, speakers, lights and service. Songs, decks, playlists and looks
-        are shared. Screens and sound of a room are set at its computer.
+        Each room has its own screens, volume, speakers, lights and service. Songs, decks, plans and looks are
+        shared. Screens and sound of a room are set at its computer.
       </span>
       {rooms.length ? (
         rooms.map((r) => <RoomCard key={r.id} room={r} rooms={rooms} />)

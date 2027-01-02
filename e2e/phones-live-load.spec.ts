@@ -79,7 +79,7 @@ test('a phone uploads a video and a photo during a service: both are ready durin
     expect.soft(phonesOn.ok(), 'Phones turned on (PUT /settings/phones)').toBe(true);
     const song = await json<{ id: string }>(op.post('import/songselect', { data: { text: SONG } }));
     const pl = await json<{ id: string }>(
-      op.post('playlists', {
+      op.post('plans', {
         data: { name: 'Sunday', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
       }),
     );
@@ -92,7 +92,7 @@ test('a phone uploads a video and a photo during a service: both are ready durin
     out.on('request', (r) => {
       if (r.url().includes('/api/v1/output/config')) configFetches.push(Date.now());
     });
-    await json(op.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: pl.id } } }));
+    await json(op.post('live/events', { data: { id: 'gl', event: { k: 'goLive', planId: pl.id } } }));
     await out.goto(
       `http://out${o.hostIndex}.localhost:${PORT}/?output=${encodeURIComponent(o.id)}&token=${encodeURIComponent(o.token)}&test=1&renderer=2d`,
     );

@@ -273,8 +273,8 @@ export async function answerDecks({ m, path, seg, req, url, l }: LibraryAsk): Pr
     if (m === 'DELETE' && seg[1]) {
       const id = seg[1];
       if (!l.presentations.some((x) => x.id === id)) return fail(404, 'not_found', 'No such presentation');
-      // Playlist items that showed it go with it.
-      const playlists = l.playlists.map((pl) =>
+      // Plan items that showed it go with it.
+      const plans = l.plans.map((pl) =>
         showsDeck(pl, id)
           ? {
               ...pl,
@@ -286,7 +286,7 @@ export async function answerDecks({ m, path, seg, req, url, l }: LibraryAsk): Pr
             }
           : pl,
       );
-      await save({ ...l, presentations: l.presentations.filter((x) => x.id !== id), playlists });
+      await save({ ...l, presentations: l.presentations.filter((x) => x.id !== id), plans });
       return noContent();
     }
     // Left as it was made (design/50 §4.1). There is no trash here, so it is gone.
@@ -295,7 +295,7 @@ export async function answerDecks({ m, path, seg, req, url, l }: LibraryAsk): Pr
       const p = l.presentations.find((x) => x.id === id);
       if (!p) return fail(404, 'not_found', 'No such presentation');
       const said = (await getDoc<DeckComment[]>(`comments:${id}`))?.length;
-      if (p.rev !== 1 || isTemplate(p) || said || l.playlists.some((pl) => showsDeck(pl, id)))
+      if (p.rev !== 1 || isTemplate(p) || said || l.plans.some((pl) => showsDeck(pl, id)))
         return json({ kept: true });
       await save({ ...l, presentations: l.presentations.filter((x) => x.id !== id) });
       return json({ kept: false });

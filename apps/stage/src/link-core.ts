@@ -15,7 +15,7 @@ import {
   type Look,
   type ManifestFile,
   passageView,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   shownLookId,
   type SlideContent,
   fontRowKey,
@@ -108,7 +108,7 @@ export class StageLinkCore {
   private passage?: LivePassage;
   /** The copy of the service saved on this window (or loaded from it) and the save wanted next. */
   private copySavedId?: string;
-  private copyWanted?: { id: string; resolved: ResolvedPlaylist; cues: Cue[] };
+  private copyWanted?: { id: string; resolved: ResolvedPlan; cues: Cue[] };
   private copyCtl?: AbortController;
   /** The id whose save is under way: a GO that names it again must not restart (abort) it. */
   private copySavingId?: string;
@@ -419,7 +419,7 @@ export class StageLinkCore {
       const held = this.link.hub.copies;
       const named =
         state.mode === 'live' && !!state.resolved && held.id !== undefined && state.resolved === held.value;
-      if (named) this.wantCopy(held.id as string, state.resolved as ResolvedPlaylist, state.cues);
+      if (named) this.wantCopy(held.id as string, state.resolved as ResolvedPlan, state.cues);
       const record = named
         ? { state: slimState(state), copy: held.id, savedAt: this.now() }
         : { state, savedAt: this.now() };
@@ -430,7 +430,7 @@ export class StageLinkCore {
   }
 
   /** The copy of this service is to be saved (once per id): after the next view this stage publishes, or in 5 s. */
-  private wantCopy(id: string, resolved: ResolvedPlaylist, cues: Cue[]): void {
+  private wantCopy(id: string, resolved: ResolvedPlan, cues: Cue[]): void {
     if (this.copySavedId === id || this.copyWanted?.id === id || this.copySavingId === id) return;
     this.copyCtl?.abort();
     if (this.copyTimer) clearTimeout(this.copyTimer);

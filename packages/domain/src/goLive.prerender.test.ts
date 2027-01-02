@@ -7,10 +7,10 @@ import {
   type GoLiveInputs,
   localDigest,
   type PrerenderRow,
-  resolvePlaylist,
+  resolvePlan,
   screenFiles,
 } from './goLive.ts';
-import { PRERENDERS_MAX, ResolvedPlaylist } from './live.ts';
+import { PRERENDERS_MAX, ResolvedPlan } from './live.ts';
 import { PRERENDER_ANCHORED, SCREEN_PICTURE_MAX } from './prerender.ts';
 import { type FileRef, type Media, type Presentation, type Slide, Slide as SlideSchema } from './schemas.ts';
 import type { SlideFileHead } from './slidefile.ts';
@@ -110,7 +110,7 @@ const FILES = new Map([HEAD, PAGE_A, PAGE_B, SHAPE, GEOM, PIC_4K, PIC_1080].map(
 function inputs(presentations: Presentation[], over: Partial<GoLiveInputs> = {}): GoLiveInputs {
   const byId = new Map(presentations.map((p) => [p.id, p]));
   return {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'Sunday',
@@ -138,7 +138,7 @@ function inputs(presentations: Presentation[], over: Partial<GoLiveInputs> = {})
 const go = (
   i: GoLiveInputs,
   opts: { prerenderOn?: boolean; pictures?: boolean; slidePages?: boolean } = {},
-) => resolvePlaylist(i, 'pl', { digest: localDigest, ...opts });
+) => resolvePlan(i, 'pl', { digest: localDigest, ...opts });
 
 const rows = (slideId: string): PrerenderRow[] => [
   { slideId, key: KEY, size: 3840, file: fileRef(PIC_4K, 9_000_000) },
@@ -146,7 +146,7 @@ const rows = (slideId: string): PrerenderRow[] => [
 ];
 
 describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
-  it('lists the picture rows of the key set and carries the key set, and parses as a resolved playlist', () => {
+  it('lists the picture rows of the key set and carries the key set, and parses as a resolved plan', () => {
     const p = pres('p', 'Big deck', [standIn('a'), geomSlide('b')]);
     const r = go(
       inputs([p], {
@@ -173,7 +173,7 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
     expect(r2.prerenders).toEqual([
       { presentationId: 'p', slideId: 'a', key: OLD_KEY, size: 3840, file: PIC_4K, standby: true },
     ]);
-    expect(ResolvedPlaylist.safeParse(r).success).toBe(true);
+    expect(ResolvedPlan.safeParse(r).success).toBe(true);
   });
 
   // CHANGED EXPECTATION (store-2 step 3b, SU6): the pages of a slide file are listed only while GOLIVE_SLIDE_PAGES is on (it is
@@ -359,7 +359,7 @@ describe('goLive: pre-rendered slides (design/29 §1.7)', () => {
     // 21,000 shapes also pass the GO-lead size (golive-prepare's W59), which follows the cap's line.
     expect(resolvedBytes(r)).toBeGreaterThan(GOLIVE_SLOW_BYTES);
     expect(r.degraded?.map((d) => d.reason)).toEqual([
-      'Some slides near the end of this service are shown without their full detail: it has more files than ordo sends at once. Split the playlist into two services.',
+      'Some slides near the end of this service are shown without their full detail: it has more files than ordo sends at once. Split the plan into two services.',
       'Going live with this service takes a few seconds on the screens. Go live before the service starts.',
     ]);
     expect(r.degraded?.[0]?.cueIndex).toBe(-1);
@@ -422,7 +422,7 @@ describe('goLive: a hub that keeps no pictures (ResolveOptions.pictures: false, 
     // the files the pictures would have added are not in the manifest either
     expect(r.files.map((f) => f.hash)).not.toContain(PIC_4K);
     expect(r.files.map((f) => f.hash)).not.toContain(PIC_1080);
-    expect(ResolvedPlaylist.safeParse(r).success).toBe(true);
+    expect(ResolvedPlan.safeParse(r).success).toBe(true);
   });
 
   it('is only an explicit false: not given, or true, is as before', () => {
@@ -482,7 +482,7 @@ describe('screenFiles: the files a screen fetches, without pictures wider than i
     expect(screenFiles(none, 1920)).toEqual(none.files);
   });
 
-  it('returns a new array and never changes the resolved playlist (the manifest id and the hub list stay)', () => {
+  it('returns a new array and never changes the resolved plan (the manifest id and the hub list stay)', () => {
     const r = resolved();
     const before = JSON.stringify(r);
     const kept = screenFiles(r, 1920);
@@ -520,7 +520,7 @@ describe('goLive: moving slides (B2, ResolveOptions.moving)', () => {
       prerenderKeys: () => [KEY],
     });
   const resolve = (moving?: boolean) =>
-    resolvePlaylist(both(), 'pl', {
+    resolvePlan(both(), 'pl', {
       digest: localDigest,
       prerenderOn: true,
       ...(moving === undefined ? {} : { moving }),
@@ -531,7 +531,7 @@ describe('goLive: moving slides (B2, ResolveOptions.moving)', () => {
     expect((r.prerenders ?? []).map((x) => x.slideId)).toEqual(['s', 's']);
     expect(r.degraded).toBeUndefined();
     // Without its rows the moving slide is not counted pictureless either.
-    const none = resolvePlaylist(
+    const none = resolvePlan(
       inputs([pres('p', 'Deck', [moving('m')])], { prerenderKeys: () => [KEY] }),
       'pl',
       {
@@ -546,7 +546,7 @@ describe('goLive: moving slides (B2, ResolveOptions.moving)', () => {
   it('on: its rows are listed and a moving slide without one is W33', () => {
     const r = resolve(true);
     expect((r.prerenders ?? []).filter((x) => x.slideId === 'm').length).toBe(3);
-    const none = resolvePlaylist(
+    const none = resolvePlan(
       inputs([pres('p', 'Deck', [moving('m')])], { prerenderKeys: () => [KEY] }),
       'pl',
       {

@@ -55,7 +55,7 @@ test('two operator computers: nothing of the one is ended, taken or lost by the 
     const [as, bs] = [await session(), await session()];
     const song = await json<{ id: string }>(as.post(`import/songselect`, { data: { text: SONG } }));
     const pl = await json<{ id: string }>(
-      as.post(`playlists`, {
+      as.post(`plans`, {
         data: { name: 'Sunday 9:00', items: [{ id: 'it-1', kind: 'presentation', presentationId: song.id }] },
       }),
     );
@@ -67,7 +67,7 @@ test('two operator computers: nothing of the one is ended, taken or lost by the 
     );
     const event = (who: APIRequestContext, e: object) =>
       who.post(`live/events`, { data: { id: `g-${Math.random()}`, event: e } });
-    expect((await event(as, { k: 'goLive', playlistId: pl.id })).ok()).toBe(true);
+    expect((await event(as, { k: 'goLive', planId: pl.id })).ok()).toBe(true);
 
     // Launch at the first computer, then at the second: asked, and Cancel leaves the screen where it is.
     await a.getByRole('button', { name: 'Launch screens', exact: true }).click();

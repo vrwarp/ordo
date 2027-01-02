@@ -59,7 +59,7 @@ function bigBundle(mib: number) {
     k++;
   }
   const b = {
-    playlist: { id: 'pl', rev: 1, name: 'Sunday service', items },
+    plan: { id: 'pl', rev: 1, name: 'Sunday service', items },
     presentations,
     media: {},
     files: {},
@@ -72,7 +72,7 @@ function bigBundle(mib: number) {
 
 /** As the hub gets a bundle: shared, so handing it to the worker copies nothing. `name`: each goLive is another copy. */
 function sent(b: ReturnType<typeof bigBundle>, name: string): Uint8Array {
-  const json = Buffer.from(JSON.stringify({ ...b, playlist: { ...b.playlist, name } }));
+  const json = Buffer.from(JSON.stringify({ ...b, plan: { ...b.plan, name } }));
   const out = new Uint8Array(new SharedArrayBuffer(json.length));
   out.set(json);
   return out;
@@ -122,7 +122,7 @@ for (let i = 0; i < RUNS; i++) {
     cuesInWorker: CUES,
   });
   try {
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl' }, OP);
+    await live.submitQueued({ k: 'goLive', planId: 'pl' }, OP);
     // Settled: the first service's second row is written, and nothing of the start is left to collect.
     await new Promise((r) => setTimeout(r, 200));
     const apply = Reflect.get(live, 'applyPrepared') as (...a: unknown[]) => number;
@@ -133,7 +133,7 @@ for (let i = 0; i < RUNS; i++) {
       });
       return seq;
     });
-    holds.push(await longestGap(() => live.submitQueued({ k: 'goLive', playlistId: 'pl' }, OP)));
+    holds.push(await longestGap(() => live.submitQueued({ k: 'goLive', planId: 'pl' }, OP)));
     const cues = live.state.cues;
     const fix = (cue: (typeof cues)[number]) => {
       const objectId = objectOf.get(cue.slideId!)!;

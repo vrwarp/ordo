@@ -59,12 +59,12 @@ test('an explicit right-to-left paragraph on the stage screen', async ({ page, c
       }),
     );
     const pl = await json<{ id: string }>(
-      page.request.post(`${api}/playlists`, {
+      page.request.post(`${api}/plans`, {
         data: { name: 'RTL', items: [{ id: 'it', kind: 'presentation', presentationId: pres.id }] },
       }),
     );
     for (const event of [
-      { k: 'goLive', playlistId: pl.id },
+      { k: 'goLive', planId: pl.id },
       { k: 'go', cueIndex: 0, at: Date.now() },
     ]) {
       const r = await page.request.post(`${api}/live/events`, {

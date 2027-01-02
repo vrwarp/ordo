@@ -2,9 +2,9 @@ import { z } from 'zod';
 import { storedText, withoutTypedNumber } from './dressed.ts';
 import { withoutFitHold } from './fitHold.ts';
 import { same } from './jsonEqual.ts';
-import type { ResolvedPlaylist } from './live.ts';
-import { decksOf, mapDecks } from './playlistDecks.ts';
-import type { Playlist, PlaylistItem, Presentation } from './schemas.ts';
+import type { ResolvedPlan } from './live.ts';
+import { decksOf, mapDecks } from './planDecks.ts';
+import type { Plan, PlanItem, Presentation } from './schemas.ts';
 import { editText } from './textEdit.ts';
 
 /*
@@ -36,7 +36,7 @@ const ItemState = z.object({
 });
 export type ItemState = z.infer<typeof ItemState>;
 export const LiveFixes = z.object({
-  playlist: z
+  plan: z
     .object({
       id: Key,
       rev: z.number().int(),
@@ -74,8 +74,8 @@ function latest<T>(list: readonly T[], most: number): T[] | undefined {
 }
 
 /**
- * `waiting`, changes for the library with one deck or one playlist each, with those of a service that ended since. Of a
- * box, or of a playlist, only the newest waits, and it says all that was here before (`was`): it is taken whichever of
+ * `waiting`, changes for the library with one deck or one plan each, with those of a service that ended since. Of a
+ * box, or of a plan, only the newest waits, and it says all that was here before (`was`): it is taken whichever of
  * them the library has. `sent`: what the library took lately, for the same reason. What was made of another version of
  * the deck stays by itself, because it is worked out against that one.
  */
@@ -113,14 +113,14 @@ export function addFixes(
     if (at >= 0 && out[at]?.decks[0]?.id === d.id) out[at] = next;
     else out.push(next);
   }
-  if (newer.playlist) {
-    const n = newer.playlist;
-    const own = [...sent, ...out].flatMap((f) => (f.playlist?.id === n.id ? [f.playlist] : []));
+  if (newer.plan) {
+    const n = newer.plan;
+    const own = [...sent, ...out].flatMap((f) => (f.plan?.id === n.id ? [f.plan] : []));
     const was = latest([...own.flatMap((p) => [...(p.was ?? []), p.items]), ...(n.was ?? [])], 20);
-    out = out.filter((f) => f.playlist?.id !== n.id);
+    out = out.filter((f) => f.plan?.id !== n.id);
     out.push({
       ...(service ? { service } : {}),
-      playlist: { ...n, ...(was ? { was } : {}) },
+      plan: { ...n, ...(was ? { was } : {}) },
       decks: [],
     });
   }
@@ -161,26 +161,26 @@ function withWords(p: Presentation, texts: readonly FixedText[]): Presentation {
   };
 }
 
-/** The playlist as it is here, as `fixedDeck`. */
-export function fixedPlaylist(stored: Playlist, waiting: readonly LiveFixes[]): Playlist {
+/** The plan as it is here, as `fixedDeck`. */
+export function fixedPlan(stored: Plan, waiting: readonly LiveFixes[]): Plan {
   let out = stored;
-  for (const { playlist: p } of waiting) {
+  for (const { plan: p } of waiting) {
     if (p?.id !== stored.id) continue;
     // Of another version only what it has from us is known.
-    if (p.rev === stored.rev) out = adjustedPlaylist(out, p.items, stored, p.was) ?? out;
-    else if (p.was?.length) out = adjustedPlaylist(out, p.items, asItems(stored, p.was[0]!), p.was) ?? out;
+    if (p.rev === stored.rev) out = adjustedPlan(out, p.items, stored, p.was) ?? out;
+    else if (p.was?.length) out = adjustedPlan(out, p.items, asItems(stored, p.was[0]!), p.was) ?? out;
   }
   return out;
 }
 
-const asItems = (p: Playlist, was: readonly ItemState[]): Playlist => {
+const asItems = (p: Plan, was: readonly ItemState[]): Plan => {
   const said = new Map(was.map((x) => [x.id, x]));
   return {
     ...p,
     items: p.items.map((it) => {
       const w = said.get(it.id);
       if (!w) return it;
-      const next = { ...it, skipped: w.skipped } as PlaylistItem;
+      const next = { ...it, skipped: w.skipped } as PlanItem;
       return (
         mapDecks(next, (d) => {
           const x = w.decks.find((y) => y.id === d.id);
@@ -192,13 +192,13 @@ const asItems = (p: Playlist, was: readonly ItemState[]): Playlist => {
 };
 
 /**
- * What `now`, the live copy, may hold that it did not when it went live. `was`: a playlist and a deck as they were then;
+ * What `now`, the live copy, may hold that it did not when it went live. `was`: a plan and a deck as they were then;
  * where that is not known, all of it is said and the library finds what differs. Undefined: nothing was changed.
  */
 export function liveFixesOf(
-  now: ResolvedPlaylist,
+  now: ResolvedPlan,
   was: {
-    playlist?: Playlist;
+    plan?: Plan;
     deck: (id: string) => Presentation | undefined;
     /** Whether the deck is certainly as it was then, asked first: such a one is not read. */
     untouched?: (id: string) => boolean;
@@ -206,7 +206,7 @@ export function liveFixesOf(
     rehearsal?: boolean;
   },
 ): LiveFixes | undefined {
-  const { playlist } = now;
+  const { plan } = now;
   const decks = Object.keys(now.presentations).flatMap((id) => {
     if (was.untouched?.(id)) return [];
     const p = now.presentations[id]!;
@@ -217,13 +217,11 @@ export function liveFixesOf(
     const changed = old ? texts.filter((t) => old.get(`${t.slideId}:${t.objectId}`) !== t.text) : texts;
     return changed.length ? [{ id: p.id, rev: p.rev, texts: changed }] : [];
   });
-  const items = playlist.items.map(itemStateOf);
+  const items = plan.items.map(itemStateOf);
   const adjusted =
-    !was.rehearsal &&
-    was.playlist !== playlist &&
-    (!was.playlist || !!adjustedPlaylist(was.playlist, items, was.playlist));
+    !was.rehearsal && was.plan !== plan && (!was.plan || !!adjustedPlan(was.plan, items, was.plan));
   if (!decks.length && !adjusted) return undefined;
-  return { ...(adjusted ? { playlist: { id: playlist.id, rev: playlist.rev, items } } : {}), decks };
+  return { ...(adjusted ? { plan: { id: plan.id, rev: plan.rev, items } } : {}), decks };
 }
 
 /**
@@ -282,7 +280,7 @@ export function fixedTexts(
 }
 
 /** What a service may change of an item. */
-export const itemStateOf = (it: PlaylistItem): ItemState => ({
+export const itemStateOf = (it: PlanItem): ItemState => ({
   id: it.id,
   kind: it.kind,
   skipped: !!it.skipped,
@@ -295,14 +293,14 @@ export const itemStateOf = (it: PlaylistItem): ItemState => ({
 
 /**
  * `stored` with what was skipped, arranged and hidden live, or undefined when that changes nothing; `base` as above, and
- * `before` what this computer made of it in earlier services (`LiveFixes.playlist.was`).
+ * `before` what this computer made of it in earlier services (`LiveFixes.plan.was`).
  */
-export function adjustedPlaylist(
-  stored: Playlist,
+export function adjustedPlan(
+  stored: Plan,
   live: readonly ItemState[],
-  base: Playlist,
+  base: Plan,
   before: readonly (readonly ItemState[])[] = [],
-): Playlist | undefined {
+): Plan | undefined {
   const said = new Map(live.map((it) => [it.id, it]));
   const ours = before.map((items) => new Map(items.map((it) => [it.id, it])));
   const was = new Map(base.items.map((it) => [it.id, itemStateOf(it)]));
@@ -324,7 +322,7 @@ export function adjustedPlaylist(
       mine.map((x) => x.skipped),
     );
     if (skipped !== now.skipped) {
-      next = { ...it, skipped: true } as PlaylistItem;
+      next = { ...it, skipped: true } as PlanItem;
       if (!skipped) delete next.skipped;
     }
     next = mapDecks(next, (d) => {

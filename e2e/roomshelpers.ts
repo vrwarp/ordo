@@ -93,9 +93,9 @@ export async function box(a: APIRequestContext, id: string, has: string) {
       for (const o of x.objects) if (o.text?.includes(has)) return { slideId: x.id, objectId: o.id };
   throw new Error(`no box says ${has}`);
 }
-export async function playlist(a: APIRequestContext, name: string, decks: readonly string[]) {
+export async function plan(a: APIRequestContext, name: string, decks: readonly string[]) {
   const items = decks.map((presentationId, i) => ({ id: `i${i}`, kind: 'presentation', presentationId }));
-  return (await json<{ id: string }>(a.post('playlists', { data: { name, items } }))).id;
+  return (await json<{ id: string }>(a.post('plans', { data: { name, items } }))).id;
 }
 
 export const screens = (c: BrowserContext): Page[] =>
@@ -111,13 +111,13 @@ export async function oneScreen(a: APIRequestContext): Promise<void> {
   );
 }
 
-export async function choosePlaylist(page: Page, id: string): Promise<void> {
+export async function choosePlan(page: Page, id: string): Promise<void> {
   await page.evaluate((x) => {
-    location.hash = `#/playlists/${x}`;
+    location.hash = `#/plans/${x}`;
   }, id);
 }
-export async function goLive(page: Page, playlistId: string): Promise<void> {
-  await choosePlaylist(page, playlistId);
+export async function goLive(page: Page, planId: string): Promise<void> {
+  await choosePlan(page, planId);
   await page.getByRole('button', { name: 'Go live', exact: true }).click();
 }
 export const onAir = (page: Page) =>

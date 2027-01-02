@@ -70,7 +70,7 @@ Lyrics come first. What changes a plan waits until plans have a history, and the
 
 ## Safety
 
-- The live playlist and its presentations are locked while live; a phone shows "Live at the venue"
+- The live plan and its presentations are locked while live; a phone shows "Live at the venue"
   with the plan's name and the lock, never slide text.
 - Every presentation and plan save is a revision; History restores any of them. On a phone History lists
   the revisions and draws one only when asked. Undo works within the session and after a save.
@@ -79,7 +79,7 @@ Lyrics come first. What changes a plan waits until plans have a history, and the
 - Two people changing the same song or plan: different parts are combined; the same line asks which to
   keep and can copy the phone's text; plan changes are re-applied to the newer plan.
 - Changes that affect every plan using a song say how many plans and ask twice.
-- Within the hour before a plan's service time a change warns first, and the booth computer's playlist editor
+- Within the hour before a plan's service time a change warns first, and the booth computer's plan editor
   marks changes made from phones. Media that is not ready cannot be added within 12 hours of a service.
 - Phones never slow a service: heavy processing and large uploads wait until it ends, and the load of
   phones in use is measured at a rehearsal before each phase ships.

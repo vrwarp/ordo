@@ -1,6 +1,6 @@
 import type { OutputLink } from '@ordo/client';
 import { saveCopy, slimState } from '@ordo/client/savedLive.ts';
-import type { Cue, ResolvedPlaylist } from '@ordo/domain';
+import type { Cue, ResolvedPlan } from '@ordo/domain';
 
 /**
  * What this window saves on its computer of the live service (LinkCore's part): the state with every change, and the
@@ -28,7 +28,7 @@ export class SavedState {
   copySavedId?: string;
   private copyWanted?: {
     id: string;
-    resolved: ResolvedPlaylist;
+    resolved: ResolvedPlan;
     cues: Cue[];
     since: number;
     presented: number;
@@ -55,7 +55,7 @@ export class SavedState {
     const st = this.d.link.mirror.state;
     const held = this.d.link.hub.copies;
     const named = st.mode === 'live' && !!st.resolved && held.id !== undefined && st.resolved === held.value;
-    if (named) this.wantCopy(held.id as string, st.resolved as ResolvedPlaylist, st.cues);
+    if (named) this.wantCopy(held.id as string, st.resolved as ResolvedPlan, st.cues);
     const record = named
       ? { state: slimState(st), copy: held.id, savedAt: Date.now() }
       : { state: st, savedAt: Date.now() };
@@ -72,7 +72,7 @@ export class SavedState {
   }
 
   /** The copy of this service is to be saved (once per id): at the next tick after a frame was presented. */
-  private wantCopy(id: string, resolved: ResolvedPlaylist, cues: Cue[]): void {
+  private wantCopy(id: string, resolved: ResolvedPlan, cues: Cue[]): void {
     if (this.copySavedId === id || this.copyWanted?.id === id || this.copySavingId === id) return;
     this.copyCtl?.abort();
     this.copyWanted = {

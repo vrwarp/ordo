@@ -7,9 +7,9 @@ import {
   type LiveState,
   lyricSlide,
   type Media,
-  type PlaylistItem,
+  type PlanItem,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type Slide,
 } from '@ordo/domain';
 import fc from 'fast-check';
@@ -52,18 +52,18 @@ const song = (id: string, n: number): Presentation => ({
   arrangements: [],
   archived: false,
 });
-const hdr = (id: string): PlaylistItem => ({ id, kind: 'header', title: id });
-const P = (id: string, pid: string): PlaylistItem => ({ id, kind: 'presentation', presentationId: pid });
-const V = (id: string, onEnd?: 'advance'): PlaylistItem => ({
+const hdr = (id: string): PlanItem => ({ id, kind: 'header', title: id });
+const P = (id: string, pid: string): PlanItem => ({ id, kind: 'presentation', presentationId: pid });
+const V = (id: string, onEnd?: 'advance'): PlanItem => ({
   id,
   kind: 'media',
   mediaId: 'vid',
   ...(onEnd ? { onEnd } : {}),
 });
 
-function resolved(items: PlaylistItem[]): ResolvedPlaylist {
+function resolved(items: PlanItem[]): ResolvedPlan {
   return {
-    playlist: { id: 'pl', rev: 1, name: 'x', items },
+    plan: { id: 'pl', rev: 1, name: 'x', items },
     presentations: { a: song('a', 3), b: song('b', 2) },
     media: { vid: video },
     fonts: [],
@@ -72,7 +72,7 @@ function resolved(items: PlaylistItem[]): ResolvedPlaylist {
     manifestId: 'm',
   };
 }
-const live = (items: PlaylistItem[]): LiveState =>
+const live = (items: PlanItem[]): LiveState =>
   reduceAll(initialState(), [{ k: 'goLive', resolved: resolved(items) }]);
 const itemOf = (s: LiveState) => (s.live === undefined ? undefined : s.cues[s.live]?.itemId);
 
@@ -98,7 +98,7 @@ describe('header items live', () => {
     s = reduce(s, { k: 'prevItem', at: 5 });
     expect(itemOf(s)).toBe('song');
   });
-  it('a playlist of only headers goes live with no cue; Next does nothing', () => {
+  it('a plan of only headers goes live with no cue; Next does nothing', () => {
     const s = live([hdr('a'), hdr('b')]);
     expect(s.cues).toEqual([]);
     expect(reduce(s, { k: 'next', at: 1 }).live).toBeUndefined();

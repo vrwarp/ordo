@@ -86,8 +86,8 @@ async function showOnAudience(
   ctx: import('@playwright/test').BrowserContext,
   bg: string,
 ) {
-  const { playlistId } = await makeService(api, { backgroundId: bg });
-  await goLive(api, playlistId);
+  const { planId } = await makeService(api, { backgroundId: bg });
+  await goLive(api, planId);
   const a1 = (await outputs(api)).find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
   const out = await openRoleWindow(ctx, a1);
   await waitCacheReady(out);

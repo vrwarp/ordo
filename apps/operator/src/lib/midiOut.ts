@@ -66,14 +66,14 @@ export class TriggerLights {
 
 /** What runs, for the log in Settings > MIDI. */
 function nameOf(s: LiveState, id: string): string {
-  const it = s.resolved?.playlist.items.find((x) => x.id === id);
+  const it = s.resolved?.plan.items.find((x) => x.id === id);
   if (it?.kind === 'header' || it?.kind === 'trigger') return it.title;
   return s.cues.find((c) => c.itemId === id)?.label ?? '';
 }
 
 /** Whether a service sends any lights, for the warnings while MIDI is off. */
 export const sendsLights = (s: LiveState): boolean =>
-  !!s.resolved?.playlist.items.some((it) => !it.skipped && actionsOf(it).some((a) => a.do === 'lights'));
+  !!s.resolved?.plan.items.some((it) => !it.skipped && actionsOf(it).some((a) => a.do === 'lights'));
 
 /** Whether moving the lights by hand sends this preset: the live state then knows of it (`lights.step`). */
 export const isLiveStep = (s: LiveState, p: MidiPreset): boolean =>

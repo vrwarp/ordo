@@ -60,10 +60,10 @@ test('a PowerPoint column chart is stored natively and drawn on the Audience scr
     expect(chart.chart!.groups[0]!.series[0]!.values).toEqual([...CHART_DECK.values]);
     expect(slide.pptx?.missing ?? []).not.toContain('chart');
 
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'Chart', items: [{ id: 'deck', kind: 'presentation', presentationId: p.id }] },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
     const w = await roleWindow(context, port, audience, { width: 1920, height: 1080 }, 'renderer=2d');

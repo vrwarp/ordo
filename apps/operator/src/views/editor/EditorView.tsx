@@ -222,10 +222,8 @@ export function EditorView({
   useMemo(() => setEditorFontScope(id), [id]);
   useEffect(() => () => setEditorFontScope(undefined), []);
   const libP = useLibrary((s) => s.data.presentations.find((p) => p.id === id));
-  // A playlist deleted meanwhile is no place to go back to.
-  const planGone = useLibrary(
-    (s) => from?.name === 'playlists' && !s.data.playlists.some((x) => x.id === from.id),
-  );
+  // A plan deleted meanwhile is no place to go back to.
+  const planGone = useLibrary((s) => from?.name === 'plans' && !s.data.plans.some((x) => x.id === from.id));
   const themes = useLibrary((s) => s.data.themes);
   const general = useLibrary((s) => s.data.settings.general);
   const allLooks = useLibrary((s) => s.data.settings.looks);

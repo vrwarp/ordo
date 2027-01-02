@@ -380,7 +380,7 @@ test('A key change written in the chart: the screen names the key each section i
     text: '{title: Turns on Screen}\n{key: D}\n\n{comment: Verse 1}\n[D]One and [G]two\n{keychange: E}\n[E]Three and [A]four\n\n{comment: Chorus}\n[E]Five and [A]six\n',
   });
   const [verse, chorus] = song.sections.map((x) => x.id);
-  await w.ask(w.admin, 'POST', 'playlists', {
+  await w.ask(w.admin, 'POST', 'plans', {
     name: 'On screen',
     serviceDate: dayOf(),
     serviceTime: '10:00',
@@ -454,7 +454,7 @@ test('W23 Paper is in the key its person reads, and in the band’s for anybody 
   const rise = await song('Rise on Paper');
   const twice = await song('Twice on Paper');
   const [verse, chorus] = rise.sections.map((x) => x.id);
-  await w.ask(w.admin, 'POST', 'playlists', {
+  await w.ask(w.admin, 'POST', 'plans', {
     name: 'On paper',
     serviceDate: dayOf(),
     serviceTime: '10:00',
@@ -1525,7 +1525,7 @@ test('W15.c A song that goes up on its way: a PDF says so where it does', async 
   const song = await w.ask<{ id: string; sections: { id: string }[] }>(w.admin, 'POST', 'import/songselect', {
     text: `{title: Up We Go}\n{key: D}\n\n${['Verse 1', 'Chorus', 'Verse 2'].map((n) => `{comment: ${n}}\n${lines(n)}`).join('\n\n')}\n`,
   });
-  await w.ask(w.admin, 'POST', 'playlists', {
+  await w.ask(w.admin, 'POST', 'plans', {
     name: 'Going up',
     serviceDate: dayOf(),
     serviceTime: '10:00',
@@ -1869,7 +1869,7 @@ test('Page by page through a long song: alone, with the booth, and for whoever l
   );
   const id = (label: string) => long.sections.find((s) => s.label === label)!.id;
   const [v1, c, v2] = ['Verse 1', 'Chorus', 'Verse 2'].map(id);
-  await w.ask(w.admin, 'POST', 'playlists', {
+  await w.ask(w.admin, 'POST', 'plans', {
     name: 'Long road ahead',
     serviceDate: dayOf(),
     serviceTime: '10:00',
@@ -1996,7 +1996,7 @@ test('Page by page through a long song: alone, with the booth, and for whoever l
   await test.step('with the booth: one press shows the next page', async () => {
     const vic = w.admin;
     await live(vic, 'Long road ahead');
-    await button(vic, 'Go live with this playlist').click();
+    await button(vic, 'Go live with this plan').click();
     await first(vic, 'Long Road');
     await expect(pill(tess)).toContainText('With the band');
     await at(0);

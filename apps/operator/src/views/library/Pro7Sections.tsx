@@ -13,7 +13,7 @@ import { Check, PropertyRow, Select } from '../../components/fields.tsx';
 import { PartFields } from '../../components/PartFields.tsx';
 import { kindWords } from '../../lib/triggers.ts';
 import { saveSettings, useLibrary } from '../../state/library.ts';
-import { flushPlaylist, updatePlaylistDraft, usePlaylistOutbox } from '../../state/playlistOutbox.ts';
+import { flushPlan, updatePlanDraft, usePlanOutbox } from '../../state/planOutbox.ts';
 import { useSession } from '../../state/session.ts';
 import { saveSettingsFields } from '../../state/settingsDrafts.ts';
 import { errorText, toast } from '../../state/toasts.ts';
@@ -26,20 +26,20 @@ const KINDS = (Object.keys(SERVICE_PART_KINDS) as ServicePartKind[]).map((value)
 
 /**
  * The headings of an imported service as sections, in place of ProPresenter's trigger slides (design/47 §8). Shown once
- * for all its playlists, to be put right and agreed to; until then every trigger slide is a custom trigger.
+ * for all its plans, to be put right and agreed to; until then every trigger slide is a custom trigger.
  */
 export function Pro7SectionsCard({ offer }: { offer: SectionsOffer | undefined }) {
   const lib = useLibrary((s) => s.data);
-  const drafts = usePlaylistOutbox((s) => s.entries);
+  const drafts = usePlanOutbox((s) => s.entries);
   const operates = useSession((s) => s.me?.role === 'operate');
   const [changed, setChanged] = useState<Record<string, ServicePart>>({});
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   if (!offer) return null;
-  const open = offer.playlists.flatMap((to) => {
-    const stored = lib.playlists.find((p) => p.id === to.playlistId);
-    const playlist = stored && (drafts[stored.id]?.draft ?? stored);
-    return playlist && withOfferedSections(playlist, to) ? [{ playlist, to }] : [];
+  const open = offer.plans.flatMap((to) => {
+    const stored = lib.plans.find((p) => p.id === to.planId);
+    const plan = stored && (drafts[stored.id]?.draft ?? stored);
+    return plan && withOfferedSections(plan, to) ? [{ plan, to }] : [];
   });
   if (!open.length) return null;
   const parts = offer.parts.map((p) => changed[p.id] ?? p);
@@ -61,11 +61,10 @@ export function Pro7SectionsCard({ offer }: { offer: SectionsOffer | undefined }
         await saveSettingsFields('surfaces', {
           midiPresets: presets.map((p) => (marks.has(p.id) ? { ...p, step: marks.get(p.id)! } : p)),
         });
-      for (const { playlist, to } of open)
-        updatePlaylistDraft(playlist, (p) => withOfferedSections(p, to) ?? p);
-      const saved = await Promise.all(open.map(({ playlist }) => flushPlaylist(playlist.id)));
-      if (saved.some((ok) => !ok)) toast('A playlist was not saved. Open it to see why.', 'error');
-      else if (open.length === 1) navigate({ name: 'playlists', id: open[0]!.playlist.id });
+      for (const { plan, to } of open) updatePlanDraft(plan, (p) => withOfferedSections(p, to) ?? p);
+      const saved = await Promise.all(open.map(({ plan }) => flushPlan(plan.id)));
+      if (saved.some((ok) => !ok)) toast('A plan was not saved. Open it to see why.', 'error');
+      else if (open.length === 1) navigate({ name: 'plans', id: open[0]!.plan.id });
       else toast('The sections are set up.', 'ok');
     } catch (e) {
       toast(`The sections were not set up: ${errorText(e)}`, 'error');
@@ -146,7 +145,7 @@ export function Pro7SectionsCard({ offer }: { offer: SectionsOffer | undefined }
           disabled={busy}
           onClick={() => void take()}
         >
-          {open.length === 1 ? 'Set up these sections' : `Set up these sections in ${open.length} playlists`}
+          {open.length === 1 ? 'Set up these sections' : `Set up these sections in ${open.length} plans`}
         </button>
       ) : (
         <span className="muted">Somebody with the booth’s PIN for operators can set these up.</span>

@@ -386,7 +386,7 @@ describe('slides and arrangements', () => {
     const labels = p.arrangements[0]!.sectionIds.map((id) => p.sections.find((s) => s.id === id)!.label);
     expect(labels).toEqual(['Verse 1', 'Chorus', 'Verse 2', 'Chorus']);
     const cues = expandCues({
-      playlist: {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'x',
@@ -459,7 +459,7 @@ describe('slides and arrangements', () => {
       ],
     };
     const cues = expandCues({
-      playlist: {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'x',
@@ -482,7 +482,7 @@ describe('slides and arrangements', () => {
       ],
     };
     const cuesBlankFirst = expandCues({
-      playlist: {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'x',

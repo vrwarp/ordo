@@ -2,7 +2,7 @@
  * Downloads in flight, shared across cache fills (the rule the output got in review 2026-11-04 item 11):
  * a manifest change cancels only the downloads whose hash left the manifest; a file still wanted keeps
  * downloading and the next fill joins it instead of starting over. `user` names who wants it (the live service's own copy, a
- * playlist's offline download): one that gives a file up does not take it from another. Generic over the download's result.
+ * plan's offline download): one that gives a file up does not take it from another. Generic over the download's result.
  */
 export class SharedDownloads<T> {
   private map = new Map<string, { ac: AbortController; p: Promise<T>; users: Set<string> }>();

@@ -21,7 +21,7 @@ import { type BitmapCounter, noCount } from '../bitmap-count.ts';
  * live job waits. A row above 1920x1080 is refused undecoded.
  *
  * Jobs run in raster lanes (lanes.ts, design/27 §7.5): props first, then the live cue's layers, then the
- * armed cue's, then late work, and bulk work (the pictures of the cue after the armed one, the live playlist's
+ * armed cue's, then late work, and bulk work (the pictures of the cue after the armed one, the live plan's
  * units warmed ahead) last. Each layer is a chain of its own; synchronous work runs in short turns (a picture
  * is prepared in bands), so a slide that decodes never holds a props flip up by more than one turn. A job the
  * link cancels stops at its next turn.
@@ -31,7 +31,7 @@ import { type BitmapCounter, noCount } from '../bitmap-count.ts';
  * waiting the moment the link says its cue went live (`hurry`). The slide is drawn with what is ready, the
  * units not ready as their legacy copies this time; a late job (RANK.late) makes them, pinned with the job's
  * own, and `unitsReady` tells the link, which draws the slide again with a fade (or, with `?late=next`, leaves
- * them to its next draw). When the link sends the live playlist (`warmUnits`), its slides' units are made ahead
+ * them to its next draw). When the link sends the live plan (`warmUnits`), its slides' units are made ahead
  * in bulk work, in cue order from the live cue, until two thirds of the unit cache (`WARM_UNITS_BYTES`);
  * every live job stops that work and it goes on afterwards.
  */
@@ -74,7 +74,7 @@ export const state: {
    * prepared here, as 0.14.0. Bitmaps it hands over are counted as received (test mode's balance).
    */
   away: AwayClient | undefined;
-  /** The live playlist's units made ahead (`warmUnits`): the list, the next slide, and why it stopped. */
+  /** The live plan's units made ahead (`warmUnits`): the list, the next slide, and why it stopped. */
   warmList: { job: WarmUnitsJob; next: number; stopped?: 'full' | 'done' } | undefined;
   /** The page's test mode (`init`): gates the `stall` chaos hook. */
   testMode: boolean;

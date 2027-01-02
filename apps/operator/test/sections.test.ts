@@ -3,14 +3,14 @@ import { initialState, reduce } from '@ordo/live-state';
 import { describe, expect, it } from 'vitest';
 import { groupCues, itemGoTarget, sectionGoTarget } from '../src/lib/sections.ts';
 
-/** Two songs live in one playlist, so section clicks in the item on screen can differ from the live item. */
+/** Two songs live in one plan, so section clicks in the item on screen can differ from the live item. */
 function twoSongState() {
   const a = songFromParsed(parseLyrics('Song A\nVerse 1\na1\n\nChorus\nac\n\nVerse 2\na2'));
   const b = songFromParsed(parseLyrics('Song B\nVerse 1\nb1\n\nChorus\nbc'));
   return reduce(initialState(), {
     k: 'goLive',
     resolved: {
-      playlist: {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'x',
@@ -76,7 +76,7 @@ describe('section and item clicks with hidden slides (design/27 §9)', () => {
   const s = reduce(initialState(), {
     k: 'goLive',
     resolved: {
-      playlist: {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'x',
@@ -100,7 +100,7 @@ describe('section and item clicks with hidden slides (design/27 §9)', () => {
     expect(s.cues[sectionGoTarget(extras!)!]).toMatchObject({ itemIndex: 1, slideId: 'x1', hidden: true });
   });
 
-  it("a playlist item double-click goes to the item's first shown slide, where Next item lands", () => {
+  it("a plan item double-click goes to the item's first shown slide, where Next item lands", () => {
     const target = itemGoTarget(s.cues, 1)!;
     expect(s.cues[target]).toMatchObject({ itemIndex: 1, slideId: 's1' });
     const viaNextItem = reduce(reduce(s, { k: 'go', cueIndex: 1, at: 1 }), { k: 'nextItem', at: 2 });

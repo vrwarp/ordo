@@ -30,9 +30,9 @@ function font(h: TestHub, family: string, weight: number, mark: string, scope?: 
 }
 
 async function setup(h: TestHub) {
-  const p = h.lib.savePresentation(song('In the playlist'), { create: true });
-  const other = h.lib.savePresentation(song('Not in the playlist'), { create: true });
-  const pl = h.lib.playlists.insert({
+  const p = h.lib.savePresentation(song('In the plan'), { create: true });
+  const other = h.lib.savePresentation(song('Not in the plan'), { create: true });
+  const pl = h.lib.plans.insert({
     id: newId(),
     rev: 1,
     name: 'Sunday',
@@ -68,10 +68,10 @@ describe('ORDO_EMBEDDED_FONTS hides deck-embedded faces everywhere when off (B3 
       const op = await login(hub.url, OPERATE_PIN);
       await op.json('/live/events', {
         method: 'POST',
-        json: { id: 'c1', event: { k: 'goLive', playlistId: pl.id } },
+        json: { id: 'c1', event: { k: 'goLive', planId: pl.id } },
       });
       const res = (await op.json<{ state: LiveState }>('/live')).state.resolved!;
-      // On: the playlist's own deck face ships; another deck's never does. Off: neither.
+      // On: the plan's own deck face ships; another deck's never does. Off: neither.
       expect(ids(res.fonts)).toEqual(on ? [lib400.id, own700.id].sort() : [lib400.id]);
       const files = new Set(res.files.map((f) => f.hash));
       expect(files.has(own700.file.hash)).toBe(on);

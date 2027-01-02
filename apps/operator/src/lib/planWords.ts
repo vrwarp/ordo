@@ -1,4 +1,4 @@
-import { type Media, type PlanFinding, type Playlist, serviceStartsAt, zonedParts } from '@ordo/domain';
+import { type Media, type PlanFinding, type Plan, serviceStartsAt, zonedParts } from '@ordo/domain';
 import { type MissingDeck, missingTitle } from './leftOut.ts';
 
 /** What the phone's pages about plans say, and when (design/28 §2.3, §2.8, §5.2). The findings are planReadiness's. */
@@ -33,7 +33,7 @@ export function findingWords(
     case 'stage_look_gone':
       return 'Its stage layout was deleted; the stage screens stay as they are';
     case 'no_service_time':
-      return 'No countdown: the playlist has no service time';
+      return 'No countdown: the plan has no service time';
     default: {
       const name = from.media(f.mediaId)?.name;
       const what = `${f.use === 'music' ? 'The music' : f.use === 'song' ? 'The song' : f.use === 'background' ? 'The background' : 'The file'}${name ? ` “${name}”` : ''}`;
@@ -61,7 +61,7 @@ export const NEAR_MS = 12 * 3600_000;
 
 /** Whether the service begins within `ms` from now. */
 export function beginsWithin(
-  p: Pick<Playlist, 'serviceDate' | 'serviceTime'>,
+  p: Pick<Plan, 'serviceDate' | 'serviceTime'>,
   timeZone: string,
   ms: number,
   now = Date.now(),

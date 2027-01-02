@@ -34,7 +34,7 @@ describe("the operator's own copy of the running service's files", () => {
     return { asked, cache, stopped: () => offline!.aborted };
   }
 
-  it('leaves the offline download of another playlist alone when a service goes live or changes', async () => {
+  it('leaves the offline download of another plan alone when a service goes live or changes', async () => {
     const { asked, cache, stopped } = setup();
     void cache.fillOwnCache([file('a'), file('b')], 'm1');
     await vi.waitFor(() => expect([...asked.keys()]).toEqual(['a', 'b']));

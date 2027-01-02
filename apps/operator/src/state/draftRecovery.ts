@@ -1,5 +1,5 @@
 import { ApiFailure, api } from '@ordo/client';
-import type { Playlist, Presentation, Theme } from '@ordo/domain';
+import type { Plan, Presentation, Theme } from '@ordo/domain';
 import { choiceDialog } from '../components/Confirm.tsx';
 import { accessTo, hasOwners, mayEdit } from '../lib/access.ts';
 import { same } from '../lib/jsonEqual.ts';
@@ -13,7 +13,7 @@ import {
   surelyLeft,
 } from './draftJournal.ts';
 import { useLibrary } from './library.ts';
-import { restorePlaylistDraftFromJournal } from './playlistOutbox.ts';
+import { restorePlanDraftFromJournal } from './planOutbox.ts';
 import { thisApp } from './session.ts';
 import { PAGE_LABELS, restoreSettingsDraftFromJournal } from './settingsDrafts.ts';
 import { restoreThemeDraftFromJournal } from './themeDrafts.ts';
@@ -38,13 +38,13 @@ function themeContent(t: Theme) {
   return rest;
 }
 
-function playlistContent(p: Playlist) {
+function planContent(p: Plan) {
   const {
     rev: _r,
     createdAt: _c,
     updatedAt: _u,
     ...rest
-  } = p as Playlist & {
+  } = p as Plan & {
     createdAt?: unknown;
     updatedAt?: unknown;
   };
@@ -59,8 +59,8 @@ export function describeEntry(entry: JournalEntry): string {
       return `Theme: ${entry.draft.name || 'Untitled'}`;
     case 'settings':
       return PAGE_LABELS[entry.page ?? ''] ?? `${entry.key} settings`;
-    case 'playlist':
-      return `Playlist: ${entry.draft.name || 'Untitled'}`;
+    case 'plan':
+      return `Plan: ${entry.draft.name || 'Untitled'}`;
   }
 }
 
@@ -131,9 +131,9 @@ export async function draftsLeft(
         }
         break;
       }
-      case 'playlist': {
-        const remote = lib.playlists.find((p) => p.id === entry.id);
-        if (!remote || same(playlistContent(entry.draft), playlistContent(remote))) {
+      case 'plan': {
+        const remote = lib.plans.find((p) => p.id === entry.id);
+        if (!remote || same(planContent(entry.draft), planContent(remote))) {
           journalDrop(item);
         } else {
           drafts.push(item);
@@ -311,7 +311,7 @@ export async function restoreDrafts(
       const { data } = useLibrary.getState();
       if (
         (entry.kind === 'theme' && !data.themes.some((t) => t.id === entry.id)) ||
-        (entry.kind === 'playlist' && !data.playlists.some((p) => p.id === entry.id))
+        (entry.kind === 'plan' && !data.plans.some((p) => p.id === entry.id))
       ) {
         // Nothing to put it into, as at the start.
         journalDrop(item);
@@ -326,7 +326,7 @@ export async function restoreDrafts(
         restoreThemeDraftFromJournal(entry.id, entry.base, entry.draft, entry.editing);
       else if (entry.kind === 'settings')
         restoreSettingsDraftFromJournal(entry.key, entry.base, entry.draft, entry.page);
-      else restorePlaylistDraftFromJournal(entry.id, entry.baseRev, entry.draft, entry.base, entry.sent);
+      else restorePlanDraftFromJournal(entry.id, entry.baseRev, entry.draft, entry.base, entry.sent);
     }
     restored++;
     // It is this page's own draft now. Where nobody was asked, the old one goes only when this page's is kept.

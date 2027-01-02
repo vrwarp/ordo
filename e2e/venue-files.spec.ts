@@ -7,7 +7,7 @@ import { EMBEDDED_FONT, embeddedFontDeck } from './pptxdecks.ts';
 import { shows } from './roomshelpers.ts';
 import { capture } from './pptxlive.ts';
 import type { Pixels } from './png.ts';
-import { contents, playlist, songs, Venue } from './venue.ts';
+import { contents, plan, songs, Venue } from './venue.ts';
 
 /** Fonts, videos and the records of services, with no hub (design/42 steps 10 and 11). */
 
@@ -16,7 +16,7 @@ test.setTimeout(240_000);
 async function away(k: number) {
   const v = await new Venue(portOf('venue-files', 2 * k), portOf('venue-files', 2 * k + 1)).open();
   const s = await songs(v.api, { Grace: ['Amazing grace', 'How sweet'] });
-  const id = await playlist(v.api, 'Sunday', [s.Grace!]);
+  const id = await plan(v.api, 'Sunday', [s.Grace!]);
   const l = await v.laptop();
   await l.booth();
   await l.getReady();
@@ -56,13 +56,13 @@ test('T10.1 the font in a PowerPoint and one from a stick are on the screens, an
     });
     await page.locator('input[type=file][accept*=".ttf"]').setInputFiles(contents(stick));
     await expect(page.getByText(/Added .* as DejaVu Serif 700/)).toBeVisible();
-    await l.addToPlaylist(id, 'Embedded font');
+    await l.addToPlan(id, 'Embedded font');
     // Both are still there after a night without power.
     await l.signInKept();
     await l.powerOff();
     await l.on();
     await l.booth();
-    await l.openPlaylist(id);
+    await l.openPlan(id);
     await l.goLive('here');
     const out = await l.launch();
     for (let i = 0; i < 3; i++) await go(l.page);
@@ -122,7 +122,7 @@ test('T10.2 a 4K video is made smaller before the service, waits for nothing dur
     });
     await add(clip('Old.wmv', ['testsrc2=s=320x240:r=15:d=1', '-c:v', 'wmv2']));
     await expect(page.getByText(/this computer cannot play its format/).first()).toBeVisible();
-    await l.openPlaylist(id);
+    await l.openPlan(id);
     await l.goLive('here');
     await l.launch();
     await add(clip('During.webm', large));
@@ -154,7 +154,7 @@ test('T11.1 the sessions that ran here are in Past services at church, with thei
   const past = async () => (await (await v.api.get('services')).json()) as Past[];
   try {
     const t0 = Date.now();
-    await l.openPlaylist(id);
+    await l.openPlan(id);
     await l.goLive('here');
     const out = await l.launch();
     await go(l.page);
@@ -167,7 +167,7 @@ test('T11.1 the sessions that ran here are in Past services at church, with thei
     await l.powerOff();
     await l.on();
     await l.booth();
-    await l.openPlaylist(id);
+    await l.openPlan(id);
     await l.goLive('here');
     await l.endService();
     expect(await past()).toEqual([]);

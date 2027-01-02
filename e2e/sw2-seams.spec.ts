@@ -27,8 +27,8 @@ import {
  *   next slide and back flips without a late flip;
  * - (B) prerender-store x a GO: a hub whose free-space floor is above any real disk (`ORDO_MIN_FREE_GB=10000`, the
  *   technician's override): an upload and an import answer 507 with W44's sentence naming the free space, while a
- *   service that is live goes on (a GO moves the Audience), another saved playlist goes live beside it and applies,
- *   and a presentation and a playlist are still saved.
+ *   service that is live goes on (a GO moves the Audience), another saved plan goes live beside it and applies,
+ *   and a presentation and a plan are still saved.
  * Two hubs without LibreOffice, one per case (ports 0 and 1 of the row). No product hook is used: the window is read
  * through `window.__ordo` (the e2e telemetry every output spec reads), the hub through its API and its own log.
  */
@@ -99,8 +99,8 @@ const presentation = (a: Api, title: string, slides: { id: string; objects: Slid
   apiJson<{ id: string }>(a, 'presentations', {
     post: { title, kind: 'slides', sections: [{ id: 'sec', label: title, short: 'S', slides }] },
   });
-const playlist = (a: Api, name: string, presentationIds: string[]) =>
-  apiJson<{ id: string }>(a, 'playlists', {
+const plan = (a: Api, name: string, presentationIds: string[]) =>
+  apiJson<{ id: string }>(a, 'plans', {
     post: {
       name,
       items: presentationIds.map((presentationId, i) => ({
@@ -111,7 +111,7 @@ const playlist = (a: Api, name: string, presentationIds: string[]) =>
     },
   });
 
-type HubLive = { seq: number; live?: number; resolved?: { playlist: { id: string } } };
+type HubLive = { seq: number; live?: number; resolved?: { plan: { id: string } } };
 const hubLive = async (a: Api) => ((await (await a.get('live')).json()) as { state: HubLive }).state;
 
 /** An Audience window (renderer=2d) that keeps the size of every `live.state` message the hub sends it, in order. */
@@ -202,9 +202,9 @@ test('(A) a crowded slide on a screen that holds the service: a restarted hub se
   // 230 squares: past the 200 objects the live raster keeps at the base (the base's cut loses squares 200-229).
   const crowded = await presentation(a, 'Crowded', [squaresSlide('crowded', CROWDED.count)]);
   const next = await presentation(a, 'Next', [flatSlide('next', { r: 20, g: 120, b: 200 })]);
-  const pl = await playlist(a, 'Seams', [crowded.id, next.id]);
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
-  await expect.poll(async () => (await hubLive(a)).resolved?.playlist.id, { timeout: 60_000 }).toBe(pl.id);
+  const pl = await plan(a, 'Seams', [crowded.id, next.id]);
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
+  await expect.poll(async () => (await hubLive(a)).resolved?.plan.id, { timeout: 60_000 }).toBe(pl.id);
   const audience = await audienceOf(a);
   const states: number[] = [];
   const w = await audienceWindow(context, port, audience, states);
@@ -246,7 +246,7 @@ test('(A) a crowded slide on a screen that holds the service: a restarted hub se
   await hub.start();
   const a2 = await hubApi(port);
   await expect
-    .poll(async () => (await hubLive(a2)).resolved?.playlist.id, { timeout: 60_000, intervals: [250] })
+    .poll(async () => (await hubLive(a2)).resolved?.plan.id, { timeout: 60_000, intervals: [250] })
     .toBe(pl.id);
   await expect.poll(() => states.length, { timeout: 90_000, intervals: [100] }).toBeGreaterThan(seen);
   const afterBytes = states[seen]!;
@@ -288,16 +288,16 @@ test('(B) a hub whose free-space floor is above any real disk pauses uploads and
   hubs.push(hub);
   const a = await hubApi(port);
 
-  // (1) a service is live first (saving a presentation and a playlist is not an upload)
+  // (1) a service is live first (saving a presentation and a plan is not an upload)
   const red = { r: 200, g: 30, b: 30 };
   const green = { r: 30, g: 180, b: 60 };
   const blue = { r: 20, g: 60, b: 200 };
   const one = await presentation(a, 'Two flat slides', [flatSlide('red', red), flatSlide('green', green)]);
   const other = await presentation(a, 'One blue slide', [flatSlide('blue', blue)]);
-  const live = await playlist(a, 'Live now', [one.id]);
-  const second = await playlist(a, 'Another service', [other.id]);
-  await liveEvent(a, { k: 'goLive', playlistId: live.id });
-  await expect.poll(async () => (await hubLive(a)).resolved?.playlist.id, { timeout: 60_000 }).toBe(live.id);
+  const live = await plan(a, 'Live now', [one.id]);
+  const second = await plan(a, 'Another service', [other.id]);
+  await liveEvent(a, { k: 'goLive', planId: live.id });
+  await expect.poll(async () => (await hubLive(a)).resolved?.plan.id, { timeout: 60_000 }).toBe(live.id);
   const audience = await audienceOf(a);
   const w = await audienceWindow(context, port, audience, []);
   await cacheReady(w);
@@ -341,18 +341,16 @@ test('(B) a hub whose free-space floor is above any real disk pauses uploads and
   await settledOn(w, 1);
   await expect.poll(colourIs(green, 'floor-cue1.png'), { timeout: 60_000, intervals: [500] }).toBe(true);
 
-  // (4) another saved playlist goes live during the service: accepted and applied
-  await liveEvent(a, { k: 'goLive', playlistId: second.id, replaces: live.id });
-  await expect
-    .poll(async () => (await hubLive(a)).resolved?.playlist.id, { timeout: 60_000 })
-    .toBe(second.id);
+  // (4) another saved plan goes live during the service: accepted and applied
+  await liveEvent(a, { k: 'goLive', planId: second.id, replaces: live.id });
+  await expect.poll(async () => (await hubLive(a)).resolved?.plan.id, { timeout: 60_000 }).toBe(second.id);
   await liveEvent(a, { k: 'go', cueIndex: 0, at: Date.now() + LEAD_MS });
   await settledOn(w, 0);
   await expect.poll(colourIs(blue, 'floor-second.png'), { timeout: 60_000, intervals: [500] }).toBe(true);
 
-  // (5) saving a presentation and a playlist still works
+  // (5) saving a presentation and a plan still works
   const saved = await presentation(a, 'Saved while the disk is almost full', [flatSlide('saved', red)]);
-  const savedList = await playlist(a, 'Saved list', [saved.id]);
+  const savedList = await plan(a, 'Saved list', [saved.id]);
   expect(saved.id).toBeTruthy();
   expect(savedList.id).toBeTruthy();
   await w.close();

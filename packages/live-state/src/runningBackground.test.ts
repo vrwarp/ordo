@@ -4,9 +4,9 @@ import {
   type LiveState,
   type Media,
   nextShownCue,
-  Playlist,
+  Plan,
   Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   runningBackgrounds,
 } from '@ordo/domain';
 import fc from 'fast-check';
@@ -88,7 +88,7 @@ const items = fc.array(
 );
 
 type Spec = Record<string, unknown> & { slides?: object[]; shared?: string; entries?: Spec[] };
-function show(specs: Spec[]): ResolvedPlaylist {
+function show(specs: Spec[]): ResolvedPlan {
   const presentations: Record<string, Presentation> = {};
   const item = ({ slides, shared, entries, ...it }: Spec, id: string): object => {
     if (entries)
@@ -115,11 +115,11 @@ function show(specs: Spec[]): ResolvedPlaylist {
     });
     return { ...it, id, presentationId: id };
   };
-  const playlist = Playlist.parse({ id: 'p', name: 'P', items: specs.map((s, i) => item(s, `i${i}`)) });
-  return { playlist, presentations, media } as unknown as ResolvedPlaylist;
+  const plan = Plan.parse({ id: 'p', name: 'P', items: specs.map((s, i) => item(s, `i${i}`)) });
+  return { plan, presentations, media } as unknown as ResolvedPlan;
 }
 
-it('any playlist: each cue is over the background a GO to it in order gives', () => {
+it('any plan: each cue is over the background a GO to it in order gives', () => {
   fc.assert(
     fc.property(items, (specs) => {
       const start = reduce(initialState(), { k: 'goLive', resolved: show(specs as Spec[]), at: 0 });
@@ -136,13 +136,13 @@ it('any playlist: each cue is over the background a GO to it in order gives', ()
         }
         return s.layers.background.content?.mediaId;
       });
-      expect(runningBackgrounds(cues, (id) => media[id], start.resolved!.playlist.items)).toEqual(seen);
+      expect(runningBackgrounds(cues, (id) => media[id], start.resolved!.plan.items)).toEqual(seen);
     }),
     { numRuns: 1000 },
   );
 });
 
-it('any playlist: a slide that shows the next one’s background shows what a GO to that slide then does', () => {
+it('any plan: a slide that shows the next one’s background shows what a GO to that slide then does', () => {
   let tried = 0;
   fc.assert(
     fc.property(items, (specs) => {

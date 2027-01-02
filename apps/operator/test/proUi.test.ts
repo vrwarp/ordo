@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { playlistItemIconName } from '../src/components/Icons.tsx';
+import { planItemIconName } from '../src/components/Icons.tsx';
 import { sectionTone } from '../src/lib/sectionColors.ts';
 
 const proCss = readFileSync(new URL('../src/pro-ui.css', import.meta.url), 'utf8');
@@ -16,13 +16,13 @@ describe('desktop pro-tool UI foundation (design/30)', () => {
     expect(sectionTone('Announcements', 'A').bg).toBe('#333a47');
   });
 
-  it('maps playlist item kinds to SVG icon names', () => {
-    expect(playlistItemIconName('presentation', 'song')).toBe('music');
-    expect(playlistItemIconName('presentation', 'slides')).toBe('slides');
-    expect(playlistItemIconName('loop')).toBe('loop');
-    expect(playlistItemIconName('media')).toBe('video');
-    expect(playlistItemIconName('timer')).toBe('timer');
-    expect(playlistItemIconName('trigger')).toBe('action');
+  it('maps plan item kinds to SVG icon names', () => {
+    expect(planItemIconName('presentation', 'song')).toBe('music');
+    expect(planItemIconName('presentation', 'slides')).toBe('slides');
+    expect(planItemIconName('loop')).toBe('loop');
+    expect(planItemIconName('media')).toBe('video');
+    expect(planItemIconName('timer')).toBe('timer');
+    expect(planItemIconName('trigger')).toBe('action');
   });
 
   it('gates compact desktop density to fine pointers without touching compact layout selectors', () => {

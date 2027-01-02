@@ -4,7 +4,7 @@ import { go } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { probeMedia, speakerDeck, TALK } from './pptxdecks.ts';
 import { shows } from './roomshelpers.ts';
-import { pause, playlist, songs, Venue } from './venue.ts';
+import { pause, plan, songs, Venue } from './venue.ts';
 
 /** Importing and editing without the hub, and all of it at church afterwards, once (design/42 step 5). */
 
@@ -13,11 +13,11 @@ test.setTimeout(300_000);
 const talk = (info: TestInfo, o: Parameters<typeof speakerDeck>[2] = {}) =>
   speakerDeck(info.outputDir, probeMedia(join(info.outputDir, 'media')), o);
 
-/** Church, a laptop that was opened there with its screen, and Saturday's playlist with one song in it. */
+/** Church, a laptop that was opened there with its screen, and Saturday's plan with one song in it. */
 async function saturday(k: number) {
   const v = await new Venue(portOf('venue-content', 2 * k), portOf('venue-content', 2 * k + 1)).open();
   const s = await songs(v.api, { Grace: ['Amazing grace', 'How sweet'], Holy: ['Holy, holy', 'Lord God'] });
-  const id = await playlist(v.api, 'Saturday', [s.Grace!]);
+  const id = await plan(v.api, 'Saturday', [s.Grace!]);
   const l = await v.laptop();
   await l.booth();
   await l.getReady();
@@ -36,7 +36,7 @@ type Deck = {
 };
 const decks = async (v: Venue): Promise<Deck[]> => await (await v.api.get('presentations')).json();
 const items = async (v: Venue, id: string): Promise<string[]> =>
-  (await (await v.api.get(`playlists/${id}`)).json()).items.map(
+  (await (await v.api.get(`plans/${id}`)).json()).items.map(
     (i: { presentationId: string }) => i.presentationId,
   );
 /** The ids in this computer's copy of the library. */
@@ -58,14 +58,14 @@ test('T5.1 T5.2 Saturday morning: a PowerPoint from a stick, with no hub, surviv
     expect(notes).toContain('slide 4: linked video (example.com) not imported');
     expect(notes).toContain('slide 6: a picture is in a format this computer cannot show');
     expect(notes).toContain(TALK.font);
-    await l.addToPlaylist(id, TALK.title);
-    // The deck, its two films and their pictures, and the playlist.
+    await l.addToPlan(id, TALK.title);
+    // The deck, its two films and their pictures, and the plan.
     await expect.poll(() => l.changes()).toBe('6 changes wait for the hub');
     // The power goes between the import and the service.
     await l.powerOff();
     await l.on();
     await l.booth();
-    await l.openPlaylist(id);
+    await l.openPlan(id);
     await expect(l.page.getByText(TALK.title).first()).toBeVisible();
     await l.goLive('here');
     const out = await l.launch();
@@ -112,11 +112,11 @@ test('T5.3 a song typed in, one changed and one moved: all in the next service, 
     await v.internet.cut();
     await l.sees('away');
     await l.newSong('New Song\n\nVerse 1\nWritten in the car\n\nVerse 2\nOn the way up');
-    await l.addToPlaylist(id, 'New Song');
-    await l.addToPlaylist(id, 'Holy');
+    await l.addToPlan(id, 'New Song');
+    await l.addToPlan(id, 'Holy');
     // Grace is corrected in the editor.
     await l.editLyrics(s.Grace!, 'Amazing grace', 'Amazing love');
-    await l.openPlaylist(id);
+    await l.openPlan(id);
     await l.page.getByRole('button', { name: 'Move up' }).last().click();
     await l.goLive('here');
     expect(await l.wordsOf(0)).toContain('Amazing love');
@@ -168,7 +168,7 @@ test('T5.5 back at church: the deck, its film and its PowerPoint, once each, how
     await v.internet.cut();
     await l.sees('away');
     await l.importDeck(talk(info));
-    await l.addToPlaylist(id, TALK.title);
+    await l.addToPlan(id, TALK.title);
     // Its third slide is not for today.
     const before = (await (await v.api.get('media')).json()).length as number;
     await v.internet.flap(3, 900, 500);

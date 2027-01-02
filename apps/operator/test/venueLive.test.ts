@@ -28,8 +28,8 @@ const {
 const live = (seq: number) => () => ({
   seq,
   mode: 'live',
-  playlistId: 'p1',
-  playlistName: 'Sunday Service',
+  planId: 'p1',
+  planName: 'Sunday Service',
   liveLabel: 'Amazing grace how sweet the sound',
   lockedPresentationIds: ['b', 'a'],
 });
@@ -60,7 +60,7 @@ describe('watchVenueLive status', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(useVenueLive.getState()).toMatchObject({ status: 'ok', seq: 1 });
     expect(useVenueLive.getState().live).toMatchObject({
-      playlistName: 'Sunday Service',
+      planName: 'Sunday Service',
       presentationIds: ['a', 'b'],
     });
     await vi.advanceTimersByTimeAsync(1000);
@@ -74,7 +74,7 @@ describe('watchVenueLive status', () => {
     expect(VENUE_FAILS).toBe(2);
     expect(useVenueLive.getState().status).toBe('failing');
     // The last known plan stays (the iPad's lock keeps working); the strip says it cannot tell.
-    expect(useVenueLive.getState().live?.playlistName).toBe('Sunday Service');
+    expect(useVenueLive.getState().live?.planName).toBe('Sunday Service');
     answers.splice(0, answers.length, live(2));
     pollVenueLiveNow();
     await vi.advanceTimersByTimeAsync(0);
@@ -192,7 +192,7 @@ describe('d/svc 9a: the poll backs off while the hub is unreachable (VENUE_POLL_
 });
 
 describe('d/svc 9b: the iPad chip marks a stale summary (LIVE_STALE_MARK_ON)', () => {
-  const lv = { playlistId: 'p', playlistName: 'Sunday', cueLabel: 'Verse 1', presentationIds: [] };
+  const lv = { planId: 'p', planName: 'Sunday', cueLabel: 'Verse 1', presentationIds: [] };
   const okAt = new Date(2026, 11, 20, 10, 5).getTime();
 
   it('is on in this build', () => {

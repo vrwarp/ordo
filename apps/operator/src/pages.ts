@@ -111,8 +111,8 @@ export const PAGES = {
   edit: chunk('./views/editor/EditorView.tsx', () =>
     import('./views/editor/EditorView.tsx').then((m) => m.EditorView),
   ),
-  playlists: chunk('./views/playlists/PlaylistsView.tsx', () =>
-    import('./views/playlists/PlaylistsView.tsx').then((m) => m.PlaylistsView),
+  plans: chunk('./views/plans/PlansView.tsx', () =>
+    import('./views/plans/PlansView.tsx').then((m) => m.PlansView),
   ),
   previews: chunk('./views/editor/PreviewsView.tsx', () =>
     import('./views/editor/PreviewsView.tsx').then((m) => m.PreviewsView),
@@ -183,7 +183,7 @@ export const REGULAR_PAGES: Record<Profile, readonly PageName[]> = {
   full: [
     'live',
     'edit',
-    'playlists',
+    'plans',
     'previews',
     'settings',
     'setup',
@@ -202,7 +202,7 @@ export const REGULAR_PAGES: Record<Profile, readonly PageName[]> = {
   ],
   edit: [
     'edit',
-    'playlists',
+    'plans',
     'previews',
     'settings',
     'themes',

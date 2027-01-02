@@ -7,7 +7,7 @@ import {
   cuesSeen,
   onHub,
   pause,
-  playlist,
+  plan,
   rewrite,
   seen,
   songs,
@@ -25,8 +25,8 @@ const LINES = ['Amazing grase', 'How sweet the sound', 'That saved', 'A wretch l
 async function retreat(k: number) {
   const v = await new Venue(portOf('venue-services', 2 * k), portOf('venue-services', 2 * k + 1)).open();
   const s = await songs(v.api, { Grace: LINES, Holy: ['Holy, holy', 'Lord God', 'Almighty'] });
-  const saturday = await playlist(v.api, 'Saturday', [s.Grace!, s.Holy!]);
-  const sunday = await playlist(v.api, 'Sunday', [s.Holy!]);
+  const saturday = await plan(v.api, 'Saturday', [s.Grace!, s.Holy!]);
+  const sunday = await plan(v.api, 'Sunday', [s.Holy!]);
   return { v, s, saturday, sunday };
 }
 
@@ -36,7 +36,7 @@ test('T0 baseline: the hub goes and comes back in a service, and the screen show
     const l = await v.laptop();
     await l.booth();
     const out = await l.launch();
-    await l.openPlaylist(saturday);
+    await l.openPlan(saturday);
     await l.goLive('hub');
     await watchScreen(out);
     await go(l.page);
@@ -65,7 +65,7 @@ test('T1.8 a service that ended without the hub stays ended when the hub returns
     const l = await v.laptop();
     await l.booth();
     const out = await l.launch();
-    await l.openPlaylist(saturday);
+    await l.openPlan(saturday);
     await l.goLive('hub');
     await go(l.page);
     await shows(out, 0);
@@ -74,7 +74,7 @@ test('T1.8 a service that ended without the hub stays ended when the hub returns
     await go(l.page);
     await shows(out, 1, 15_000);
     await l.endService();
-    await l.openPlaylist(sunday);
+    await l.openPlan(sunday);
     await l.goLive('here');
     await go(l.page);
     await shows(out, 0);
@@ -101,7 +101,7 @@ test('T1.5 what was changed in a service without the hub is there in the next on
     await expect
       .poll(() => l.page.evaluate(() => !!navigator.serviceWorker.controller), { timeout: 30_000 })
       .toBe(true);
-    await l.openPlaylist(saturday);
+    await l.openPlan(saturday);
     await v.internet.cut();
     await l.sees('away');
     await l.goLive('here');
@@ -117,7 +117,7 @@ test('T1.5 what was changed in a service without the hub is there in the next on
 
     await l.on();
     await l.booth();
-    await l.openPlaylist(saturday);
+    await l.openPlan(saturday);
     await l.goLive('here');
     expect(await l.wordsOf(0)).toBe('Amazing grace!');
     await expect(l.slide(2)).toHaveClass(/hidden-slide/);
@@ -127,9 +127,9 @@ test('T1.5 what was changed in a service without the hub is there in the next on
     await v.internet.restore();
     await l.sees('connected');
     await expect.poll(() => words(v.api, s.Grace!)).toEqual(['Amazing grace!', ...LINES.slice(1)]);
-    // The playlist is a change of its own, sent after the words.
+    // The plan is a change of its own, sent after the words.
     await expect.poll(() => l.changes()).toBeNull();
-    const pl = await (await v.api.get(`playlists/${saturday}`)).json();
+    const pl = await (await v.api.get(`plans/${saturday}`)).json();
     expect(pl.items[1].skipped).toBe(true);
   } finally {
     await v.close();
@@ -141,7 +141,7 @@ test('T1.6 a line fixed with the hub, and again without it: the hub has the last
   try {
     const l = await v.laptop();
     await l.booth();
-    await l.openPlaylist(saturday);
+    await l.openPlan(saturday);
     await l.goLive('hub');
     const rev = async () => (await (await v.api.get(`presentations/${s.Grace}`)).json()).rev as number;
     const before = await rev();
@@ -166,7 +166,7 @@ test('T1.7 somebody at church changed the same line: theirs stays, and ours is t
   try {
     const l = await v.laptop();
     await l.booth();
-    await l.openPlaylist(saturday);
+    await l.openPlan(saturday);
     await v.internet.cut();
     await l.sees('away');
     await l.goLive('here');
@@ -200,7 +200,7 @@ async function endedHere(k: number) {
   const l = await r.v.laptop();
   await l.booth();
   const out = await l.launch();
-  await l.openPlaylist(r.saturday);
+  await l.openPlan(r.saturday);
   await l.goLive('hub');
   await go(l.page);
   await shows(out, 0);
@@ -216,7 +216,7 @@ async function endedHere(k: number) {
 test('T1.9 the hub returns in the middle of the next service: no slide that nobody asked for', async () => {
   const { v, sunday, l, out } = await endedHere(5);
   try {
-    await l.openPlaylist(sunday);
+    await l.openPlan(sunday);
     await l.goLive('here');
     await watchScreen(out);
     await go(l.page);
@@ -240,7 +240,7 @@ test('T1.10 church runs another service by now: it is left running', async () =>
   const { v, sunday, l } = await endedHere(6);
   try {
     await atChurch(v.api, { k: 'endService', at: Date.now() });
-    await atChurch(v.api, { k: 'goLive', playlistId: sunday });
+    await atChurch(v.api, { k: 'goLive', planId: sunday });
     await atChurch(v.api, { k: 'next', at: Date.now() });
     await v.internet.restore();
     await l.sees('connected');
@@ -274,7 +274,7 @@ test('T1.10b church went on with that very service: Booth asks, and ends it only
 test('T1.11 a loop goes round at its own pace while the hub goes away and comes back', async () => {
   const { v, s } = await retreat(8);
   try {
-    const r = await v.api.post('playlists', {
+    const r = await v.api.post('plans', {
       data: {
         name: 'Before the session',
         items: [
@@ -291,7 +291,7 @@ test('T1.11 a loop goes round at its own pace while the hub goes away and comes 
     const l = await v.laptop();
     await l.booth();
     const out = await l.launch();
-    await l.openPlaylist((await r.json()).id);
+    await l.openPlan((await r.json()).id);
     await l.goLive('hub');
     await go(l.page);
     await shows(out, 0);
@@ -329,19 +329,19 @@ test('T1.11 a loop goes round at its own pace while the hub goes away and comes 
 test('T1.12 what was shown here counts more than a loop that went round at church meanwhile', async () => {
   const { v, s } = await retreat(9);
   try {
-    const id = await playlist(v.api, 'Loop and song', [s.Grace!]);
-    const pl = await (await v.api.get(`playlists/${id}`)).json();
+    const id = await plan(v.api, 'Loop and song', [s.Grace!]);
+    const pl = await (await v.api.get(`plans/${id}`)).json();
     pl.items.unshift({
       id: 'loop',
       kind: 'loop',
       defaultSlideMs: 1000,
       entries: [{ id: 'e1', kind: 'presentation', presentationId: s.Holy }],
     });
-    expect((await v.api.put(`playlists/${id}`, { data: pl })).ok()).toBe(true);
+    expect((await v.api.put(`plans/${id}`, { data: pl })).ok()).toBe(true);
     const l = await v.laptop();
     await l.booth();
     const out = await l.launch();
-    await l.openPlaylist(id);
+    await l.openPlan(id);
     await l.goLive('hub');
     await go(l.page);
     await shows(out, 0);

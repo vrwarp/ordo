@@ -7,7 +7,7 @@ import { portOf } from './ports.ts';
 
 /**
  * Going live without the hub (design/17 "Going live without the hub"): the NAS is down before the service.
- * The volunteer downloaded the playlist for offline use beforehand; with the hub gone, Go live asks and
+ * The volunteer downloaded the plan for offline use beforehand; with the hub gone, Go live asks and
  * runs the service from the operator PC. The hub coming back mid-service is not given the service and is
  * not followed by the outputs; End service hands the authority back to it.
  * Its ports: e2e/ports.ts row 'local-golive'.
@@ -42,7 +42,7 @@ test('the hub is down before the service: go live from the PC, keep it when the 
   const hub = HubProcess.fresh(PORT);
   await hub.start();
   try {
-    // ---- The week before: a song with a picture background in a playlist; one audience output.
+    // ---- The week before: a song with a picture background in a plan; one audience output.
     const a = await hubApi(PORT);
     const fx = fixtures();
     const bg = await uploadMedia(a, fx.png, 'image/png', true);
@@ -55,7 +55,7 @@ test('the hub is down before the service: go live from the PC, keep it when the 
     const one = outs.map((o) => ({ ...o, enabled: o.kind !== 'stage' && o.hostIndex === 1 }));
     expect((await a.put('settings/outputs', { data: one })).ok()).toBe(true);
     const pl = await (
-      await a.post('playlists', {
+      await a.post('plans', {
         data: { name: 'Sunday', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
       })
     ).json();
@@ -67,10 +67,10 @@ test('the hub is down before the service: go live from the PC, keep it when the 
     const out = outputPages(context)[0]!;
     await expect.poll(() => busOf(out), { timeout: 20_000 }).toBe('hub');
 
-    // ---- Download the playlist for offline use, while the hub is up.
+    // ---- Download the plan for offline use, while the hub is up.
     await page.bringToFront();
     await page.evaluate((id) => {
-      location.hash = `#/playlists/${id}`;
+      location.hash = `#/plans/${id}`;
     }, pl.id);
     const control = page.locator('[data-offline-control]');
     await expect(control).toBeVisible();
@@ -139,7 +139,7 @@ test('the hub is down before the service: go live from the PC, keep it when the 
 
     // The next service goes through the hub as always.
     await page.evaluate((id) => {
-      location.hash = `#/playlists/${id}`;
+      location.hash = `#/plans/${id}`;
     }, pl.id);
     await page.getByRole('button', { name: 'Go live', exact: true }).click();
     await expect.poll(async () => (await hubState()).mode, { timeout: 20_000 }).toBe('live');
@@ -159,7 +159,7 @@ test('the PC starts with the hub already down: the pages load from their cache a
   const hub = HubProcess.fresh(port);
   await hub.start();
   try {
-    // ---- Saturday: the playlist is prepared and downloaded; the outputs ran once on this PC.
+    // ---- Saturday: the plan is prepared and downloaded; the outputs ran once on this PC.
     const a = await hubApi(port);
     const fx = fixtures();
     const bg = await uploadMedia(a, fx.png, 'image/png', true);
@@ -172,7 +172,7 @@ test('the PC starts with the hub already down: the pages load from their cache a
     const one = outs.map((o) => ({ ...o, enabled: o.kind !== 'stage' && o.hostIndex === 1 }));
     expect((await a.put('settings/outputs', { data: one })).ok()).toBe(true);
     const pl = await (
-      await a.post('playlists', {
+      await a.post('plans', {
         data: { name: 'Sunday', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
       })
     ).json();
@@ -182,7 +182,7 @@ test('the PC starts with the hub already down: the pages load from their cache a
     await expect.poll(() => busOf(outputPages(context)[0]!), { timeout: 20_000 }).toBe('hub');
     await page.bringToFront();
     await page.evaluate((id) => {
-      location.hash = `#/playlists/${id}`;
+      location.hash = `#/plans/${id}`;
     }, pl.id);
     await page.locator('[data-offline-download]').click();
     await expect(page.locator('[data-offline-status="green"]')).toBeVisible({ timeout: 30_000 });
@@ -196,7 +196,7 @@ test('the PC starts with the hub already down: the pages load from their cache a
 
     // ---- Sunday: the NAS is dead; the PC is switched on and Chrome opens the operator page.
     hub.kill();
-    await page.goto(`${opUrl}/#/playlists/${pl.id}`);
+    await page.goto(`${opUrl}/#/plans/${pl.id}`);
     // Served by the operator's service worker; the library comes from this PC's copy.
     await expect(page.getByRole('button', { name: 'Go live', exact: true })).toBeVisible({ timeout: 30_000 });
     await page.getByRole('button', { name: 'Go live', exact: true }).click();

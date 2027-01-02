@@ -2,7 +2,7 @@ import {
   type Font,
   type Media,
   type MediaKind,
-  type Playlist,
+  type Plan,
   type Presentation,
   type Slide,
   deckIdsOf,
@@ -218,13 +218,13 @@ export function retryDelay(kind: 'unknown' | 'transient' | 'permanent', tries: n
 // ---- order ----
 
 /**
- * The presentations in the order to make them: the focus playlist's first in the playlist's item order (a
+ * The presentations in the order to make them: the focus plan's first in the plan's item order (a
  * presentation named twice once), a focused presentation, the open presentation, then the rest by `updatedAt` newest
- * first and by id. Stable and deterministic; a focus naming a missing playlist changes nothing.
+ * first and by id. Stable and deterministic; a focus naming a missing plan changes nothing.
  */
 export function orderPresentations(
   presentations: readonly Presentation[],
-  opts: { focus?: BakeFocus; playlists?: readonly Playlist[]; openId?: string } = {},
+  opts: { focus?: BakeFocus; plans?: readonly Plan[]; openId?: string } = {},
 ): Presentation[] {
   const byId = new Map<string, Presentation>();
   for (const p of presentations) if (p && typeof p.id === 'string' && !byId.has(p.id)) byId.set(p.id, p);
@@ -237,9 +237,9 @@ export function orderPresentations(
     seen.add(id);
     out.push(p);
   };
-  const playlistId = opts.focus?.playlistId;
-  const playlist = playlistId ? opts.playlists?.find((pl) => pl?.id === playlistId) : undefined;
-  if (playlist && Array.isArray(playlist.items)) for (const id of deckIdsOf(playlist)) take(id);
+  const planId = opts.focus?.planId;
+  const plan = planId ? opts.plans?.find((pl) => pl?.id === planId) : undefined;
+  if (plan && Array.isArray(plan.items)) for (const id of deckIdsOf(plan)) take(id);
   take(opts.focus?.presentationId);
   take(opts.openId);
   const rest = [...byId.values()]
@@ -484,7 +484,7 @@ export type PlanInput = {
   library: { media: readonly Media[]; fonts: readonly Font[] };
   /** The hub's listing by presentation id; undefined where it has not been read. */
   listings: Readonly<Record<string, Listing | undefined>>;
-  playlists?: readonly Playlist[];
+  plans?: readonly Plan[];
   focus?: BakeFocus;
   /** The presentation open in the route. */
   openId?: string;
@@ -517,7 +517,7 @@ export function* planSweepSteps(input: PlanInput, deps: PlanDeps = {}): Generato
     (Array.isArray(input.presentations) ? input.presentations : []).filter(
       (p) => p && typeof p === 'object' && typeof p.id === 'string',
     ),
-    { focus: input.focus, playlists: input.playlists, openId: input.openId },
+    { focus: input.focus, plans: input.plans, openId: input.openId },
   );
   for (const p of ordered) {
     seen.add(p.id);

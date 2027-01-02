@@ -3,14 +3,14 @@ import {
   type Cue,
   LOOP_DEFAULT_MS,
   type LiveState,
-  type Playlist,
+  type Plan,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
 } from '@ordo/domain';
 import { checkInvariants, isLiveStateShape, reduce } from '@ordo/live-state';
 import type { LibraryData } from '../lib/libraryData.ts';
 import type { LiveCore } from '../lib/liveCore.ts';
-import { SHOW_PLAYLIST_PREFIX } from '../lib/show.ts';
+import { SHOW_PLAN_PREFIX } from '../lib/show.ts';
 import { withTimeout } from '../lib/withTimeout.ts';
 import { fileNames, ownCacheFiles } from './localResolve.ts';
 import type { Post, Toast } from './parts.ts';
@@ -27,7 +27,7 @@ export type DeckShowsDeps = {
   core(): LiveCore;
   data(): LibraryData;
   /** A service from this computer's library, or of `given`, with `shown` in place of the library's own deck. */
-  resolveLocal(playlistId: string, given: Playlist, shown: Presentation): ResolvedPlaylist;
+  resolveLocal(planId: string, given: Plan, shown: Presentation): ResolvedPlan;
   files(): Pick<FileStore, 'has'>;
   store(): Pick<JsonStore, 'get' | 'set'>;
   /** A key of the store, for this person and room. */
@@ -42,7 +42,7 @@ export type DeckShowsDeps = {
 
 export class DeckShows {
   /** The deck that was stored with the show: it is written once. */
-  private showDeck?: ResolvedPlaylist;
+  private showDeck?: ResolvedPlan;
   private d: DeckShowsDeps;
 
   constructor(d: DeckShowsDeps) {
@@ -81,7 +81,7 @@ export class DeckShows {
       return;
     }
     try {
-      const repeat = this.d.core().view.resolved?.playlist.items[0]?.kind === 'loop';
+      const repeat = this.d.core().view.resolved?.plan.items[0]?.kind === 'loop';
       this.d.core().updateShow(this.resolveShow(deck, repeat), this.d.at());
     } catch (e) {
       this.d.toast(`The show could not be updated, and goes on as it was: ${(e as Error).message}`, 'error');
@@ -120,8 +120,8 @@ export class DeckShows {
   }
 
   /** One deck as a service of one item: the deck, or with `repeat` a loop around it. */
-  resolveShow(deck: Presentation, repeat: boolean): ResolvedPlaylist {
-    const id = `${SHOW_PLAYLIST_PREFIX}${deck.id}`;
+  resolveShow(deck: Presentation, repeat: boolean): ResolvedPlan {
+    const id = `${SHOW_PLAN_PREFIX}${deck.id}`;
     return this.d.resolveLocal(
       id,
       {
@@ -179,7 +179,7 @@ export class DeckShows {
       const got = await withTimeout(
         Promise.all([
           this.d.store().get<{ state: LiveState; at: number }>(this.d.key(SHOW_STATE_KEY)),
-          this.d.store().get<{ resolved: ResolvedPlaylist; cues: Cue[] }>(this.d.key(SHOW_DECK_KEY)),
+          this.d.store().get<{ resolved: ResolvedPlan; cues: Cue[] }>(this.d.key(SHOW_DECK_KEY)),
         ]),
         3000,
       );

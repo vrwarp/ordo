@@ -15,10 +15,10 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(() => w?.stop());
 
 const open = async (page: Page, plan: Plan) => {
-  await page.goto(`${w.url}/#/playlists/${plan.id}`);
-  await expect(page.getByLabel('Playlist name')).toHaveValue(plan.name);
+  await page.goto(`${w.url}/#/plans/${plan.id}`);
+  await expect(page.getByLabel('Plan name')).toHaveValue(plan.name);
 };
-const row = (page: Page, title: string) => page.locator('[data-playlist-item]', { hasText: title });
+const row = (page: Page, title: string) => page.locator('[data-plan-item]', { hasText: title });
 const saved = (page: Page) => expect(page.locator('.pl-rundown-head')).toContainText('Saved');
 const forBand = async (page: Page, title: string) => {
   await row(page, title).click();
@@ -52,7 +52,7 @@ test('W1 Choose Sunday’s songs: facts, versions, "Maybe", and what was played 
   });
   const plan = await w.plan('Next Sunday', ['grace'], { serviceDate: dayOf(6) });
   await open(grace, plan);
-  await grace.locator('[data-add-to-playlist]').click();
+  await grace.locator('[data-add-to-plan]').click();
   const add = grace.locator('[data-add-popover]');
   const song = (title: string) => add.locator('.vrow', { hasText: title }).first();
 
@@ -78,7 +78,7 @@ test('W1 Choose Sunday’s songs: facts, versions, "Maybe", and what was played 
     await grace.keyboard.press('Escape');
   });
   await step('W1.4', '"Maybe" is not in the set', async () => {
-    if (!(await add.isVisible())) await grace.locator('[data-add-to-playlist]').click();
+    if (!(await add.isVisible())) await grace.locator('[data-add-to-plan]').click();
     await add.getByPlaceholder(/Search title/).fill('Fount');
     await song('Come, Thou Fount').hover();
     await add.getByRole('button', { name: 'Maybe' }).first().click();
@@ -155,9 +155,9 @@ test('W4 The key, order and note of a song for Sunday', async ({ browser }) => {
     await shot(grace, 'W4.3');
   });
   await step('W4.d', 'a copied plan says which keys it brought along', async () => {
-    await grace.getByRole('button', { name: 'Playlist actions' }).click();
+    await grace.getByRole('button', { name: 'Plan actions' }).click();
     await grace.getByRole('menuitem', { name: 'Duplicate' }).click();
-    await expect(grace.getByLabel('Playlist name')).not.toHaveValue('Keys');
+    await expect(grace.getByLabel('Plan name')).not.toHaveValue('Keys');
     await expect(row(grace, 'It Is Well').locator('[data-band-line]')).toContainText('Copied: B (usually D)');
     const copy = await forBand(grace, 'It Is Well');
     await expect(copy.locator('[data-copied]')).toContainText(

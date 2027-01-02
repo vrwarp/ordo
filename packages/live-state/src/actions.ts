@@ -62,7 +62,7 @@ export function actionToEvent(
     case 'skipNextItem': {
       if (s.mode !== 'live' || !s.resolved) return null;
       const curItem = s.live !== undefined ? s.cues[s.live]?.itemIndex : -1;
-      const items = s.resolved.playlist.items;
+      const items = s.resolved.plan.items;
       for (let i = (curItem ?? -1) + 1; i < items.length; i++) {
         const it = items[i]!;
         // 0.16.0 SO-1: a header is never skipped (it has no cue to skip).
@@ -171,11 +171,11 @@ export function actionToEvent(
 }
 
 /**
- * The stored index of the k-th (0-based) playlist item that is not a header (0.16.0 SO-1); k itself when the
- * playlist has no header or is unknown, so `goToItem` keeps 0.15.0's meaning there.
+ * The stored index of the k-th (0-based) plan item that is not a header (0.16.0 SO-1); k itself when the
+ * plan has no header or is unknown, so `goToItem` keeps 0.15.0's meaning there.
  */
 function storedItemIndex(s: LiveState, k: number): number {
-  const items = s.resolved?.playlist.items;
+  const items = s.resolved?.plan.items;
   if (!items?.some((it) => it.kind === 'header')) return k;
   let seen = -1;
   for (let i = 0; i < items.length; i++) {

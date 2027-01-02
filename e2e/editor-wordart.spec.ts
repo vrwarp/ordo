@@ -207,10 +207,10 @@ test('insert WordArt, type, bend it from the bar in inline edit, adjust, save an
   await expect.poll(async () => 'warp' in (await objects(page))[1]!).toBe(false);
 
   // Live: the service has a copy of its own, so Bend and the Text look stay.
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: { name: 'Sunday', items: [{ id: 'it', kind: 'presentation', presentationId: p.id }] },
   });
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
   await expect(page.locator('[data-live-banner]').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-look-view="all-bends"] [data-bend="none"]')).toBeEnabled();
   await expect(isl.getByRole('button', { name: 'WordArt', exact: true })).toBeEnabled();
@@ -286,10 +286,10 @@ test('the same on the shipped build (ed1 switches on): palette WordArt, Effects 
 
   // Live: the service has a copy of its own, so Effects and the Text look stay.
   const a = await hubApi(PORT);
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: { name: 'Sunday on', items: [{ id: 'it', kind: 'presentation', presentationId: p.id }] },
   });
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
   await expect(page.locator('[data-live-banner]').first()).toBeVisible({ timeout: 15_000 });
   await expect(look.locator('[data-look-view="all-bends"] [data-bend="none"]')).toBeEnabled();
   await page.getByRole('button', { name: 'Close panel' }).click();

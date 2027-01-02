@@ -15,7 +15,7 @@ import { MediaHistory } from './mediahistory.ts';
 import { MAX_UPLOAD_BYTES } from './store.ts';
 import { validate } from './validate.ts';
 import type { LibraryKit } from './libraryKit.ts';
-import { mediaInUseMessage, playlistsUsingMedia, presentationsUsingMedia } from './mediaUsers.ts';
+import { mediaInUseMessage, plansUsingMedia, presentationsUsingMedia } from './mediaUsers.ts';
 import { keepDeckFile, readMultipart } from './multipart.ts';
 import { params, refuseFields, routeFn, type LibraryApiCtx } from './routeKit.ts';
 
@@ -66,7 +66,7 @@ export function registerMediaRoutes(app: FastifyInstance, hub: LibraryApiCtx, ki
   const { lib, live } = hub;
   const route = routeFn(app, { paced: true });
   const { by, taken, changeOf, takenBefore, fromTrash, drafts, trash, mine, room } = kit;
-  /** A media item that was made while the hub was away keeps its id: decks and playlists name it. */
+  /** A media item that was made while the hub was away keeps its id: decks and plans name it. */
   const ownId = (req: FastifyRequest, id: string | undefined) => {
     if (!id || !changeOf(req)) return {};
     fromTrash(req, 'media', id);
@@ -188,7 +188,7 @@ export function registerMediaRoutes(app: FastifyInstance, hub: LibraryApiCtx, ki
     const id = params(req).id!;
     assertPinned(id);
     const m = lib.media.must(id);
-    // A missing picture refuses goLive (design/27 §11 item 15): media that stored presentations or playlists
+    // A missing picture refuses goLive (design/27 §11 item 15): media that stored presentations or plans
     // use (an item's media, background or music) is deleted only with `?force=1`, which the operator sends
     // once the user has confirmed.
     // A draft that uses it needs it too (design/28 §17.4), whoever's it is.
@@ -199,16 +199,12 @@ export function registerMediaRoutes(app: FastifyInstance, hub: LibraryApiCtx, ki
         all.map((d) => d.id),
       ),
     );
-    const {
-      decks: users,
-      playlists: lists,
-      more,
-    } = namedTo(lib, req.viewer, all, playlistsUsingMedia(lib, id));
+    const { decks: users, plans: lists, more } = namedTo(lib, req.viewer, all, plansUsingMedia(lib, id));
     // A deck they cannot see still needs it (a copy someone made while this one was shared): no confirming takes it away.
     if (((users.length || lists.length) && !isForced(req.query)) || more)
       throw new HttpError(409, 'media_in_use', mediaInUseMessage(m.name, users, lists, more), {
         presentations: users,
-        playlists: lists,
+        plans: lists,
         ...(more ? { more } : {}),
       });
     // One that is still made ready would come back unfinished.

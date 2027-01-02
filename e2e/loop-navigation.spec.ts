@@ -90,7 +90,7 @@ test('loop items arm the next item, preserve custom armed slides across ticks, e
     );
 
     const pl = await json<{ id: string }>(
-      page.request.post(`http://localhost:${PORT}/api/v1/playlists`, {
+      page.request.post(`http://localhost:${PORT}/api/v1/plans`, {
         data: {
           name: 'Loop Nav Service',
           items: [
@@ -115,7 +115,7 @@ test('loop items arm the next item, preserve custom armed slides across ticks, e
 
     // Go live via API so we start directly in the live view
     const goLiveRes = await page.request.post(`http://localhost:${PORT}/api/v1/live/events`, {
-      data: { id: `loop-nav-golive-${Date.now()}`, event: { k: 'goLive', playlistId: pl.id } },
+      data: { id: `loop-nav-golive-${Date.now()}`, event: { k: 'goLive', planId: pl.id } },
     });
     expect(goLiveRes.ok(), await goLiveRes.text()).toBe(true);
 
@@ -128,9 +128,9 @@ test('loop items arm the next item, preserve custom armed slides across ticks, e
       location.hash = '#/live';
     });
 
-    const loopItem = page.locator('[data-playlist-item-index="0"]');
-    const song1Item = page.locator('[data-playlist-item-index="1"]');
-    const song2Item = page.locator('[data-playlist-item-index="2"]');
+    const loopItem = page.locator('[data-plan-item-index="0"]');
+    const song1Item = page.locator('[data-plan-item-index="1"]');
+    const song2Item = page.locator('[data-plan-item-index="2"]');
     await expect(loopItem).toBeVisible({ timeout: 15_000 });
 
     // The time of a round, a heading for each deck, the own time of slide 2, and where the loop starts over

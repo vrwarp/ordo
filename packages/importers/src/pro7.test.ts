@@ -305,7 +305,7 @@ describe('importPro7', () => {
   it('imports presentations, sections, arrangements, media and playlists from a zip', async () => {
     const files = await readZip(await fixtureZip());
     expect([...files.keys()].some((k) => k.includes('__MACOSX'))).toBe(false);
-    // 0.15.0's import: PRO7_KEEP_ON and PLAYLIST_HEADERS_ON off (injected; 0.16.0 ships both on, pro7.keep.test.ts).
+    // 0.15.0's import: PRO7_KEEP_ON and PLAN_HEADERS_ON off (injected; 0.16.0 ships both on, pro7.keep.test.ts).
     const res = importPro7(files, { keep: false, headers: false });
     expect(res.protoVersion).toMatch(/ProPresenter7-Proto@/);
     expect(res.presentations).toHaveLength(2);
@@ -373,8 +373,8 @@ describe('importPro7', () => {
     expect(title.style.color).toEqual({ r: 10, g: 20, b: 30, a: 1 });
 
     // Playlists: header skipped, presentation refs resolved, media cue imported, missing presentation logged.
-    expect(res.playlists.map((p) => p.name)).toEqual(['Sunday 3 Nov', 'Easter']);
-    const sun = res.playlists[0]!;
+    expect(res.plans.map((p) => p.name)).toEqual(['Sunday 3 Nov', 'Easter']);
+    const sun = res.plans[0]!;
     expect(sun.items.map((i) => i.kind)).toEqual(['presentation', 'presentation', 'media']);
     const [i1, i2, i3] = sun.items;
     expect(i1!.kind === 'presentation' && i1!.presentationId).toBe(ann.id);
@@ -383,7 +383,7 @@ describe('importPro7', () => {
     expect(i3!.kind === 'media' && i3!.mediaId).toBe(bgKey);
     expect(i3!.kind === 'media' && i3!.loop).toBe(true);
     // Matched by item name when there is no document path.
-    const easter = res.playlists[1]!.items[0]!;
+    const easter = res.plans[1]!.items[0]!;
     expect(easter.kind === 'presentation' && easter.presentationId).toBe(grace.id);
 
     const msgs = res.log.map((l) => `${l.level}:${l.item ?? ''}:${l.message}`);
@@ -402,13 +402,13 @@ describe('importPro7', () => {
     const map = new Map<string, string>();
     const bg = res.media.find((m) => m.path.endsWith('.mp4'))!;
     map.set(bg.key, 'MEDIA-BG');
-    const out = remapMediaIds({ presentations: res.presentations, playlists: res.playlists }, map);
+    const out = remapMediaIds({ presentations: res.presentations, plans: res.plans }, map);
     const grace = out.presentations.find((p) => p.title === 'Amazing Grace')!;
     expect(grace.backgroundMediaId).toBe('MEDIA-BG');
     const ann = out.presentations.find((p) => p.title === 'Announcements')!;
     // The logo was not mapped: its image object is removed.
     expect(ann.sections[0]!.slides[0]!.objects.map((o) => o.type)).toEqual(['text']);
-    const media = out.playlists[0]!.items.find((i) => i.kind === 'media')!;
+    const media = out.plans[0]!.items.find((i) => i.kind === 'media')!;
     expect(media.kind === 'media' && media.mediaId).toBe('MEDIA-BG');
     expect(JSON.stringify(out)).not.toContain(PRO7_MEDIA_PREFIX);
     // Input untouched.
@@ -434,7 +434,7 @@ describe('importPro7', () => {
     ]);
     const res = importPro7(files);
     expect(res.presentations).toHaveLength(1);
-    expect(res.playlists[0]!.items.filter((i) => i.kind === 'presentation')).toHaveLength(1);
+    expect(res.plans[0]!.items.filter((i) => i.kind === 'presentation')).toHaveLength(1);
   });
 
   /** A playlist document of these nodes; an item is a header named after its UUID. */
@@ -456,11 +456,11 @@ describe('importPro7', () => {
     ).finish();
   };
   const listsOf = (...docs: Parameters<typeof lists>[0][]) =>
-    importPro7(new Map(docs.map((d, i) => [`Playlists/P${i}`, lists(d)]))).playlists;
+    importPro7(new Map(docs.map((d, i) => [`Playlists/P${i}`, lists(d)]))).plans;
 
   it('gives a playlist and its items the same ids in every import', async () => {
     const files = await readZip(await fixtureZip());
-    const [a, b] = [importPro7(files).playlists, importPro7(files).playlists];
+    const [a, b] = [importPro7(files).plans, importPro7(files).plans];
     expect(a.map((p) => p.id)).toEqual(['pro7-playlist-pl-1', 'pro7-playlist-pl-2']);
     expect(b.map((p) => p.id)).toEqual(a.map((p) => p.id));
     expect(a[0]!.items.map((i) => i.id)).toContain('pro7-item-i-2');

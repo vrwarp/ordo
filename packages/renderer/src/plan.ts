@@ -155,7 +155,7 @@ export type FramePlan = {
 export type PlanOptions = {
   /** Changes whenever the look's content changes, so keys (and cached rasters) follow look edits. */
   lookSig?: string;
-  /** Extra media not in the resolved playlist (e.g. the logo or a holding slide from the output config). */
+  /** Extra media not in the resolved plan (e.g. the logo or a holding slide from the output config). */
   media?: (id: string) => Media | undefined;
 };
 
@@ -409,7 +409,7 @@ export function planFrame(service: LiveState, rawLook: Look, opts: PlanOptions =
     // Update show: the slide on air keeps the keys it was drawn with, so that it is not drawn again.
     const held = c && c.cueIndex === up.live ? up.held : undefined;
     const raw = c ? findSlide(shownPresentations(up, c.cueIndex), c.presentationId, c.slideId) : undefined;
-    // Over a playlist item's Background override (on a look that shows backgrounds), the slide is drawn
+    // Over a plan item's Background override (on a look that shows backgrounds), the slide is drawn
     // without its backdrops, the colour or gradient it was imported on (`withoutBackdrops`).
     const over = !!c && up.cues[c.cueIndex]?.backgroundOverride === true && look.layers.background.visible;
     const source = raw ? (over ? withoutBackdrops(raw.slide) : raw.slide) : undefined;
@@ -422,7 +422,7 @@ export function planFrame(service: LiveState, rawLook: Look, opts: PlanOptions =
       const presKind = up.cues[c.cueIndex]?.autoAdvanceMs !== undefined ? 'loop' : found.presentation.kind;
       const isSong = presKind === 'song';
       // After a service nothing is about to start: the stage is told nothing (design/41).
-      const item = up.resolved?.playlist.items[up.cues[c.cueIndex]?.itemIndex ?? -1];
+      const item = up.resolved?.plan.items[up.cues[c.cueIndex]?.itemIndex ?? -1];
       const quiet =
         presKind === 'loop' && look.kind === 'stage' && item?.kind === 'loop' && item.part === 'after';
       let nextSlide: Slide | undefined;

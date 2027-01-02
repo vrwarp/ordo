@@ -141,7 +141,7 @@ async function openChart(page: Page) {
   await page.locator('[data-song-chart-open]').click();
 }
 async function copyPlan(page: Page) {
-  await go(page, '/playlists');
+  await go(page, '/plans');
   await page.getByRole('button', { name: 'Duplicate' }).first().click();
   await expect(page.locator('.pl-title-input')).toHaveValue(/copy/);
 }
@@ -183,7 +183,7 @@ test.describe('the worship team on the demo', () => {
       await shot(page, 'W1.e');
     });
     await step('W1.2', 'a song is found by a word of its title, and added', async () => {
-      await page.getByRole('button', { name: 'Add to playlist' }).first().click();
+      await page.getByRole('button', { name: 'Add to plan' }).first().click();
       await page.getByPlaceholder('Search title, lyrics').fill('grace');
       await expect(page.getByRole('button', { name: 'Add Amazing Grace' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Add Holy, Holy, Holy' })).toHaveCount(0);
@@ -444,7 +444,7 @@ test('W5 and W9 Two people have the plan open', async ({ browser }) => {
       const { id } = (await (await a.post('import/songselect', { data: { text } })).json()) as { id: string };
       items.push({ id: `item${items.length}`, kind: 'presentation', presentationId: id });
     }
-    const r = await a.post('playlists', { data: { name: 'Sunday', serviceDate: '2099-01-04', items } });
+    const r = await a.post('plans', { data: { name: 'Sunday', serviceDate: '2099-01-04', items } });
     expect(r.ok(), await r.text()).toBe(true);
     const plan = ((await r.json()) as { id: string }).id;
     const open = async () => {
@@ -458,7 +458,7 @@ test('W5 and W9 Two people have the plan open', async ({ browser }) => {
       ).newPage();
       page.setDefaultTimeout(10_000);
       await login(page, `http://localhost:${port}`);
-      await page.goto(`http://localhost:${port}/#/playlists/${plan}`);
+      await page.goto(`http://localhost:${port}/#/plans/${plan}`);
       await expect.poll(() => songs(page)).toEqual(['Holy, Holy, Holy', 'Amazing Grace', 'Come Thou Fount']);
       return page;
     };
@@ -494,7 +494,7 @@ test('W28 and W15 With a PIN alone everybody is "Somebody": a tablet knows its o
       if (title !== 'Come Thou Fount')
         items.push({ id: `item${items.length}`, kind: 'presentation', presentationId: id });
     }
-    const r = await a.post('playlists', { data: { name: 'Sunday', serviceDate: '2099-01-04', items } });
+    const r = await a.post('plans', { data: { name: 'Sunday', serviceDate: '2099-01-04', items } });
     expect(r.ok(), await r.text()).toBe(true);
     const page = async (size: typeof IPAD, to: string) => {
       const touch = size === IPAD;
@@ -513,7 +513,7 @@ test('W28 and W15 With a PIN alone everybody is "Somebody": a tablet knows its o
     };
     const vic = await page(BOOTH, '');
     await live(vic, 'Sunday');
-    await vic.getByRole('button', { name: 'Go live with this playlist', exact: true }).click();
+    await vic.getByRole('button', { name: 'Go live with this plan', exact: true }).click();
     await first(vic, 'It Is Well');
     const ipad = async () => {
       const p = await page(IPAD, '/band/');

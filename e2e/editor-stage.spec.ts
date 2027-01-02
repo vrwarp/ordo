@@ -110,11 +110,11 @@ test('the stage shows the live slide’s notes and a Hebrew line right to left',
     );
     expect(looks.find((l) => l.id === 'look-stage')?.layers.props.notes).toBe(true);
 
-    // ---- Live: the deck in a playlist, the announcement on screen, the stage window open.
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    // ---- Live: the deck in a plan, the announcement on screen, the stage window open.
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'Sunday', items: [{ id: 'deck', kind: 'presentation', presentationId: p.id }] },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     await liveEvent(a, { k: 'go', cueIndex: 1, at: Date.now() });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const stage = await roleWindow(
@@ -202,13 +202,13 @@ test('the stage screen and a lectern open at once both follow a GO, a Go live mi
   try {
     const a = await hubApi(PORT);
     const p = await importDeck(a, deck);
-    const playlist = async (name: string) =>
-      apiJson<{ id: string }>(a, 'playlists', {
+    const plan = async (name: string) =>
+      apiJson<{ id: string }>(a, 'plans', {
         post: { name, items: [{ id: `deck-${name}`, kind: 'presentation', presentationId: p.id }] },
       });
-    const early = await playlist('Early');
-    const late = await playlist('Late');
-    await liveEvent(a, { k: 'goLive', playlistId: early.id });
+    const early = await plan('Early');
+    const late = await plan('Late');
+    await liveEvent(a, { k: 'goLive', planId: early.id });
     await liveEvent(a, { k: 'go', cueIndex: 1, at: Date.now() });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const out = outs.find((o) => o.kind === 'stage')!;
@@ -235,7 +235,7 @@ test('the stage screen and a lectern open at once both follow a GO, a Go live mi
 
     // The next service goes live mid-service: neither window keeps the old service's notes; its first GO (a
     // slide whose notes neither window showed yet) reaches both.
-    await liveEvent(a, { k: 'goLive', playlistId: late.id, replaces: early.id });
+    await liveEvent(a, { k: 'goLive', planId: late.id, replaces: early.id });
     const shown = async (w: Page, sel: string) => (await w.locator(sel).allTextContents()).join('|');
     await expect.poll(() => shown(stage, '.notes')).not.toContain(CHURCH.welcome.notes);
     await expect.poll(() => shown(lectern, '[data-lectern-notes]')).not.toContain(CHURCH.welcome.notes);

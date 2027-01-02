@@ -904,10 +904,10 @@ export function pro7Loops(job: Job | undefined): Pro7LoopOffer[] {
   return Array.isArray(l) ? (l as Pro7LoopOffer[]) : [];
 }
 
-/** The playlist's headings as sections, which an import offers (design/47 §8). */
+/** The plan's headings as sections, which an import offers (design/47 §8). */
 export function pro7Sections(job: Job | undefined): SectionsOffer | undefined {
   const s = (job?.result as { sections?: SectionsOffer } | undefined)?.sections;
-  return s && Array.isArray(s.parts) && Array.isArray(s.playlists) ? s : undefined;
+  return s && Array.isArray(s.parts) && Array.isArray(s.plans) ? s : undefined;
 }
 
 /** What a ProPresenter Configuration added to the settings, a line for each kind. */

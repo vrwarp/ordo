@@ -1,8 +1,8 @@
 /**
- * What happens in the room is not a phone's to change (design/47 §9): a playlist that a phone saves keeps the triggers of its
+ * What happens in the room is not a phone's to change (design/47 §9): a plan that a phone saves keeps the triggers of its
  * items, its trigger rows and its sections. `capfields.test.ts` has the comparison; this is the route.
  */
-import type { Playlist, Presentation } from '@ordo/domain';
+import type { Plan, Presentation } from '@ordo/domain';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type Client, EDIT_PIN, login, song, startHub, type TestHub } from './helpers.ts';
 import { phone, refusal } from './phones-helpers.ts';
@@ -11,13 +11,13 @@ describe('phones and triggers', () => {
   let hub: TestHub;
   let ipad: Client;
   let ph: Client;
-  let pl: Playlist;
+  let pl: Plan;
   beforeEach(async () => {
     hub = await startHub();
     ipad = await login(hub.url, EDIT_PIN);
     ph = await phone(hub.url);
     const p = await ipad.json<Presentation>('/presentations', { method: 'POST', json: song('Lit') });
-    pl = await ipad.json<Playlist>('/playlists', {
+    pl = await ipad.json<Plan>('/plans', {
       method: 'POST',
       json: {
         name: 'Sunday',
@@ -37,7 +37,7 @@ describe('phones and triggers', () => {
   afterEach(async () => {
     await hub.cleanup();
   });
-  const put = (items: object[]) => ph.fetch(`/playlists/${pl.id}`, { method: 'PUT', json: { ...pl, items } });
+  const put = (items: object[]) => ph.fetch(`/plans/${pl.id}`, { method: 'PUT', json: { ...pl, items } });
 
   it('changes none of them', async () => {
     const [h, t, i] = pl.items as [object, object, { trigger?: unknown }];
@@ -52,11 +52,11 @@ describe('phones and triggers', () => {
       expect(res.status).toBe(403);
       expect(await refusal(res)).toMatchObject({ code: 'cap', field });
     }
-    expect(hub.lib.playlists.get(pl.id)!.rev).toBe(pl.rev);
+    expect(hub.lib.plans.get(pl.id)!.rev).toBe(pl.rev);
   });
   it('saves another order, and they stay', async () => {
     const [h, t, i] = pl.items;
     expect((await put([h!, i!, t!])).status).toBe(200);
-    expect(hub.lib.playlists.get(pl.id)!.items).toEqual([h, i, t]);
+    expect(hub.lib.plans.get(pl.id)!.items).toEqual([h, i, t]);
   });
 });

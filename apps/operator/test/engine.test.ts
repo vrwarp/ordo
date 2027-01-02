@@ -3,7 +3,7 @@ import {
   GOLIVE_ENDED_REASON,
   type LiveState,
   parseLyrics,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   songFromParsed,
 } from '@ordo/domain';
 import { initialState, reduce } from '@ordo/live-state';
@@ -14,10 +14,10 @@ import type { CoreToMain, LibOp, ViewModelMsg } from '../src/core/protocol.ts';
 import { emptyLibrary } from '../src/core/libraryStore.ts';
 import { LiveCore } from '../src/lib/liveCore.ts';
 
-function resolved(): ResolvedPlaylist {
+function resolved(): ResolvedPlan {
   const a = songFromParsed(parseLyrics('Verse 1\na\nb\n\nChorus\nc\nd'), { linesPerSlide: 1 });
   return {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'Sunday',
@@ -81,7 +81,7 @@ describe('CoreEngine (operator core worker)', () => {
     expect(posts.find((p) => p.t === 'ready')).toEqual({ t: 'ready', generation: 1 });
     const vms = posts.filter((p): p is ViewModelMsg => p.t === 'vm');
     // The big immutable parts are posted once, apart from the live slice.
-    expect(vms.some((v) => v.resolved?.value?.playlist.id === 'pl')).toBe(true);
+    expect(vms.some((v) => v.resolved?.value?.plan.id === 'pl')).toBe(true);
     expect(vms.some((v) => (v.cues?.value.length ?? 0) > 0)).toBe(true);
     const lastLive = vms.filter((v) => v.live).at(-1)!.live!;
     expect(lastLive.state.resolved).toBeUndefined();
@@ -351,7 +351,7 @@ describe('CoreEngine (operator core worker)', () => {
     const posts: CoreToMain[] = [];
     const cached = {
       ...emptyLibrary(),
-      playlists: [{ id: 'old', rev: 1, name: 'Cached', items: [] }],
+      plans: [{ id: 'old', rev: 1, name: 'Cached', items: [] }],
     };
     let release!: () => void;
     const gate = new Promise<void>((r) => {
@@ -372,7 +372,7 @@ describe('CoreEngine (operator core worker)', () => {
     await e.init({ t: 'init', role: 'operate', appVersion: 't', generation: 1, test: true, launched: false });
     const op: LibOp = {
       k: 'upsert',
-      key: 'playlists',
+      key: 'plans',
       entity: { id: 'new', rev: 1, name: 'Written', items: [] } as never,
     };
     e.handle({ t: 'lib.op', op });
@@ -381,12 +381,12 @@ describe('CoreEngine (operator core worker)', () => {
     const libs = posts.filter((p): p is Extract<CoreToMain, { t: 'lib' }> => p.t === 'lib');
     expect(libs.length).toBeGreaterThan(0);
     // Never a patch that removes the written entity.
-    for (const m of libs) expect(m.patch?.remove?.playlists ?? []).not.toContain('new');
+    for (const m of libs) expect(m.patch?.remove?.plans ?? []).not.toContain('new');
     const first = libs[0]!;
     expect(first.full).toBeDefined();
-    const ids = first.full!.data.playlists.map((p) => p.id).sort();
+    const ids = first.full!.data.plans.map((p) => p.id).sort();
     expect(ids).toEqual(['new', 'old']);
-    expect(e.lib.data.playlists.map((p) => p.id).sort()).toEqual(['new', 'old']);
+    expect(e.lib.data.plans.map((p) => p.id).sort()).toEqual(['new', 'old']);
   });
 
   it('an exceeded cache-fill budget resets the own-cache numbers to the new manifest (item 27)', async () => {
@@ -664,7 +664,7 @@ describe('Go live prepared beside the running service (design/29 M8, W41)', () =
         const a = answers[Math.min(i++, answers.length - 1)]!;
         if (a === 404)
           return Response.json({ error: { code: 'not_found', message: 'Not found' } }, { status: 404 });
-        return Response.json({ playlistId: 'pl2', ...a });
+        return Response.json({ planId: 'pl2', ...a });
       }),
     );
     return bodies;
@@ -683,7 +683,7 @@ describe('Go live prepared beside the running service (design/29 M8, W41)', () =
     const goLives: string[] = [];
     const submit = e.core.submit.bind(e.core);
     e.core.submit = ((cmd, id, opts) => {
-      if (cmd.k === 'goLive') goLives.push(cmd.playlistId);
+      if (cmd.k === 'goLive') goLives.push(cmd.planId);
       return submit(cmd, id, opts);
     }) as typeof e.core.submit;
     return { posts, e, goLives };
@@ -699,16 +699,16 @@ describe('Go live prepared beside the running service (design/29 M8, W41)', () =
     ]);
     const { posts, e, goLives } = await connected(live());
     e.handle({ t: 'call', aid: 'g1', name: 'goLive', args: ['pl2'] });
-    // Nothing goes to the hub's queue while the playlist is prepared.
+    // Nothing goes to the hub's queue while the plan is prepared.
     expect(goLives).toEqual([]);
     for (let i = 0; i < 40 && !goLives.length; i++) await new Promise((r) => setTimeout(r, 25));
     expect(goLives).toEqual(['pl2']);
-    expect(bodies[0]).toEqual({ playlistId: 'pl2' });
-    expect(bodies[1]).toEqual({ playlistId: 'pl2', seen: 0 });
-    expect(bodies[2]).toEqual({ playlistId: 'pl2', seen: 40 });
+    expect(bodies[0]).toEqual({ planId: 'pl2' });
+    expect(bodies[1]).toEqual({ planId: 'pl2', seen: 0 });
+    expect(bodies[2]).toEqual({ planId: 'pl2', seen: 40 });
     const shown = prepares(posts);
     expect(shown.map((x) => x.p?.pct)).toEqual([0, 40, undefined]);
-    expect(shown[1]!.p).toMatchObject({ playlistId: 'pl2', live: true });
+    expect(shown[1]!.p).toMatchObject({ planId: 'pl2', live: true });
     // The toast is gone once the goLive is sent.
     expect(shown.at(-1)).toEqual({ k: 'goLivePrepare' });
   });
@@ -728,7 +728,7 @@ describe('Go live prepared beside the running service (design/29 M8, W41)', () =
     expect(prepares(posts).at(-1)?.p?.savedAgo).toBe('3 days ago');
     e.handle({ t: 'call', aid: 'g2', name: 'goLiveSaved', args: ['pl2'] });
     await turn();
-    expect(bodies.at(-1)).toMatchObject({ playlistId: 'pl2', saved: true });
+    expect(bodies.at(-1)).toMatchObject({ planId: 'pl2', saved: true });
     // Once asked for, the button is not offered again.
     expect(prepares(posts).at(-1)?.p?.savedAgo).toBeUndefined();
     expect(goLives).toEqual([]);
@@ -771,11 +771,11 @@ describe('Go live prepared beside the running service (design/29 M8, W41)', () =
   it("a goLive the hub cancelled for End service opens no 'Could not go live' dialog; other refusals do", async () => {
     const { posts, e } = await connected(live());
     const errors = () => posts.flatMap((p) => (p.t === 'ui' && p.e.k === 'goLiveError' ? [p.e.reason] : []));
-    const command = { k: 'goLive' as const, playlistId: 'pl2' };
+    const command = { k: 'goLive' as const, planId: 'pl2' };
     e.core.onAck({ id: 'g1', rejected: GOLIVE_ENDED_REASON }, command);
     expect(errors()).toEqual([]);
-    e.core.onAck({ id: 'g2', rejected: 'Playlist pl2 not found' }, command);
-    expect(errors()).toEqual(['Playlist pl2 not found']);
+    e.core.onAck({ id: 'g2', rejected: 'Plan pl2 not found' }, command);
+    expect(errors()).toEqual(['Plan pl2 not found']);
   });
 });
 
@@ -784,7 +784,7 @@ describe('Go live prepared beside the running service (design/29 M8, W41)', () =
 const BY_ID = 'd'.repeat(64);
 
 /** The fixture service padded with unreferenced presentations of 100 KB each, to about `mib` MiB. */
-function padded(mib: number): ResolvedPlaylist {
+function padded(mib: number): ResolvedPlan {
   const r = resolved();
   const presentations = { ...r.presentations };
   const first = Object.values(presentations)[0]!;
@@ -826,11 +826,11 @@ describe('CoreEngine saves by reference (live-by-ref)', () => {
       (engine!.hub as unknown as { onMessage(raw: string): void }).onMessage(JSON.stringify(m));
     return { e: engine, posts, rs, onMessage };
   };
-  const wholeState = (r: ResolvedPlaylist, seq = 1) => {
+  const wholeState = (r: ResolvedPlan, seq = 1) => {
     const s = { ...reduce(initialState(), { k: 'goLive', resolved: r }), seq };
     return { t: 'live.state', v: 1, seq, resolvedId: BY_ID, state: s };
   };
-  const byName = (r: ResolvedPlaylist, seq: number) => {
+  const byName = (r: ResolvedPlan, seq: number) => {
     const m = wholeState(r, seq);
     const { resolved: _r, ...state } = m.state;
     return { ...m, state };

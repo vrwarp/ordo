@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { countdownLabel, countdownRun, timerRun, timerTitle } from './countdown.ts';
-import { CountdownSpec, Media, PlaylistItem, Slide } from './schemas.ts';
+import { CountdownSpec, Media, PlanItem, Slide } from './schemas.ts';
 
 const MIN = 60_000;
 const utc = (h: number, m = 0) => Date.UTC(2026, 11, 27, h, m);
@@ -59,15 +59,15 @@ describe('what is stored of a countdown', () => {
     expect(damaged.name).toBe('Tide line');
   });
 
-  it('on a slide or in a playlist never costs the slide or the item', () => {
+  it('on a slide or in a plan never costs the slide or the item', () => {
     const slide = Slide.parse({ id: 's', backgroundMediaId: 'm', backgroundBefore: { mediaId: 7 } });
     expect(slide.backgroundBefore).toBeUndefined();
     expect(slide.backgroundMediaId).toBe('m');
     const timer = { kind: 'countdownFor', lengthMs: MIN };
-    expect(PlaylistItem.parse({ id: 'i', kind: 'timer', timer, mediaId: 'm' })).toMatchObject({
+    expect(PlanItem.parse({ id: 'i', kind: 'timer', timer, mediaId: 'm' })).toMatchObject({
       mediaId: 'm',
     });
-    expect(PlaylistItem.parse({ id: 'i', kind: 'timer', timer, mediaId: 7 })).toEqual({
+    expect(PlanItem.parse({ id: 'i', kind: 'timer', timer, mediaId: 7 })).toEqual({
       id: 'i',
       kind: 'timer',
       timer,

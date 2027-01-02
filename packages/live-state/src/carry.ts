@@ -6,7 +6,7 @@ import {
   type LiveState,
   type Presentation,
   referencedMediaIds,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
 } from '@ordo/domain';
 
 /**
@@ -55,13 +55,7 @@ const textOf = (p: Presentation | undefined, slideId: string | undefined): strin
  * Where the slide on air is when another deck has taken the place of its own (design/42 step 7): the slide with the same
  * words, or else the one with the same number, so that Next goes on from there.
  */
-function inOtherDeck(
-  s: LiveState,
-  cue: Cue,
-  deck: Presentation,
-  next: ResolvedPlaylist,
-  fresh: readonly Cue[],
-) {
+function inOtherDeck(s: LiveState, cue: Cue, deck: Presentation, next: ResolvedPlan, fresh: readonly Cue[]) {
   const there = fresh.filter((c) => c.itemId === cue.itemId && c.kind === 'slide');
   if (!there.length || there.some((c) => c.presentationId === cue.presentationId)) return undefined;
   const text = textOf(deck, cue.slideId);
@@ -72,10 +66,10 @@ function inOtherDeck(
 }
 
 /** What the newer copy lacks and the slide on air, or what plays, still needs. */
-function withNeeded(s: LiveState, next: ResolvedPlaylist, deck: Presentation): ResolvedPlaylist {
+function withNeeded(s: LiveState, next: ResolvedPlan, deck: Presentation): ResolvedPlan {
   const was = s.resolved!;
   const item = { id: 'held', kind: 'presentation' as const, presentationId: deck.id };
-  const need = referencedMediaIds({ ...next.playlist, items: [item] }, { [deck.id]: deck });
+  const need = referencedMediaIds({ ...next.plan, items: [item] }, { [deck.id]: deck });
   for (const c of [s.layers.background.content, s.layers.media.content, s.audio.content])
     if (c) need.add(c.mediaId);
   const media = { ...next.media };
@@ -88,10 +82,10 @@ function withNeeded(s: LiveState, next: ResolvedPlaylist, deck: Presentation): R
  * `s` with `next` for what is live; `armed` is the caller's to set. Undefined where there is nothing to carry: nothing
  * is on air, or its item is gone.
  */
-export function carry(s: LiveState, next: ResolvedPlaylist, at: number): LiveState | undefined {
+export function carry(s: LiveState, next: ResolvedPlan, at: number): LiveState | undefined {
   if (s.mode !== 'live' || s.live === undefined) return undefined;
   const cue = s.cues[s.live];
-  const itemIndex = next.playlist.items.findIndex((x) => x.id === cue?.itemId);
+  const itemIndex = next.plan.items.findIndex((x) => x.id === cue?.itemId);
   if (!cue || itemIndex < 0) return undefined;
   if (cue.kind !== 'slide') return carryFile(s, next, s.live, at);
   const deck = slideAlone(s, cue);
@@ -164,7 +158,7 @@ export function carry(s: LiveState, next: ResolvedPlaylist, at: number): LiveSta
 }
 
 /** The same while a video, a picture, a timer or an action is the live cue: it plays on, wherever it is now. */
-function carryFile(s: LiveState, next: ResolvedPlaylist, was: number, at: number): LiveState | undefined {
+function carryFile(s: LiveState, next: ResolvedPlan, was: number, at: number): LiveState | undefined {
   const cues = expandCues(next, { resolved: s.resolved!, cues: s.cues });
   const to = follower(s.cues, cues);
   const live = to(was);

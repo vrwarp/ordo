@@ -1,4 +1,3 @@
-import { fileUrl } from '@ordo/client';
 import type { ImageCrop, ImageObject, Media, SlideObject } from '@ordo/domain';
 import type Konva from 'konva';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -10,6 +9,7 @@ import { useCoarsePointer } from '../../components/pointer.ts';
 import { stillHash } from '../../services/thumbs.ts';
 import { useLibrary } from '../../state/library.ts';
 import { cropPicture, flipPicture, maskPicture } from './actions.ts';
+import { imageFor, onImages } from './canvas/images.ts';
 import {
   cropForFrame,
   dragFrame,
@@ -376,31 +376,11 @@ export function CropHandles(props: {
 
 // ---- the picture behind the box -------------------------------------------------------------------------
 
-const pictures = new Map<string, HTMLImageElement>();
-const pictureListeners = new Set<() => void>();
-
-/** The picture of a file, decoded once; undefined until it has loaded. */
+/** The picture of a file, from the canvas's own pictures; undefined until it has loaded. */
 function usePicture(hash: string | undefined): HTMLImageElement | undefined {
   const [, tick] = useState(0);
-  useEffect(() => {
-    const fn = () => tick((n) => n + 1);
-    pictureListeners.add(fn);
-    return () => {
-      pictureListeners.delete(fn);
-    };
-  }, []);
-  if (!hash) return undefined;
-  let img = pictures.get(hash);
-  if (!img) {
-    img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      for (const l of pictureListeners) l();
-    };
-    img.src = fileUrl(hash);
-    pictures.set(hash, img);
-  }
-  return img.complete && img.naturalWidth > 0 ? img : undefined;
+  useEffect(() => onImages(() => tick((n) => n + 1)), []);
+  return imageFor(hash);
 }
 
 /** Handles on screen: 12 px with a mouse, 30 px under a finger (design/15). */

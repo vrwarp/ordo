@@ -340,10 +340,10 @@ export type SharesRes = {
   /** Told only to whoever may change them (`may: 'share'`). */
   shares: ShareRow[];
   /**
-   * Playlists that use the deck (or a deck in the folder), for the warning before Booth loses it, and in the answer that
+   * Plans that use the deck (or a deck in the folder), for the warning before Booth loses it, and in the answer that
    * took it out of Booth. A number, never names; absent when Booth does not have it.
    */
-  playlists?: number;
+  plans?: number;
 };
 /** PUT `…/owner`: `null` gives it to Booth. */
 export const OwnerReq = z.object({ to: Id.nullable() }).strict();
@@ -367,12 +367,12 @@ export type ShareTargetRes = { person?: ShareTargets['people'][number] };
  * GET /presentations/:id/move?to=<folder id or empty>: who gains and who loses access if the deck moves there (also
  * /folders/:id/move). Names of people and teams, "Booth", "Everyone in Decks", ready to show; whoever may not see the
  * share list gets people and teams as numbers ("2 people"). "Ben (can still view)" is among those who lose, "Ben (can now
- * edit)" among those who gain. `playlists`: how many use it, when Booth is among those who lose it.
+ * edit)" among those who gain. `plans`: how many use it, when Booth is among those who lose it.
  */
 export type MoveEffect = {
   gains: string[];
   loses: string[];
-  playlists?: number;
+  plans?: number;
   /** It changes hands (design/35 §4): whose it is then, `mine`, or the name of the team ("Booth"). */
   owner?: { mine: true } | { name: string };
   /** The caller could not take it out of there again: they do not manage that team. */
@@ -398,7 +398,7 @@ export const TRASH_DAYS = 30;
  */
 export type TrashRow = {
   id: string;
-  kind: 'presentation' | 'folder' | 'team' | 'playlist' | 'media';
+  kind: 'presentation' | 'folder' | 'team' | 'plan' | 'media';
   /** Its own id, as it was and will be. */
   item: string;
   name: string;
@@ -452,18 +452,18 @@ export const FileNewsSeen = z
 export type FileNewsSeen = z.infer<typeof FileNewsSeen>;
 
 /**
- * GET /decks/mine: the decks of a person that Booth cannot use yet ("Your decks" in the playlist's picker): their own, and
+ * GET /decks/mine: the decks of a person that Booth cannot use yet ("Your decks" in the plan's picker): their own, and
  * with `owner` those that somebody else shares with them: `may`: they can edit it, and so share it with Booth
  * themselves; else the owner is to be asked.
  */
 export type OwnDeckRow = { id: string; title: string; updatedAt: string; owner?: string; may?: true };
 
 /**
- * GET /playlists/:id/check: why decks a saved playlist names are not in Booth, by item, never by title. `yours`: the
+ * GET /plans/:id/check: why decks a saved plan names are not in Booth, by item, never by title. `yours`: the
  * caller's own deck, which they can share with Booth. `owner`: the name of whoever else's it is, to be asked; `may`: the
  * caller can share that one too. `itemId` is the item's, or for a deck in a loop its entry's.
  */
-export type PlaylistCheckRes = {
+export type PlanCheckRes = {
   missing: {
     itemId: string;
     /** `trash`: deleted, and kept for a while. `restore`: the row of the trash, when the caller may restore it. */

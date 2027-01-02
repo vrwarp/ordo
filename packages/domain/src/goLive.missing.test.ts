@@ -6,7 +6,7 @@ import {
   MISSING_SLIDE_REASON,
   missingSlideReason,
   PENDING_SLIDE_REASON,
-  resolvePlaylist,
+  resolvePlan,
 } from './goLive.ts';
 import { m9Slide } from './m9.test-util.ts';
 import { Presentation, type ShapeObject, type Slide } from './schemas.ts';
@@ -37,9 +37,9 @@ function resolve(
     arrangements: [{ id: 'arr', name: 'Default', sectionIds: ['s'] }],
     source: { kind: 'pptx', fileId: FILE },
   });
-  return resolvePlaylist(
+  return resolvePlan(
     {
-      playlist: {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'Sunday',
@@ -57,7 +57,7 @@ function resolve(
   );
 }
 
-describe('resolvePlaylist: slides with missing elements', () => {
+describe('resolvePlan: slides with missing elements', () => {
   it('a slide with pptx.missing is reported with its kinds', () => {
     const r = resolve([
       slide('a'),
@@ -87,7 +87,7 @@ describe('resolvePlaylist: slides with missing elements', () => {
   });
 });
 
-describe('resolvePlaylist: decoration files', () => {
+describe('resolvePlan: decoration files', () => {
   it("ships a decoration's file with the geometry files, and notes one the library lacks", () => {
     const s = m9Slide();
     const decor = s.objects.find((o) => o.id === 'decor') as ShapeObject;

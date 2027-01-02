@@ -1,8 +1,8 @@
 import { degradedEntries, GoLiveRejection } from './goLive.ts';
-import { PRERENDERS_MAX, type LiveState, type ResolvedPlaylist, type Take } from './live.ts';
-import { deckIdsOf, decksOf } from './playlistDecks.ts';
+import { PRERENDERS_MAX, type LiveState, type ResolvedPlan, type Take } from './live.ts';
+import { deckIdsOf, decksOf } from './planDecks.ts';
 import { referencedMediaIds } from './resolve.ts';
-import type { Playlist, PlaylistItem, Presentation } from './schemas.ts';
+import type { Plan, PlanItem, Presentation } from './schemas.ts';
 import { withDeck } from './unreadDecks.ts';
 
 /*
@@ -11,8 +11,8 @@ import { withDeck } from './unreadDecks.ts';
  * what was fixed, skipped and arranged in it. The hub and a computer that runs the service itself do the same here.
  */
 
-/** What has to be read from the library for `take`, as a playlist of its own. */
-export function partOf(running: Playlist, take: Take): Playlist {
+/** What has to be read from the library for `take`, as a plan of its own. */
+export function partOf(running: Plan, take: Take): Plan {
   const given = (take.items ?? []).map((x) => x.item);
   const ids = new Set(given.map((it) => it.id));
   const decks = new Set(take.decks ?? []);
@@ -60,12 +60,12 @@ function lostFixes(was: Presentation, now: Presentation, fixed: Fixed) {
  * service began (`LiveState.fixedTexts`). Throws GoLiveRejection when there is nothing to take, or it cannot be had.
  */
 export function withTaken(
-  running: ResolvedPlaylist,
-  part: ResolvedPlaylist,
+  running: ResolvedPlan,
+  part: ResolvedPlan,
   take: Take,
   opts: { digest: (parts: string[]) => string; fixed?: Fixed },
-): ResolvedPlaylist {
-  let items: PlaylistItem[] = [...running.playlist.items];
+): ResolvedPlan {
+  let items: PlanItem[] = [...running.plan.items];
   let { presentations } = running;
   const problems: { presentationId?: string; slideId?: string; itemId?: string; reason: string }[] = [];
   const replaced = new Set<string>();
@@ -75,7 +75,7 @@ export function withTaken(
     if (a && b) problems.push(...lostFixes(a, b, opts.fixed ?? []));
   };
   for (const { item: asked, after } of take.items ?? []) {
-    const item = part.playlist.items.find((it) => it.id === asked.id);
+    const item = part.plan.items.find((it) => it.id === asked.id);
     if (!item) throw new GoLiveRejection('This is not shared with Booth, or it was deleted.');
     const at = items.findIndex((it) => it.id === item.id);
     if (at >= 0) {
@@ -100,8 +100,8 @@ export function withTaken(
   // A file both have stays the running one's, which may be playing, unless a deck that changed uses it.
   const theirs = referencedMediaIds(
     {
-      ...part.playlist,
-      items: part.playlist.items.filter((it) => decksOf(it).some((d) => replaced.has(d.presentationId))),
+      ...part.plan,
+      items: part.plan.items.filter((it) => decksOf(it).some((d) => replaced.has(d.presentationId))),
     },
     part.presentations,
   );
@@ -114,10 +114,10 @@ export function withTaken(
     part.prerenders,
   ).slice(-PRERENDERS_MAX);
   const prerenderKeys = byKey((k) => k, running.prerenderKeys, part.prerenderKeys).slice(-PRERENDERS_MAX);
-  const music = byKey((l) => l.id, running.playlist.music, part.playlist.music);
-  const next: ResolvedPlaylist = {
+  const music = byKey((l) => l.id, running.plan.music, part.plan.music);
+  const next: ResolvedPlan = {
     ...running,
-    playlist: { ...running.playlist, items, ...(music.length ? { music } : {}) },
+    plan: { ...running.plan, items, ...(music.length ? { music } : {}) },
     presentations,
     media,
     fonts: byKey((f) => f.id, running.fonts, part.fonts),
@@ -127,7 +127,7 @@ export function withTaken(
     ...(prerenderKeys.length ? { prerenderKeys } : {}),
     manifestId: opts.digest([running.manifestId, part.manifestId, JSON.stringify(take)]),
   };
-  const shown = new Set(deckIdsOf(next.playlist));
+  const shown = new Set(deckIdsOf(next.plan));
   const lines = [
     ...(running.degraded ?? []).filter(
       (d) => !d.presentationId || (shown.has(d.presentationId) && !replaced.has(d.presentationId)),

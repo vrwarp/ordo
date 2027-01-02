@@ -33,8 +33,8 @@ function hub() {
 describe('live.endTaken', () => {
   it('ends that service, tells no fixes of it, and does nothing more when asked twice', async () => {
     const { live, op, told } = hub();
-    await op({ k: 'goLive', playlistId: 'pl1' });
-    await op({ k: 'item.skip', itemId: live.state.resolved!.playlist.items[0]!.id, skipped: true });
+    await op({ k: 'goLive', planId: 'pl1' });
+    await op({ k: 'item.skip', itemId: live.state.resolved!.plan.items[0]!.id, skipped: true });
     const m = { service: live.service!, seq: live.state.seq };
     expect(live.endTaken(m)).toBe('ended');
     expect(live.state.mode).toBe('idle');
@@ -47,10 +47,10 @@ describe('live.endTaken', () => {
 
   it('leaves another service and an unknown one alone', async () => {
     const { live, op } = hub();
-    await op({ k: 'goLive', playlistId: 'pl1' });
+    await op({ k: 'goLive', planId: 'pl1' });
     const first = { service: live.service!, seq: live.state.seq };
     await op({ k: 'endService', at: Date.now() });
-    await op({ k: 'goLive', playlistId: 'pl2' });
+    await op({ k: 'goLive', planId: 'pl2' });
     expect(live.endTaken(first)).toBe('other');
     expect(live.endTaken({ service: 'nobody', seq: 1 })).toBe('other');
     expect(live.state.mode).toBe('live');
@@ -58,12 +58,12 @@ describe('live.endTaken', () => {
 
   it('leaves one that somebody used since, until it is told to end it anyway', async () => {
     const { live, op, told } = hub();
-    await op({ k: 'goLive', playlistId: 'pl1' });
+    await op({ k: 'goLive', planId: 'pl1' });
     const m = { service: live.service!, seq: live.state.seq };
     await op({ k: 'next', at: Date.now() });
     expect(live.endTaken(m)).toBe('used');
     expect(live.state.mode).toBe('live');
-    await op({ k: 'item.skip', itemId: live.state.resolved!.playlist.items.at(-1)!.id, skipped: true });
+    await op({ k: 'item.skip', itemId: live.state.resolved!.plan.items.at(-1)!.id, skipped: true });
     expect(live.endTaken({ ...m, force: true })).toBe('ended');
     // What was changed there since nobody else knows, so the hub keeps it itself.
     await live.aside.flush();
@@ -72,7 +72,7 @@ describe('live.endTaken', () => {
 
   it('a loop that moved on, and a clip that ran out, are nobody', async () => {
     const { live, op } = hub();
-    await op({ k: 'goLive', playlistId: 'pl1' });
+    await op({ k: 'goLive', planId: 'pl1' });
     const m = { service: live.service!, seq: live.state.seq };
     live.apply({ k: 'next', at: Date.now() }, 'auto-advance');
     live.apply({ k: 'media.ended', cueIndex: 0, at: Date.now() }, 'x');
@@ -81,7 +81,7 @@ describe('live.endTaken', () => {
 
   it('takes the operator PC’s state over a loop that ran on here, and not over what somebody did here', async () => {
     const { live, op } = hub();
-    await op({ k: 'goLive', playlistId: 'pl1' });
+    await op({ k: 'goLive', planId: 'pl1' });
     const taken = { service: live.service!, seq: live.state.seq };
     const there = { ...live.state, blank: true } as typeof live.state;
     for (let i = 0; i < 3; i++) live.apply({ k: 'next', at: Date.now() }, 'auto-advance');

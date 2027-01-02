@@ -127,7 +127,7 @@ describe('readable text where people read it', () => {
       archived: false,
     };
     const cues = expandCues({
-      playlist: {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'Sunday',

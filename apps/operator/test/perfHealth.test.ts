@@ -107,7 +107,7 @@ describe('performance and fonts in the diagnostics view', () => {
         { index: 1, itemIndex: 0, kind: 'slide' },
       ],
       resolved: {
-        playlist: { items: [{ id: 'a', kind: 'presentation', presentationId: 'p0' }] },
+        plan: { items: [{ id: 'a', kind: 'presentation', presentationId: 'p0' }] },
         presentations: { p0: { title: 'Easter' } },
       },
     } as unknown as typeof live;

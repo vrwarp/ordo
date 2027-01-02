@@ -57,7 +57,7 @@ describe('routes', () => {
     expect(parseRoute('#/settings/bogus')).toEqual({ name: 'settings', page: 'outputs' });
     expect(parseRoute('#/library/media')).toEqual({ name: 'library', tab: 'media' });
     expect(parseRoute('#/nope')).toBeNull();
-    expect(routeHash({ name: 'playlists', id: 'x y' })).toBe('#/playlists/x%20y');
+    expect(routeHash({ name: 'plans', id: 'x y' })).toBe('#/plans/x%20y');
     expect(allowedForRole({ name: 'live' }, 'edit')).toBe(false);
     expect(allowedForRole({ name: 'edit', id: 'a' }, 'edit')).toBe(true);
   });
@@ -231,7 +231,7 @@ describe('deck view', () => {
     let s = reduce(initialState(), {
       k: 'goLive',
       resolved: {
-        playlist: {
+        plan: {
           id: 'pl',
           rev: 1,
           name: 'x',
@@ -266,7 +266,7 @@ describe('deck view', () => {
     let s = reduce(initialState(), {
       k: 'goLive',
       resolved: {
-        playlist: {
+        plan: {
           id: 'pl',
           rev: 1,
           name: 'x',
@@ -333,7 +333,7 @@ describe('deck view', () => {
       archived: false,
     };
     const resolved = {
-      playlist: {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'x',
@@ -350,7 +350,7 @@ describe('deck view', () => {
       manifestId: 'm',
     };
     const play = { action: { id: 'mediaPlayPause' as const }, label: 'Play' };
-    // Cue 0: the playlist audio plays; F8 pauses it.
+    // Cue 0: the plan audio plays; F8 pauses it.
     let s = reduceAll(initialState(), [
       { k: 'goLive', resolved },
       { k: 'go', cueIndex: 0, at: 100 },
@@ -386,25 +386,25 @@ describe('library deltas', () => {
     const d = {
       seq: 1,
       presentations: [],
-      playlists: [{ id: 'a', rev: 1, name: 'A', items: [] }],
+      plans: [{ id: 'a', rev: 1, name: 'A', items: [] }],
       media: [],
       fonts: [],
       themes: [],
       folders: [],
-      playlistFolders: [],
+      planFolders: [],
       settings: { general: { venueName: 'x' } } as unknown as LibraryData['settings'],
       jobs: {},
     } as LibraryData;
     const r = applyLibraryDelta(d, [
-      { kind: 'playlist', id: 'a', deleted: true },
-      { kind: 'playlist', id: 'b', entity: { id: 'b', rev: 1, name: 'B', items: [] } },
+      { kind: 'plan', id: 'a', deleted: true },
+      { kind: 'plan', id: 'b', entity: { id: 'b', rev: 1, name: 'B', items: [] } },
       { kind: 'settings', id: 'general', entity: { venueName: 'y' } },
       { kind: 'settings', id: 'weird' },
     ]);
-    expect(r.data.playlists.map((p) => p.id)).toEqual(['b']);
+    expect(r.data.plans.map((p) => p.id)).toEqual(['b']);
     expect(r.data.settings.general.venueName).toBe('y');
     expect(r.refetchSettings).toBe(true);
-    expect(d.playlists).toHaveLength(1);
+    expect(d.plans).toHaveLength(1);
   });
 });
 
@@ -454,7 +454,7 @@ describe('W46: a slide too slow to draw (d/svc item 7, FRAMES_OVER_NOTICE_ON)', 
       live,
       cues,
       resolved: {
-        playlist: {
+        plan: {
           items: [
             { id: 'a', kind: 'presentation', presentationId: 'p0' },
             { id: 'b', kind: 'presentation', presentationId: 'p1' },

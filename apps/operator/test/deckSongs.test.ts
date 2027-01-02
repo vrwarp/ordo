@@ -4,7 +4,7 @@ import {
   expandCues,
   type Media,
   parseLyrics,
-  Playlist,
+  Plan,
   Presentation,
   type Slide,
   songFromParsed,
@@ -384,12 +384,12 @@ describe('a show', () => {
   it('keeps the background running through the song, jumps and hidden parts too, and ends it after the song', () => {
     const p = made();
     const media = { waves: { id: 'waves', kind: 'video', name: 'Waves' } as unknown as Media };
-    const playlist = Playlist.parse({
+    const plan = Plan.parse({
       id: 'pl',
       name: 'x',
       items: [{ id: 'deck', kind: 'presentation', presentationId: 'deck' }],
     });
-    const cues = expandCues({ playlist, presentations: { deck: p }, media });
+    const cues = expandCues({ plan, presentations: { deck: p }, media });
     let s = { ...initialState(), mode: 'live' as const, cues };
     const go = (code: string | undefined, id?: string) => {
       const cueIndex = cues.findIndex((c) => {

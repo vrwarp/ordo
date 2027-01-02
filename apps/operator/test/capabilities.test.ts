@@ -294,25 +294,25 @@ describe('venue live summary', () => {
       fromSummary({
         seq: 4,
         mode: 'live',
-        playlistId: 'pl',
-        playlistName: 'Sunday',
+        planId: 'pl',
+        planName: 'Sunday',
         liveLabel: 'Verse 1',
         lockedPresentationIds: ['b', 'a'],
       }),
-    ).toEqual({ playlistId: 'pl', playlistName: 'Sunday', cueLabel: 'Verse 1', presentationIds: ['a', 'b'] });
+    ).toEqual({ planId: 'pl', planName: 'Sunday', cueLabel: 'Verse 1', presentationIds: ['a', 'b'] });
   });
 
-  it('a person without Booth learns that a service runs and holds their deck, not which playlist (design/34 §6)', () => {
+  it('a person without Booth learns that a service runs and holds their deck, not which plan (design/34 §6)', () => {
     const live = fromSummary({ seq: 4, mode: 'live', lockedPresentationIds: ['mine'] });
-    expect(live).toEqual({ playlistName: '', cueLabel: undefined, presentationIds: ['mine'] });
-    expect(live && 'playlistId' in live).toBe(false);
+    expect(live).toEqual({ planName: '', cueLabel: undefined, presentationIds: ['mine'] });
+    expect(live && 'planId' in live).toBe(false);
   });
 
   it('reads the summary with either PIN and falls back to GET /live only for operate on an older hub', async () => {
     const seen: string[] = [];
     const summary = async <T>(path: string): Promise<T> => {
       seen.push(path);
-      return { seq: 2, mode: 'live', playlistId: 'pl', playlistName: 'S', lockedPresentationIds: ['a'] } as T;
+      return { seq: 2, mode: 'live', planId: 'pl', planName: 'S', lockedPresentationIds: ['a'] } as T;
     };
     expect(await fetchVenueLive('edit', summary)).toMatchObject({ seq: 2, live: { presentationIds: ['a'] } });
     expect(seen).toEqual(['/live/summary']);

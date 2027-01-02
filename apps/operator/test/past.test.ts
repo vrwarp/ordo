@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trashText } from '../src/lib/boothDeck.ts';
 import { trashedWhat } from '../src/services/trash.ts';
-import { whenRun } from '../src/views/playlists/PastServices.tsx';
+import { whenRun } from '../src/views/plans/PastServices.tsx';
 
 /** What is said of what is kept (design/39 step 3): the services that were run and the trash. */
 describe('what is kept', () => {
@@ -15,9 +15,9 @@ describe('what is kept', () => {
   });
   it('the trash says what each thing is', () => {
     const row = (kind: string) => trashedWhat({ kind } as never);
-    expect([row('presentation'), row('playlist'), row('media')]).toEqual(['Deck', 'Playlist', 'Media']);
+    expect([row('presentation'), row('plan'), row('media')]).toEqual(['Deck', 'Plan', 'Media']);
   });
-  it('deleting a deck says it stays 30 days and which playlists have it', () => {
+  it('deleting a deck says it stays 30 days and which plans have it', () => {
     expect(trashText({ title: 'Grace' }, ['English 9:30'], true)).toMatch(
       /30 days[\s\S]*English 9:30[\s\S]*unsaved/,
     );

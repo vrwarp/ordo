@@ -9,7 +9,7 @@ import {
   slideAtStep,
 } from './build.ts';
 import { expandCues } from './cues.ts';
-import type { ResolvedPlaylist } from './live.ts';
+import type { ResolvedPlan } from './live.ts';
 import { lyricSlide } from './lyrics.ts';
 import { DEFAULT_THEME } from './defaults.ts';
 import { type BuildEffect, type Presentation, Slide, type TextObject } from './schemas.ts';
@@ -184,7 +184,7 @@ describe('the clicks of a cue', () => {
   };
   const resolved = (item: object, kind: Presentation['kind'] = 'slides') =>
     ({
-      playlist: {
+      plan: {
         id: 'l',
         rev: 1,
         name: 'L',
@@ -196,7 +196,7 @@ describe('the clicks of a cue', () => {
       looks: [],
       files: [],
       manifestId: 'm',
-    }) as unknown as ResolvedPlaylist;
+    }) as unknown as ResolvedPlan;
   it('are there only for an item that plays them, and never in a loop', () => {
     expect(expandCues(resolved({ clicks: true }))[0]).toMatchObject({
       clicks: 1,

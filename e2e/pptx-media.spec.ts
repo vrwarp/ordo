@@ -32,7 +32,7 @@ test.use({ launchOptions: webgpuLaunch() });
  * real upload route and live on two outputs, Audience 1 on WebGPU (`?renderer=webgpu`) and the audio
  * master, Audience 2 on Canvas 2D.
  *
- * Playlist (cues): "Probe media" [0-11] (`MEDIA_SLIDES`): [0] a boxed autoplay looping MP4, turned 8°,
+ * Plan (cues): "Probe media" [0-11] (`MEDIA_SLIDES`): [0] a boxed autoplay looping MP4, turned 8°,
  * cropped (its black outer tenths cut away) and rounded, under an overlapping title; [1] a click-start
  * video; [2] a text slide; [3] a looping muted full-slide motion background; [4] a numSld=3 sound, [5] a
  * hidden slide, [6-8] text slides; [9] a clip that is not a video; [10] a clip whose processing fails;
@@ -183,7 +183,7 @@ test('PowerPoint clips and sounds import, go live and play in place on WebGPU an
     const broken = playOf(slides[10]!)!;
     const trimmed = playOf(slides[11]!)!;
     expect(trimmed).toMatchObject({ loop: true });
-    // A show PowerPoint loops is a deck with its times; a playlist makes a loop of it (e2e/pptx-loop.spec.ts).
+    // A show PowerPoint loops is a deck with its times; a plan makes a loop of it (e2e/pptx-loop.spec.ts).
     expect(loop.kind).toBe('slides');
     expect(loop.source?.log).toMatch(/PowerPoint plays this deck as a loop/);
     const loopSlides = loop.sections.flatMap((s) => s.slides);
@@ -221,7 +221,7 @@ test('PowerPoint clips and sounds import, go live and play in place on WebGPU an
     for (const o of clickSlide.objects) if (o.play) o.play = { ...o.play, onEnd: 'advance' };
     await apiJson(a, `presentations/${deck.id}`, { put: deck });
 
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: {
         name: 'Imported media',
         items: [
@@ -235,7 +235,7 @@ test('PowerPoint clips and sounds import, go live and play in place on WebGPU an
         ],
       },
     });
-    await event({ k: 'goLive', playlistId: pl.id });
+    await event({ k: 'goLive', planId: pl.id });
 
     // (5) The clip whose processing failed: left out with a degraded note, its slide shows the poster.
     const degraded = (await live()).resolved?.degraded ?? [];

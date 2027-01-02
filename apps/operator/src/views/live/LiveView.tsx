@@ -25,12 +25,12 @@ import {
 } from './LiveDialogs.tsx';
 import { LightsStrip } from './LightsStrip.tsx';
 import { MusicStrip } from './MusicStrip.tsx';
-import { PlaylistPane } from './PlaylistPane.tsx';
+import { PlanPane } from './PlanPane.tsx';
 import { ProgramView } from './ProgramView.tsx';
 import { SlideGrid } from './SlideGrid.tsx';
 import { StageTools } from './StageTools.tsx';
 import { TopBar } from './TopBar.tsx';
-import { useOperatorPlaylist } from './useOperatorPlaylist.ts';
+import { useOperatorPlan } from './useOperatorPlan.ts';
 
 /** Its window closed, the passage is off the screens: none is left up without a way back in sight. */
 const closeBible = () => {
@@ -41,7 +41,7 @@ const closeBible = () => {
 /** The operator view (prd/02 Layout, design/30 §5.1). */
 export function LiveView() {
   const coarse = useCoarsePointer();
-  const op = useOperatorPlaylist();
+  const op = useOperatorPlan();
   const { followLive, viewItemIndex, finding, bible } = useUi();
   const manualBanner = useLaunch((s) => s.manualBanner);
   const dismissManualBanner = useLaunch((s) => s.dismissManualBanner);
@@ -77,7 +77,7 @@ export function LiveView() {
       <HubStorageBanner />
       <DegradedBanner />
       <BandStrip />
-      {!op.live && op.playlist && <TakeOver plan={op.playlist} />}
+      {!op.live && op.plan && <TakeOver plan={op.plan} />}
       {finding && op.live && (
         <DialogHost
           chunk={PAGES.find}
@@ -98,7 +98,7 @@ export function LiveView() {
             size: 280,
             min: 220,
             max: 440,
-            content: <PlaylistPane op={op} viewItem={viewItem} />,
+            content: <PlanPane op={op} viewItem={viewItem} />,
           },
           {
             id: 'slides',

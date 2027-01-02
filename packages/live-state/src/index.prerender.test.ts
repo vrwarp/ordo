@@ -4,7 +4,7 @@ import {
   type LiveState,
   PRERENDERED_MAX,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   parseLyrics,
   songFromParsed,
 } from '@ordo/domain';
@@ -21,12 +21,12 @@ import { initialState, isLiveEventShape, isLiveStateShape, reduce, reduceAll, sa
 const KEY = 'a'.repeat(64);
 const FILE = 'b'.repeat(64);
 
-function service(): { resolved: ResolvedPlaylist; song: Presentation } {
+function service(): { resolved: ResolvedPlan; song: Presentation } {
   const song = songFromParsed(parseLyrics('Verse 1\na\nb\n\nChorus\nc\nd'), { linesPerSlide: 1 });
   return {
     song,
     resolved: {
-      playlist: {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'Sunday',
@@ -39,7 +39,7 @@ function service(): { resolved: ResolvedPlaylist; song: Presentation } {
       files: [],
       manifestId: 'm',
       prerenderKeys: [KEY],
-    } as unknown as ResolvedPlaylist,
+    } as unknown as ResolvedPlan,
   };
 }
 const live = (): { s: LiveState; song: Presentation } => {
@@ -163,13 +163,13 @@ describe('prerender.use (design/29 §1.7)', () => {
       ),
       { linesPerSlide: 1 },
     );
-    const resolved = { ...service().resolved, presentations: { [song.id]: song } } as ResolvedPlaylist;
+    const resolved = { ...service().resolved, presentations: { [song.id]: song } } as ResolvedPlan;
     let st = reduce(initialState(), {
       k: 'goLive',
       resolved: {
         ...resolved,
-        playlist: {
-          ...resolved.playlist,
+        plan: {
+          ...resolved.plan,
           items: [{ id: 'i', kind: 'presentation', presentationId: song.id }],
         },
       },

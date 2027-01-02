@@ -7,8 +7,8 @@ import {
   FAILED_SLIDE_REASON,
   localDigest,
   PENDING_SLIDE_REASON,
-  type ResolvedPlaylist,
-  resolvePlaylist,
+  type ResolvedPlan,
+  resolvePlan,
 } from '@ordo/domain';
 import {
   BANNER_GROUPS,
@@ -22,8 +22,7 @@ const cues = [
   { index: 0, itemId: 'i', itemIndex: 0, kind: 'slide', label: 'Amazing grace', sectionLabel: 'Verse 1' },
   { index: 1, itemId: 'i', itemIndex: 0, kind: 'slide', label: 'How sweet' },
 ] as Cue[];
-const resolved = (degraded?: ResolvedPlaylist['degraded']) =>
-  ({ manifestId: 'm1', degraded }) as ResolvedPlaylist;
+const resolved = (degraded?: ResolvedPlan['degraded']) => ({ manifestId: 'm1', degraded }) as ResolvedPlan;
 
 describe('degraded summary', () => {
   it('is empty when nothing was quarantined', () => {
@@ -129,9 +128,9 @@ describe('degraded summary', () => {
       arrangements: [],
       archived: false,
     };
-    const r = resolvePlaylist(
+    const r = resolvePlan(
       {
-        playlist: {
+        plan: {
           id: 'pl',
           rev: 1,
           name: 'Sunday',
@@ -194,9 +193,9 @@ describe('degraded summary', () => {
       arrangements: [],
       archived: false,
     };
-    const r = resolvePlaylist(
+    const r = resolvePlan(
       {
-        playlist: {
+        plan: {
           id: 'pl',
           rev: 1,
           name: 'Sunday',
@@ -222,9 +221,9 @@ describe('degraded summary', () => {
     expect(rows.every((c) => (BANNER_GROUPS as readonly string[]).includes(c.group))).toBe(true);
     expect(rows[0]!.group).toBe('other');
     // and with the switch off there is no line at all (what the hub of before tells)
-    const off = resolvePlaylist(
+    const off = resolvePlan(
       {
-        playlist: {
+        plan: {
           id: 'pl',
           rev: 1,
           name: 'Sunday',

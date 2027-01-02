@@ -131,8 +131,8 @@ function songDoc(n: number): Uint8Array {
   return T.encode(T.fromObject(obj)).finish();
 }
 
-/** A playlist document referencing documents by path (across batches) and one by name. */
-function playlistDoc(byPath: number[], byName: number[]): Uint8Array {
+/** A plan document referencing documents by path (across batches) and one by name. */
+function planDoc(byPath: number[], byName: number[]): Uint8Array {
   const T = pro7Type('rv.data.PlaylistDocument');
   const items = [
     ...byPath.map((n) => ({
@@ -182,14 +182,14 @@ function playlistDoc(byPath: number[], byName: number[]): Uint8Array {
 }
 
 /**
- * A library of `n` documents plus media placeholders, a playlist and one document copied into a
+ * A library of `n` documents plus media placeholders, a plan and one document copied into a
  * `.proPlaylist` bundle (the same bytes, sorted into the last batch: a copy across batches).
  */
-function library(n: number, playlist: { byPath: number[]; byName: number[] }) {
+function library(n: number, plan: { byPath: number[]; byName: number[] }) {
   const files = new Map<string, Uint8Array>();
   for (let i = 1; i <= n; i++) files.set(`Libraries/Default/Song ${i}.pro`, songDoc(i));
   files.set('Playlists/Bundle.proPlaylist/Song 1.pro', songDoc(1));
-  files.set('Playlists/PRESENTATIONS', playlistDoc(playlist.byPath, playlist.byName));
+  files.set('Playlists/PRESENTATIONS', planDoc(plan.byPath, plan.byName));
   for (const m of ['Media/bg0.png', 'Media/bg1.png', 'Media/bg2.png', 'Media/loop.mp4'])
     files.set(m, new Uint8Array(0));
   return files;
@@ -217,14 +217,14 @@ describe('H1: a large ProPresenter library is decoded in batches', () => {
     );
     expect(ms).toBeLessThan(budgetMs(20_000));
     expect(WORKER_LIMITS.maxOldGenerationSizeMb).toBe(512);
-    // 2,001 documents: five batches of PRO7_BATCH_DOCS, then the playlists against all of them.
+    // 2,001 documents: five batches of PRO7_BATCH_DOCS, then the plans against all of them.
     expect(calls.map((c) => c.phase)).toEqual([
       'documents',
       'documents',
       'documents',
       'documents',
       'documents',
-      'playlists',
+      'plans',
     ]);
     expect(calls.map((c) => c.docs)).toEqual([
       PRO7_BATCH_DOCS,
@@ -243,10 +243,10 @@ describe('H1: a large ProPresenter library is decoded in batches', () => {
     expect(r.log.filter((l) => /ProPresenter 7 proto/.test(l.message)).length).toBe(1);
     expect(r.log.filter((l) => l.level === 'error').length).toBe(0);
     expect(r.refs?.length).toBe(2001);
-    // The playlist resolves documents from every batch, by path and by name.
-    expect(r.playlists.length).toBe(1);
+    // The plan resolves documents from every batch, by path and by name.
+    expect(r.plans.length).toBe(1);
     const byTitle = new Map(r.presentations.map((p) => [p.title, p.id]));
-    const items = r.playlists[0]!.items;
+    const items = r.plans[0]!.items;
     expect(
       items
         .filter((i) => i.kind === 'presentation')
@@ -256,7 +256,7 @@ describe('H1: a large ProPresenter library is decoded in batches', () => {
       kind: 'media',
       mediaId: 'pro7media:Users/worship/Documents/ProPresenter/Media/loop.mp4',
     });
-    // Media references are a union across batches and the playlist pass.
+    // Media references are a union across batches and the plan pass.
     expect(r.media.map((m) => m.path).sort()).toEqual([
       'Media/bg0.png',
       'Media/bg1.png',
@@ -278,7 +278,7 @@ describe('H1: a large ProPresenter library is decoded in batches', () => {
     });
     expect(calls).toEqual([{}]);
     expect(r.presentations.length).toBe(3);
-    expect(r.playlists[0]!.items.length).toBe(2);
+    expect(r.plans[0]!.items.length).toBe(2);
     expect(files.size).toBe(9);
   });
 

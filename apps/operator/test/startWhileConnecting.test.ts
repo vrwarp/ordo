@@ -37,23 +37,23 @@ describe('Go live while Booth still connects', () => {
     expect(useLive.getState().localGoLive).toBeUndefined();
   });
 
-  it('shows the playlist in Live from the press on, and again the one before when it did not start', async () => {
-    useUi.setState({ selectedPlaylistId: 'picked-before' });
+  it('shows the plan in Live from the press on, and again the one before when it did not start', async () => {
+    useUi.setState({ selectedPlanId: 'picked-before' });
     useLive.setState({ goingLive: undefined });
     const started = startService('p1');
-    expect(useUi.getState().selectedPlaylistId).toBe('p1');
+    expect(useUi.getState().selectedPlanId).toBe('p1');
     expect(useLive.getState().goingLive).toBe('p1');
     useLive.setState({ hubConnected: true, everConnected: true });
     await vi.advanceTimersByTimeAsync(2000);
     expect(await started).toBe(true);
-    expect(useUi.getState().selectedPlaylistId).toBe('p1');
+    expect(useUi.getState().selectedPlanId).toBe('p1');
 
-    useUi.setState({ selectedPlaylistId: 'picked-before' });
+    useUi.setState({ selectedPlanId: 'picked-before' });
     goLive.mockImplementationOnce(() => {
       throw new Error('it did not start');
     });
     await expect(startService('p1')).rejects.toThrow('it did not start');
-    expect(useUi.getState().selectedPlaylistId).toBe('picked-before');
+    expect(useUi.getState().selectedPlanId).toBe('picked-before');
     expect(useLive.getState().goingLive).toBeUndefined();
   });
 

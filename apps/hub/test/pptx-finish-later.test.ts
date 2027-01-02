@@ -75,14 +75,14 @@ describe('finish later (HD-5) through a live service', () => {
   it('rescued slides are held while live and through the grace, then re-imported in place', async () => {
     // A service is live (another presentation) before the import starts.
     const other = hub.lib.savePresentation(song('Other'), { create: true });
-    const pl = hub.lib.playlists.insert({
+    const pl = hub.lib.plans.insert({
       id: newId(),
       rev: 1,
       name: 'Sunday',
       items: [{ id: newId(), kind: 'presentation', presentationId: other.id }],
     });
     const op = await login(hub.url, OPERATE_PIN);
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
 
     const hash = await storeDeck(hub, await zipDeck(deck(), dir, 'Late.pptx'));
     let payload: PptxNativePayload = { hash, name: 'Late.pptx', options: {} };

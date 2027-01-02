@@ -8,7 +8,7 @@ import type {
   LivePassage,
   LiveState,
   Output,
-  ResolvedPlaylist,
+  ResolvedPlan,
   Take,
   TimerSpec,
 } from '@ordo/domain';
@@ -120,7 +120,7 @@ export class Controller {
   readonly core: CoreClient;
   readonly hub: HubProxy;
   readonly hooks: Hooks = {};
-  private resolved?: ResolvedPlaylist;
+  private resolved?: ResolvedPlan;
   private resolvedRev = -1;
   private cues: LiveState['cues'] = [];
   private cuesRev = -1;
@@ -170,16 +170,15 @@ export class Controller {
         if (e.k === 'clearAllUntil') useLive.setState({ clearAllUntil: e.until });
         else if (e.k === 'conflict')
           useLive.setState({
-            conflict: e.open ? { hubPlaylist: e.hubPlaylist, localPlaylist: e.localPlaylist } : undefined,
+            conflict: e.open ? { hubPlan: e.hubPlan, localPlan: e.localPlan } : undefined,
           });
-        else if (e.k === 'endedUsed')
-          useLive.setState({ endedUsed: e.open ? { playlist: e.playlist } : undefined });
+        else if (e.k === 'endedUsed') useLive.setState({ endedUsed: e.open ? { plan: e.plan } : undefined });
         else if (e.k === 'goLiveError') useLive.setState({ goLiveError: e.reason, goingLive: undefined });
         else if (e.k === 'goLivePrepare')
           useLive.setState({ goLivePrepare: e.p, ...(e.p ? {} : { goingLive: undefined }) });
         else if (e.k === 'offlineCheck')
           useLive.setState((s) => ({
-            offlineChecks: { ...s.offlineChecks, [e.result.playlistId]: e.result },
+            offlineChecks: { ...s.offlineChecks, [e.result.planId]: e.result },
           }));
       }),
       c.on('welcome', (w) => {
@@ -327,9 +326,9 @@ export class Controller {
 
   private afterState(view: LiveState): void {
     this.hooks.onLiveChange?.(view);
-    const rid = view.mode === 'live' ? view.resolved?.playlist.id : undefined;
-    // Follow the live playlist in the operator view.
-    if (rid && rid !== this.lastResolvedId) useUi.setState({ selectedPlaylistId: rid, followLive: true });
+    const rid = view.mode === 'live' ? view.resolved?.plan.id : undefined;
+    // Follow the live plan in the operator view.
+    if (rid && rid !== this.lastResolvedId) useUi.setState({ selectedPlanId: rid, followLive: true });
     this.lastResolvedId = rid;
   }
 
@@ -499,27 +498,27 @@ export class Controller {
     if (layer === 'all') this.dispatch({ id: 'clearAll' });
     else this.call('clear', layer);
   }
-  /** `replaces`: the running playlist this one takes the place of; without it the hub refuses while another is live. */
-  goLive(playlistId: string, replaces?: string): void {
-    useLive.setState({ goLiveError: undefined, goingLive: playlistId });
-    useUi.setState({ selectedPlaylistId: playlistId });
-    this.call('goLive', playlistId, replaces);
+  /** `replaces`: the running plan this one takes the place of; without it the hub refuses while another is live. */
+  goLive(planId: string, replaces?: string): void {
+    useLive.setState({ goLiveError: undefined, goingLive: planId });
+    useUi.setState({ selectedPlanId: planId });
+    this.call('goLive', planId, replaces);
     this.holdBakes();
   }
   /** Something new in the running service: what is on the screens stays until the next GO, or `aside` goes up at once. */
   take(take: Take): void {
     this.call('take', take);
   }
-  /** W41's button: go live from the hub's saved copy of the playlist being prepared (design/29 M8). */
-  goLiveFromSaved(playlistId: string): void {
-    this.call('goLiveSaved', playlistId);
+  /** W41's button: go live from the hub's saved copy of the plan being prepared (design/29 M8). */
+  goLiveFromSaved(planId: string): void {
+    this.call('goLiveSaved', planId);
     this.holdBakes();
   }
   /** Go live from this PC with the hub unreachable (after the operator confirmed; design/17), or `alone` by choice (design/39 §4). */
-  goLiveLocal(playlistId: string, alone = false): void {
+  goLiveLocal(planId: string, alone = false): void {
     useLive.setState({ goLiveError: undefined, goingLive: undefined });
-    useUi.setState({ selectedPlaylistId: playlistId });
-    this.call('goLiveLocal', playlistId, alone);
+    useUi.setState({ selectedPlanId: planId });
+    this.call('goLiveLocal', planId, alone);
     this.holdBakes();
   }
   /**
@@ -534,15 +533,15 @@ export class Controller {
       log('error', `the bake hold on Go live failed (the GO was sent): ${errorText(e)}`);
     }
   }
-  /** Ask whether a playlist can run from this PC; the answer lands in `useLive().offlineChecks`. */
-  offlineCheck(playlistId: string): void {
-    this.call('offlineCheck', playlistId);
+  /** Ask whether a plan can run from this PC; the answer lands in `useLive().offlineChecks`. */
+  offlineCheck(planId: string): void {
+    this.call('offlineCheck', planId);
   }
-  offlineDownload(playlistId: string): void {
-    this.call('offlineDownload', playlistId);
+  offlineDownload(planId: string): void {
+    this.call('offlineDownload', planId);
   }
-  offlineCancel(playlistId: string): void {
-    this.call('offlineCancel', playlistId);
+  offlineCancel(planId: string): void {
+    this.call('offlineCancel', planId);
   }
   /** The running service takes these looks as the library has them now (design/39 §6). */
   showLooks(e: Extract<LiveEvent, { k: 'looks.show' }>): void {

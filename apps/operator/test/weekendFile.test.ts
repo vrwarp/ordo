@@ -1,4 +1,4 @@
-import type { Media, Presentation, ResolvedPlaylist } from '@ordo/domain';
+import type { Media, Presentation, ResolvedPlan } from '@ordo/domain';
 import { sha256Blob } from '@ordo/importers/sha256.ts';
 import { describe, expect, it } from 'vitest';
 import { emptyLibrary } from '../src/core/libraryStore.ts';
@@ -45,8 +45,8 @@ describe('T6.3 the file', () => {
 
   it('takes along everything that can wait for the hub, and a service that has gone there already', async () => {
     const w = await weekend();
-    const resolved: ResolvedPlaylist = {
-      playlist: { id: 'pl', rev: 1, name: 'Saturday', items: [], archived: false } as never,
+    const resolved: ResolvedPlan = {
+      plan: { id: 'pl', rev: 1, name: 'Saturday', items: [], archived: false } as never,
       presentations: {},
       media: {},
       fonts: [],
@@ -72,6 +72,21 @@ describe('T6.3 the file', () => {
     for (const word of ['settings', 'outputs', 'token', 'access']) expect(text).not.toContain(`"${word}"`);
   });
 
+  it('reads one from when a plan was called a playlist', async () => {
+    const w = await weekend();
+    const pl = { id: 'pl', rev: 1, name: 'Saturday', items: [] };
+    const { plans: _p, ...library } = w.library;
+    const waiting = [
+      { id: 'c', at: 4, state: 'waiting', title: 'Saturday', kind: 'save', what: 'playlist', entity: pl },
+    ];
+    const old = { v: 1, at: 5, sessions: [], library: { ...library, playlists: [pl] }, waiting, files: [] };
+    const body = new Blob([JSON.stringify(old)]);
+    const n = new Uint8Array(new Uint32Array([body.size]).buffer);
+    const r = await openWeekend(new Blob(['ORDOWEEK', n, await sha256Blob(body), body]));
+    expect(r.library.plans).toMatchObject([pl]);
+    expect(r.waiting).toMatchObject([{ id: 'c', what: 'plan', entity: pl }]);
+  });
+
   it('refuses one that is cut short, changed, longer, from a newer version or something else', async () => {
     const file = await packWeekend(await weekend());
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -91,7 +106,7 @@ describe('T6.3 the file', () => {
     ])
       await expect(openWeekend(bad)).rejects.toThrow('damaged');
     await expect(openWeekend(new Blob(['PK a zip']))).rejects.toThrow('not a file that Booth saved');
-    const body = new Blob([JSON.stringify({ v: 2 })]);
+    const body = new Blob([JSON.stringify({ v: 3 })]);
     const n = new Uint8Array(new Uint32Array([body.size]).buffer);
     await expect(openWeekend(new Blob(['ORDOWEEK', n, await sha256Blob(body), body]))).rejects.toThrow(
       'newer version',

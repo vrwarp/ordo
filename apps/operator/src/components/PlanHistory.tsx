@@ -1,10 +1,10 @@
 import { api } from '@ordo/client';
-import type { Playlist } from '@ordo/domain';
-import type { PlaylistRestoreRes, RevisionInfo } from '@ordo/protocol';
+import type { Plan } from '@ordo/domain';
+import type { PlanRestoreRes, RevisionInfo } from '@ordo/protocol';
 import { useEffect, useState } from 'react';
 import { useMediaLookup, usePresentationLookup } from '../hooks.ts';
 import { formatDayTime } from '../i18n/index.ts';
-import { itemTitle } from '../lib/playlistItems.ts';
+import { itemTitle } from '../lib/planItems.ts';
 import { savedByText } from '../lib/savedBy.ts';
 import { upsertLocal } from '../state/library.ts';
 import { errorText, toast } from '../state/toasts.ts';
@@ -16,23 +16,23 @@ import './planHistory.css';
 const PAGE = 20;
 
 /**
- * The versions of a playlist (design/28 §17.2 step 4), the same on a phone and a computer: who saved them and when, what
+ * The versions of a plan (design/28 §17.2 step 4), the same on a phone and a computer: who saved them and when, what
  * was in each, and putting one back. That makes it the newest version, and what was there before stays in the list.
  */
 export default function PlanHistory(props: {
-  playlist: Playlist;
+  plan: Plan;
   /** Why none can be put back now. */
   blocked?: string;
   onClose: () => void;
 }) {
-  const { id, rev: now } = props.playlist;
+  const { id, rev: now } = props.plan;
   const [list, setList] = useState<readonly RevisionInfo[]>();
   const [err, setErr] = useState<string>();
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<number>();
-  const [version, setVersion] = useState<Playlist>();
+  const [version, setVersion] = useState<Plan>();
   const [busy, setBusy] = useState(false);
-  const url = `/playlists/${encodeURIComponent(id)}`;
+  const url = `/plans/${encodeURIComponent(id)}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a version that is saved meanwhile is the newest one
   useEffect(() => {
     api<RevisionInfo[]>(`${url}/revisions`).then(setList, (e) => setErr(errorText(e)));
@@ -41,7 +41,7 @@ export default function PlanHistory(props: {
     setVersion(undefined);
     if (open === undefined) return;
     let left = false;
-    api<Playlist>(`${url}/revisions/${open}`).then(
+    api<Plan>(`${url}/revisions/${open}`).then(
       (p) => !left && setVersion(p),
       (e) => {
         if (left) return;
@@ -55,12 +55,12 @@ export default function PlanHistory(props: {
   }, [url, open]);
   const restore = async (rev: number) => {
     const words =
-      'The playlist becomes what it was in this version. What it is now stays in the version history.';
+      'The plan becomes what it was in this version. What it is now stays in the version history.';
     if (!(await confirmDialog('Restore version', words, 'Restore'))) return;
     setBusy(true);
     try {
-      const r = await api<PlaylistRestoreRes>(`${url}/restore/${rev}`, { method: 'POST' });
-      upsertLocal('playlists', r.playlist);
+      const r = await api<PlanRestoreRes>(`${url}/restore/${rev}`, { method: 'POST' });
+      upsertLocal('plans', r.plan);
       toast(
         r.leftOut
           ? `Restored, without ${r.leftOut === 1 ? '1 item that is' : `${r.leftOut} items that are`} no longer in the library.`
@@ -134,7 +134,7 @@ const when = (at: string) => {
 };
 
 /** A version's name and items; what is gone since says so. */
-function Version({ p }: { p: Playlist }) {
+function Version({ p }: { p: Plan }) {
   const presentation = usePresentationLookup();
   const media = useMediaLookup();
   return (

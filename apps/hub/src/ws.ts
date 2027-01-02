@@ -263,7 +263,7 @@ export class SocketHub {
   private lives?: RoomLive[];
   private sendLives(c: Client): void {
     if (!this.lives) return;
-    // Someone who may not open Booth learns no playlist's name.
+    // Someone who may not open Booth learns no plan's name.
     if (mayBooth(viewerOf(c.principal))) this.send(c, { t: 'rooms', v: 1, live: this.lives });
   }
 

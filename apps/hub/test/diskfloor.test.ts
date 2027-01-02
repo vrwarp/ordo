@@ -272,20 +272,20 @@ describe('the routes (FL1, FL2, FL6)', () => {
       json: { ...song(), id: p.id, rev: p.rev, title: 'Changed' },
     });
     expect(saved.rev).toBe(p.rev + 1);
-    const pl = await op.json<{ id: string; rev: number; items: unknown[] }>('/playlists', {
+    const pl = await op.json<{ id: string; rev: number; items: unknown[] }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: 'i1', kind: 'presentation', presentationId: p.id }] },
     });
-    await op.json(`/playlists/${pl.id}`, { method: 'PUT', json: { ...pl, name: 'Sunday 2' } });
+    await op.json(`/plans/${pl.id}`, { method: 'PUT', json: { ...pl, name: 'Sunday 2' } });
     const general = await op.json<Record<string, unknown>>('/settings/general');
     await op.json('/settings/general', { method: 'PUT', json: general });
-    for (const path of ['/library/snapshot', '/presentations', '/media', '/fonts', '/playlists', '/settings'])
+    for (const path of ['/library/snapshot', '/presentations', '/media', '/fonts', '/plans', '/settings'])
       expect((await op.fetch(path)).status, path).toBe(200);
     expect((await op.fetch('/files/' + '0'.repeat(64))).status).toBe(404);
     expect((await op.fetch('/health')).status).toBe(200);
     const live = await op.json<{ seq: number }>('/live/events', {
       method: 'POST',
-      json: { k: 'goLive', playlistId: pl.id },
+      json: { k: 'goLive', planId: pl.id },
     });
     expect(live.seq).toBe(1);
     expect(
@@ -350,13 +350,13 @@ describe('the routes (FL1, FL2, FL6)', () => {
       // the library alone checked the floor; the live process still serves GO with the disk "full"
       const op = await login(tp.base, OPERATE_PIN);
       const p = await op.json<{ id: string }>('/presentations', { method: 'POST', json: song() });
-      const pl = await op.json<{ id: string }>('/playlists', {
+      const pl = await op.json<{ id: string }>('/plans', {
         method: 'POST',
         json: { name: 'S', items: [{ id: 'i1', kind: 'presentation', presentationId: p.id }] },
       });
       const go = await op.json<{ seq: number }>('/live/events', {
         method: 'POST',
-        json: { k: 'goLive', playlistId: pl.id },
+        json: { k: 'goLive', planId: pl.id },
       });
       expect(go.seq).toBe(1);
     } finally {

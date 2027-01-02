@@ -1,7 +1,7 @@
 /**
  * What the Media tab shares with other views (design/28 §3.1 "Code split"; B2 Q99.a): uploads with their
  * progress, the drop zone, the media accept list, the state tag and the preview dialog. Its own module so the
- * Media tab can be a page of the registry (pages.ts media) while the editor, the Import tab, the playlist
+ * Media tab can be a page of the registry (pages.ts media) while the editor, the Import tab, the plan
  * editor and the phone's Media view keep these without loading the tab: a phone gets the preview dialog only.
  */
 import { fileUrl } from '@ordo/client';

@@ -2,18 +2,7 @@ import { expect, test } from '@playwright/test';
 import { go } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { shows } from './roomshelpers.ts';
-import {
-  behind,
-  corner,
-  cuesSeen,
-  onHub,
-  pause,
-  picture,
-  playlist,
-  songs,
-  Venue,
-  watchScreen,
-} from './venue.ts';
+import { behind, corner, cuesSeen, onHub, pause, picture, plan, songs, Venue, watchScreen } from './venue.ts';
 
 /** The laptop at the retreat (design/42 step 2): switched on without the internet, and left by it in the middle. */
 
@@ -26,7 +15,7 @@ async function packed(k: number) {
   const v = await new Venue(portOf('venue-laptop', 2 * k), portOf('venue-laptop', 2 * k + 1)).open();
   const s = await songs(v.api, { Grace: VERSES });
   await behind(v.api, s.Grace!, await picture(v.api, 'Red', RED));
-  const pl = await playlist(v.api, 'Friday', [s.Grace!]);
+  const pl = await plan(v.api, 'Friday', [s.Grace!]);
   const l = await v.laptop();
   await l.booth();
   return { v, s, pl, l };
@@ -44,7 +33,7 @@ test('T2.1 and T2.3 switched on without the hub, and after the power went in the
     await l.on();
     await l.booth();
     let out = await l.launch();
-    await l.openPlaylist(pl);
+    await l.openPlan(pl);
     await l.goLive('here');
     await go(l.page);
     await shows(out, 0);
@@ -78,7 +67,7 @@ for (const [k, how] of (['cut', 'stall'] as const).entries())
     const { v, pl, l } = await packed(1 + k);
     try {
       const out = await l.launch();
-      await l.openPlaylist(pl);
+      await l.openPlan(pl);
       await l.goLive('hub');
       await go(l.page);
       await shows(out, 0);
@@ -108,7 +97,7 @@ for (const [k, from] of (['hub', 'here'] as const).entries())
     const { v, pl, l } = await packed(3 + k);
     try {
       const out = await l.launch();
-      await l.openPlaylist(pl);
+      await l.openPlan(pl);
       if (from === 'here') {
         await v.internet.cut();
         await l.sees('away');
@@ -135,7 +124,7 @@ test('T2.6 the sign-in has ended when the hub returns: the service goes on, and 
   const { v, pl, l } = await packed(5);
   try {
     const out = await l.launch();
-    await l.openPlaylist(pl);
+    await l.openPlan(pl);
     await v.internet.cut();
     await l.sees('away');
     await l.goLive('here');

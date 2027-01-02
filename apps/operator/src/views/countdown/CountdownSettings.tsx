@@ -16,7 +16,7 @@ const whenOf = (c: CountdownSpec): When =>
 const SETTLE_MS = 700;
 
 /**
- * A drawn countdown's settings, the same on a slide and in a playlist (design/38): it runs in the preview, and each
+ * A drawn countdown's settings, the same on a slide and in a plan (design/38): it runs in the preview, and each
  * change gives another media item (`countdownMedia`), which `onChange` puts in the place of this one.
  */
 export function CountdownSettings(props: {

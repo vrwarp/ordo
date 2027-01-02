@@ -20,7 +20,7 @@ import { portOf } from './ports.ts';
  *   modulo ids, media ids (compared by file) and times;
  * - the deck opens canvas-first with no strip over the stage (nothing is missing), and the slide's
  *   PowerPoint card is in the Slide panel;
- * - with a playlist live the browser does not parse: the hub refuses the import as it always did, and the
+ * - with a plan live the browser does not parse: the hub refuses the import as it always did, and the
  *   Diagnostics page counts the deck as left to the hub.
  * Own hub with the bundled fonts on its own port (e2e/ports.ts row 'pptx-import-tab'), so the table is measured with them.
  */
@@ -139,22 +139,22 @@ test('a deck dropped on the Import tab is parsed in the browser and stored as th
     });
     await expect(page.locator('[data-import-parsed]')).toHaveText('1');
 
-    // With a playlist live the browser leaves the parse to the hub, which imports it during the service.
+    // With a plan live the browser leaves the parse to the hub, which imports it during the service.
     const song = await (
       await a.post('import/songselect', { data: { text: 'Live song\n\nVerse 1\nLine one' } })
     ).json();
     const pl = await (
-      await a.post('playlists', {
+      await a.post('plans', {
         data: { name: 'Live', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
       })
     ).json();
     expect(
-      (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: pl.id } } })).ok(),
+      (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', planId: pl.id } } })).ok(),
     ).toBe(true);
     await page.evaluate(() => {
       location.hash = '#/library/import';
     });
-    // The nav's Live link with its dot: the operator knows the playlist is live.
+    // The nav's Live link with its dot: the operator knows the plan is live.
     await expect(page.getByRole('link', { name: 'Live, on air' })).toBeVisible({ timeout: 20_000 });
     await page.locator('input[type=file][accept*=".pptx"]').setInputFiles(deck);
     await expect(
@@ -166,7 +166,7 @@ test('a deck dropped on the Import tab is parsed in the browser and stored as th
     await page.evaluate(() => {
       location.hash = '#/settings/diagnostics';
     });
-    await expect(page.locator('[data-import-reason="live"]')).toContainText('a playlist was live');
+    await expect(page.locator('[data-import-reason="live"]')).toContainText('a plan was live');
     await expect(page.locator('[data-import-parsed]')).toHaveText('1');
   } finally {
     hub.kill();

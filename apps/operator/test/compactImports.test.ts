@@ -2,7 +2,7 @@
  * The compact chunk's reach (design/28 §3.1 "Code split", §10; src/views/compact/): what its modules import
  * statically, followed through every static import (test/importGraph.ts), reaches nothing of the canvas editor
  * but LookPreviews (the previews the P0 bodies show, imported as it is), nor the live view, the settings pages,
- * Setup, the venue PC's playlist editor or the output, control-surface and program-view services. The bundle
+ * Setup, the venue PC's plan editor or the output, control-surface and program-view services. The bundle
  * report's compact violations check the same on the build.
  */
 import { readdirSync } from 'node:fs';
@@ -21,7 +21,7 @@ const FORBIDDEN: { why: string; test: (m: string) => boolean }[] = [
   { why: 'the live view', test: (m) => m.startsWith(`${OP}views/live/`) },
   { why: 'the settings pages', test: (m) => m.startsWith(`${OP}views/settings/`) },
   { why: 'Setup', test: (m) => m.startsWith(`${OP}views/setup/`) },
-  { why: "the venue PC's playlist editor", test: (m) => m.startsWith(`${OP}views/playlists/`) },
+  { why: "the venue PC's plan editor", test: (m) => m.startsWith(`${OP}views/plans/`) },
   {
     why: 'the output, control-surface and program-view services',
     test: (m) => ['surfaces', 'outputs', 'programView'].some((s) => m === `${OP}services/${s}.ts`),
@@ -40,7 +40,7 @@ function compactModules(): string[] {
 }
 
 describe('the compact chunk', () => {
-  it('reaches no editor (but LookPreviews), live, settings, Setup, playlist-editor or output code', () => {
+  it('reaches no editor (but LookPreviews), live, settings, Setup, plan-editor or output code', () => {
     const bad: string[] = [];
     for (const file of compactModules())
       for (const [m, chain] of reach(file))

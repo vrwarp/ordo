@@ -31,7 +31,7 @@ afterEach(async () => {
   hub = undefined;
 });
 
-/** A LiveService over a bare live database, with a source that has one playlist. */
+/** A LiveService over a bare live database, with a source that has one plan. */
 function liveOn(file: string) {
   const db = openLiveDb(file);
   const p = song();
@@ -47,7 +47,7 @@ function liveOn(file: string) {
       goLiveInputs: (id) =>
         id === 'pl'
           ? {
-              playlist: pl,
+              plan: pl,
               presentation: (pid) => (pid === p.id ? p : undefined),
               media: () => undefined,
               fonts: () => [],
@@ -68,7 +68,7 @@ describe('validated restore (design/25 "Journal and snapshots on disk")', () => 
     const file = join(tempDir(), 'live.db');
     const a = liveOn(file);
     a.live.start();
-    a.live.submit({ k: 'goLive', playlistId: 'pl' }, { role: 'operate' }); // snapshot at seq 1
+    a.live.submit({ k: 'goLive', planId: 'pl' }, { role: 'operate' }); // snapshot at seq 1
     a.live.submit({ k: 'next', at: Date.now() }, { role: 'operate' });
     a.live.snapshot(true); // seq 2
     a.live.submit({ k: 'next', at: Date.now() }, { role: 'operate' });
@@ -108,7 +108,7 @@ describe('validated restore (design/25 "Journal and snapshots on disk")', () => 
     const file = join(tempDir(), 'live.db');
     const a = liveOn(file);
     a.live.start();
-    a.live.submit({ k: 'goLive', playlistId: 'pl' }, { role: 'operate' });
+    a.live.submit({ k: 'goLive', planId: 'pl' }, { role: 'operate' });
     for (let i = 0; i < 3; i++) a.live.submit({ k: 'next', at: Date.now() }, { role: 'operate' });
     a.db.prepare(`UPDATE live_journal SET event_json = '{not json' WHERE seq = 3`).run();
     a.db.close();
@@ -149,7 +149,7 @@ describe('goLive deep validation with quarantine', () => {
   it('replaces an invalid slide by an empty one, lists it in degraded and still goes live', async () => {
     hub = await startHub();
     const p = hub.lib.savePresentation(song('Bad slide'), { create: true });
-    const pl = hub.lib.playlists.insert({
+    const pl = hub.lib.plans.insert({
       id: newId(),
       rev: 1,
       name: 'Sunday',
@@ -163,7 +163,7 @@ describe('goLive deep validation with quarantine', () => {
     (badSlide.objects[0] as unknown as Record<string, unknown>).style = { fontSizePx: 1e9 };
     hub.db.prepare(`UPDATE presentations SET json = ? WHERE id = ?`).run(JSON.stringify(stored), p.id);
 
-    const seq = hub.live.submit({ k: 'goLive', playlistId: pl.id }, { role: 'operate' });
+    const seq = hub.live.submit({ k: 'goLive', planId: pl.id }, { role: 'operate' });
     expect(seq).toBe(1);
     const r = hub.live.state.resolved!;
     expect(hub.live.state.mode).toBe('live');
@@ -181,7 +181,7 @@ describe('goLive deep validation with quarantine', () => {
     ]);
   });
 
-  it('resets a presentation with broken fields and drops invalid playlist items', () => {
+  it('resets a presentation with broken fields and drops invalid plan items', () => {
     const raw = { ...song('Broken'), kind: 'nonsense', meta: 'x' };
     const q = quarantinePresentation(raw, raw.id);
     expect(q.presentation.kind).toBe('slides');
@@ -192,16 +192,16 @@ describe('goLive deep validation with quarantine', () => {
     expect(hopeless.problems[0]!.reason).toMatch(/is damaged|cannot be read/);
   });
 
-  it('answers a clean playlist without a degraded key', async () => {
+  it('answers a clean plan without a degraded key', async () => {
     hub = await startHub();
     const p = hub.lib.savePresentation(song(), { create: true });
-    const pl = hub.lib.playlists.insert({
+    const pl = hub.lib.plans.insert({
       id: newId(),
       rev: 1,
       name: 'Sunday',
       items: [{ id: newId(), kind: 'presentation', presentationId: p.id }],
     });
-    hub.live.submit({ k: 'goLive', playlistId: pl.id }, { role: 'operate' });
+    hub.live.submit({ k: 'goLive', planId: pl.id }, { role: 'operate' });
     expect('degraded' in hub.live.state.resolved!).toBe(false);
   });
 });
@@ -254,10 +254,10 @@ describe('WebSocket limits', () => {
     a.close();
   });
 
-  it('applies a command sent right behind a goLive to the new playlist', async () => {
+  it('applies a command sent right behind a goLive to the new plan', async () => {
     hub = await startHub();
     const p = hub.lib.savePresentation(song(), { create: true });
-    const pl = hub.lib.playlists.insert({
+    const pl = hub.lib.plans.insert({
       id: newId(),
       rev: 1,
       name: 'Sunday',
@@ -266,7 +266,7 @@ describe('WebSocket limits', () => {
     const op = await login(hub.url, OPERATE_PIN);
     const a = await connectWs(hub.url, { cookie: op.cookie });
     await a.next(byType('live.state'));
-    a.send({ t: 'live.event', id: 'g', event: { k: 'goLive', playlistId: pl.id } });
+    a.send({ t: 'live.event', id: 'g', event: { k: 'goLive', planId: pl.id } });
     a.send({ t: 'live.event', id: 'n', event: { k: 'go', cueIndex: 1, at: Date.now() } });
     expect(await a.next((m) => m.t === 'live.ack' && m.id === 'n')).toMatchObject({ seq: 2 });
     expect(hub.live.state.live).toBe(1);

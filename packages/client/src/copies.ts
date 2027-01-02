@@ -1,4 +1,4 @@
-import type { LiveState, ResolvedPlaylist } from '@ordo/domain';
+import type { LiveState, ResolvedPlan } from '@ordo/domain';
 import type { LiveStateMsg } from '@ordo/protocol';
 
 /**
@@ -16,21 +16,21 @@ import type { LiveStateMsg } from '@ordo/protocol';
  */
 export class HeldCopy {
   id?: string;
-  value?: ResolvedPlaylist;
+  value?: ResolvedPlan;
 
   /** The hub gave the connection this copy under this id (a whole state or a goLive delta). */
-  hold(id: string, resolved: ResolvedPlaylist): void {
+  hold(id: string, resolved: ResolvedPlan): void {
     this.id = id;
     this.value = resolved;
   }
 
   /** The window's own saved record of a copy the hub gave it (loaded before the link starts). */
-  seed(id: string, resolved: ResolvedPlaylist): void {
+  seed(id: string, resolved: ResolvedPlan): void {
     this.hold(id, resolved);
   }
 
   /** The held copy, if it is the one named `id`. */
-  get(id: string): ResolvedPlaylist | undefined {
+  get(id: string): ResolvedPlan | undefined {
     return this.id !== undefined && this.id === id ? this.value : undefined;
   }
 

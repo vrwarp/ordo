@@ -1,13 +1,13 @@
 import {
   actionsOf,
-  applyPlaylistOp,
+  applyPlanOp,
   servicePartsOf,
   newId,
-  type Playlist,
-  type PlaylistItem,
-  type PlaylistOp,
+  type Plan,
+  type PlanItem,
+  type PlanOp,
   type Presentation,
-  undoPlaylistOp,
+  undoPlanOp,
   entriesOf,
   type LoopItem,
   withoutBackdrops,
@@ -17,27 +17,22 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Icon } from '../../components/Icons.tsx';
 import { DragHandle, useSortable } from '../../components/Sortable.tsx';
-import { useLivePlaylistId, useMediaLookup, usePresentationLookup } from '../../hooks.ts';
+import { useLivePlanId, useMediaLookup, usePresentationLookup } from '../../hooks.ts';
 import { formatDate } from '../../i18n/index.ts';
 import { planFindings } from '../../lib/planFindings.ts';
 import { beginsWithin, findingWords, LATE_MS, NEAR_MS, toCheck } from '../../lib/planWords.ts';
 import { useTriggerNames } from '../../components/PartFields.tsx';
 import { actionWords, partOf, partWords } from '../../lib/triggers.ts';
-import { itemNumbers, itemSubtitle, itemTitle, serviceItemCount } from '../../lib/playlistItems.ts';
-import { itemCountLabel } from '../../lib/playlists.ts';
+import { itemNumbers, itemSubtitle, itemTitle, serviceItemCount } from '../../lib/planItems.ts';
+import { itemCountLabel } from '../../lib/plans.ts';
 import { routeHash } from '../../lib/route.ts';
 import { lateLines, waitingLines } from '../../lib/waitingDrafts.ts';
 import { stillHash, tileHash, useThumb } from '../../services/thumbs.ts';
 import { fileUrl } from '@ordo/client';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
-import { useLateChanges, useMissingDecks, useWaitingDrafts } from '../../state/playlistCheck.ts';
-import {
-  discardPlaylistDraft,
-  flushPlaylist,
-  updatePlaylistDraft,
-  usePlaylistOutbox,
-} from '../../state/playlistOutbox.ts';
+import { useLateChanges, useMissingDecks, useWaitingDrafts } from '../../state/planCheck.ts';
+import { discardPlanDraft, flushPlan, updatePlanDraft, usePlanOutbox } from '../../state/planOutbox.ts';
 import { looksOnly, useSession } from '../../state/session.ts';
 import { takeUpPlan } from '../../state/draftsHere.ts';
 import { toast } from '../../state/toasts.ts';
@@ -60,12 +55,12 @@ const UNDO_MS = 10_000;
 
 /**
  * A plan on a phone (design/28 §2.3, §2.8): its items with what is not ready, and Edit, which shows what moves, changes and
- * removes them. Each change is one step (`PlaylistOp`), saved at once as on a computer: state/playlistOutbox.ts puts it
+ * removes them. Each change is one step (`PlanOp`), saved at once as on a computer: state/planOutbox.ts puts it
  * together with what somebody else changed meanwhile.
  */
-export default function PlanPage({ plan: saved }: { plan: Playlist }) {
+export default function PlanPage({ plan: saved }: { plan: Plan }) {
   const { id } = saved;
-  const entry = usePlaylistOutbox((s) => s.entries[id]);
+  const entry = usePlanOutbox((s) => s.entries[id]);
   const plan = entry?.draft ?? saved;
   const presentation = usePresentationLookup();
   const media = useMediaLookup();
@@ -76,14 +71,14 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
   const parts = useLibrary((s) => s.data.settings.serviceParts);
   const { presets, looks } = useTriggerNames();
   const zone = useLibrary((s) => s.data.settings.general.timeZone);
-  const live = useLivePlaylistId() === id;
+  const live = useLivePlanId() === id;
   const connected = useLive((s) => s.hubConnected);
   const reads = useSession(looksOnly);
   const waiting = waitingLines(plan, presentations, useWaitingDrafts(saved));
   const late = lateLines(plan, presentations, useLateChanges(id));
   const [wants, setWants] = useState(false);
   const [sheet, setSheet] = useState<PlanSheet>();
-  const [undo, setUndo] = useState<{ text: string; op: PlaylistOp }>();
+  const [undo, setUndo] = useState<{ text: string; op: PlanOp }>();
   const editing = wants && connected && !reads;
   const op = useMemo(() => ({ presentation, media, missing }), [presentation, media, missing]);
   const numbers = useMemo(() => itemNumbers(plan.items), [plan.items]);
@@ -111,16 +106,16 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
   }, [undo]);
 
   const make = useCallback(
-    (o: PlaylistOp, text?: string) => {
-      const cur = usePlaylistOutbox.getState().entries[id]?.draft ?? saved;
-      const back = undoPlaylistOp(cur, o);
+    (o: PlanOp, text?: string) => {
+      const cur = usePlanOutbox.getState().entries[id]?.draft ?? saved;
+      const back = undoPlanOp(cur, o);
       if (!back) return;
-      updatePlaylistDraft(saved, (p) => applyPlaylistOp(p, o));
+      updatePlanDraft(saved, (p) => applyPlanOp(p, o));
       setUndo(text ? { text, op: back } : undefined);
     },
     [id, saved],
   );
-  const title = (it: PlaylistItem) => itemTitle(it, op);
+  const title = (it: PlanItem) => itemTitle(it, op);
   const move = (from: number, to: number) => {
     const it = plan.items[from];
     if (!it || to < 0 || to >= plan.items.length || to === from) return;
@@ -150,7 +145,7 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
     setWants(true);
   };
   const add = (p: Presentation) => {
-    const item: PlaylistItem = { id: newId(), kind: 'presentation', presentationId: p.id };
+    const item: PlanItem = { id: newId(), kind: 'presentation', presentationId: p.id };
     make({ k: 'add', item, after: plan.items.at(-1)?.id ?? null }, `Added “${p.title}” at the end.`);
     // Which of its orders is sung is asked where there is a choice.
     setSheet(p.kind === 'song' && p.arrangements.length > 1 ? { k: 'order', itemId: item.id } : undefined);
@@ -209,10 +204,10 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
       {entry?.status === 'error' && (
         <div className="plan-line bad" role="alert" data-plan-unsaved>
           <span>Not saved: {entry.error}</span>
-          <button type="button" onClick={() => void flushPlaylist(id)}>
+          <button type="button" onClick={() => void flushPlan(id)}>
             Try again
           </button>
-          <button type="button" onClick={() => discardPlaylistDraft(id)}>
+          <button type="button" onClick={() => discardPlanDraft(id)}>
             Discard
           </button>
         </div>
@@ -389,7 +384,7 @@ export default function PlanPage({ plan: saved }: { plan: Playlist }) {
       <Suspense>
         {sheet?.k === 'history' ? (
           <PlanHistory
-            playlist={saved}
+            plan={saved}
             blocked={entry ? 'Your last change is not saved yet.' : undefined}
             onClose={() => setSheet(undefined)}
           />
@@ -425,9 +420,9 @@ function Row({
   link,
   onOpenLoop,
 }: {
-  it: PlaylistItem;
+  it: PlanItem;
   n: number | undefined;
-  plan: Playlist;
+  plan: Plan;
   planId: string;
   op: Parameters<typeof itemTitle>[1];
   link: boolean;
@@ -502,7 +497,7 @@ function Pic({
   p,
   op,
 }: {
-  it: PlaylistItem;
+  it: PlanItem;
   p: Presentation | undefined;
   op: Parameters<typeof itemTitle>[1];
 }) {

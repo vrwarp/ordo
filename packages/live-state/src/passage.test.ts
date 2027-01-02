@@ -6,7 +6,7 @@ import {
   lyricSlide,
   passageView,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
 } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { actionToEvent } from './actions.ts';
@@ -29,7 +29,7 @@ const deck = (id: string): Presentation => ({
 });
 /** Cues: 0-1 slides with clicks, 2-3 slides that go on by themselves. */
 const resolved = {
-  playlist: {
+  plan: {
     id: 'pl',
     rev: 1,
     name: 'pl',
@@ -42,7 +42,7 @@ const resolved = {
   media: {},
   fonts: [],
   manifestId: 'm',
-} as unknown as ResolvedPlaylist;
+} as unknown as ResolvedPlan;
 const up: LiveEvent = {
   k: 'passage.show',
   id: 'p1',

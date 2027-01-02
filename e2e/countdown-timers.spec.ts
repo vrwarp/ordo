@@ -9,7 +9,7 @@ import { portOf } from './ports.ts';
 
 /**
  * Drawn countdowns (design/38) from Insert to the screen: put on a slide in Decks, where they are chosen, changed and
- * taken away as an object is, and into a playlist in Booth without a deck. On the screen the numerals stand still while
+ * taken away as an object is, and into a plan in Booth without a deck. On the screen the numerals stand still while
  * they count, and the ending comes at zero.
  */
 closeContextsAfterEach(test);
@@ -120,10 +120,10 @@ test('one is put on a slide in Decks, changed, played to its end, and taken away
     await expect(panel).toBeVisible();
 
     // On the screens: what is up from the slide's first moment, the same numerals in the same places, then the end.
-    const list = await json<{ id: string }>(a.post('playlists', { data: { name: 'Friday' } }));
+    const list = await json<{ id: string }>(a.post('plans', { data: { name: 'Friday' } }));
     const items = [{ id: 'deck', kind: 'presentation', presentationId: (await deck()).id }];
-    const { rev } = await json<{ rev: number }>(a.get(`playlists/${list.id}`));
-    await json(a.put(`playlists/${list.id}`, { data: { id: list.id, name: 'Friday', items, rev } }));
+    const { rev } = await json<{ rev: number }>(a.get(`plans/${list.id}`));
+    await json(a.put(`plans/${list.id}`, { data: { id: list.id, name: 'Friday', items, rev } }));
     await expect
       .poll(async () => (await media()).find((m) => m.countdown)?.state, { timeout: 30_000 })
       .toBe('ready');
@@ -160,21 +160,21 @@ test('one is put on a slide in Decks, changed, played to its end, and taken away
   }
 });
 
-test('one is put in a playlist in Booth without a deck', async ({ browser }) => {
+test('one is put in a plan in Booth without a deck', async ({ browser }) => {
   test.setTimeout(240_000);
   const hub = HubProcess.fresh(PORT);
   await hub.start();
   try {
     const a = await hubApi(PORT);
-    const list = await json<{ id: string }>(a.post('playlists', { data: { name: 'Sunday' } }));
+    const list = await json<{ id: string }>(a.post('plans', { data: { name: 'Sunday' } }));
     type Timer = { timer: Record<string, unknown>; mediaId?: string };
-    const items = async () => (await json<{ items: Timer[] }>(a.get(`playlists/${list.id}`))).items;
+    const items = async () => (await json<{ items: Timer[] }>(a.get(`plans/${list.id}`))).items;
     const page = await signIn(browser, 'op', OPERATE_PIN);
     await expect(page.locator('.pl-pane, .layerbar-console').first()).toBeVisible();
     await page.evaluate((id) => {
-      location.hash = `#/playlists/${id}`;
+      location.hash = `#/plans/${id}`;
     }, list.id);
-    await page.locator('[data-add-to-playlist]').click();
+    await page.locator('[data-add-to-plan]').click();
     await page.getByRole('button', { name: 'Countdown…' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add countdown' });
     await dialog.getByRole('tab', { name: 'To a time of day' }).click();

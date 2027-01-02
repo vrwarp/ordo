@@ -39,9 +39,9 @@ const shown = async (c: Client) => {
   return { titles: Object.values(s.resolved!.presentations).map((p) => p.title), text: JSON.stringify(s) };
 };
 const reasons = async (c: Client) => (await live(c)).resolved!.degraded?.map((d) => d.reason) ?? [];
-const prepare = async (c: Client, playlistId: string, saved?: true) => {
+const prepare = async (c: Client, planId: string, saved?: true) => {
   const ask = (seen?: number) =>
-    c.json<LivePrepareRes>('/live/prepare', { method: 'POST', json: { playlistId, saved, seen } });
+    c.json<LivePrepareRes>('/live/prepare', { method: 'POST', json: { planId, saved, seen } });
   let p = await ask();
   while (p.state === 'preparing') p = await ask(p.pct);
   expect(p.state).toBe('ready');
@@ -55,14 +55,14 @@ describe('what Booth has at the moment of Go live', () => {
   let church: { id: string };
   let taken: { id: string };
   let deleted: { id: string };
-  let playlistId: string;
+  let planId: string;
   const booth = (id: string, can: 'view' | null) =>
     maria.json(`/presentations/${id}/shares`, { method: 'PUT', json: { with: { kind: 'booth' }, can } });
   const takeBack = async () => {
     await booth(taken.id, null);
     expect((await maria.fetch(`/presentations/${deleted.id}`, { method: 'DELETE' })).status).toBe(204);
   };
-  const goLive = (c: Client = ben) => say(c, { k: 'goLive', playlistId });
+  const goLive = (c: Client = ben) => say(c, { k: 'goLive', planId });
   /** Only the church's deck, a line for each of the others, and nothing that tells which they were. */
   const expectWithout = async (why?: RegExp, c: Client = ben) => {
     const s = await shown(c);
@@ -103,14 +103,14 @@ describe('what Booth has at the moment of Go live', () => {
     taken = await make(maria, SECRET, { sections: p.sections, arrangements: p.arrangements });
     deleted = await make(maria, `${SECRET}, deleted`);
     for (const d of [taken, deleted]) await booth(d.id, 'view');
-    const pl = await ben.json<{ id: string }>('/playlists', {
+    const pl = await ben.json<{ id: string }>('/plans', {
       method: 'POST',
       json: {
         name: 'Sunday',
         items: [row('church', church.id), row('taken', taken.id), row('deleted', deleted.id)],
       },
     });
-    playlistId = pl.id;
+    planId = pl.id;
   });
   afterEach(() => h.close());
   const once = async () => {
@@ -132,9 +132,9 @@ describe('what Booth has at the moment of Go live', () => {
   it('from the saved copy by choice, the library there: the same, and it says who chose it', async () => {
     await once();
     await takeBack();
-    await prepare(ben, playlistId, true);
+    await prepare(ben, planId, true);
     await goLive();
-    await expectWithout(/^Went live from the copy of this playlist saved .* as the operator chose/);
+    await expectWithout(/^Went live from the copy of this plan saved .* as the operator chose/);
     expect((await reasons(ben))[0]).not.toMatch(/did not answer/);
   });
 
@@ -154,7 +154,7 @@ describe('what Booth has at the moment of Go live', () => {
   });
 
   it('ready beforehand, or on its way from the library when it was taken back: the moment of Go live counts', async () => {
-    await prepare(ben, playlistId);
+    await prepare(ben, planId);
     await takeBack();
     await goLive();
     await expectWithout();
@@ -163,7 +163,7 @@ describe('what Booth has at the moment of Go live', () => {
     // and the other way round it is in again
     const back = await make(maria, SECRET);
     await booth(back.id, 'view');
-    const pl = await ben.json<{ id: string }>('/playlists', {
+    const pl = await ben.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Next', items: [row('church', church.id), row('back', back.id)] },
     });
@@ -177,7 +177,7 @@ describe('what Booth has at the moment of Go live', () => {
       await booth(back.id, null);
       return b;
     };
-    await say(ben, { k: 'goLive', playlistId: pl.id });
+    await say(ben, { k: 'goLive', planId: pl.id });
     expect(sent).toBeGreaterThan(0);
     const s = await shown(ben);
     expect(s.titles).toEqual(['Church']);
@@ -202,18 +202,18 @@ it('the first start with accounts, the library slow to come: a deck nobody was g
   const h = await accountsTwoProcesses();
   const ben = addPerson(h, { name: 'Ben', booth: 'run', app: 'booth' });
   const d = await make(ben, 'From before accounts');
-  const pl = await ben.json<{ id: string }>('/playlists', {
+  const pl = await ben.json<{ id: string }>('/plans', {
     method: 'POST',
     json: { name: 'Sunday', items: [row('row', d.id)] },
   });
-  await say(ben, { k: 'goLive', playlistId: pl.id });
+  await say(ben, { k: 'goLive', planId: pl.id });
   await say(ben, { k: 'endService', at: at() });
   h.live.setLibrary(undefined, 'failed');
   const { db, lib } = h.lib;
   db.prepare(`DELETE FROM shares WHERE id = ?`).run(d.id);
   db.prepare(`DELETE FROM owners WHERE id = ?`).run(d.id);
   expect(lib.access.marked()).toBe(false);
-  await say(ben, { k: 'goLive', playlistId: pl.id });
+  await say(ben, { k: 'goLive', planId: pl.id });
   expect((await shown(ben)).titles).toEqual(['From before accounts']);
   await say(ben, { k: 'endService', at: at() });
   // once the library holds private decks a missing record is a fault, and stays closed (AccessStore.adopt)
@@ -221,7 +221,7 @@ it('the first start with accounts, the library slow to come: a deck nobody was g
     lib.presentations.insert({ ...song('Private'), kind: 'slides' }),
   );
   expect(lib.access.marked()).toBe(true);
-  await say(ben, { k: 'goLive', playlistId: pl.id });
+  await say(ben, { k: 'goLive', planId: pl.id });
   expect((await shown(ben)).titles).toEqual([]);
   await h.close();
 });
@@ -230,15 +230,15 @@ it('without accounts the saved copy goes live as it was kept', async () => {
   const h = await twoProcesses();
   const op = await login(h.base, OPERATE_PIN);
   const d = await make(op, 'Deleted since');
-  const pl = await op.json<{ id: string }>('/playlists', {
+  const pl = await op.json<{ id: string }>('/plans', {
     method: 'POST',
     json: { name: 'Sunday', items: [row('row', d.id)] },
   });
-  await say(op, { k: 'goLive', playlistId: pl.id });
+  await say(op, { k: 'goLive', planId: pl.id });
   await say(op, { k: 'endService', at: at() });
   h.lib.lib.presentations.delete(d.id);
   h.live.setLibrary(undefined, 'failed');
-  await say(op, { k: 'goLive', playlistId: pl.id });
+  await say(op, { k: 'goLive', planId: pl.id });
   expect((await shown(op)).titles).toEqual(['Deleted since']);
   await h.close();
 });

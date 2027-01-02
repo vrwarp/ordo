@@ -1,4 +1,4 @@
-import type { Font, Media, Playlist, Presentation } from '@ordo/domain';
+import type { Font, Media, Plan, Presentation } from '@ordo/domain';
 import { HEADER_CHANGE, type Job } from '@ordo/protocol';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -53,7 +53,7 @@ describe('a change sent twice counts once', () => {
     );
   });
 
-  it('a changed deck and a changed playlist', async () => {
+  it('a changed deck and a changed plan', async () => {
     const d = await c.json<Presentation>('/presentations', { method: 'POST', json: song() });
     const put = { method: 'PUT', json: { ...d, title: 'Ours' }, ...as('change-3') };
     const one = await c.json<Presentation>(`/presentations/${d.id}?atLeast=5`, put);
@@ -61,39 +61,39 @@ describe('a change sent twice counts once', () => {
     expect((await c.json<Presentation>(`/presentations/${d.id}?atLeast=5`, put)).rev).toBe(5);
 
     const items = [{ id: 'i1', kind: 'presentation', presentationId: d.id }];
-    const pl = await c.json<{ id: string; rev: number }>('/playlists', {
+    const pl = await c.json<{ id: string; rev: number }>('/plans', {
       method: 'POST',
-      json: { id: 'away-playlist', name: 'Saturday', items },
+      json: { id: 'away-plan', name: 'Saturday', items },
       ...as('change-4'),
     });
-    expect(pl.id).toBe('away-playlist');
-    const again = await c.json('/playlists', {
+    expect(pl.id).toBe('away-plan');
+    const again = await c.json('/plans', {
       method: 'POST',
-      json: { id: 'away-playlist', name: 'Saturday', items },
+      json: { id: 'away-plan', name: 'Saturday', items },
       ...as('change-4'),
     });
     expect(again).toEqual(pl);
   });
 
-  it('one of a deck or playlist that was deleted here is refused; a new one with its id brings it back', async () => {
+  it('one of a deck or plan that was deleted here is refused; a new one with its id brings it back', async () => {
     const d = await c.json<Presentation>('/presentations', { method: 'POST', json: song() });
-    const pl = await c.json<{ id: string }>('/playlists', {
+    const pl = await c.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [] },
     });
-    for (const at of [`/presentations/${d.id}`, `/playlists/${pl.id}`])
+    for (const at of [`/presentations/${d.id}`, `/plans/${pl.id}`])
       expect((await c.fetch(at, { method: 'DELETE' })).ok).toBe(true);
     const put = (at: string, json: object, change?: string) =>
       c.fetch(at, { method: 'PUT', json, ...(change ? as(change) : {}) });
     expect((await put(`/presentations/${d.id}`, d, 'change-20')).status).toBe(404);
-    expect((await put(`/playlists/${pl.id}`, pl, 'change-21')).status).toBe(404);
+    expect((await put(`/plans/${pl.id}`, pl, 'change-21')).status).toBe(404);
     expect((await c.json<Presentation[]>('/presentations')).length).toBe(0);
     const back = await c.fetch('/presentations', { method: 'POST', json: d, ...as('change-22') });
     // Out of the trash, as its next version: what it was before is still in its history.
     expect(back.ok).toBe(true);
     expect((await back.json()).rev).toBe(2);
     expect((await c.json<{ rev: number }[]>(`/presentations/${d.id}/revisions`)).length).toBe(2);
-    expect((await c.fetch('/playlists', { method: 'POST', json: pl, ...as('change-23') })).ok).toBe(true);
+    expect((await c.fetch('/plans', { method: 'POST', json: pl, ...as('change-23') })).ok).toBe(true);
     expect(await c.json('/trash')).toEqual([]);
     // Somebody's own new item cannot take the id of what is in the trash.
     await c.fetch(`/presentations/${d.id}`, { method: 'DELETE' });
@@ -199,9 +199,8 @@ it('the fonts in the PowerPoint of a deck that came from away', async () => {
 it('a service that ran elsewhere is in the list with its own times, once, and never ends one that runs here', async () => {
   const p = await c.json<Presentation>('/presentations', { method: 'POST', json: song() });
   const items = [{ id: 'i1', kind: 'presentation', presentationId: p.id }];
-  const pl = await c.json<Playlist>('/playlists', { method: 'POST', json: { name: 'Sunday', items } });
-  const run = async () =>
-    c.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+  const pl = await c.json<Plan>('/plans', { method: 'POST', json: { name: 'Sunday', items } });
+  const run = async () => c.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
   await run();
   type Past = { id: string; name: string; startedAt: number; endedAt?: number };
   const past = () => c.json<Past[]>('/services');

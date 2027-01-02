@@ -4,8 +4,8 @@ import {
   type ItemAction,
   type PartField,
   partDoes,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   SERVICE_PART_KINDS,
   type ServicePart,
   type ServicePartKind,
@@ -16,7 +16,7 @@ import {
 } from '@ordo/domain';
 
 /*
- * The headings of imported playlists as sections (design/47 §8). ProPresenter hangs what a section does on slides: on empty
+ * The headings of imported plans as sections (design/47 §8). ProPresenter hangs what a section does on slides: on empty
  * ones after its heading, and on the first slide of what comes next. Which macro belongs to a heading is what is found
  * under it most often, because a song has its macro with it in whatever set it is sung.
  */
@@ -45,8 +45,7 @@ export function groupBy<T>(of: readonly T[], key: (x: T) => string): Map<string,
 }
 
 /** The presentation an item shows; '' for one that shows none. */
-export const deckIdOf = (it: PlaylistItem | undefined): string =>
-  (it && decksOf(it)[0]?.presentationId) ?? '';
+export const deckIdOf = (it: PlanItem | undefined): string => (it && decksOf(it)[0]?.presentationId) ?? '';
 
 export const doesAny = (units: readonly Pro7Unit[], what: TriggerAction['do']): boolean =>
   units.some((u) => u.actions.some((a) => a.do === what));
@@ -136,9 +135,9 @@ function mostOften(of: readonly Pro7Unit[][]): Pro7Unit[] {
   }).units;
 }
 
-/** One heading in one playlist, and what was found under it. */
+/** One heading in one plan, and what was found under it. */
 type Heading = {
-  playlist: Playlist;
+  plan: Plan;
   id: string;
   name: string;
   /** The trigger decks right after it, by their rows. */
@@ -150,21 +149,21 @@ type Heading = {
 
 /**
  * What to offer: a section for each heading that ordo knows or that has something to do. `ask` is false when all of it was
- * agreed to before. Undefined: nothing under any heading does anything. `playlists` have their trigger rows already.
+ * agreed to before. Undefined: nothing under any heading does anything. `plans` have their trigger rows already.
  */
 export function headingSections(
-  playlists: readonly Playlist[],
+  plans: readonly Plan[],
   decks: ReadonlyMap<string, Pro7Deck>,
   parts: readonly ServicePart[],
   rowUnits: ReadonlyMap<string, Pro7Unit[]>,
 ): { offer: Omit<SectionsOffer, 'steps'>; ask: boolean } | undefined {
   const known = (units: readonly Pro7Unit[]) => units.filter((u) => !u.unknown);
   const headings: Heading[] = [];
-  for (const playlist of playlists)
-    playlist.items.forEach((it, i) => {
+  for (const plan of plans)
+    plan.items.forEach((it, i) => {
       if (it.kind !== 'header') return;
       const h: Heading = {
-        playlist,
+        plan,
         id: it.id,
         name: headingName(it.title),
         rows: [],
@@ -172,12 +171,12 @@ export function headingSections(
         song: false,
       };
       let j = i + 1;
-      for (; playlist.items[j]?.kind === 'trigger'; j++) {
-        const { id } = playlist.items[j]!;
+      for (; plan.items[j]?.kind === 'trigger'; j++) {
+        const { id } = plan.items[j]!;
         const units = known(rowUnits.get(id) ?? []);
         if (units.length) h.rows.push({ id, units });
       }
-      const deck = decks.get(deckIdOf(playlist.items[j]));
+      const deck = decks.get(deckIdOf(plan.items[j]));
       if (deck) {
         h.next = known(deck.units);
         h.song = deck.song;
@@ -227,20 +226,20 @@ export function headingSections(
       const other = own.filter((u) => !usualIds.has(u.id));
       const here: HeaderPart = { typeId: id };
       if (other.length) {
-        // A row that is not there does what it does in the other playlists.
+        // A row that is not there does what it does in the other plans.
         const all = h.rows.length ? own : [...(agreed.length ? [] : rows), ...own];
         for (const [f, v] of Object.entries(fieldsOf(agreed.length ? other : all, kind)))
           if (part[f as PartField] !== v) Object.assign(here, { [f]: v });
         for (const u of other) says.add(`${key}~${u.id}`);
       }
       for (const u of [...own, ...usual]) done.add(u.id);
-      const inIt: SectionsIn = at.get(h.playlist.id) ?? {
-        playlistId: h.playlist.id,
+      const inIt: SectionsIn = at.get(h.plan.id) ?? {
+        planId: h.plan.id,
         headers: [],
         rows: [],
         items: [],
       };
-      at.set(h.playlist.id, inIt);
+      at.set(h.plan.id, inIt);
       inIt.headers.push({ id: h.id, part: here });
       for (const r of h.rows) {
         const keep = rowActions(r.units).filter((a) => !partDoes(kind, a));
@@ -259,12 +258,12 @@ export function headingSections(
   }
   if (!any) return undefined;
 
-  for (const playlist of playlists) {
-    const to = at.get(playlist.id);
+  for (const plan of plans) {
+    const to = at.get(plan.id);
     if (!to) continue;
     let kind: ServicePartKind | undefined;
-    const time = playlist.serviceTime ?? to.serviceTime;
-    for (const it of playlist.items) {
+    const time = plan.serviceTime ?? to.serviceTime;
+    for (const it of plan.items) {
       if (it.kind === 'header') kind = kinds.get(it.id);
       if (it.kind !== 'presentation') continue;
       const deck = decks.get(it.presentationId);
@@ -291,5 +290,5 @@ export function headingSections(
       });
     }
   }
-  return { offer: { parts: offered, playlists: [...at.values()] }, ask };
+  return { offer: { parts: offered, plans: [...at.values()] }, ask };
 }

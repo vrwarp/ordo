@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expandCues, type Playlist, Presentation } from '@ordo/domain';
+import { expandCues, type Plan, Presentation } from '@ordo/domain';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -24,19 +24,19 @@ const deck = Presentation.parse({
     },
   ],
 });
-const playlist = {
+const plan = {
   id: 'pl',
   rev: 1,
   name: 'Sunday',
   items: [{ id: 'it', kind: 'presentation', presentationId: deck.id }],
-} as Playlist;
+} as Plan;
 
 describe('SlideGrid: hidden slides', () => {
   it('draws a hidden slide dimmed with a hidden tag, between the others, with its number', async () => {
     const { SlideGrid } = await import('../src/views/live/SlideGrid.tsx');
-    const cues = expandCues({ playlist, presentations: { deck }, media: {} });
+    const cues = expandCues({ plan, presentations: { deck }, media: {} });
     expect(cues.map((c) => c.hidden)).toEqual([undefined, true, undefined]);
-    const op = { playlist, live: false, cues, presentation: () => deck, media: () => undefined };
+    const op = { plan, live: false, cues, presentation: () => deck, media: () => undefined };
     const out = renderToStaticMarkup(createElement(SlideGrid, { op, viewItem: 0 }));
     const thumbs = out.match(/<div class="thumb[^"]*"/g) ?? [];
     expect(thumbs).toHaveLength(3);

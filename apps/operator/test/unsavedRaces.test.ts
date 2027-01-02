@@ -1,9 +1,9 @@
-import type { Playlist, PlaylistItem, Presentation } from '@ordo/domain';
+import type { Plan, PlanItem, Presentation } from '@ordo/domain';
 import { API_PREFIX, type AuthMeRes, type ItemAccess } from '@ordo/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as confirmMod from '../src/components/Confirm.tsx';
 import { emptyLibrary } from '../src/core/libraryStore.ts';
-import { mergePlaylists } from '@ordo/domain';
+import { mergePlans } from '@ordo/domain';
 import {
   type DraftStoreBackend,
   journalFlushNow,
@@ -17,12 +17,12 @@ import {
 import { checkStartupDraftRecovery, resetDraftRecoveryForTests } from '../src/state/draftRecovery.ts';
 import { useLibrary } from '../src/state/library.ts';
 import {
-  flushPlaylist,
-  resetPlaylistOutboxForTests,
-  restorePlaylistDraftFromJournal,
-  updatePlaylistDraft,
-  usePlaylistOutbox,
-} from '../src/state/playlistOutbox.ts';
+  flushPlan,
+  resetPlanOutboxForTests,
+  restorePlanDraftFromJournal,
+  updatePlanDraft,
+  usePlanOutbox,
+} from '../src/state/planOutbox.ts';
 import * as sessionMod from '../src/state/session.ts';
 import { startApp, useSession } from '../src/state/session.ts';
 import { guardedLogout, saveForOthers } from '../src/state/signOut.ts';
@@ -70,13 +70,13 @@ const deck = (over: Partial<Presentation> = {}): Presentation => ({
   ...over,
 });
 const EDIT: ItemAccess = { can: 'edit', owner: { id: 'u2', name: 'Maria' } };
-function library(decks: Presentation[], playlists: Playlist[] = []) {
+function library(decks: Presentation[], plans: Plan[] = []) {
   useLibrary.setState({
     loaded: true,
     data: {
       ...emptyLibrary(),
       presentations: decks,
-      playlists,
+      plans,
       access: {
         presentations: Object.fromEntries(decks.map((d) => [d.id, EDIT])),
         folders: {},
@@ -85,7 +85,7 @@ function library(decks: Presentation[], playlists: Playlist[] = []) {
     },
   });
 }
-type Sent = { method: string; path: string; body?: Presentation & Playlist };
+type Sent = { method: string; path: string; body?: Presentation & Plan };
 type Answer = [number, unknown] | 'away';
 function hub(answer: (r: Sent) => Answer | Promise<Answer>): Sent[] {
   const sent: Sent[] = [];
@@ -147,7 +147,7 @@ beforeEach(() => {
   vi.stubGlobal('location', { hash: '#/', href: 'http://decks.localhost/', reload: vi.fn() });
 });
 afterEach(() => {
-  resetPlaylistOutboxForTests();
+  resetPlanOutboxForTests();
   startApp('booth');
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -650,14 +650,14 @@ describe('a save refused because this person has not got Decks any more', () => 
   it.each([
     ['the deck in the editor', () => save()],
     ['one that was left', () => (openPresentation(deck({ id: 'd2' })), item()!.save())],
-    ['a playlist', () => flushPlaylist('pl')],
+    ['a plan', () => flushPlan('pl')],
   ])('makes the page ask who is here: %s', async (what, go) => {
-    const list: Playlist = { id: 'pl', rev: 1, name: 'Sunday', items: [] };
+    const list: Plan = { id: 'pl', rev: 1, name: 'Sunday', items: [] };
     library([deck(), deck({ id: 'd2' })], [list]);
     const sent = hub((r) => (r.method === 'PUT' ? refuse(403, 'forbidden') : [200, { role: null }]));
     openPresentation(deck());
     note('one', 'typed');
-    if (what === 'a playlist') updatePlaylistDraft(list, (p) => ({ ...p, name: 'Sunday evening' }));
+    if (what === 'a plan') updatePlanDraft(list, (p) => ({ ...p, name: 'Sunday evening' }));
     expect(await go()).toBe(false);
     await vi.waitFor(() => expect(sent.filter((r) => r.path === '/auth/me')).toHaveLength(1));
   });
@@ -833,9 +833,9 @@ describe('the journal', () => {
   });
 });
 
-describe('a playlist changed on two computers', () => {
-  const header = (id: string, title = id): PlaylistItem => ({ id, kind: 'header', title });
-  const list = (items: PlaylistItem[], over: Partial<Playlist> = {}): Playlist => ({
+describe('a plan changed on two computers', () => {
+  const header = (id: string, title = id): PlanItem => ({ id, kind: 'header', title });
+  const list = (items: PlanItem[], over: Partial<Plan> = {}): Plan => ({
     id: 'pl',
     rev: 1,
     name: 'Sunday',
@@ -843,15 +843,15 @@ describe('a playlist changed on two computers', () => {
     ...over,
   });
   const [a, b, c, x, y] = ['a', 'b', 'c', 'x', 'y'].map((id) => header(id)) as [
-    PlaylistItem,
-    PlaylistItem,
-    PlaylistItem,
-    PlaylistItem,
-    PlaylistItem,
+    PlanItem,
+    PlanItem,
+    PlanItem,
+    PlanItem,
+    PlanItem,
   ];
-  const ids = (p: Playlist) => p.items.map((i) => i.id).join('');
-  const put = (mine: Playlist, theirs: Playlist, base = list([a, b, c])) =>
-    mergePlaylists(base, mine, { ...theirs, rev: 5 });
+  const ids = (p: Plan) => p.items.map((i) => i.id).join('');
+  const put = (mine: Plan, theirs: Plan, base = list([a, b, c])) =>
+    mergePlans(base, mine, { ...theirs, rev: 5 });
 
   it('has what each of them added, took out, moved and renamed', () => {
     const r = put(list([a, b, x, c], { name: 'Sunday, Dec 27' }), list([y, a, c]));
@@ -895,17 +895,17 @@ describe('a playlist changed on two computers', () => {
       stored = { ...r.body!, rev: stored.rev + 1 };
       return [200, stored];
     });
-    updatePlaylistDraft(stored, (p) => ({ ...p, items: [...p.items, x] }));
-    expect(await flushPlaylist('pl')).toBe(false);
-    updatePlaylistDraft(stored, (p) => ({ ...p, name: 'Sunday, Dec 27' }));
+    updatePlanDraft(stored, (p) => ({ ...p, items: [...p.items, x] }));
+    expect(await flushPlan('pl')).toBe(false);
+    updatePlanDraft(stored, (p) => ({ ...p, name: 'Sunday, Dec 27' }));
     away = false;
     stored = { ...list([y, a, b, c]), rev: 4 };
     useToasts.setState({ list: [] });
-    expect(await flushPlaylist('pl')).toBe(true);
+    expect(await flushPlan('pl')).toBe(true);
     expect(stored).toMatchObject({ rev: 5, name: 'Sunday, Dec 27' });
     expect(ids(stored)).toBe('yabcx');
     expect(sent.filter((r) => r.method === 'PUT')).toHaveLength(3);
-    expect(usePlaylistOutbox.getState().entries.pl).toBeUndefined();
+    expect(usePlanOutbox.getState().entries.pl).toBeUndefined();
     expect(toasts()).toEqual(['Saved and merged with changes made on another device.']);
   });
 
@@ -923,22 +923,22 @@ describe('a playlist changed on two computers', () => {
         return state === 'lose' ? 'away' : [200, stored];
       });
       const first = stored;
-      updatePlaylistDraft(first, (p) => ({ ...p, items: [...p.items, x] }));
-      await flushPlaylist('pl');
+      updatePlanDraft(first, (p) => ({ ...p, items: [...p.items, x] }));
+      await flushPlan('pl');
       state = 'away';
-      updatePlaylistDraft(first, (p) => ({ ...p, name: 'Sunday evening' }));
-      await flushPlaylist('pl');
+      updatePlanDraft(first, (p) => ({ ...p, name: 'Sunday evening' }));
+      await flushPlan('pl');
       // Taken out again: just as the library here still says, but not the hub.
-      updatePlaylistDraft(first, (p) => ({ ...p, name: 'Sunday', items: [a, b] }));
+      updatePlanDraft(first, (p) => ({ ...p, name: 'Sunday', items: [a, b] }));
       if (what.startsWith('the page')) {
-        const e = usePlaylistOutbox.getState().entries.pl!;
-        updatePlaylistDraft(first, (p) => ({ ...p, name: 'Late' }));
-        const draft = usePlaylistOutbox.getState().entries.pl!.draft;
-        resetPlaylistOutboxForTests();
-        restorePlaylistDraftFromJournal('pl', e.baseRev, draft, e.base, e.sent);
+        const e = usePlanOutbox.getState().entries.pl!;
+        updatePlanDraft(first, (p) => ({ ...p, name: 'Late' }));
+        const draft = usePlanOutbox.getState().entries.pl!.draft;
+        resetPlanOutboxForTests();
+        restorePlanDraftFromJournal('pl', e.baseRev, draft, e.base, e.sent);
       }
       state = 'up';
-      expect(await flushPlaylist('pl')).toBe(true);
+      expect(await flushPlan('pl')).toBe(true);
       expect(ids(stored)).toBe('ab');
       expect(stored.name).toBe(what.startsWith('the page') ? 'Late' : 'Sunday');
     },
@@ -956,11 +956,11 @@ describe('a playlist changed on two computers', () => {
       lost = true;
       return 'away';
     });
-    updatePlaylistDraft(stored, (p) => ({ ...p, name: 'Sun' }));
-    expect(await flushPlaylist('pl')).toBe(false);
+    updatePlanDraft(stored, (p) => ({ ...p, name: 'Sun' }));
+    expect(await flushPlan('pl')).toBe(false);
     useToasts.setState({ list: [] });
-    updatePlaylistDraft(stored, (p) => ({ ...p, name: 'Sunday evening' }));
-    expect(await flushPlaylist('pl')).toBe(true);
+    updatePlanDraft(stored, (p) => ({ ...p, name: 'Sunday evening' }));
+    expect(await flushPlan('pl')).toBe(true);
     expect(stored.name).toBe('Sunday evening');
     expect(toasts()).toEqual([]);
   });

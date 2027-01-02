@@ -1,6 +1,6 @@
 /** design/39 §6, step 1: a service runs on the versions it went live with, whatever is done to the library meanwhile. */
 import { readFileSync } from 'node:fs';
-import type { Media, Playlist, Presentation, TextObject } from '@ordo/domain';
+import type { Media, Plan, Presentation, TextObject } from '@ordo/domain';
 import { newId } from '@ordo/domain';
 import type { LeftOutRes, LiveSummaryRes } from '@ordo/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -26,7 +26,7 @@ async function setup() {
   const media = await op.json<Media>('/media', { method: 'POST', body: fd });
   await expect.poll(() => hub!.lib.media.must(media.id).state, { timeout: 30_000 }).toBe('ready');
   const p = await op.json<Presentation>('/presentations', { method: 'POST', json: song('Grace') });
-  const pl = await op.json<Playlist>('/playlists', {
+  const pl = await op.json<Plan>('/plans', {
     method: 'POST',
     json: {
       name: 'Sunday',
@@ -36,7 +36,7 @@ async function setup() {
       ],
     },
   });
-  await event(op, { k: 'goLive', playlistId: pl.id });
+  await event(op, { k: 'goLive', planId: pl.id });
   const started = async () => (await op.json<LiveSummaryRes>('/live/summary')).started!.id!;
   return { op, media, p, pl, started };
 }
@@ -47,7 +47,7 @@ describe('a service and the library', () => {
     const id = await started();
     const file = hub!.live.state.resolved!.media[media.id]!.original.hash;
     const shown = JSON.parse(JSON.stringify(hub!.live.state.resolved));
-    for (const path of [`/playlists/${pl.id}`, `/presentations/${p.id}`, `/media/${media.id}`])
+    for (const path of [`/plans/${pl.id}`, `/presentations/${p.id}`, `/media/${media.id}`])
       expect((await op.fetch(`${path}?force=1`, { method: 'DELETE' })).status).toBe(204);
     await hub!.collector.run?.();
     expect((await op.fetch(`/files/${file}`)).status).toBe(200);
@@ -56,7 +56,7 @@ describe('a service and the library', () => {
     for (const r of await op.json<{ id: string }[]>('/trash'))
       await op.fetch(`/trash/${r.id}`, { method: 'DELETE' });
     expect((await op.fetch(`/files/${file}`)).status).toBe(200);
-    expect(hub!.lib.services.get(id)).toMatchObject({ name: 'Sunday', playlistId: pl.id });
+    expect(hub!.lib.services.get(id)).toMatchObject({ name: 'Sunday', planId: pl.id });
     // Written while nothing waits for it (`keepServiceCopy`).
     await expect.poll(() => readServiceCopy(hub!.dir, id), { timeout: 15_000 }).toEqual(shown);
 

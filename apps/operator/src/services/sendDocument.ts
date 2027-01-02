@@ -46,7 +46,7 @@ async function send(f: File, sent: Sending, away: boolean): Promise<Job> {
   if (away) fd.append(FOR_HERE, '1');
   // Parsed in the import worker whenever the hub imports it natively (a remembered 'Pictures' choice on a
   // hub without LibreOffice too), for the LibreOffice the hub has or lacks (design/27 M9); never while a
-  // playlist is live, and on any failure or timeout the hub parses it (`services/pptxParse.ts`).
+  // plan is live, and on any failure or timeout the hub parses it (`services/pptxParse.ts`).
   const here = o.fields.some(([k, v]) => k === 'renderer' && v === 'native');
   o.onProgress(here ? 'Reading' : 'Uploading', 0);
   const alone = away || demoWithoutHub();

@@ -281,10 +281,10 @@ test('picture shadow from the bar, reflection and shape glow from the panel, Opt
   expect(objs.find((o) => o.id === 'shape')).toMatchObject({ glow: { radius: 28 } });
 
   // ---- Live: the service has a copy of its own, so the rows stay.
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: { name: 'Sunday', items: [{ id: 'it', kind: 'presentation', presentationId: p.id }] },
   });
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
   await expect(page.locator('[data-live-banner]').first()).toBeVisible({ timeout: 15_000 });
   await select(page, { id: 'pic', box: PIC });
   await openPanel(page);

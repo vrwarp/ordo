@@ -39,15 +39,15 @@ Create `/volume1/docker/ordo/data`. The container runs as UID 1000 (`node`), so 
 access (File Station → Properties → Permission, or `sudo chown -R 1000:1000 /volume1/docker/ordo/data`
 over SSH). Inside it the hub creates:
 
-| Path               | What                                                                                                                                                       |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ordo.db`          | The library: presentations, playlists, media records, settings, PINs, and sessions (with `-wal` and `-shm` beside it)                                      |
-| `live.db`          | The live process's own database: the live journal and snapshots, and its copies of the library's settings and recently live playlists (with `-wal`/`-shm`) |
-| `supervisor.json`  | PIDs, states, and restart counts of the two hub processes, rewritten on every change (informational only)                                                  |
-| `media/`, `fonts/` | Content-addressed files                                                                                                                                    |
-| `uploads/`         | Uploads in progress (resumable uploads keep theirs for 7 days; temp files of interrupted ones are removed at start)                                        |
-| `tmp/`             | Scratch files of running jobs (emptied at start)                                                                                                           |
-| `backups/`         | Nightly and on-demand database backups with their media manifests                                                                                          |
+| Path               | What                                                                                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ordo.db`          | The library: presentations, plans, media records, settings, PINs, and sessions (with `-wal` and `-shm` beside it)                                      |
+| `live.db`          | The live process's own database: the live journal and snapshots, and its copies of the library's settings and recently live plans (with `-wal`/`-shm`) |
+| `supervisor.json`  | PIDs, states, and restart counts of the two hub processes, rewritten on every change (informational only)                                              |
+| `media/`, `fonts/` | Content-addressed files                                                                                                                                |
+| `uploads/`         | Uploads in progress (resumable uploads keep theirs for 7 days; temp files of interrupted ones are removed at start)                                    |
+| `tmp/`             | Scratch files of running jobs (emptied at start)                                                                                                       |
+| `backups/`         | Nightly and on-demand database backups with their media manifests                                                                                      |
 
 Include `/volume1/docker/ordo/data` in the venue's Hyper Backup task. The nightly backups in
 `backups/` plus the content-addressed `media/` and `fonts/` folders make up a complete backup. `live.db` is
@@ -252,7 +252,7 @@ Chrome policies, the PWA install, and the rest of the booth computer setup are i
   current database as `backups/ordo-pre-restore-<time>.db` before swapping. A database that is damaged is moved
   to `backups/ordo-damaged-<time>.db` instead; delete it when nobody needs it anymore. If any media file is missing
   or its content differs, it refuses to restore. Add `--force` to restore anyway. It also clears the live
-  process's copies of the old library in `live.db` (settings, output tokens, recently live playlists), so
+  process's copies of the old library in `live.db` (settings, output tokens, recently live plans), so
   the restarted hub serves the restored settings; the live journal and snapshot stay. It ends every person's sign-in, invitation,
   and link to a deck, because the backup may include people, teams, and shares that were removed since: sign in again and look
   through People. The booth computers and the PINs stay.
@@ -273,8 +273,14 @@ they wrote. A job that was running when its process died three times is marked f
 live state is restored from its snapshot and journal (a damaged snapshot falls back to one of the two before
 it). On `SIGTERM` the hub stops within about 2 s even if an output window is frozen.
 
+**From a version before 0.54.0** (a playlist is called a plan since): the first start gives the library its new names, and keeps it as it was in
+`ordo.db.before-plans` beside it, so there has to be room for a second `ordo.db`. Before you upgrade, bring every Booth computer that worked without
+the hub back to it, and load every Booth, screen and iPad again afterwards. A version from before refuses the library from then on. To go back, stop the hub,
+put `ordo.db.before-plans` in the place of `ordo.db`, delete `ordo.db-wal`, `ordo.db-shm` and `live.db`, and start the earlier version: what was changed
+since the upgrade is lost.
+
 The first start after upgrading to the two-process hub copies the live state from `ordo.db` into the new
-`live.db`. Imports are refused (423) while a playlist is live. Large ProPresenter libraries with videos are
+`live.db`. Imports are refused (423) while a plan is live. Large ProPresenter libraries with videos are
 best imported from a mounted folder (`/import`); zip uploads hold at most 256 MB of documents in memory and
 stream media to disk.
 
@@ -288,7 +294,7 @@ says which process wrote them. Output tokens are redacted from logged URLs.
 ### The two hub processes
 
 The container runs a small supervisor with two children: the **live** process (everything a running
-service needs: WebSocket, GO, output config, the live playlist's files, the apps) and the **library**
+service needs: WebSocket, GO, output config, the live plan's files, the apps) and the **library**
 process (editing, media processing, imports, backups). If one crashes it is restarted within a second.
 
 - `docker exec ordo-hub cat /data/supervisor.json` shows each process's PID, state, and restart count.

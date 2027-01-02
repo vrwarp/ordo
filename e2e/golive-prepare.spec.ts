@@ -25,11 +25,11 @@ async function api(port: number): Promise<APIRequestContext> {
   return ctx;
 }
 
-/** A song and a playlist of it named `name`. */
-async function playlistOf(a: APIRequestContext, name: string): Promise<{ id: string; songId: string }> {
+/** A song and a plan of it named `name`. */
+async function planOf(a: APIRequestContext, name: string): Promise<{ id: string; songId: string }> {
   const song = (await (await a.post('import/songselect', { data: { text: SONG } })).json()) as { id: string };
   const pl = (await (
-    await a.post('playlists', {
+    await a.post('plans', {
       data: { name, items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
     })
   ).json()) as { id: string };
@@ -45,7 +45,7 @@ async function event(a: APIRequestContext, ev: Record<string, unknown>): Promise
 
 type HubLive = {
   live?: number;
-  resolved?: { playlist: { id: string; name: string }; degraded?: { reason: string }[] };
+  resolved?: { plan: { id: string; name: string }; degraded?: { reason: string }[] };
 };
 const hubLive = async (a: APIRequestContext) =>
   ((await (await a.get('live')).json()) as { state: HubLive }).state;
@@ -87,12 +87,12 @@ test('Go live again during a service with a slow library: GO flips on time, the 
   try {
     const a = await api(port);
     await oneAudience(a);
-    const first = await playlistOf(a, 'First service');
-    const sunday = await playlistOf(a, 'Sunday service');
+    const first = await planOf(a, 'First service');
+    const sunday = await planOf(a, 'Sunday service');
     // Sunday service was live before, so the hub has a saved copy of it (the one W41 offers).
-    await event(a, { k: 'goLive', playlistId: sunday.id });
+    await event(a, { k: 'goLive', planId: sunday.id });
     await event(a, { k: 'endService', at: Date.now() });
-    await event(a, { k: 'goLive', playlistId: first.id });
+    await event(a, { k: 'goLive', planId: first.id });
 
     await signIn(page, port);
     const launch = page.getByRole('button', { name: 'Launch screens', exact: true });
@@ -131,7 +131,7 @@ test('Go live again during a service with a slow library: GO flips on time, the 
     await expect.poll(async () => (await hubLive(a)).live, { timeout: 5_000, intervals: [20] }).toBe(1);
     const goMs = Date.now() - t0;
     console.log(`GO during the slow Go live: applied on the hub after ${goMs} ms`);
-    expect((await hubLive(a)).resolved?.playlist.id).toBe(first.id);
+    expect((await hubLive(a)).resolved?.plan.id).toBe(first.id);
     expect(goMs).toBeLessThan(1000);
     await expect.poll(cueOn, { timeout: 10_000 }).toBe(1);
     expect(await lateFlips(out)).toBe(late);
@@ -154,11 +154,11 @@ test('Go live again during a service with a slow library: GO flips on time, the 
     const t1 = Date.now();
     await saved.click();
     await expect
-      .poll(async () => (await hubLive(a)).resolved?.playlist.id, { timeout: 5_000, intervals: [50] })
+      .poll(async () => (await hubLive(a)).resolved?.plan.id, { timeout: 5_000, intervals: [50] })
       .toBe(sunday.id);
     console.log(`Go live from the saved copy: live on the hub after ${Date.now() - t1} ms`);
     expect((await hubLive(a)).resolved?.degraded?.[0]?.reason).toMatch(
-      /^Went live from the copy of this playlist saved/,
+      /^Went live from the copy of this plan saved/,
     );
     await expect(toast).toBeHidden({ timeout: 5_000 });
 
@@ -173,7 +173,7 @@ test('Go live again during a service with a slow library: GO flips on time, the 
       [first.id, sunday.id],
     );
     await expect
-      .poll(async () => (await hubLive(a)).resolved?.playlist.id, {
+      .poll(async () => (await hubLive(a)).resolved?.plan.id, {
         timeout: 12_000 + 6_000,
         intervals: [100],
       })
@@ -190,7 +190,7 @@ test('Go live again during a service with a slow library: GO flips on time, the 
   }
 });
 
-test('Live shows the playlist that is getting ready, not the one picked there before', async ({ page }) => {
+test('Live shows the plan that is getting ready, not the one picked there before', async ({ page }) => {
   test.setTimeout(120_000);
   const port = portOf('golive-prepare', 2);
   const hub = HubProcess.fresh(port);
@@ -201,8 +201,8 @@ test('Live shows the playlist that is getting ready, not the one picked there be
   await hub.start();
   try {
     const a = await api(port);
-    const wanted = await playlistOf(a, 'The one asked for');
-    const before = await playlistOf(a, 'Picked before');
+    const wanted = await planOf(a, 'The one asked for');
+    const before = await planOf(a, 'Picked before');
     writeFileSync(flag, '1');
     await signIn(page, port);
     const picker = page.locator('.pl-pane .pl-select');
@@ -215,7 +215,7 @@ test('Live shows the playlist that is getting ready, not the one picked there be
     };
     await pick(before.id);
 
-    await page.goto(`http://op.localhost:${port}/?test=1#/playlists/${wanted.id}`);
+    await page.goto(`http://op.localhost:${port}/?test=1#/plans/${wanted.id}`);
     await page.getByRole('button', { name: 'Go live', exact: true }).click();
     await expect(page).toHaveURL(/#\/live/);
     await expect(shown).toContainText('The one asked for');
@@ -225,14 +225,12 @@ test('Live shows the playlist that is getting ready, not the one picked there be
 
     // Another one picked on purpose can still go live.
     await pick(before.id);
-    await expect(goLive).toHaveText('Go live with this playlist');
+    await expect(goLive).toHaveText('Go live with this plan');
     await expect(goLive).toBeEnabled();
     await pick(wanted.id);
 
-    await expect
-      .poll(async () => (await hubLive(a)).resolved?.playlist.id, { timeout: 30_000 })
-      .toBe(wanted.id);
-    await expect(page.locator('.pl-golive')).toContainText('This playlist is live');
+    await expect.poll(async () => (await hubLive(a)).resolved?.plan.id, { timeout: 30_000 }).toBe(wanted.id);
+    await expect(page.locator('.pl-golive')).toContainText('This plan is live');
   } finally {
     hub.kill();
     rmSync(flag, { force: true });
@@ -268,7 +266,7 @@ test('a service past the size ceiling is refused with W58', async ({ page }) => 
       expect(r.ok(), await r.text()).toBe(true);
       items.push({ id: `i${i}`, kind: 'presentation', presentationId: song.id });
     }
-    const pl = (await (await a.post('playlists', { data: { name: 'Too large', items } })).json()) as {
+    const pl = (await (await a.post('plans', { data: { name: 'Too large', items } })).json()) as {
       id: string;
     };
 

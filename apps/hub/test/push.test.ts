@@ -1,5 +1,5 @@
 /** Notifications for "ready" and "Tell the band" (prd/16 NEWS-5), to a push service that reads them as a browser does. */
-import { newId, type Playlist } from '@ordo/domain';
+import { newId, type Plan } from '@ordo/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startPretendPush } from '../../../e2e/pushservice.ts';
 import { mayPushTo } from '../src/push.ts';
@@ -46,12 +46,12 @@ describe('notifications', () => {
     expect((await put({ ...service.sub, endpoint: 'https://192.168.1.1/x' })).status).toBe(400);
     expect((await put(service.sub)).status).toBe(204);
 
-    let plan = await grace.json<Playlist>('/playlists', {
+    let plan = await grace.json<Plan>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: newId(), kind: 'header', title: 'Welcome' }] },
     });
     const save = async (band: object) => {
-      plan = await grace.json<Playlist>(`/playlists/${plan.id}`, { method: 'PUT', json: { ...plan, band } });
+      plan = await grace.json<Plan>(`/plans/${plan.id}`, { method: 'PUT', json: { ...plan, band } });
     };
     const told = (at: string) => ({ at, songs: [{ item: 'a', title: 'It Is Well' }] });
     const [one, two] = [new Date().toISOString(), new Date(Date.now() + 5).toISOString()];

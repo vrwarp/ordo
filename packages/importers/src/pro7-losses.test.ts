@@ -115,7 +115,7 @@ describe('ProPresenter videos', () => {
         ...['a', 'b', 'c'].map((n) => [`Media/${n}.mp4`, none] as const),
       ]),
     );
-    const got = r.playlists[0]!.items.map((i) => (i.kind === 'media' ? [i.loop, i.onEnd] : i.kind));
+    const got = r.plans[0]!.items.map((i) => (i.kind === 'media' ? [i.loop, i.onEnd] : i.kind));
     expect(got).toEqual([
       [true, undefined],
       [undefined, 'black'],

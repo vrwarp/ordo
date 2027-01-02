@@ -7,7 +7,7 @@ import {
   request,
   test,
 } from '@playwright/test';
-import type { Look, Playlist, Presentation, TextObject } from '../packages/domain/src/index.ts';
+import type { Look, Plan, Presentation, TextObject } from '../packages/domain/src/index.ts';
 import { body, buildDeck, para, run, sp } from '../packages/pptx-scene/src/test-util.ts';
 import { closeContextsAfterEach } from './contexts.ts';
 import {
@@ -74,8 +74,8 @@ test('what a running service shows is edited, trimmed and deleted, and no screen
     const { png, mp4 } = fixtures();
     const [clip, picture] = [await uploadMedia(a, mp4, 'video/mp4'), await uploadMedia(a, png, 'image/png')];
     const song = await json<Presentation>(a.post('import/songselect', { data: { text: SONG } }));
-    const pl = await json<Playlist>(
-      a.post('playlists', {
+    const pl = await json<Plan>(
+      a.post('plans', {
         data: {
           name: 'English',
           items: [
@@ -93,7 +93,7 @@ test('what a running service shows is edited, trimmed and deleted, and no screen
     const cues = async () =>
       (await json<{ state: { cues: { index: number; itemId: string }[] } }>(a.get('live'))).state.cues;
     const go = async (cueIndex: number) => event({ k: 'go', cueIndex, at: Date.now() });
-    await event({ k: 'goLive', playlistId: pl.id });
+    await event({ k: 'goLive', planId: pl.id });
     const pictureCue = (await cues()).find((c) => c.itemId === 'picture')!.index;
 
     const o = (await json<OutputRec[]>(a.get('settings/outputs'))).find((x) => x.kind !== 'stage')!;
@@ -138,7 +138,7 @@ test('what a running service shows is edited, trimmed and deleted, and no screen
       true,
     );
     expect((await a.delete(`media/${picture.id}?force=1`)).status()).toBe(204);
-    expect((await a.delete(`playlists/${pl.id}`)).status()).toBe(204);
+    expect((await a.delete(`plans/${pl.id}`)).status()).toBe(204);
     expect((await shows(0, 'edited')).equals(before)).toBe(true);
 
     // A PowerPoint sent meanwhile is ready before the service ends.

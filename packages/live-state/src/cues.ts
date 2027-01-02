@@ -7,7 +7,7 @@ import {
   type LiveState,
   nextShownCue,
   prevShownCue,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   songTitleSlide,
 } from '@ordo/domain';
 
@@ -16,7 +16,7 @@ import {
  */
 
 /** The cues of a changed copy of what is live; those of decks nobody has read stay (a held slide has a cue of its own). */
-export function changedCues(s: LiveState, next: ResolvedPlaylist): Cue[] {
+export function changedCues(s: LiveState, next: ResolvedPlan): Cue[] {
   return expandCues(next, s.held || !s.resolved ? undefined : { resolved: s.resolved, cues: s.cues });
 }
 
@@ -84,7 +84,7 @@ export function rearm(
   return picked && !lost ? at : defaultArmed(cues, live, s.back);
 }
 
-/** Whether any active layer or live cursor currently points into playlist item `itemIndex`. */
+/** Whether any active layer or live cursor currently points into plan item `itemIndex`. */
 /** The cues that are up in one layer or another. */
 export const shownCues = (s: LiveState): number[] =>
   [
@@ -105,7 +105,7 @@ export function isItemActive(s: LiveState, itemIndex: number): boolean {
 /**
  * The next cue for manual `next` and auto-arming after `from`.
  * For a loop cue (`autoAdvanceMs !== undefined`), manual navigation treats the whole loop as one step and
- * targets the first non-hidden, non-skipped cue of a later playlist item (`undefined` if the loop is the
+ * targets the first non-hidden, non-skipped cue of a later plan item (`undefined` if the loop is the
  * last item, e.g. a post-service loop). Otherwise returns `nextShownCue(cues, from)`.
  */
 export function nextManualCue(
@@ -135,7 +135,7 @@ function cueAfter(cues: readonly Cue[], from: number): number | undefined {
 /**
  * The previous cue for manual `prev` from `from`.
  * Treats loop items (`autoAdvanceMs !== undefined`) as a single unit:
- * - From inside a loop, jumps to the previous playlist item (or restarts the loop's first shown slide if first).
+ * - From inside a loop, jumps to the previous plan item (or restarts the loop's first shown slide if first).
  * - Stepping back into a loop lands on the loop's first shown slide instead of its last.
  */
 export function prevManualCue(cues: readonly Cue[], from: number): number | undefined {
@@ -220,7 +220,7 @@ export function liveCue(s: LiveState): Cue | undefined {
   return s.live === undefined ? undefined : s.cues[s.live];
 }
 
-/** Resolve a cue's slide object from the resolved playlist. */
+/** Resolve a cue's slide object from the resolved plan. */
 export function slideFor(s: LiveState, presentationId: string, slideId: string) {
   const p = s.resolved?.presentations[presentationId];
   if (!p) return undefined;

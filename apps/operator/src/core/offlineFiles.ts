@@ -1,6 +1,6 @@
 import { fillCache, type FileStore, type JsonStore } from '@ordo/cache';
 import { fileUrl } from '@ordo/client';
-import type { ManifestFile, ResolvedPlaylist } from '@ordo/domain';
+import type { ManifestFile, ResolvedPlan } from '@ordo/domain';
 import type { SharedDownloads } from '../lib/downloads.ts';
 import { withTimeout } from '../lib/withTimeout.ts';
 import { fileNames, ownCacheFiles } from './localResolve.ts';
@@ -9,7 +9,7 @@ import type { OfflineCheck, OfflineEntry } from './protocol.ts';
 import { inRoom, OFFLINE_KEY } from './storeKeys.ts';
 
 /*
- * What going live without the hub needs: whether a playlist can, and its files downloaded to this computer beforehand.
+ * What going live without the hub needs: whether a plan can, and its files downloaded to this computer beforehand.
  * How each download went is kept (`OFFLINE_KEY`); one runs at a time.
  */
 
@@ -19,8 +19,8 @@ export type OfflineFilesDeps = {
   files(): FileStore;
   /** Shared with the service cache (`ownCache.ts`): a file both want is fetched once. */
   downloads: SharedDownloads<Blob>;
-  /** Throws when the playlist cannot go live from here. */
-  resolveLocal(playlistId: string): ResolvedPlaylist;
+  /** Throws when the plan cannot go live from here. */
+  resolveLocal(planId: string): ResolvedPlan;
   connected(): boolean;
   now(): number;
   log: Log;
@@ -28,9 +28,9 @@ export type OfflineFilesDeps = {
 };
 
 export class OfflineFiles {
-  /** Playlists downloaded for offline use (persisted) and the download in progress. */
+  /** Plans downloaded for offline use (persisted) and the download in progress. */
   value: Record<string, OfflineEntry> = {};
-  private running?: { playlistId: string; ac: AbortController };
+  private running?: { planId: string; ac: AbortController };
   private d: OfflineFilesDeps;
 
   constructor(d: OfflineFilesDeps) {
@@ -52,16 +52,16 @@ export class OfflineFiles {
       .catch(() => undefined);
   }
 
-  cancel(playlistId: string): void {
-    if (this.running?.playlistId === playlistId) this.running.ac.abort();
+  cancel(planId: string): void {
+    if (this.running?.planId === planId) this.running.ac.abort();
   }
 
-  /** Whether a playlist can go live from this PC, and which of its files are not here yet. */
-  async offlineCheck(playlistId: string): Promise<OfflineCheck> {
-    const base = { playlistId, missing: [] as string[], files: 0, hubConnected: this.d.connected() };
-    let resolved: ResolvedPlaylist;
+  /** Whether a plan can go live from this PC, and which of its files are not here yet. */
+  async offlineCheck(planId: string): Promise<OfflineCheck> {
+    const base = { planId, missing: [] as string[], files: 0, hubConnected: this.d.connected() };
+    let resolved: ResolvedPlan;
     try {
-      resolved = this.d.resolveLocal(playlistId);
+      resolved = this.d.resolveLocal(planId);
     } catch (e) {
       return { ...base, ok: false, error: (e as Error).message };
     }
@@ -86,15 +86,15 @@ export class OfflineFiles {
   }
 
   /**
-   * Download a playlist's media and fonts to this PC (the operator's file cache, which the output windows
+   * Download a plan's media and fonts to this PC (the operator's file cache, which the output windows
    * read over the direct link when the hub is away). The operator chooses when; nothing is evicted.
    */
-  async offlineDownload(playlistId: string): Promise<void> {
+  async offlineDownload(planId: string): Promise<void> {
     let files: ManifestFile[];
     try {
-      files = ownCacheFiles(this.d.resolveLocal(playlistId));
+      files = ownCacheFiles(this.d.resolveLocal(planId));
     } catch (e) {
-      this.setOffline(playlistId, {
+      this.setOffline(planId, {
         state: 'failed',
         ready: 0,
         total: 0,
@@ -107,10 +107,10 @@ export class OfflineFiles {
     }
     this.running?.ac.abort();
     const ac = new AbortController();
-    this.running = { playlistId, ac };
+    this.running = { planId, ac };
     const total = files.length;
     const bytesTotal = files.reduce((a, f) => a + (Number.isFinite(f.bytes) && f.bytes > 0 ? f.bytes : 0), 0);
-    this.setOffline(playlistId, {
+    this.setOffline(planId, {
       state: 'downloading',
       ready: 0,
       total,
@@ -131,7 +131,7 @@ export class OfflineFiles {
         (pr) => {
           if (ac.signal.aborted) return;
           this.setOffline(
-            playlistId,
+            planId,
             {
               state: 'downloading',
               ready: pr.ready,
@@ -146,7 +146,7 @@ export class OfflineFiles {
         { concurrency: 3, signal: ac.signal },
       );
       if (ac.signal.aborted) {
-        this.setOffline(playlistId, {
+        this.setOffline(planId, {
           state: p.ready === total ? 'ready' : 'partial',
           ready: p.ready,
           total,
@@ -158,7 +158,7 @@ export class OfflineFiles {
         });
         return;
       }
-      this.setOffline(playlistId, {
+      this.setOffline(planId, {
         state: p.failed.length ? 'partial' : 'ready',
         ready: p.ready,
         total,
@@ -172,10 +172,10 @@ export class OfflineFiles {
       });
       this.d.log(
         p.failed.length ? 'warn' : 'info',
-        `offline download: ${p.ready}/${total} file(s) for playlist ${playlistId}`,
+        `offline download: ${p.ready}/${total} file(s) for plan ${planId}`,
       );
     } catch (e) {
-      this.setOffline(playlistId, {
+      this.setOffline(planId, {
         state: 'failed',
         ready: 0,
         total,
@@ -189,8 +189,8 @@ export class OfflineFiles {
     }
   }
 
-  private setOffline(playlistId: string, e: OfflineEntry, persist = true): void {
-    this.value = { ...this.value, [playlistId]: e };
+  private setOffline(planId: string, e: OfflineEntry, persist = true): void {
+    this.value = { ...this.value, [planId]: e };
     if (persist) {
       const done = Object.fromEntries(
         Object.entries(this.value).filter(([, v]) => v.state !== 'downloading'),

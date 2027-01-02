@@ -1,4 +1,4 @@
-import type { Font, LiveState, Media, Playlist, Presentation } from '@ordo/domain';
+import type { Font, LiveState, Media, Plan, Presentation } from '@ordo/domain';
 import type { AccessMap } from '@ordo/protocol';
 import type { BakeVerdict } from '../lib/capabilities.ts';
 import type { BakeFocus, BakeGate, BakeHold, MakeAgain, MakeNow, useBake } from '../state/bake.ts';
@@ -36,7 +36,7 @@ export type BakeLiveSlice = {
 export type BakeLibrarySlice = {
   data: {
     presentations: Presentation[];
-    playlists: Playlist[];
+    plans: Plan[];
     media: Media[];
     fonts: Font[];
     /** Who may do what (design/34 §4.2); absent on a hub without accounts. */

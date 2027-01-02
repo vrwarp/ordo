@@ -1,4 +1,4 @@
-/** The live playlist's units, made ahead. */
+/** The live plan's units, made ahead. */
 import { glyphPaintersWanted, loadGlyphPainters } from '@ordo/renderer';
 import { frameKey } from '@ordo/renderer/frame.ts';
 import { UNIT_CACHE_BYTES, unitCache, unitsOfSlide, unitWork } from '@ordo/renderer/units.ts';
@@ -60,7 +60,7 @@ export function stopWarmUnits(): void {
 }
 
 /**
- * Make the units of the live playlist's slides, in cue order from the live cue, unpinned, until the unit cache
+ * Make the units of the live plan's slides, in cue order from the live cue, unpinned, until the unit cache
  * holds `WARM_UNITS_BYTES` (two thirds of it): after each slide, the nearer cues' units are used last, so they
  * are evicted last. A live job cancels this (`onJobMessage`) and it goes on from the slide it was at.
  */

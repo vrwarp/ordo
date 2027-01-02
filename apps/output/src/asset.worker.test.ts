@@ -2834,7 +2834,7 @@ describe('asset worker: geometry units (M9 Slow-to-draw, Runtime)', () => {
   });
 });
 
-describe('asset worker: warming the live playlist’s units (r2b units-live)', () => {
+describe('asset worker: warming the live plan’s units (r2b units-live)', () => {
   const send = (m: unknown) => link.onmessage!({ data: m });
   const busy = (id: string, dx: number): Slide => {
     const art = lineArtSlide().objects.filter((o) => o.type === 'shape' && !('gradient' in o && o.gradient));
@@ -3328,7 +3328,7 @@ describe('asset worker: the underlay frame (design 29 R1)', () => {
     expect((again.reply as Extract<FromAsset, { t: 'done' }>).unitsLeft ?? 0).toBe(0);
   });
 
-  it('the live playlist warm-up makes the frame of a crowded raw slide', async () => {
+  it('the live plan warm-up makes the frame of a crowded raw slide', async () => {
     const s = textSlide('crowd-wu', 260);
     replies.length = 0;
     const made0 = unitWork().made;

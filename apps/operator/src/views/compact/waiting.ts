@@ -11,11 +11,11 @@ export function useLeftHere(): ReturnType<typeof waitingHere> {
   const rows = useDeckDrafts((s) => s.rows);
   const person = useSession((s) => (s.me?.person ?? s.offlinePerson)?.id);
   const presentations = useLibrary((s) => s.data.presentations);
-  const playlists = useLibrary((s) => s.data.playlists);
+  const plans = useLibrary((s) => s.data.plans);
   useEffect(() => void askDraftsHere(), []);
   return useMemo(
-    () => waitingHere(left, { person, rows, presentations, playlists }),
-    [left, person, rows, presentations, playlists],
+    () => waitingHere(left, { person, rows, presentations, plans }),
+    [left, person, rows, presentations, plans],
   );
 }
 

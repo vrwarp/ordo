@@ -13,6 +13,7 @@ import {
 } from '@ordo/domain';
 // The light module, not the @ordo/renderer barrel (services/fonts.ts).
 import { standInFields } from '@ordo/renderer/text/metricFamilies.ts';
+import { THUMB_SIZE } from '@ordo/domain/thumbSize.ts';
 import { useEffect, useState } from 'react';
 import { capabilities } from '../lib/capabilities.ts';
 import { thisIsPhone } from '../lib/layout.ts';
@@ -70,7 +71,28 @@ export function svgNote(m: Pick<Media, 'original' | 'delivery'> | undefined): st
   return 'SVG: Audience screens show it as a still image (animated SVGs show their first frame); animation plays in previews only.';
 }
 
-type Pending = { resolve: (blob: Blob | undefined, keep: boolean) => void };
+type Pending = { resolve: (blob: Blob | undefined, keep: boolean, whole: boolean) => void };
+
+/** Where thumbnails are kept beyond this page (services/thumbStore.ts). Neither of its two ever fails or rejects. */
+export type ThumbKeeper = {
+  read(job: ThumbJob): Promise<Blob | undefined>;
+  /** One was drawn, with every file it needs. */
+  drew(job: ThumbJob, blob: Blob): void;
+};
+
+/** Whether a slide's thumbnail is the same for everyone: a deck's slide as it is, in no look and of no larger size. */
+export const keepable = (job: ThumbJob): boolean =>
+  !!job.of &&
+  !job.look &&
+  !job.clear &&
+  !job.nextSlide &&
+  !job.props &&
+  !job.propsNow &&
+  !job.urls &&
+  !job.guest &&
+  !job.cacheName &&
+  job.width === THUMB_SIZE.width &&
+  job.height === THUMB_SIZE.height;
 
 /**
  * Which thumbnail worker this page runs (B3 WordArt; owner, 2026-12-15: "bent on desktop now"): 'bent' on a computer
@@ -92,6 +114,9 @@ class Thumbs {
   private inflight = new Map<string, Promise<string | undefined>>();
   private waiting = new Map<number, Pending>();
   private queue: { id: number; job: ThumbJob; key: string }[] = [];
+  /** Drawn when nothing else is to be: thumbnails nobody is waiting for. */
+  private later: { id: number; job: ThumbJob; key: string }[] = [];
+  private keeper: (() => Promise<ThumbKeeper>) | undefined;
   private busy = 0;
   private nextId = 1;
   private fontKey = '';
@@ -179,7 +204,7 @@ class Thumbs {
       this.inWorker.delete(ev.data.id);
       this.busy = Math.max(0, this.busy - 1);
       // A warped text drawn flat for want of its painter (`flat`): shown, not kept, so the next request loads it again.
-      p.resolve(ev.data.blob, ev.data.flat !== true);
+      p.resolve(ev.data.blob, ev.data.flat !== true, ev.data.whole === true);
       this.pump();
     };
     // Geometry units only with a fine pointer: phones and tablets keep the legacy copies (design/27 §13).
@@ -262,6 +287,7 @@ class Thumbs {
       url: fileUrl(f.file.hash),
       ...(f.scope ? { scope: f.scope } : {}),
       ...(f.standIn && f.unicodeRange ? { unicodeRange: f.unicodeRange } : {}),
+      ...(f.unicodeRange ? { covers: f.unicodeRange } : {}),
       ...standInFields(f),
     }));
     this.scoped = new Set(fonts.flatMap((f) => (f.scope ? [f.scope] : [])));
@@ -333,31 +359,81 @@ class Thumbs {
     }
     const inflight = this.inflight.get(key);
     if (inflight) return inflight;
-    const w = this.ensure();
-    if (!w) return Promise.resolve(undefined);
-    const id = this.nextId++;
-    const p = new Promise<string | undefined>((resolve) => {
-      this.waiting.set(id, {
-        resolve: (blob, keep) => {
-          const url = blob && URL.createObjectURL(blob);
-          this.inflight.delete(key);
-          if (url && keep) {
-            this.cache.set(key, url);
-            while (this.cache.size > MAX_ENTRIES) {
-              const first = this.cache.keys().next().value as string;
-              const u = this.cache.get(first);
-              if (u) URL.revokeObjectURL(u);
-              this.cache.delete(first);
-            }
-          }
-          resolve(url);
-        },
-      });
-    });
+    const keeper = !this.guest && keepable(job) ? this.keeper : undefined;
+    if (!keeper && !this.ensure()) return Promise.resolve(undefined);
+    const p = keeper ? this.kept(job, key, keeper) : this.drawn(job, key);
     this.inflight.set(key, p);
-    this.queue.push({ id, job, key });
+    return p;
+  }
+
+  /** Thumbnails of decks are looked for with `load`'s before they are drawn, and given to it when they were. */
+  keepWith(load: () => Promise<ThumbKeeper>): void {
+    let got: Promise<ThumbKeeper> | undefined;
+    this.keeper = () => {
+      got ??= load().catch((e) => {
+        got = undefined;
+        throw e;
+      });
+      return got;
+    };
+  }
+
+  private async kept(
+    job: ThumbJob,
+    key: string,
+    load: () => Promise<ThumbKeeper>,
+  ): Promise<string | undefined> {
+    const keeper = await load().catch(() => undefined);
+    const blob = await keeper?.read(job);
+    if (blob) return this.hold(key, blob, true);
+    if (!this.ensure()) {
+      this.inflight.delete(key);
+      return undefined;
+    }
+    return this.drawn(job, key, keeper);
+  }
+
+  private drawn(job: ThumbJob, key: string, keeper?: ThumbKeeper): Promise<string | undefined> {
+    return this.ask(job, key, this.queue, (blob, keep, whole) => {
+      if (blob && whole) keeper?.drew(job, blob);
+      return this.hold(key, blob, keep);
+    });
+  }
+
+  private hold(key: string, blob: Blob | undefined, keep: boolean): string | undefined {
+    const url = blob && URL.createObjectURL(blob);
+    this.inflight.delete(key);
+    if (url && keep) {
+      this.cache.set(key, url);
+      while (this.cache.size > MAX_ENTRIES) {
+        const first = this.cache.keys().next().value as string;
+        const u = this.cache.get(first);
+        if (u) URL.revokeObjectURL(u);
+        this.cache.delete(first);
+      }
+    }
+    return url;
+  }
+
+  private ask<T>(
+    job: ThumbJob,
+    key: string,
+    queue: { id: number; job: ThumbJob; key: string }[],
+    then: (blob: Blob | undefined, keep: boolean, whole: boolean) => T,
+  ): Promise<T> {
+    const id = this.nextId++;
+    const p = new Promise<T>((resolve) => {
+      this.waiting.set(id, { resolve: (blob, keep, whole) => resolve(then(blob, keep, whole)) });
+    });
+    queue.push({ id, job, key });
     this.pump();
     return p;
+  }
+
+  /** One nobody waits for (services/thumbFill.ts): drawn once nothing is asked for. Undefined: not with all it needs. */
+  async fill(job: ThumbJob): Promise<Blob | undefined> {
+    if (!this.ensure()) return undefined;
+    return this.ask(job, '', this.later, (blob, keep, whole) => (keep && whole ? blob : undefined));
   }
 
   private motions = new Map<number, (s: SlideParts | undefined) => void>();
@@ -409,6 +485,11 @@ class Thumbs {
       this.inWorker.set(next.id, { job: next.job, key: next.key });
       w.postMessage({ t: 'render', id: next.id, job: next.job } satisfies ThumbIn);
     }
+    if (this.busy || !this.later.length) return;
+    const next = this.later.shift()!;
+    this.busy++;
+    this.inWorker.set(next.id, { job: next.job, key: next.key });
+    w.postMessage({ t: 'render', id: next.id, job: next.job } satisfies ThumbIn);
   }
 }
 
@@ -453,7 +534,9 @@ export function useThumb(
   },
   visible: boolean,
 ): string | undefined {
-  const width = opts.width ?? 320;
+  // A deck's own slides all at the size they are kept at, so that one drawing does for every list (design/52 §3).
+  const small = opts.width ?? 320;
+  const width = opts.presentationId && !opts.look && small <= THUMB_SIZE.width ? THUMB_SIZE.width : small;
   const fontScope = thumbs.scopeOf(opts.presentationId);
   const job: ThumbJob | undefined = slide
     ? {
@@ -464,6 +547,7 @@ export function useThumb(
         images: slideImages(slide, opts.media),
         width,
         height: Math.round((width * 9) / 16),
+        ...(opts.presentationId ? { of: opts.presentationId } : {}),
         ...(fontScope ? { fontScope } : {}),
       }
     : undefined;

@@ -66,14 +66,14 @@ async function booth(context: BrowserContext, screens = false) {
   await event({ k: 'endService', at: Date.now() });
   const song = await (await a.post('import/songselect', { data: { text: SONG } })).json();
   const pl = await (
-    await a.post('playlists', {
+    await a.post('plans', {
       data: { name: 'Sunday', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
     })
   ).json();
   const page = await context.newPage();
   const niv = await withNiv(page);
   await login(page, `http://op.localhost:${PORT}`);
-  await event({ k: 'goLive', playlistId: pl.id });
+  await event({ k: 'goLive', planId: pl.id });
   await event({ k: 'go', cueIndex: 1, at: Date.now() });
   const out = screens ? (await launchOutputs(page, context, 1))[0] : undefined;
   await page.bringToFront();

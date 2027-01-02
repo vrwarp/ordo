@@ -225,10 +225,10 @@ async function liveAsATable(
         : l,
     ),
   });
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: { name: 'Bulletin', items: [{ id: 'deck', kind: 'presentation', presentationId: p.id }] },
   });
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
   const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
   const audienceRec = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
   const lobbyRec = outs.find((o) => o.lookId === 'look-lower-third');

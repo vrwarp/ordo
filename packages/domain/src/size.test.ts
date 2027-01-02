@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GoLiveRejection, resolvePlaylist } from './goLive.ts';
+import { GoLiveRejection, resolvePlan } from './goLive.ts';
 import { budgetMs } from './timing.test-util.ts';
 import { parsePathData } from './pathdata.ts';
 import {
@@ -466,8 +466,8 @@ describe('previewSlice', () => {
   });
 });
 
-describe('resolved playlist size (design/27 §14.10)', () => {
-  /** A playlist of `n` presentations of `slides` slides of `chars` characters each. */
+describe('resolved plan size (design/27 §14.10)', () => {
+  /** A plan of `n` presentations of `slides` slides of `chars` characters each. */
   function inputs(n: number, slides: number, chars: number) {
     const pres = Array.from({ length: n }, (_, k) =>
       deck(
@@ -482,7 +482,7 @@ describe('resolved playlist size (design/27 §14.10)', () => {
       ),
     ).map((p, k) => ({ ...p, id: `p${k}` }));
     return {
-      playlist: {
+      plan: {
         id: 'pl',
         rev: 1,
         name: 'Sunday',
@@ -502,7 +502,7 @@ describe('resolved playlist size (design/27 §14.10)', () => {
   it('refuses a 40 MiB service with W58', { timeout: budgetMs(60_000) }, () => {
     const err = (() => {
       try {
-        resolvePlaylist(inputs(12, 200, 13_800), 'pl', { digest });
+        resolvePlan(inputs(12, 200, 13_800), 'pl', { digest });
       } catch (e) {
         return e;
       }
@@ -519,39 +519,39 @@ describe('resolved playlist size (design/27 §14.10)', () => {
    * (a text holds at most 20,000 characters, so a service of 8 MiB needs that many slides).
    */
   const serviceBytes = (chars: number) =>
-    jsonBytes({ ...resolvePlaylist(inputs(1, 500, chars), 'pl', { digest }), degraded: undefined });
+    jsonBytes({ ...resolvePlan(inputs(1, 500, chars), 'pl', { digest }), degraded: undefined });
   /** The characters a slide needs for that service to be `target` bytes (one byte a character, 500 slides). */
   const charsFor = (target: number) => Math.round((target - serviceBytes(0)) / 500);
-  const w59Lines = (r: ReturnType<typeof resolvePlaylist>) =>
+  const w59Lines = (r: ReturnType<typeof resolvePlan>) =>
     r.degraded?.filter((d) => d.reason === W59_TEXT) ?? [];
 
   it('a service past the GO-lead size (6 MiB) goes live with the W59 line; a small one without', () => {
-    const big = resolvePlaylist(inputs(1, 500, charsFor(GOLIVE_SLOW_BYTES + 64 * KiB)), 'pl', { digest });
+    const big = resolvePlan(inputs(1, 500, charsFor(GOLIVE_SLOW_BYTES + 64 * KiB)), 'pl', { digest });
     const bytes = jsonBytes({ ...big, degraded: undefined });
     expect(bytes).toBeGreaterThan(6 * MiB);
     expect(bytes).toBeLessThan(6 * MiB + 128 * KiB);
     expect(bytes).toBeLessThan(GOLIVE_MAX_BYTES);
     expect(w59Lines(big)).toEqual([{ cueIndex: -1, reason: W59_TEXT }]);
-    const small = resolvePlaylist(inputs(2, 20, 1000), 'pl', { digest });
+    const small = resolvePlan(inputs(2, 20, 1000), 'pl', { digest });
     expect(small.degraded).toBeUndefined();
   });
 
   // Q16.b: the line was 3 MiB, and Traffic Dark's one presentation (3.13 MiB) carried it.
   it('a service of 3.13 MiB (Traffic Dark) goes live without W59; so does one just under 6 MiB', () => {
-    const traffic = resolvePlaylist(inputs(1, 500, charsFor(Math.round(3.13 * MiB))), 'pl', { digest });
+    const traffic = resolvePlan(inputs(1, 500, charsFor(Math.round(3.13 * MiB))), 'pl', { digest });
     const bytes = jsonBytes({ ...traffic, degraded: undefined });
     expect(bytes).toBeGreaterThan(3 * MiB);
     expect(bytes / MiB).toBeCloseTo(3.13, 1);
     expect(w59Lines(traffic)).toEqual([]);
     expect(traffic.degraded).toBeUndefined();
-    const under = resolvePlaylist(inputs(1, 500, charsFor(6 * MiB - 64 * KiB)), 'pl', { digest });
+    const under = resolvePlan(inputs(1, 500, charsFor(6 * MiB - 64 * KiB)), 'pl', { digest });
     expect(jsonBytes({ ...under, degraded: undefined })).toBeLessThan(6 * MiB);
     expect(jsonBytes({ ...under, degraded: undefined })).toBeGreaterThan(6 * MiB - 128 * KiB);
     expect(w59Lines(under)).toEqual([]);
   });
 
   it('a presentation at the 8 MiB budget still goes live with W59', () => {
-    const full = resolvePlaylist(inputs(1, 500, charsFor(SIZE_BUDGETS.presentationMax)), 'pl', { digest });
+    const full = resolvePlan(inputs(1, 500, charsFor(SIZE_BUDGETS.presentationMax)), 'pl', { digest });
     expect(jsonBytes({ ...full, degraded: undefined })).toBeGreaterThan(7.9 * MiB);
     expect(w59Lines(full)).toEqual([{ cueIndex: -1, reason: W59_TEXT }]);
   });

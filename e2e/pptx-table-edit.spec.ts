@@ -196,10 +196,10 @@ test('a PowerPoint table imported on a hub without LibreOffice, a cell edited on
 
     // 3. Live: the Audience window draws the typed words in the cell, right of the words it had (empty white
     // before the edit: the words had about 150 px of the column's 648).
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'Bulletin', items: [{ id: 'deck', kind: 'presentation', presentationId: id }] },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const rec = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
     const w = await roleWindow(context, PORT, rec, { width: 1920, height: 1080 }, 'renderer=2d');
@@ -291,10 +291,10 @@ test('a long text grows its row: a reading-plan cell typed past its fixed row, l
 
     // Live, slide 2: the Audience draws the whole text inside the grown row, and the next row's words moved
     // down by the growth (their old band, in the next column, is now the grown row's blank lower part).
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'Reading plan', items: [{ id: 'deck', kind: 'presentation', presentationId: id }] },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const rec = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
     const win = await roleWindow(context, PORT, rec, { width: 1920, height: 1080 }, 'renderer=2d');

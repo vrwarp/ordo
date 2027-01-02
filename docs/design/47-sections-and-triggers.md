@@ -9,10 +9,10 @@ underneath, the interface is opinionated, and there is one way out of it. §12 s
 - **As a section starts, its trigger runs**: the lights, the stage layout, the timer, the music, what is cleared. No slide or
   row of its own is needed, and it does not matter which item of the section comes first.
 - **A trigger is a list of actions and when it runs.** The section writes it. Nobody has to know the word.
-- **A deck says what is shown, the playlist says what happens around it.** Triggers are in the playlist alone. Lights and music come
+- **A deck says what is shown, the plan says what happens around it.** Triggers are in the plan alone. Lights and music come
   off slides, song sections and media.
 - **What was there is dropped** (the owner, 2026-12-31): no move of old settings, no reading of the old form.
-- **The way out is a custom trigger**: the same thing with the actions chosen by hand, under **Add to playlist > More**.
+- **The way out is a custom trigger**: the same thing with the actions chosen by hand, under **Add to plan > More**.
 - **ProPresenter's trigger slides become sections** on import, once somebody agrees.
 
 ## 2. Why
@@ -21,18 +21,18 @@ underneath, the interface is opinionated, and there is one way out of it. §12 s
 
 A deck is made in Decks by people who know nothing of the lights in a room, is shown on a laptop, a TV or by a guest, and is used in several services.
 Lights and music in it are wrong in each of these places. They also cost: the editor hides them in Decks and has to carry them through every copy, split and
-re-flow, a phone may not touch them, and a guest's deck comes without them. With triggers in the playlist none of that is needed.
+re-flow, a phone may not touch them, and a guest's deck comes without them. With triggers in the plan none of that is needed.
 
 The line is this:
 
-| In the deck: what the slide looks like, and how it moves             | In the playlist: what happens in the room |
-| -------------------------------------------------------------------- | ----------------------------------------- |
-| Objects, backgrounds, "no background here" (`Slide.clearBackground`) | Lights                                    |
-| Transitions, builds, how long a slide stays                          | Music started or faded                    |
-| A sound or video that is part of the slide                           | Stage layout, stage timer, countdown      |
-| Notes, labels, hot keys                                              | Clearing what others left on the screens  |
+| In the deck: what the slide looks like, and how it moves             | In the plan: what happens in the room    |
+| -------------------------------------------------------------------- | ---------------------------------------- |
+| Objects, backgrounds, "no background here" (`Slide.clearBackground`) | Lights                                   |
+| Transitions, builds, how long a slide stays                          | Music started or faded                   |
+| A sound or video that is part of the slide                           | Stage layout, stage timer, countdown     |
+| Notes, labels, hot keys                                              | Clearing what others left on the screens |
 
-`clearBackground` stays, as it says what is behind the words of this slide. A playlist reads a deck. A deck never knows a playlist.
+`clearBackground` stays, as it says what is behind the words of this slide. A plan reads a deck. A deck never knows a plan.
 
 ### What the slides of ProPresenter are used for
 
@@ -57,20 +57,20 @@ One church's export shows what such slides are for: nine services, their songs a
 (One service has two of these.) All of it is about a section, and is on a slide because ProPresenter has no other place.
 
 Guides for volunteers put macros on the first slide of a song or of the announcements, so this church is not alone in the second half. None
-of those found describes a trigger with a place of its own in the playlist.
+of those found describes a trigger with a place of its own in the plan.
 
 **Loops had the same trouble** (design/37): "Announcement loop" was a type of deck, though it said how something is played and not what it
-is. They moved into the playlist.
+is. They moved into the plan.
 
 ## 3. What people see
 
 ### The heading
 
-A heading in the playlist has a **Section**: none, or one of the church's. It says in one line what it does:
+A heading in the plan has a **Section**: none, or one of the church's. It says in one line what it does:
 
 > **Worship** · Lights: next · Stage: Worship - Set 1 · 20 min
 
-Its settings are these and no more. Each has the church's default, and a change is for this playlist only:
+Its settings are these and no more. Each has the church's default, and a change is for this plan only:
 
 - **Lights**: a lighting preset, or no change.
 - **Stage layout**: a stage look, or no change.
@@ -93,7 +93,7 @@ A heading without a section is what it is today: a divider.
 - They are in **Settings > Sections**. A church can have several of one kind, such as "Worship" and "Response Worship", with their own names
   and minutes. The kind decides what ordo does by itself, and that is not a setting.
 - A new church has one of each kind but Other, without lights or a stage layout. They are useful before anything is set.
-- **Add to playlist > Section** offers them by name. A playlist that is copied keeps its sections.
+- **Add to plan > Section** offers them by name. A plan that is copied keeps its sections.
 
 ### In the service
 
@@ -103,12 +103,12 @@ A heading without a section is what it is today: a divider.
 
 ### The way out
 
-**Add to playlist > More > Custom trigger** adds a row with a name and the actions, chosen from a list. Next stops on it, and it
+**Add to plan > More > Custom trigger** adds a row with a name and the actions, chosen from a list. Next stops on it, and it
 leaves the screens as they are unless an action clears them. **Run when an item starts** moves it onto that item. It
 takes the place of today's action rows ("Clear all", "Logo", "Black").
 
 It is not offered in Live while a service runs: an item's settings are read-only there, so a new one could never be told what to do.
-Playlists offers it all the time, as what is changed there is for the next service.
+Plans offers it all the time, as what is changed there is for the next service.
 
 Two rules keep it the exception:
 
@@ -180,15 +180,15 @@ type ServicePart = {
 // On a header item: which one, and what is different here. `null`: no change of that, whatever the default is.
 part?: { typeId: Id; presetId?: Id | null; stageLookId?: Id | null; minutes?: number | null; musicId?: Id | null };
 
-// A new kind of playlist item, in place of `action`, and the same on a presentation, media, timer or loop item, in place of `midi` and `onShow`.
+// A new kind of plan item, in place of `action`, and the same on a presentation, media, timer or loop item, in place of `midi` and `onShow`.
 { id: Id; kind: 'trigger'; title: string; actions: TriggerAction[]; skipped?: boolean }
 trigger?: { title: string; actions: TriggerAction[] };
 ```
 
 - **`triggerOf(header, type)` in `packages/domain` turns a section into a list of actions.** The live state knows only that list. A new kind of
   section is a change there and nowhere else.
-- **At Go live the actions are copied into the playlist the service runs from**, as `withMusic` does with songs. A change in the settings counts from
-  the next Go live. A playlist made from a past service leaves them behind: its headings do what the playlist and the settings say then.
+- **At Go live the actions are copied into the plan the service runs from**, as `withMusic` does with songs. A change in the settings counts from
+  the next Go live. A plan made from a past service leaves them behind: its headings do what the plan and the settings say then.
 - **What a repeat does is not stored.** It follows from the action: a stage look, a clear and a preset set something, a step moves, music and timers begin once.
 - The limits are those of the neighbours: at most 8 actions in a trigger, 50 section types.
 
@@ -199,7 +199,7 @@ trigger?: { title: string; actions: TriggerAction[] };
 | `Slide.midi`, `Slide.midiCues`, `Slide.onShow`                  | Nothing on the slide; the section's or item's trigger |
 | `Section.midi` (a verse or chorus of a song)                    | Nothing                                               |
 | `Media.midi` (lights that come with a background)               | Nothing                                               |
-| `midi` and `onShow` on playlist items, `midi` on loops          | `trigger` on the item                                 |
+| `midi` and `onShow` on plan items, `midi` on loops              | `trigger` on the item                                 |
 | The `action` item                                               | The `trigger` item                                    |
 | `StageTimerSpec.startSlideId` (a timer that waits for a slide)  | The timer starts with its item or section             |
 | Cue fields `midiCues`, `sectionMidi`, `backgroundMidi`, `music` | The trigger, run by the reducer                       |
@@ -208,9 +208,9 @@ With them go the Lighting and Music panels of the slide editor, the lights in th
 slides, and the rules that keep all this through a split, a re-flow, a merge or a paste.
 
 **What can no longer be done: lights or music that change in the middle of a song or deck.** Nothing in the export does it. Is it wanted one day, a trigger
-in the playlist can name a slide of its item. The deck would still not know.
+in the plan can name a slide of its item. The deck would still not know.
 
-`countdownTimer` and `stageTimer` stay on items: they are in the playlist already, and are things shown as much as things done.
+`countdownTimer` and `stageTimer` stay on items: they are in the plan already, and are things shown as much as things done.
 
 ### Live state
 
@@ -247,12 +247,12 @@ A **trigger deck** is one in which every slide is empty, shows no media, and at 
 
 1. **Headings are matched by name** without their times and notes: "Worship-9:30a" is Worship. The names ordo knows get their kind; the rest get none.
 2. **A heading's macros** are those of the trigger decks right after it and those on the first slide of the item after them. For each name, the macro found most often
-   under it, across the playlists of the import, is proposed. So a service in which no song had it gets it too.
-   **A deck that is no song goes before that**: it was made for its service, and its macro is what is different in this playlist. In the export the
+   under it, across the plans of the import, is proposed. So a service in which no song had it gets it too.
+   **A deck that is no song goes before that**: it was made for its service, and its macro is what is different in this plan. In the export the
    sermon has one of two macros, by who preaches, with a stage layout each.
-3. **The import card shows it once**, for all playlists: "Worship: next lights, Worship - Set 1, 20 min". Nothing is changed until somebody agrees, as with
+3. **The import card shows it once**, for all plans: "Worship: next lights, Worship - Set 1, 20 min". Nothing is changed until somebody agrees, as with
    `loopOffers`. What is wrong can be changed there.
-4. **Taken**, the headings get their sections, the trigger decks after them leave the playlist, and **the macros that are now a section's do nothing on slides any
+4. **Taken**, the headings get their sections, the trigger decks after them leave the plan, and **the macros that are now a section's do nothing on slides any
    more**. That ends the wrong set and the timer that starts over.
 5. **Not taken**, each trigger deck becomes a custom trigger in its place, and a macro on the first slide of a deck becomes the trigger of its item. The same goes for a
    trigger deck that is somewhere else than after a heading.
@@ -262,14 +262,14 @@ A **trigger deck** is one in which every slide is empty, shows no media, and at 
 
 - A macro that starts two timers gives the one its stage layout shows, as now.
 - The choice is kept with the macros, so the next import does the same without asking. A new heading or macro is asked about.
-- **Playlists that are here already** are imported again. Black trigger slides from before are deleted by hand.
+- **Plans that are here already** are imported again. Black trigger slides from before are deleted by hand.
 - What an import still cannot carry is in the log by name: stage layouts that ordo cannot draw, a layout set by a slide itself, resetting a timer.
 
 ## 9. What was there, phones, rooms
 
-- **Old settings are not moved.** The fields leave the schema, so they are gone from a deck or playlist the next time it is read. Lights and music set in ordo by hand
+- **Old settings are not moved.** The fields leave the schema, so they are gone from a deck or plan the next time it is read. Lights and music set in ordo by hand
   have to be set again, on sections. The release notes say so.
-- **Old action rows are left out** when a playlist is read. A playlist with one has to open, save and go live like any other.
+- **Old action rows are left out** when a plan is read. A plan with one has to open, save and go live like any other.
 - **No older version is thought of**, and there is no step in between. The usual backup before an update is the way back.
 - **A phone shows** a heading's section and a trigger's name, and changes neither (`capfields.ts`; it cannot change a header today).
 - **Section types are per church.** Lighting presets and looks that a room does not have are "no change" there, with a warning.
@@ -287,11 +287,11 @@ Released together, since each needs the ones before. Each is a change of its own
 
 ### How it is tested
 
-- A property test: for any playlist and any walk through it, no lighting step is sent twice for a section, and none on the way back.
+- A property test: for any plan and any walk through it, no lighting step is sent twice for a section, and none on the way back.
 - A made-up export with the shape of the one in §2, not the church's own: nine services with a song in the other set, a set without a macro, and one with it twice.
   After the import every section runs its own once, whichever song is first.
 - A deck says nothing of the room: a test that fails when a preset, a music playlist or a stage look is named in the schema of a presentation or of media.
-- A playlist from before, with every dropped field and an action row, opens, saves and goes live.
+- A plan from before, with every dropped field and an action row, opens, saves and goes live.
 - The background stays while a trigger row runs. The countdown of a Pre-service without a loop lasts through it.
 - The live tests of design/42 with sections, without the hub.
 - End to end: import, agree, go live, walk through, step back; the notes that were sent are the ones expected.
@@ -311,7 +311,7 @@ moves on by itself.
 - _Only sections, with rules of their own._ Smaller, but the first exception would need everything of §6 again.
 - _Named triggers saved in the library, for use anywhere._ One more thing with a page, and a section type is that for all the export shows. It can be added on top.
 - _Lights and music on slides, as today, beside sections._ Two ways to do one thing, and Decks keeps carrying what it cannot use.
-- _Triggers on slides of a playlist_, with rules for a chorus that is sung three times and for slides that are deleted. Nothing in the export needs it. It fits on top.
+- _Triggers on slides of a plan_, with rules for a chorus that is sung three times and for slides that are deleted. Nothing in the export needs it. It fits on top.
 - _Keeping ProPresenter's trigger slides_, drawn better. They would still be pressed by hand, and still be missed.
 
 ## 12. As built

@@ -3,10 +3,10 @@ import {
   type DeckUse,
   decksOf,
   mapDecks,
-  mergePlaylists,
+  mergePlans,
   newId,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   type Presentation,
   Presentation as PresentationSchema,
   same,
@@ -17,7 +17,7 @@ import { sha256Hex } from './sha256.ts';
 
 /**
  * A ProPresenter import of what the library has already (design/40 §5). Pure: the hub and the browser demo save what it
- * says. The importer gives sections, slides and arrangements new ids each time, and playlists name them (the chosen
+ * says. The importer gives sections, slides and arrangements new ids each time, and plans name them (the chosen
  * arrangement, hidden slides), so what is there is matched by what it shows, never by id.
  */
 
@@ -54,10 +54,10 @@ export type Pro7Placed = {
   outcome: Pro7Outcome;
   /** To save: under the id it has, or for `new` and `copy` under one the caller gives it. Absent: nothing to save. */
   save?: Presentation;
-  /** The presentation that the import's playlists show; absent for `new` and `copy`. */
+  /** The presentation that the import's plans show; absent for `new` and `copy`. */
   into?: Presentation;
   brought: Pro7Brought;
-  /** Arrangements that a playlist uses and that lost a section (`overwritten`). */
+  /** Arrangements that a plan uses and that lost a section (`overwritten`). */
   shortened: Arrangement[];
 };
 
@@ -140,7 +140,7 @@ export function pro7Hash(imported: Presentation): string {
 
 /**
  * What becomes of an imported presentation. `ours`: what the library has of it from imports before, the first one made
- * first (a copy is one of them). `used`: whether a playlist names this arrangement of it.
+ * first (a copy is one of them). `used`: whether a plan names this arrangement of it.
  */
 export function placePro7Presentation(
   imported: Presentation,
@@ -318,7 +318,7 @@ function replaced(
     order,
   ]);
   const arrangements: Arrangement[] = arranged.map((a) => ({ ...a, id: wasArranged.get(a)?.id ?? a.id }));
-  // One made in ordo stays while a playlist uses it: without it the playlist would show the song without its repeats.
+  // One made in ordo stays while a plan uses it: without it the plan would show the song without its repeats.
   const now = new Set(sections.map((s) => s.id));
   const byLabel = new Map<string, string>();
   for (const s of sections) if (!byLabel.has(s.label)) byLabel.set(s.label, s.id);
@@ -378,7 +378,7 @@ export function pro7DeckRef(
 }
 
 /** `pro7DeckRef` for each deck of an item. */
-export function pro7Item(it: PlaylistItem, deck: (d: DeckUse) => DeckUse): PlaylistItem {
+export function pro7Item(it: PlanItem, deck: (d: DeckUse) => DeckUse): PlanItem {
   return mapDecks(it, (d) => {
     const { arrangementId: _a, ...rest } = d;
     return { ...rest, ...deck(d) } as typeof d;
@@ -390,11 +390,7 @@ type Fields = Record<string, unknown>;
 const OF_DECK = ['presentationId', 'arrangementId', 'sections', 'hiddenSlides'];
 
 /** One item that both changed, field by field; `lost`: both changed the same field, and ordo's stays. */
-function mergedItem(
-  base: PlaylistItem,
-  ordo: PlaylistItem,
-  pro7: PlaylistItem,
-): { it: PlaylistItem; lost: boolean } {
+function mergedItem(base: PlanItem, ordo: PlanItem, pro7: PlanItem): { it: PlanItem; lost: boolean } {
   if (base.kind !== ordo.kind || base.kind !== pro7.kind) return { it: ordo, lost: !same(base, pro7) };
   const [b, o, p] = [base, ordo, pro7] as unknown as [Fields, Fields, Fields];
   const out: Fields = {};
@@ -407,26 +403,26 @@ function mergedItem(
     else if (!same(b[k], p[k]) && !same(o[k], p[k])) lost = true;
     if (v !== undefined) out[k] = v;
   }
-  return { it: out as unknown as PlaylistItem, lost };
+  return { it: out as unknown as PlanItem, lost };
 }
 
 /**
- * An imported playlist over the copy an earlier import made (design/40 §5.6). `base`: what that import brought. What only
+ * An imported plan over the copy an earlier import made (design/40 §5.6). `base`: what that import brought. What only
  * one side changed is as that side has it; what both changed is as ordo has it, and `lost` says so. Without a base, what is
  * there stays and new items are added.
  */
-export function updatedPro7Playlist(
-  stored: Playlist,
-  imported: Playlist,
-  base?: Playlist,
-): { playlist: Playlist; changed: boolean; lost: boolean } {
+export function updatedPro7Plan(
+  stored: Plan,
+  imported: Plan,
+  base?: Plan,
+): { plan: Plan; changed: boolean; lost: boolean } {
   const mine = new Map(stored.items.map((it) => [it.id, it]));
   const was =
     base ??
-    ({ ...imported, name: imported.name, items: imported.items.filter((it) => mine.has(it.id)) } as Playlist);
+    ({ ...imported, name: imported.name, items: imported.items.filter((it) => mine.has(it.id)) } as Plan);
   const before = new Map(was.items.map((it) => [it.id, it]));
   let lost = false;
-  const both = new Map<string, PlaylistItem>();
+  const both = new Map<string, PlanItem>();
   for (const it of imported.items) {
     const [b, o] = [before.get(it.id), mine.get(it.id)];
     if (!b || !o) continue;
@@ -434,21 +430,21 @@ export function updatedPro7Playlist(
     lost ||= m.lost;
     both.set(it.id, m.it);
   }
-  const over = (p: Playlist): Playlist => ({ ...p, items: p.items.map((it) => both.get(it.id) ?? it) });
-  const r = mergePlaylists(was, over({ ...stored, ...imported, rev: stored.rev }), over(stored));
+  const over = (p: Plan): Plan => ({ ...p, items: p.items.map((it) => both.get(it.id) ?? it) });
+  const r = mergePlans(was, over({ ...stored, ...imported, rev: stored.rev }), over(stored));
   // What was put in a loop here is there; one that changed in ProPresenter does not come a second time beside it.
   const looped = new Set(
     stored.items.flatMap((it) => (it.kind === 'loop' ? it.entries.map((e) => e.id) : [])),
   );
   const items = r.merged.items.filter((it) => !looped.has(it.id));
-  const playlist = { ...r.merged, items, id: stored.id, rev: stored.rev };
-  return { playlist, changed: !same(playlist, stored), lost: lost || r.lost };
+  const plan = { ...r.merged, items, id: stored.id, rev: stored.rev };
+  return { plan, changed: !same(plan, stored), lost: lost || r.lost };
 }
 
-/** The arrangements that the decks of these playlists name, by presentation. */
-export function arrangementsUsed(playlists: readonly Playlist[]): Map<string, Map<string, string[]>> {
+/** The arrangements that the decks of these plans name, by presentation. */
+export function arrangementsUsed(plans: readonly Plan[]): Map<string, Map<string, string[]>> {
   const out = new Map<string, Map<string, string[]>>();
-  for (const p of playlists)
+  for (const p of plans)
     for (const it of p.items)
       for (const d of decksOf(it)) {
         if (!d.arrangementId) continue;

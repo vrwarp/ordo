@@ -75,7 +75,7 @@ afterEach(async () => {
 function bundle() {
   const p = song();
   return {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'Sunday',
@@ -123,9 +123,7 @@ describe('items 12 and 13: goLive and the library process', () => {
     link.setLibrary('http://library', 'up');
     ctl.mode = 'stall';
     const t0 = Date.now();
-    const err = await live
-      .submitQueued({ k: 'goLive', playlistId: 'pl' }, { role: 'operate' })
-      .catch((e) => e);
+    const err = await live.submitQueued({ k: 'goLive', planId: 'pl' }, { role: 'operate' }).catch((e) => e);
     expect(err).toBeInstanceOf(LiveRejection);
     expect(String(err.message)).toBe('The library did not respond; try Go live again in a moment.');
     expect(Date.now() - t0).toBeLessThan(3000);
@@ -135,52 +133,52 @@ describe('items 12 and 13: goLive and the library process', () => {
   it('a stalled library with a cached copy goes live and says so in a degraded entry', async () => {
     const { link, live, ctl } = linkedLive();
     link.setLibrary('http://library', 'up');
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl' }, { role: 'operate' });
+    await live.submitQueued({ k: 'goLive', planId: 'pl' }, { role: 'operate' });
     expect(live.state.resolved?.degraded).toBeUndefined();
     await live.submitQueued({ k: 'endService', at: Date.now() }, { role: 'operate' });
     ctl.mode = 'stall';
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl' }, { role: 'operate' });
+    await live.submitQueued({ k: 'goLive', planId: 'pl' }, { role: 'operate' });
     expect(live.state.mode).toBe('live');
     const d = live.state.resolved?.degraded ?? [];
     expect(d).toHaveLength(1);
     expect(d[0]!.cueIndex).toBe(-1);
-    expect(d[0]!.reason).toMatch(/copy of this playlist saved .* UTC\): the library did not answer/);
+    expect(d[0]!.reason).toMatch(/copy of this plan saved .* UTC\): the library did not answer/);
   });
 
   it('waits for a library that is merely restarting, then goes live from a fresh copy', async () => {
     const { link, live, ctl } = linkedLive();
     link.setLibrary('http://library', 'up');
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl' }, { role: 'operate' });
+    await live.submitQueued({ k: 'goLive', planId: 'pl' }, { role: 'operate' });
     await live.submitQueued({ k: 'endService', at: Date.now() }, { role: 'operate' });
-    ctl.body.playlist.name = 'Sunday, edited';
+    ctl.body.plan.name = 'Sunday, edited';
     link.setLibrary(undefined, 'down');
     setTimeout(() => link.setLibrary('http://library', 'up'), 300);
     const t0 = Date.now();
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl' }, { role: 'operate' });
+    await live.submitQueued({ k: 'goLive', planId: 'pl' }, { role: 'operate' });
     expect(Date.now() - t0).toBeGreaterThanOrEqual(250);
-    expect(live.state.resolved?.playlist.name).toBe('Sunday, edited');
+    expect(live.state.resolved?.plan.name).toBe('Sunday, edited');
     expect(live.state.resolved?.degraded).toBeUndefined();
   });
 
   it('falls back to the cached copy (named) when the library stays down past the wait', async () => {
     const { link, live } = linkedLive();
     link.setLibrary('http://library', 'up');
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl' }, { role: 'operate' });
+    await live.submitQueued({ k: 'goLive', planId: 'pl' }, { role: 'operate' });
     await live.submitQueued({ k: 'endService', at: Date.now() }, { role: 'operate' });
     link.setLibrary(undefined, 'down');
     const t0 = Date.now();
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl' }, { role: 'operate' });
+    await live.submitQueued({ k: 'goLive', planId: 'pl' }, { role: 'operate' });
     expect(Date.now() - t0).toBeGreaterThanOrEqual(UP_WAIT_MS - 50);
     expect(live.state.resolved?.degraded?.[0]?.reason).toMatch(/the library is not running/);
-    // A playlist never fetched is refused with a reason to retry.
+    // A plan never fetched is refused with a reason to retry.
     await expect(
-      live.submitQueued({ k: 'goLive', playlistId: 'other', replaces: 'pl' }, { role: 'operate' }),
+      live.submitQueued({ k: 'goLive', planId: 'other', replaces: 'pl' }, { role: 'operate' }),
     ).rejects.toThrow(/restarting; try Go live again/);
     // A library that failed for good is not waited for.
     link.setLibrary(undefined, 'failed');
     const t1 = Date.now();
     await expect(
-      live.submitQueued({ k: 'goLive', playlistId: 'other', replaces: 'pl' }, { role: 'operate' }),
+      live.submitQueued({ k: 'goLive', planId: 'other', replaces: 'pl' }, { role: 'operate' }),
     ).rejects.toThrow(/library has stopped/);
     expect(Date.now() - t1).toBeLessThan(200);
   });
@@ -369,7 +367,7 @@ describe('item 20: recent command ids are seeded from the journal', () => {
     const dir = tempDir();
     hub = await startHub({ dataDir: dir });
     const p = hub.lib.savePresentation(song(), { create: true });
-    const pl = hub.lib.playlists.insert({
+    const pl = hub.lib.plans.insert({
       id: newId(),
       rev: 1,
       name: 'Sunday',
@@ -378,7 +376,7 @@ describe('item 20: recent command ids are seeded from the journal', () => {
     let op = await login(hub.url, OPERATE_PIN);
     let a = await connectWs(hub.url, { cookie: op.cookie });
     await a.next(byType('live.state'));
-    a.send({ t: 'live.event', id: 'g', event: { k: 'goLive', playlistId: pl.id } });
+    a.send({ t: 'live.event', id: 'g', event: { k: 'goLive', planId: pl.id } });
     a.send({ t: 'live.event', id: 'n1', event: { k: 'next', at: Date.now() } });
     expect(await a.next((m) => m.t === 'live.ack' && m.id === 'n1')).toMatchObject({ seq: 2 });
     const liveBefore = hub.live.state.live;

@@ -43,9 +43,9 @@ export type LiveStore = {
   /** Clear-all confirm pending until this time (ms). */
   clearAllUntil?: number;
   ownCache: { ready: number; total: number; failed: number; manifestId?: string };
-  conflict?: { hubPlaylist?: string; localPlaylist?: string };
+  conflict?: { hubPlan?: string; localPlan?: string };
   /** A service that ended here goes on at the hub, where somebody used it since: end it, or follow it. */
-  endedUsed?: { playlist?: string };
+  endedUsed?: { plan?: string };
   /** What was done here and the hub has not got yet, or got lately (design/42). */
   changes: WaitingItem[];
   /** What this computer has for the sessions to come; undefined: nobody asked. */
@@ -57,7 +57,7 @@ export type LiveStore = {
   /** Why the hub refused the last goLive, shown in a dialog. */
   goLiveError?: string;
   /**
-   * The playlist somebody pressed Go live on, from the press until it was sent, refused or given up. Live shows it meanwhile,
+   * The plan somebody pressed Go live on, from the press until it was sent, refused or given up. Live shows it meanwhile,
    * and does not offer to go live with it a second time.
    */
   goingLive?: string;
@@ -71,11 +71,11 @@ export type LiveStore = {
   waiting: boolean;
   /** What runs in each room, on a hub with rooms. */
   rooms: RoomLive[];
-  /** Playlists downloaded for offline use, by playlist id. */
+  /** Plans downloaded for offline use, by plan id. */
   offline: Record<string, OfflineEntry>;
-  /** The last answer to an offline check, by playlist id. */
+  /** The last answer to an offline check, by plan id. */
   offlineChecks: Record<string, OfflineCheck>;
-  /** A Go live asked for while the hub is not connected: the playlist awaiting the operator's answer. */
+  /** A Go live asked for while the hub is not connected: the plan awaiting the operator's answer. */
   localGoLive?: string;
   /** It is to run on this computer only, whether the hub is there or not (design/39 §4). */
   localAlone?: boolean;

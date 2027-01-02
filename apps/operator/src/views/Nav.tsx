@@ -32,7 +32,7 @@ import { RoomButton } from './rooms/RoomPicker.tsx';
 import { OutputLamps } from './OutputLamps.tsx';
 
 /**
- * "Live now: <playlist>, <cue>" on an edit-profile device, so the worship lead knows which playlist is
+ * "Live now: <plan>, <cue>" on an edit-profile device, so the worship lead knows which plan is
  * live at the venue: what is changed in it is for next time.
  */
 function LiveChip() {
@@ -41,7 +41,7 @@ function LiveChip() {
     const st = s.state;
     if (st.mode !== 'live' || !st.resolved) return '';
     const cue = st.live !== undefined ? st.cues[st.live] : undefined;
-    return `Live now: ${st.resolved.playlist.name}${cue?.label ? `, ${cue.label}` : ''}`;
+    return `Live now: ${st.resolved.plan.name}${cue?.label ? `, ${cue.label}` : ''}`;
   });
   // The edit core gets no live state from the hub: the polled summary (lib/venueLive.ts).
   const venue = useVenueLive((s) => venueChip(s).text);
@@ -399,7 +399,7 @@ export function Nav({
           {brandElement}
           {cmdTrigger}
           <span className="nav-divider" aria-hidden="true" />
-          {link('#/playlists', 'Playlists', 'playlists', route.name === 'playlists')}
+          {link('#/plans', 'Plans', 'plans', route.name === 'plans')}
           {link(
             '#/library',
             'Library',
@@ -434,7 +434,7 @@ export function Nav({
         {role === 'operate' && <RoomButton />}
         {cmdTrigger}
         <span className="nav-divider" aria-hidden="true" />
-        {link('#/playlists', 'Playlists', 'playlists', route.name === 'playlists')}
+        {link('#/plans', 'Plans', 'plans', route.name === 'plans')}
         {link('#/library', 'Library', 'library', route.name === 'library' || route.name === 'edit', libDirty)}
         {role === 'operate' && link('#/live', 'Live', 'live', route.name === 'live', false, live)}
         {role === 'operate' &&

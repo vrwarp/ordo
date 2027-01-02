@@ -2,32 +2,26 @@
  * The words Booth shows about decks people share with it, or do not (design/34 §4.4): the rows, the notes, the banner of a
  * running service and the phone's lists. A private deck's title is in none of them, and without accounts nothing is new.
  */
-import {
-  LEFT_OUT_REASON,
-  type Media,
-  type Playlist,
-  type PlaylistItem,
-  type Presentation,
-} from '@ordo/domain';
+import { LEFT_OUT_REASON, type Media, type Plan, type PlanItem, type Presentation } from '@ordo/domain';
 import type { AccessMap } from '@ordo/protocol';
 import { createElement, type FunctionComponent, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { PlaylistItemRowContent } from '../src/components/PlaylistItemRow.tsx';
-import { PlaylistReadinessStrip } from '../src/components/PlaylistReadinessStrip.tsx';
+import { PlanItemRowContent } from '../src/components/PlanItemRow.tsx';
+import { PlanReadinessStrip } from '../src/components/PlanReadinessStrip.tsx';
 import { emptyLibrary } from '../src/core/libraryStore.ts';
 import '../src/i18n/compactStrings.ts';
 import { useLibrary } from '../src/state/library.ts';
 import { useLive } from '../src/state/live.ts';
 import { useOwnDecks } from '../src/state/ownDecks.ts';
-import { usePlaylistChecks } from '../src/state/playlistCheck.ts';
-import { usePlaylistOutbox } from '../src/state/playlistOutbox.ts';
+import { usePlanChecks } from '../src/state/planCheck.ts';
+import { usePlanOutbox } from '../src/state/planOutbox.ts';
 import { MediaP0 } from '../src/views/compact/MediaP0.tsx';
 import PlanPage from '../src/views/plans/PlanPage.tsx';
 import { OwnerTag } from '../src/views/library/OwnerTag.tsx';
 import { DegradedBanner } from '../src/views/live/DegradedBanner.tsx';
 import { LocalGoLiveDialog } from '../src/views/live/LiveDialogs.tsx';
-import { MissingDeckNote, RefusedItems } from '../src/views/playlists/MissingDecks.tsx';
+import { MissingDeckNote, RefusedItems } from '../src/views/plans/MissingDecks.tsx';
 
 const SECRET = 'Pastoral visit notes';
 const html = (e: ReactElement) => renderToStaticMarkup(e);
@@ -40,13 +34,13 @@ function put<T extends object>(
   store.setState(p);
 }
 
-const pl: Playlist = {
+const pl: Plan = {
   id: 'pl',
   rev: 1,
   name: 'Sunday',
   items: [
     { id: 'a', kind: 'presentation', presentationId: 'song' },
-    { id: 'h', kind: 'header', title: 'Message' } as PlaylistItem,
+    { id: 'h', kind: 'header', title: 'Message' } as PlanItem,
     { id: 'b', kind: 'presentation', presentationId: 'priv' },
   ],
 };
@@ -74,7 +68,7 @@ const picture = (id: string, name: string) =>
 function open(accounts: boolean, access: Partial<AccessMap> = {}): void {
   const data = emptyLibrary();
   data.presentations = [song];
-  data.playlists = [pl];
+  data.plans = [pl];
   data.media = [picture('m1', 'Sunrise'), picture('m2', 'Held picture')];
   if (accounts) data.access = { presentations: {}, folders: {}, media: {}, ...access };
   put(useLibrary, { data, loaded: true });
@@ -82,23 +76,22 @@ function open(accounts: boolean, access: Partial<AccessMap> = {}): void {
 
 beforeEach(() => {
   open(true);
-  for (const k of Object.keys(usePlaylistChecks.getInitialState()))
-    delete usePlaylistChecks.getInitialState()[k];
-  put(usePlaylistOutbox, { entries: {} });
+  for (const k of Object.keys(usePlanChecks.getInitialState())) delete usePlanChecks.getInitialState()[k];
+  put(usePlanOutbox, { entries: {} });
   put(useOwnDecks, { list: undefined, sharing: {} });
   put(useLive, { hubConnected: true, localGoLive: undefined, offlineChecks: {} });
 });
 
 const row = (missing?: (d: string) => object | undefined) =>
   html(
-    createElement(PlaylistItemRowContent as FunctionComponent<Record<string, unknown>>, {
+    createElement(PlanItemRowContent as FunctionComponent<Record<string, unknown>>, {
       item: pl.items[2],
       number: 2,
       lookup: { presentation: () => undefined, media: () => undefined, ...(missing ? { missing } : {}) },
     }),
   );
 
-describe('a playlist row whose deck Booth does not have', () => {
+describe('a plan row whose deck Booth does not have', () => {
   it('says why, and is as before without accounts', () => {
     expect(row(() => ({ why: 'not_shared' }))).toContain('Not shared with Booth');
     expect(row(() => ({ why: 'not_shared' }))).toContain('data-item-missing="not_shared"');
@@ -113,7 +106,7 @@ describe('what can be done about it', () => {
   const note = (p: object) =>
     html(
       createElement(MissingDeckNote, {
-        playlistId: 'pl',
+        planId: 'pl',
         deck: 'priv',
         missing: {},
         onRemove: () => {},
@@ -129,7 +122,7 @@ describe('what can be done about it', () => {
     );
     expect(note({ missing: { why: 'not_shared', yours: true } })).toContain('data-share-with-booth');
     expect(note({ missing: { why: 'gone' } })).toContain('This deck was deleted.');
-    expect(note({ missing: { why: 'gone' } })).toContain('Take it out of the playlist');
+    expect(note({ missing: { why: 'gone' } })).toContain('Take it out of the plan');
   });
 
   it('one’s own deck is named, to its owner only', () => {
@@ -143,14 +136,12 @@ describe('what can be done about it', () => {
   });
 
   it('a refused save names the items, and offers to share when the deck is the reader’s', () => {
-    const refused = () => html(createElement(RefusedItems, { playlist: pl }));
+    const refused = () => html(createElement(RefusedItems, { plan: pl }));
     expect(refused()).toBe('');
-    put(usePlaylistOutbox, {
+    put(usePlanOutbox, {
       entries: { pl: { id: 'pl', baseRev: 1, draft: pl, status: 'error', refused: ['priv'] } },
     });
-    expect(refused()).toContain(
-      'The playlist is not saved: item 2, under “Message” is not shared with Booth.',
-    );
+    expect(refused()).toContain('The plan is not saved: item 2, under “Message” is not shared with Booth.');
     expect(refused()).toContain('Take it out and save');
     expect(refused()).not.toContain('Share your deck');
     put(useOwnDecks, { list: [{ id: 'priv', title: SECRET, updatedAt: '' }] });
@@ -162,8 +153,8 @@ describe('what can be done about it', () => {
 describe('readiness', () => {
   const strip = (missing?: (d: string) => object) =>
     html(
-      createElement(PlaylistReadinessStrip as FunctionComponent<Record<string, unknown>>, {
-        playlist: pl,
+      createElement(PlanReadinessStrip as FunctionComponent<Record<string, unknown>>, {
+        plan: pl,
         presentations: [song],
         media: [],
         unsavedItems: {},
@@ -181,7 +172,7 @@ describe('going live and the running service', () => {
     put(useLive, {
       hubConnected: false,
       localGoLive: 'pl',
-      offlineChecks: { pl: { playlistId: 'pl', ok: true, files: 0, missing: [], hubConnected: false } },
+      offlineChecks: { pl: { planId: 'pl', ok: true, files: 0, missing: [], hubConnected: false } },
     });
     const dialog = () => html(createElement(LocalGoLiveDialog));
     expect(dialog()).toContain('data-left-out');
@@ -194,14 +185,14 @@ describe('going live and the running service', () => {
     const state = useLive.getState().state;
     const resolved = {
       manifestId: 'm9',
-      playlist: { ...pl, items: pl.items.slice(0, 2) },
+      plan: { ...pl, items: pl.items.slice(0, 2) },
       presentations: { song },
       media: {},
       degraded: [{ cueIndex: -1, reason: LEFT_OUT_REASON.not_shared, itemId: 'b' }],
     };
     put(useLive, { state: { ...state, mode: 'live', resolved: resolved as never } });
     const out = html(createElement(DegradedBanner));
-    expect(out).toContain('One item from the playlist isn’t in this service:');
+    expect(out).toContain('One item from the plan isn’t in this service:');
     expect(out).toContain('At the start of “Message”: not shared with Booth');
     expect(out).not.toContain('Item 2');
     expect(out).not.toContain('Went live with a warning');
@@ -223,7 +214,7 @@ describe('whose a deck is', () => {
 describe('phones', () => {
   it('a plan says why an item is missing', () => {
     const plan = () => html(createElement(PlanPage, { plan: pl }));
-    Object.assign(usePlaylistChecks.getInitialState(), {
+    Object.assign(usePlanChecks.getInitialState(), {
       pl: { key: 'priv', at: Date.now(), decks: { priv: { why: 'not_shared' } } },
     });
     expect(plan()).toContain('Not shared with Booth');

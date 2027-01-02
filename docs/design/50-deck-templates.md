@@ -48,7 +48,7 @@ By the owner, 2027-01-01:
   - A copy of the deck keeps it. A template made from the deck, and a deck file, do not have it.
   - The template may be gone. Then the record means nothing, and the deck is as it was.
 - **A template is in no deck list**: not in My decks, Everyone, a team's page or the search for decks, and not in what Booth offers for a
-  playlist. It is in the trash like any deck.
+  plan. It is in the trash like any deck.
 
 ## 4. What people see
 
@@ -64,7 +64,7 @@ the templates in groups: Everyone, each team, Only me, and ordo's.
   tell it, on every device; for ordo's own, which leave no origin in a deck, the browser keeps it.
 - **A deck that is left as it was made goes to the trash by itself**, with a message and **Keep it**. So does one whose tab was closed, when Decks
   is opened again in that browser. It stays when anything in it was saved, when it was shared, moved, shown, practiced, printed, commented on
-  or put in a playlist, or while it is open elsewhere. This is not for copies, imports or new templates. In a folder whose owner is
+  or put in a plan, or while it is open elsewhere. This is not for copies, imports or new templates. In a folder whose owner is
   somebody else it stays too, since only who may delete a deck can throw it away.
 - The deck has the template's name and the coming Sunday, "Romans (Jan 10)", as "Make a copy" names one (`nameForNextUse`). Whoever starts
   from it every week can tell the decks apart. ordo's own starters keep the names they give today.

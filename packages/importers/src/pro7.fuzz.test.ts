@@ -4,7 +4,7 @@
  * strings, missing parts, dangling references) must never throw, and every imported entity must pass the
  * domain schema with finite, bounded numbers.
  */
-import { Playlist as PlaylistSchema, Presentation as PresentationSchema } from '@ordo/domain';
+import { Plan as PlanSchema, Presentation as PresentationSchema } from '@ordo/domain';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { importPro7 } from './pro7.ts';
@@ -657,8 +657,8 @@ function checkResult(r: ReturnType<typeof importPro7>) {
     expect(f.names.length).toBeLessThanOrEqual(20);
   }
   const mediaKeys = new Set(r.media.map((m) => m.key));
-  for (const pl of r.playlists) {
-    expect(PlaylistSchema.safeParse(pl).success).toBe(true);
+  for (const pl of r.plans) {
+    expect(PlanSchema.safeParse(pl).success).toBe(true);
     for (const it of pl.items) {
       if (it.kind === 'presentation') expect(ids.has(it.presentationId)).toBe(true);
       if (it.kind === 'media') expect(mediaKeys.has(it.mediaId)).toBe(true);
@@ -821,7 +821,7 @@ describe('importPro7 regressions found by fuzzing', () => {
   });
 
   it('a playlist nested 2,000 levels deep is rejected with a log entry, not a stack overflow', () => {
-    // Hand-encoded: Playlist.children (field 9) nested 2,000 times inside PlaylistDocument.rootNode (field 3).
+    // Hand-encoded: Plan.children (field 9) nested 2,000 times inside PlaylistDocument.rootNode (field 3).
     const varint = (n: number) => {
       const out: number[] = [];
       while (n > 127) {

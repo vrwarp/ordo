@@ -1,6 +1,6 @@
 import type { CountdownCorner, CountdownPreset } from '@ordo/domain';
 
-/** How a countdown shows on the audience screens: a look's setting, and what one playlist item can set instead. */
+/** How a countdown shows on the audience screens: a look's setting, and what one plan item can set instead. */
 export const COUNTDOWN_PRESETS: readonly { value: CountdownPreset; label: string }[] = [
   { value: 'cornerCircle', label: 'Corner circle' },
   { value: 'cornerPill', label: 'Corner pill' },

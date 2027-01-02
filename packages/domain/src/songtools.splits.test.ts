@@ -2,11 +2,11 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { expandCues } from './cues.ts';
 import { DEFAULT_LYRIC_STYLE } from './defaults.ts';
-import type { Playlist, Presentation, Slide, TextObject } from './schemas.ts';
+import type { Plan, Presentation, Slide, TextObject } from './schemas.ts';
 import { convertToSlides, convertToSong, remapSectionIds, sectionSplits } from './songops.ts';
 
 /*
- * D2-3 s-1 (deepen round 2): Convert to song splits a deck's section into parts. A playlist item's per-service
+ * D2-3 s-1 (deepen round 2): Convert to song splits a deck's section into parts. A plan item's per-service
  * section order (`sections`) written while it was a deck names the original section, so it is remapped to the parts
  * (`sectionSplits`, read from the presentation before and after the save; nothing stored is added), and that service
  * then shows every slide it showed before, in the same order.
@@ -49,13 +49,13 @@ let n = 0;
 const ids = () => `n${++n}`;
 
 const shown = (p: Presentation, sections: string[]) => {
-  const playlist = {
+  const plan = {
     id: 'pl',
     rev: 1,
     name: 'Sunday',
     items: [{ id: 'i', kind: 'presentation', presentationId: p.id, sections }],
-  } as unknown as Playlist;
-  return expandCues({ playlist, presentations: { [p.id]: p }, media: {} } as never).map((c) => c.slideId);
+  } as unknown as Plan;
+  return expandCues({ plan, presentations: { [p.id]: p }, media: {} } as never).map((c) => c.slideId);
 };
 
 describe('sectionSplits', () => {

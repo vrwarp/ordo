@@ -12,8 +12,8 @@ import { login, OPERATE_PIN, sleep, startHub, type TestHub } from './helpers.ts'
 
 const enc = new TextEncoder();
 
-/** A playlist `pl` of presentations of lyric slides, about `mib` MiB of JSON, as a goLive bundle. */
-export function bigBundle(mib: number, playlistId = 'pl'): Record<string, unknown> {
+/** A plan `pl` of presentations of lyric slides, about `mib` MiB of JSON, as a goLive bundle. */
+export function bigBundle(mib: number, planId = 'pl'): Record<string, unknown> {
   const presentations: Record<string, unknown> = {};
   const items: unknown[] = [];
   const line = 'Amazing grace how sweet the sound that saved a wretch like me ';
@@ -38,7 +38,7 @@ export function bigBundle(mib: number, playlistId = 'pl'): Record<string, unknow
     k++;
   }
   return {
-    playlist: { id: playlistId, rev: 1, name: 'Sunday service', items },
+    plan: { id: planId, rev: 1, name: 'Sunday service', items },
     presentations,
     media: {},
     files: {},
@@ -61,8 +61,8 @@ export function bundleSource(
   return {
     goLiveInputs: () => undefined,
     settings,
-    async bundle(playlistId): Promise<RawBundle | undefined> {
-      const bytes = bundles[playlistId];
+    async bundle(planId): Promise<RawBundle | undefined> {
+      const bytes = bundles[planId];
       return bytes ? { bytes, takenAt: 1 } : undefined;
     },
   };
@@ -74,7 +74,7 @@ export type Frame = { text: string; binary: boolean };
 export type WireState = {
   seq: number;
   cues: unknown[];
-  resolved?: { playlist?: { id?: string; name?: string }; [k: string]: unknown };
+  resolved?: { plan?: { id?: string; name?: string }; [k: string]: unknown };
   [k: string]: unknown;
 };
 export type WireMsg = {
@@ -164,11 +164,11 @@ export function stringifySpy(pred: (a: object) => boolean) {
 
 /** A message that carries the whole copy, or the copy itself (what the live path must not serialise per socket). */
 export const carriesCopy = (a: object): boolean => {
-  const m = a as WireMsg & { presentations?: unknown; playlist?: unknown; manifestId?: unknown };
+  const m = a as WireMsg & { presentations?: unknown; plan?: unknown; manifestId?: unknown };
   return (
     (m.t === 'live.state' && !!m.state?.resolved) ||
     (m.t === 'live.delta' && !!m.event?.resolved) ||
-    (!!m.presentations && !!m.playlist && !!m.manifestId)
+    (!!m.presentations && !!m.plan && !!m.manifestId)
   );
 };
 
@@ -196,7 +196,7 @@ export async function liveHub(
   const c = await login(hub.url, OPERATE_PIN);
   const op = await rawSocket(hub, c.cookie, {});
   await waitFor(() => op.of('live.state').length > 0, 10_000, 'the first state');
-  op.send({ t: 'live.event', id: 'go-live', event: { k: 'goLive', playlistId: 'pl' } });
+  op.send({ t: 'live.event', id: 'go-live', event: { k: 'goLive', planId: 'pl' } });
   await waitFor(() => op.of('live.ack').some((a) => a.id === 'go-live'), 30_000, 'the goLive ack');
   if (op.of('live.ack').some((a) => a.id === 'go-live' && a.rejected))
     throw new Error(`goLive refused: ${JSON.stringify(op.of('live.ack'))}`);

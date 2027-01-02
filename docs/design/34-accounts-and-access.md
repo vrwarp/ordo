@@ -144,9 +144,9 @@ Set for each person on the People page. The two are independent.
 
 | Access             | Gives                                                                                                           |
 | ------------------ | --------------------------------------------------------------------------------------------------------------- |
-| **Decks**          | Decks, own files, what is shared with them, and songs to copy. No playlists or booth settings                   |
+| **Decks**          | Decks, own files, what is shared with them, and songs to copy. No plans or booth settings                       |
 | **Booth: view**    | Plans, words and slides to read, for musicians; no slide notes or comments of decks. Changes nothing (ADR 0031) |
-| **Booth: prepare** | Today's edit PIN: songs, media, playlists. Cannot go live                                                       |
+| **Booth: prepare** | Today's edit PIN: songs, media, plans. Cannot go live                                                           |
 | **Booth: run**     | Today's operate PIN: also Go live, outputs and settings                                                         |
 | **Admin**          | People, teams, invitations, booth computers and backups. Does not include seeing private decks                  |
 
@@ -206,13 +206,13 @@ someone leaves the church, an admin hands their files to another person.
 ### 4.4 Booth and private files
 
 - Booth lists only what is shared with Booth, whoever is signed in there, the owner included. Someone preparing a
-  playlist under their own account also finds "Your decks", with **Share with Booth and add** for those they own or can edit
+  plan under their own account also finds "Your decks", with **Share with Booth and add** for those they own or can edit
   in Decks; for one they only view it says whom to ask.
-- The check is made by the hub twice: when a deck is added to a playlist, and at Go live
-  (`/internal/golive/:playlistId`, `apps/hub/src/libproc.ts`, which today resolves whatever the playlist names).
+- The check is made by the hub twice: when a deck is added to a plan, and at Go live
+  (`/internal/golive/:planId`, `apps/hub/src/libproc.ts`, which today resolves whatever the plan names).
 - Sharing is by reference, not a copy. A correction by the speaker on Saturday night reaches the booth.
-- **An unshared deck never stops a service.** Its item shows "Not shared with Booth" in the playlist and in the
-  readiness check, and Go live offers to go on without it. The owner is warned if a playlist uses the deck.
+- **An unshared deck never stops a service.** Its item shows "Not shared with Booth" in the plan and in the
+  readiness check, and Go live offers to go on without it. The owner is warned if a plan uses the deck.
 - Unsharing does not touch a service that is running, which keeps the copy it went live with (ADR 0007). It counts from
   the next Go live. Tested with `ORDO_LIVE_BYREF` on and off.
 - Sharing with Booth means **can edit** by default, so a typo can be fixed on Sunday. Booth can remove such a deck from
@@ -250,7 +250,7 @@ library, and many answers name decks. **No deck may be called private until ever
 | Saving a deck                                                                    | May name any media item or file                            | Only what the person may already see, or naming a file would be a way to open it      |
 | Media                                                                            | One list for all; an import adds its pictures              | A deck's pictures stay with the deck until someone adds them to the shared media      |
 | Folder names, "in use by …" messages, `/jobs`, slide locks                       | Name decks and folders                                     | Leave out, or count without naming, what the person may not see                       |
-| Playlists and Go live                                                            | Resolve any deck                                           | §4.4                                                                                  |
+| Plans and Go live                                                                | Resolve any deck                                           | §4.4                                                                                  |
 | Links to a deck                                                                  | End when the edit PIN changes                              | End when their maker loses the deck or is suspended                                   |
 | The library copy in the browser (`LIB_KEY`, `core/engine.ts`) and unsaved drafts | One for each hostname, kept after signing out              | One for each person, deleted at sign-out; never opened for someone else               |
 | Diagnostics export                                                               | Names decks                                                | Leaves out private titles                                                             |
@@ -314,7 +314,7 @@ People's sessions have a table of their own for the reason `capped_sessions` has
 and asks for a sign-in.
 
 **Moving over.** Every deck that exists becomes the church's, shared with everyone in Decks and with Booth, both as can
-edit. Songs, media and playlists stay Booth's. Nobody loses anything on the day of the update. An admin can give a deck
+edit. Songs, media and plans stay Booth's. Nobody loses anything on the day of the update. An admin can give a deck
 an owner, who can then make it private.
 
 **Going back to an older version.** An older build ignores the new tables and would show private decks to anyone with the
@@ -336,7 +336,7 @@ and app, gets only what is shared with Booth or with everyone.
 | Phase | Outcome                             | Contents                                                                                                                                             | Gate                                                                                                                                        |
 | ----- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1     | People sign in with Google          | §3; People page, invitations, admins; Booth none, prepare or run; real names in history and slide locks; the version mark of §7. Nothing private yet | Two people sign in on a PC, an Android phone and an iPhone, installed and not; a refused person knows what to do; a service with Google off |
-| 2     | The booth opens with its PIN        | §5; the Decks-only account is no longer sent songs, playlists and booth settings (in phase 1 Decks only hides them)                                  | A service with the internet unplugged, starting from a locked booth; the PIN tried from mobile data                                         |
+| 2     | The booth opens with its PIN        | §5; the Decks-only account is no longer sent songs, plans and booth settings (in phase 1 Decks only hides them)                                      | A service with the internet unplugged, starting from a locked booth; the PIN tried from mobile data                                         |
 | 3     | Private decks, and Share with Booth | §4.2, §4.4, all of §6                                                                                                                                | The stranger test, an outside review of it, and a Sunday with a deck shared, corrected and unshared                                         |
 | 4     | Teams and shared folders            | §4.3, folder shares, handing over a person's files                                                                                                   | Two teams share a folder; someone moves from one team to the other                                                                          |
 | 5     | The edit PIN is retired             | The edit PIN's hash replaced (§7); one PIN left, for booth computers                                                                                 | Four weeks in which nobody used the edit PIN (`access_log`)                                                                                 |
@@ -355,7 +355,7 @@ also never shows a copy of Google's sign-in page. It has **sample people** inste
 
 - **Two people at once.** Booth opens as the booth computer, and Decks as Maria, a speaker with Decks only. The rule shows
   without any explanation: Maria's private deck is not in Booth, and after **Share with Booth** it is.
-- **Switch person**, in the demo dialog: Maria; Ben, who prepares playlists and leads the Youth team; Ruth, the admin, for the
+- **Switch person**, in the demo dialog: Maria; Ben, who prepares plans and leads the Youth team; Ruth, the admin, for the
   People page. Signing out leads to the same choice, with a line saying that a church's own hub asks Google here.
 - **Sample content** (`apps/demo/scripts/seed.ts`): the sermon that exists, as Maria's and shared with Booth; a private draft of
   Maria's; the team Youth with a shared folder; everything else stays Booth's.
@@ -416,7 +416,7 @@ Each has a default the plan assumes. None blocks phase 1.
 | Risk                                                  | What limits it                                                                                 |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | A private deck shows up somewhere it was not expected | §6: one rule, closed unless opened, the stranger test, and nothing called private before       |
-| A sermon deck was not shared, and it is Sunday        | "Not shared with Booth" in the playlist and the readiness check; the service goes on           |
+| A sermon deck was not shared, and it is Sunday        | "Not shared with Booth" in the plan and the readiness check; the service goes on               |
 | The booth cannot be opened                            | PIN without the internet; the church network switch; no timed lock during a service            |
 | Google closes or loses the client                     | People signed in stay in; the booth does not use Google; 90-day sessions keep the client used  |
 | The only admin leaves or cannot sign in               | `ORDO_ADMIN_EMAILS`; the last admin cannot be removed; `node main.js signin` on the NAS (§8.1) |
@@ -451,7 +451,7 @@ Decided while building:
   goes on showing a deck that was taken away while the hub was restarting.
 - **What counts is the moment Go live is pressed**, whichever copy the service starts from: the library's, the one prepared a minute
   before, or the hub's saved copy while the library is away. The live process asks `ordo.db` itself. Only when that file cannot be read, or
-  is a new one that knows nothing of the playlist, does the saved copy go live as it is: the service comes first, and Booth
+  is a new one that knows nothing of the plan, does the saved copy go live as it is: the service comes first, and Booth
   had what is in it.
 - **An admin can hand somebody's files to themselves**, and so read them. It is one line in the access log, and the People page and the
   question say it.
@@ -464,7 +464,7 @@ Decided while building:
 - **Stricter PIN rules end the PIN sessions opened elsewhere**, and are refused while a service is live.
 - **A picture is deleted only when nothing uses it.** When a deck that the caller cannot see uses it, the answer says how many and not
   which, and forcing it is refused.
-- **A picture or clip that stands in a playlist by itself** is not looked at again at Go live, only decks are.
+- **A picture or clip that stands in a plan by itself** is not looked at again at Go live, only decks are.
 - **Everyone with Decks may look at Booth's songs, to copy them into a deck** (design/31 §4.8; decided by the owner, 2026-12-25). They
   see all of a song that Booth has, find it only in the "Song" window, and change none of it. A deck that becomes a song can so be read
   by everyone with Decks, and the button that makes it one says so. Which songs a running service holds is still told to Booth only.
@@ -475,7 +475,7 @@ Decided while building:
 - **A booth computer that was retired stays retired** after a backup is restored over the library it came from (one that shares at least
   one person or booth computer with it). On a new disk all of the backup's booth computers stay, and each asks for the PIN. The
   restore prints that the PINs are those of the backup.
-- **Booth learns whose a deck is, never what it is called.** For a deck in a playlist that Booth may not have, the check answers its
+- **Booth learns whose a deck is, never what it is called.** For a deck in a plan that Booth may not have, the check answers its
   owner's name, so the page can say "Ask Maria to share it with Booth". Only the owner sees the title there.
 - **Left out by this computer alone.** When the hub is unreachable and the booth computer starts the service itself, it cannot tell unshared
   from deleted, and says "Not shared with Booth, or deleted".

@@ -37,7 +37,7 @@ export type OrderTextEditor = {
 };
 
 /**
- * Shared horizontal song-order strip used across Booth (Live, Playlists, Song Script) and Decks
+ * Shared horizontal song-order strip used across Booth (Live, Plans, Song Script) and Decks
  * (DeckSongBar, SongDialog): draggable color-coded section chips, inline `+Section` quick-add
  * buttons, and an optional keyboard-entry toggle for typing/pasting an order string.
  */
