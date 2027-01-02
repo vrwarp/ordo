@@ -1,3 +1,4 @@
+import type { Zoom } from '../../../state/draftJournal.ts';
 import type { Presentation, Slide, SlideObject, TextObject } from '@ordo/domain';
 import type { MergeConflict } from '../merge.ts';
 import type { Guides } from '../snapping.ts';
@@ -32,7 +33,7 @@ export type EditorUiState = {
   songMode: 'reflow' | 'canvas' | null;
   deckMode: 'canvas' | 'notes';
   notesDockOpen: boolean | null;
-  zoom: 'fit' | 0.5 | 0.75 | 1;
+  zoom: Zoom;
 };
 
 export const DEFAULT_EDITOR_UI: EditorUiState = {

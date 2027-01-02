@@ -555,8 +555,8 @@ describe('what the empty boxes ask for', () => {
     });
   });
   it('is as long as the box has room for', () => {
-    expect(ask(place('t', 'title', T, {})).text).toBe('Double-click to add a title');
-    expect(ask(place('t', 'title', box(0, 0, 160, 60), {})).text).toBe('Title');
+    expect(ask(place('t', 'title', T, {})).text).toBe('Click to add a title');
+    expect(ask(place('t', 'title', box(0, 0, 100, 60), {})).text).toBe('Title');
     expect(ask(place('t', 'title', box(0, 0, 40, 20), {})).text).toBe('');
   });
   it('names one title and one subtitle, not each small box of a list', () => {
@@ -567,8 +567,8 @@ describe('what the empty boxes ask for', () => {
     const title = place('t', 'title', T, {});
     const objects = [title, ...list];
     expect(objects.map((o) => ask(o, objects).text)).toEqual([
-      'Double-click to add a title',
-      ...list.map((o) => (/^s/.test(o.id) ? 'Double-click to add words' : 'Words')),
+      'Click to add a title',
+      ...list.map((o) => (/^s/.test(o.id) ? 'Click to add words' : 'Words')),
     ]);
     const sub = place('s', 'subTitle:1', B, {});
     expect(ask(sub, [title, sub]).text).toBe('Subtitle');

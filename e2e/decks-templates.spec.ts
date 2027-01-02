@@ -183,11 +183,13 @@ test('deck templates: made, used, changed, kept for some, deleted, and given to 
       await strip(maria).locator('[data-all-templates]').click();
       await expect(maria.locator('[data-no-templates]')).toBeVisible();
       await expect(maria.locator('[data-template-group="ordo"] .template-card')).toHaveCount(10);
-      await expect(maria.locator('.template-card .slide-pic img')).toHaveCount(10);
+      // (Ordo's own only: the page has the simple starts under them, their pictures coming in too.)
+      await expect(maria.locator('[data-template-group="ordo"] .slide-pic img')).toHaveCount(10);
       await shot(maria, 'p15-a');
       await card(maria, 'evergreen')
-        .getByRole('button', { name: /^Start a deck/ })
+        .getByRole('button', { name: /^Look at/ })
         .click();
+      await press(maria, 'Create deck');
       await expect(title(maria)).toHaveValue(/^Evergreen \(\w{3} \d+\)$/);
       await expect(cards(maria)).toHaveCount(6);
       await expect(bar(maria)).toHaveCount(0);
@@ -273,6 +275,9 @@ test('deck templates: made, used, changed, kept for some, deleted, and given to 
       await expect(tile(maria, 'Romans')).toBeVisible();
       await shot(maria, 'p01-a', tile(maria, 'Romans'));
       await tile(maria, 'Romans').click();
+      await expect(dialog(maria).locator('.slide-pic img')).toHaveCount(2);
+      await shot(maria, 'p01-look', dialog(maria));
+      await press(maria, 'Create deck');
       await expect(title(maria)).toHaveValue(/^Romans \(\w{3} \d+\)$/);
       await expect(bar(maria)).toHaveCount(0);
       sermon = openId(maria);
@@ -358,7 +363,7 @@ test('deck templates: made, used, changed, kept for some, deleted, and given to 
       await omar.getByRole('menuitem', { name: 'Look at the slides' }).click();
       await expect(dialog(omar).locator('.slide-pic img')).toHaveCount(2);
       await shot(omar, 'p03-c', dialog(omar));
-      await press(omar, 'Start a deck from it');
+      await press(omar, 'Create deck');
       await expect(title(omar)).toHaveValue(/^Romans Youth \(/);
       const { access } = await ask<{
         access: { presentations: Record<string, { owner?: { name: string } }> };
@@ -447,6 +452,7 @@ test('deck templates: made, used, changed, kept for some, deleted, and given to 
       await expect(toast(nina, 'is a template')).toBeVisible();
       await home(omar);
       await tile(omar, 'Gold sidebar').click();
+      await press(omar, 'Create deck');
       await expect(cards(omar)).toHaveCount(7);
       await cards(omar).last().click();
       await omar.getByRole('button', { name: 'New slide' }).first().click();
@@ -570,8 +576,9 @@ test('deck templates: made, used, changed, kept for some, deleted, and given to 
       await shot(paul, 'p14-c');
       await paul
         .locator('[data-template-group="all"] .template-card')
-        .getByRole('button', { name: /^Start a deck/ })
+        .getByRole('button', { name: /^Look at/ })
         .click();
+      await press(paul, 'Create deck');
       await expect(cards(paul)).toHaveCount(2);
       const d = await deckNow(paul, openId(paul));
       expect(d.meta.layouts!.map((l) => l.name)).toContain('One number');

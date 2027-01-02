@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { closeContextsAfterEach } from './contexts.ts';
+import { canvasPoint, frames as settle, placeDrawn } from './editorhelpers.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { decodePng } from './png.ts';
@@ -16,6 +17,8 @@ const PORT = portOf('decks-editing', 0);
 const SHOTS = process.env.ORDO_SHOTS;
 
 type Obj = {
+  ends?: { head?: unknown; tail?: unknown };
+  stroke?: { width: number };
   id: string;
   type: string;
   text?: string;
@@ -28,7 +31,9 @@ type Obj = {
   paras?: ({ bullet?: { char?: string; auto?: string }; level?: number } | null)[];
   runs?: { start: number; end: number; link?: string; underline?: boolean }[];
   adjust?: { brightness: number; contrast: number };
-  origin?: { ph?: string; role?: string };
+  origin?: { ph?: string; role?: string; group?: number };
+  geom?: { preset?: string };
+  flipH?: boolean;
 };
 type Sl = { id: string; layout?: string; hidden?: boolean; notes?: string; objects: Obj[] };
 type Draft = {
@@ -64,6 +69,7 @@ async function deck(browser: Browser, starter: RegExp): Promise<Page> {
   await page.locator('input.pin').fill('018642');
   await page.getByRole('button', { name: 'OK' }).click();
   await page.getByRole('button', { name: starter }).click();
+  if (!starter.source.includes('Blank')) await page.getByRole('button', { name: 'Create deck' }).click();
   await expect(page.getByLabel('Deck title')).toBeVisible();
   return page;
 }
@@ -108,6 +114,13 @@ async function fadedIn(picture: () => Promise<Uint8Array>): Promise<Uint8Array> 
     .toBe(true);
   return now;
 }
+/** Slide → Apply layout…: the layouts' pictures, from the toolbar. */
+const applyLayout = async (page: Page, name: string) => {
+  await menu(page, 'Slide', 'Apply layout…');
+  const pop = page.getByRole('dialog', { name: 'Layout', exact: true });
+  await pop.getByRole('button', { name, exact: true }).click();
+  await expect(pop).toHaveCount(0);
+};
 const shot = async (page: Page, name: string) => {
   if (!SHOTS) return;
   await page.waitForTimeout(2500);
@@ -124,6 +137,7 @@ test('words: a list as it is typed, a misspelling put right, a link, and a look 
     await page.getByRole('button', { name: 'New slide', exact: true }).click();
     await page.getByRole('button', { name: 'Blank', exact: true }).click();
     await menu(page, 'Insert', 'Text box');
+    await placeDrawn(page);
     await page.keyboard.press('Control+A');
     await page.keyboard.type('- Bring freinds');
     await page.keyboard.press('Enter');
@@ -346,6 +360,7 @@ test('a pasted list has one bullet a line, and a new text box holds what is type
     await page.getByRole('button', { name: 'New slide', exact: true }).click();
     await page.getByRole('button', { name: 'Blank', exact: true }).click();
     await page.getByRole('button', { name: '+ Text', exact: true }).click();
+    await placeDrawn(page);
     await page.keyboard.press('Control+A');
     await page.keyboard.type('- Placeholder');
     await expect.poll(async () => (await box()).paras?.[0]?.bullet?.char).toBe('•');
@@ -421,7 +436,8 @@ test('the title lets go of the keys, and words pasted on a placeholder chosen wi
     await paste('Pasted title\n');
     await expect.poll(texts).toContainEqual(['title', 'Pasted title']);
     expect(await texts()).toHaveLength(boxes);
-    // It has words now: what is pasted is a box of its own, as before.
+    // It has words now and is not typed in: what is pasted is a box of its own, as before.
+    await page.keyboard.press('Escape');
     await paste('Another');
     await expect.poll(texts).toContainEqual([undefined, 'Another']);
 
@@ -597,6 +613,7 @@ test('slides: several at once, side by side, and the deck’s own layouts', asyn
     await page.getByRole('button', { name: 'Every slide' }).click();
     await shot(page, 'layouts');
     await menu(page, 'Insert', 'Text box');
+    await placeDrawn(page);
     await page.keyboard.press('Control+A');
     await page.keyboard.type('Grace Church');
     await page.keyboard.press('Escape');
@@ -621,6 +638,7 @@ test('slides: several at once, side by side, and the deck’s own layouts', asyn
     await panel.getByLabel('Prompt').fill('Hymn number');
     await shot(page, 'placeholder');
     await menu(page, 'Insert', 'Text box');
+    await placeDrawn(page);
     await page.keyboard.press('Control+A');
     await page.keyboard.type('Sing along');
     await page.keyboard.press('Escape');
@@ -725,7 +743,7 @@ test('hands: a box drawn around part of the objects picks them, and Undo is wher
     await press(page, top.x + 60, top.y + top.h / 2);
     await menu(page, 'Format', 'Format options');
     const panel = page.getByRole('complementary', { name: 'Side panel' });
-    await panel.locator('.fold-head', { hasText: 'Arrange' }).click();
+    await panel.locator('.fold-head', { hasText: 'Position and size' }).click();
     const turn = panel.locator('.ed-box-grid').getByRole('slider', { name: 'Rotation' });
     await turn.focus();
     await page.keyboard.press('ArrowRight');
@@ -895,6 +913,8 @@ test('a layout applied to a slide passes over a locked box and leaves it where a
     const was = await openSlide(page);
     const title = was.objects.find((o) => o.origin?.ph === 'title')!;
     await press(page, title.box.x + 60, title.box.y + title.box.h / 2);
+    // (The click types in it: Escape leaves the words, and the box chosen.)
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Alt+Shift+L');
     await expect
       .poll(
@@ -903,7 +923,7 @@ test('a layout applied to a slide passes over a locked box and leaves it where a
       )
       .toBe('all');
     const locked = (await openSlide(page)).objects.find((o) => o.id === title.id)!;
-    await menu(page, 'Slide', 'Apply layout', 'Two columns');
+    await applyLayout(page, 'Two columns');
     await expect.poll(async () => (await openSlide(page)).layout).toBe('columns');
     await expect(page.getByText('Locked. Unlock it to change it.')).toHaveCount(0);
     const now = await openSlide(page);
@@ -1587,9 +1607,10 @@ test('words in a shape, and a QR code: on the slide, in the show and on a shared
     await page.keyboard.press('Control+a');
     await page.keyboard.press('Delete');
     const add = async (name: string) => {
-      await menu(page, 'Insert', 'Shape…');
+      await menu(page, 'Insert', 'Shape');
       await page.getByRole('gridcell', { name, exact: true }).click();
       await expect(page.locator('.ins-pop')).toHaveCount(0);
+      await placeDrawn(page);
     };
     await add('Triangle');
     await expect.poll(async () => (await words()).shapes.length).toBe(1);
@@ -1724,7 +1745,7 @@ test('a layout drawn for what is said: a big number, steps and a timeline, and a
     await page.keyboard.type('Serve');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
-    await menu(page, 'Slide', 'Apply layout', 'Steps');
+    await applyLayout(page, 'Steps');
     const steps = async () =>
       (await openSlide(page)).objects.filter((o) => /^body:step/.test(o.origin?.ph ?? '')).map((o) => o.text);
     await expect.poll(steps).toEqual(['Come', 'Stay', 'Serve']);
@@ -1733,7 +1754,7 @@ test('a layout drawn for what is said: a big number, steps and a timeline, and a
     await expect.poll(async () => (await openSlide(page)).layout).toBe('steps');
     await expect.poll(steps).toEqual(['', '', '']);
     await cards(page).nth(5).click();
-    await menu(page, 'Slide', 'Apply layout', 'Title and points');
+    await applyLayout(page, 'Title and points');
     await expect
       .poll(async () => (await openSlide(page)).objects.find((o) => o.origin?.ph === 'body')?.text)
       .toBe('Come\nStay\nServe');
@@ -1798,7 +1819,7 @@ test('the colors of a chart: one for a slice, back to automatic, and kept when t
     const page = await deck(browser, /^Blank deck/);
     await page.getByRole('button', { name: 'New slide', exact: true }).click();
     await page.getByRole('button', { name: 'Blank', exact: true }).click();
-    await menu(page, 'Insert', 'Chart…');
+    await menu(page, 'Insert', 'Chart');
     await page.locator('[data-chart="pie"]').click();
     await page.getByRole('button', { name: 'Done' }).click();
     type Chart = {
@@ -1850,6 +1871,482 @@ test('the colors of a chart: one for a slice, back to automatic, and kept when t
     await shot(page, 'chart-names');
     await page.locator('[data-chart-type="bar"]').click();
     await expect(few).toHaveText('Too many names to read from far away. Try fewer rows.');
+  } finally {
+    hub.kill();
+  }
+});
+
+test('the toolbar draws: select, text box, shape from its menu, line', async ({ browser }) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Lesson/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    const objects = async () => (await openSlide(page)).objects;
+    // The Slide menu adds one at once, or shows the layouts' pictures to pick from.
+    const count = () =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as { __ordo: { editor(): { draft: { sections: { slides: unknown[] }[] } } } }
+          ).__ordo
+            .editor()
+            .draft.sections.flatMap((x) => x.slides).length,
+      );
+    const had = await count();
+    await menu(page, 'Slide', 'New slide');
+    await expect.poll(count).toBe(had + 1);
+    await menu(page, 'Slide', 'New slide with layout…');
+    const pop = page.getByRole('dialog', { name: 'New slide', exact: true });
+    await expect(pop).toBeVisible();
+    await page.screenshot({ path: 'test-results/decks-new-slide.png' });
+    await pop.getByRole('button', { name: 'Blank', exact: true }).click();
+    await expect.poll(count).toBe(had + 2);
+    // Format options is there with nothing selected (the slide's) as with something.
+    const options = page.getByRole('button', { name: 'Format options', exact: true });
+    await options.click();
+    await expect(options).toHaveAttribute('aria-expanded', 'true');
+    await page.screenshot({ path: 'test-results/decks-options.png' });
+    await options.click();
+    await expect(options).toHaveAttribute('aria-expanded', 'false');
+    // The Insert menu's table grid is beside it.
+    const own = (await objects()).length;
+    await menu(page, 'Insert', 'Table');
+    const grid = page.locator('[data-ctx-flyout]');
+    await grid.getByRole('gridcell', { name: '3 by 2 table' }).hover();
+    await page.screenshot({ path: 'test-results/decks-insert-menu.png' });
+    await grid.getByRole('gridcell', { name: '3 by 2 table' }).click();
+    await expect(grid).toHaveCount(0);
+    await expect.poll(async () => (await objects()).length).toBe(own + 1);
+    await page.keyboard.press('Delete');
+    await expect.poll(async () => (await objects()).length).toBe(own);
+    const bar = page.getByRole('group', { name: 'Insert onto slide' });
+    const select = bar.getByRole('button', { name: 'Select', exact: true });
+    const sweep = async (a: [number, number], b: [number, number]) => {
+      await page.locator('[data-draw-layer]').waitFor();
+      const [p, q] = [await canvasPoint(page, ...a), await canvasPoint(page, ...b)];
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(q.x, q.y, { steps: 5 });
+      await page.mouse.up();
+      await expect(page.locator('[data-draw-layer]')).toHaveCount(0);
+      await expect(select).toHaveAttribute('aria-pressed', 'true');
+    };
+    const near = (box: { x: number; y: number; w: number; h: number }, want: number[]) => {
+      for (const [i, v] of [box.x, box.y, box.w, box.h].entries())
+        expect(Math.abs(v - want[i]!)).toBeLessThan(4);
+    };
+    const before = (await objects()).length;
+    const text = bar.getByRole('button', { name: '+ Text', exact: true });
+    await text.click();
+    await expect(text).toHaveAttribute('aria-pressed', 'true');
+    await expect(select).toHaveAttribute('aria-pressed', 'false');
+    await page.screenshot({ path: 'test-results/decks-toolbar.png' });
+    await sweep([200, 200], [900, 400]);
+    await expect.poll(async () => (await objects()).length).toBe(before + 1);
+    near((await objects()).at(-1)!.box, [200, 200, 700, 200]);
+    await page.keyboard.type('Drawn');
+    await expect.poll(async () => (await objects()).at(-1)!.text).toBe('Drawn');
+    await page.keyboard.press('Escape');
+
+    await bar.getByRole('button', { name: 'Shape', exact: true }).click();
+    await page.getByRole('gridcell', { name: 'Oval', exact: true }).click();
+    await sweep([1000, 500], [1400, 900]);
+    await expect.poll(async () => (await objects()).length).toBe(before + 2);
+    near((await objects()).at(-1)!.box, [1000, 500, 400, 400]);
+
+    // Line draws at once; its arrow has the other kinds, and the one picked is the next one drawn.
+    const line = bar.getByRole('button', { name: 'Line', exact: true });
+    await line.click();
+    await sweep([300, 800], [800, 800]);
+    await expect.poll(async () => (await objects()).length).toBe(before + 3);
+    expect((await objects()).at(-1)!.ends).toBeUndefined();
+    await bar.getByRole('button', { name: 'Line types' }).click();
+    await page.getByRole('gridcell', { name: 'Arrow', exact: true }).click();
+    await sweep([300, 900], [800, 900]);
+    await expect(line).toHaveAttribute('data-line-tile', 'arrow');
+    await line.click();
+    await sweep([300, 1000], [800, 1000]);
+    await expect.poll(async () => (await objects()).length).toBe(before + 5);
+    for (const o of (await objects()).slice(-2)) expect(o.ends?.tail).toBeTruthy();
+
+    // An end near a shape takes hold of it: the oval's left side.
+    await line.click();
+    await sweep([700, 560], [1007, 693]);
+    await expect.poll(async () => (await objects()).length).toBe(before + 6);
+    const end = async () => {
+      const b = (await objects()).at(-1)!.box;
+      const r = ((b.rotation ?? 0) * Math.PI) / 180;
+      return [b.x + b.w / 2 + (Math.cos(r) * b.w) / 2, b.y + b.h / 2 + (Math.sin(r) * b.w) / 2];
+    };
+    const side = (await objects()).find((o) => Math.abs(o.box.x - 1000) < 4 && o.type === 'shape')!.box;
+    const close = async () => {
+      const [x, y] = await end();
+      return Math.hypot(x! - side.x, y! - (side.y + side.h / 2));
+    };
+    expect(await close()).toBeLessThan(1);
+    // Dragged off it and back near.
+    const grab = async (b: [number, number]) => {
+      const [x, y] = await end();
+      const [p, q] = [await canvasPoint(page, x!, y!), await canvasPoint(page, ...b)];
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(q.x, q.y, { steps: 6 });
+      await page.mouse.up();
+    };
+    await grab([880, 640]);
+    await expect.poll(close).toBeGreaterThan(50);
+    await grab([994, 706]);
+    await expect.poll(close).toBeLessThan(1);
+    await page.keyboard.press('Delete');
+    await expect.poll(async () => (await objects()).length).toBe(before + 5);
+    await page.mouse.click((await canvasPoint(page, 550, 1000)).x, (await canvasPoint(page, 550, 1000)).y);
+    // Its weight and its ends are in the bar; the panel opens at them.
+    const pick = async (name: string, item: string) => {
+      await page.locator('.gs-tools').getByRole('button', { name, exact: true }).click();
+      await page
+        .getByRole('menuitemcheckbox', { name: item, exact: true })
+        .or(page.getByRole('menuitemradio', { name: item, exact: true }))
+        .or(page.getByRole('menuitem', { name: item, exact: true }))
+        .first()
+        .click();
+    };
+    await pick('Line weight', '12 px');
+    await pick('Line start', 'Oval');
+    await pick('Line end', 'None');
+    await expect
+      .poll(async () => {
+        const o = (await objects()).at(-1)!;
+        return [o.stroke?.width, o.ends?.head, o.ends?.tail];
+      })
+      .toEqual([12, { type: 'oval' }, undefined]);
+    await options.click();
+    await expect(page.getByLabel('Outline width').first()).toBeVisible();
+    await expect(page.locator('.prop-line-label', { hasText: /^Line$/ })).toBeVisible();
+    // Its place is its two ends and its length, not a box's width, height and turn.
+    const place = page.locator('[data-line-place]');
+    if (!(await place.isVisible())) await page.getByRole('button', { name: 'Position and size' }).click();
+    await expect(page.getByLabel('Rotation', { exact: true })).toHaveCount(0);
+    await place.getByLabel('Length', { exact: true }).fill('400');
+    await place.getByLabel('Length', { exact: true }).press('Enter');
+    await expect.poll(async () => Math.round((await objects()).at(-1)!.box.w)).toBe(400);
+    await page.screenshot({ path: 'test-results/decks-line.png' });
+    await options.click();
+    // A look picked in the toolbar, then a key: the slide's, without a click on it first.
+    await pick('Dash', 'Dotted');
+    const x = (await objects()).at(-1)!.box.x;
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect.poll(async () => (await objects()).at(-1)!.box.x).toBe(x + 10);
+    await page.keyboard.press('Control+A');
+    await page.locator('.gs-tools').getByRole('button', { name: 'Group', exact: true }).click();
+    await expect(
+      page.locator('.gs-tools').getByRole('button', { name: 'Ungroup', exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await line.click();
+    await select.click();
+    await expect(page.locator('[data-draw-layer]')).toHaveCount(0);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('the menus reach what the toolbar does: right-click Insert and Change shape, Group, Rotate, Flip', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Lesson/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    const objects = async () => (await openSlide(page)).objects;
+    const own = (await objects()).length;
+    const at = (x: number, y: number) => canvasPoint(page, x, y);
+    const rightClick = async (x: number, y: number, ...items: string[]) => {
+      const p = await at(x, y);
+      await page.mouse.click(p.x, p.y, { button: 'right' });
+      for (const [i, name] of items.entries()) {
+        const it = page.getByRole('menuitem', { name, exact: true }).last();
+        if (i < items.length - 1) await it.hover();
+        else await it.click();
+      }
+    };
+    const sweep = async (a: [number, number], b: [number, number]) => {
+      await page.locator('[data-draw-layer]').waitFor();
+      const [p, q] = [await at(...a), await at(...b)];
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(q.x, q.y, { steps: 5 });
+      await page.mouse.up();
+    };
+    // A shape from the right-click menu is drawn, as from the toolbar.
+    await rightClick(1600, 900, 'Insert', 'Shape');
+    await page.locator('[data-ctx-flyout]').getByRole('gridcell', { name: 'Rectangle', exact: true }).click();
+    await sweep([300, 300], [700, 500]);
+    await expect.poll(async () => (await objects()).length).toBe(own + 1);
+    // The slide list's own menu reaches the layouts' pictures and the slide's options.
+    await cards(page).nth(1).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Apply layout…', exact: true }).click();
+    const layouts = page.getByRole('dialog', { name: 'Layout', exact: true });
+    await expect(layouts).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(layouts).toHaveCount(0);
+    // Another shape, from its own right-click menu.
+    await rightClick(500, 400, 'Change shape');
+    await page.screenshot({ path: 'test-results/decks-context.png' });
+    await page
+      .locator('[data-ctx-flyout]')
+      .getByRole('gridcell', { name: 'Right arrow', exact: true })
+      .first()
+      .click();
+    await expect.poll(async () => (await objects()).at(-1)!.geom?.preset).toBe('rightArrow');
+    await expect(page.locator('.ctx-menu')).toHaveCount(0);
+    // Shift once it is being dragged: straight across.
+    const was = (await objects()).at(-1)!.box;
+    const [p, q] = [await at(500, 400), await at(640, 440)];
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    await page.mouse.move(p.x + 12, p.y + 4, { steps: 3 });
+    await page.keyboard.down('Shift');
+    await page.mouse.move(q.x, q.y, { steps: 6 });
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await expect.poll(async () => (await objects()).at(-1)!.box.x).toBeGreaterThan(was.x + 100);
+    expect((await objects()).at(-1)!.box.y).toBe(was.y);
+    await menu(page, 'Arrange', 'Rotate', 'Clockwise 90°');
+    await expect.poll(async () => (await objects()).at(-1)!.box.rotation).toBe(90);
+    await menu(page, 'Arrange', 'Rotate', 'Flip horizontal');
+    await expect.poll(async () => (await objects()).at(-1)!.flipH).toBe(true);
+    // Two objects: Group, then Ungroup.
+    await page.keyboard.press('Control+D');
+    await expect.poll(async () => (await objects()).length).toBe(own + 2);
+    await menu(page, 'Edit', 'Select all objects');
+    await menu(page, 'Arrange', 'Group');
+    const groups = async () => (await objects()).slice(own).map((o) => o.origin?.group);
+    await expect
+      .poll(async () => new Set(await groups()).size === 1 && (await groups())[0] !== undefined)
+      .toBe(true);
+    await menu(page, 'Arrange', 'Ungroup');
+    await expect.poll(groups).toEqual([undefined, undefined]);
+    await page.getByRole('group', { name: 'Menus' }).getByRole('button', { name: 'Arrange' }).click();
+    await page.getByRole('menuitem', { name: 'Align to slide' }).hover();
+    await page.screenshot({ path: 'test-results/decks-arrange.png' });
+  } finally {
+    hub.kill();
+  }
+});
+
+test('zoom: in past Fit, the pane scrolls, what is under the pointer stays, and drawing lands where it is pressed', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Lesson/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    const box = page.locator('.canvasbox').first();
+    const width = async () =>
+      (await page.locator('.canvasbox [data-stage-box]').first().boundingBox())!.width;
+    const fit = await width();
+    // The wheel with Ctrl: a step, the place under the pointer kept.
+    const spot = await canvasPoint(page, 1500, 800);
+    await page.mouse.move(spot.x, spot.y);
+    await page.keyboard.down('Control');
+    for (const w of [1.25, 1.5, 2]) {
+      await page.mouse.wheel(0, -100);
+      await expect.poll(width).toBeCloseTo(fit * w, -1);
+      const now = await canvasPoint(page, 1500, 800);
+      expect(Math.hypot(now.x - spot.x, now.y - spot.y)).toBeLessThan(4);
+    }
+    await page.keyboard.up('Control');
+    await expect(page.getByLabel('Canvas zoom')).toHaveValue('2');
+    // Every corner can be scrolled to.
+    for (const [x, y] of [
+      [0, 0],
+      [1920, 1080],
+    ] as const) {
+      await box.evaluate((el, end) => el.scrollTo(end ? 1e5 : 0, end ? 1e5 : 0), x > 0);
+      const c = await canvasPoint(page, x, y);
+      const b = (await box.boundingBox())!;
+      expect(c.x).toBeGreaterThan(b.x);
+      expect(c.x).toBeLessThan(b.x + b.width);
+      expect(c.y).toBeGreaterThan(b.y);
+      expect(c.y).toBeLessThan(b.y + b.height);
+    }
+    // A shape drawn here, then moved: both in the slide's own units.
+    const objects = async () => (await openSlide(page)).objects;
+    const own = (await objects()).length;
+    await page
+      .getByRole('group', { name: 'Insert onto slide' })
+      .getByRole('button', { name: 'Shape', exact: true })
+      .click();
+    await page.getByRole('gridcell', { name: 'Rectangle', exact: true }).click();
+    await page.locator('[data-draw-layer]').waitFor();
+    const drag = async (a: [number, number], b: [number, number]) => {
+      const [p, q] = [await canvasPoint(page, ...a), await canvasPoint(page, ...b)];
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(q.x, q.y, { steps: 6 });
+      await page.mouse.up();
+    };
+    await drag([1300, 700], [1500, 850]);
+    await expect.poll(async () => (await objects()).length).toBe(own + 1);
+    const drawn = (await objects()).at(-1)!.box;
+    for (const [got, want] of [
+      [drawn.x, 1300],
+      [drawn.y, 700],
+      [drawn.w, 200],
+      [drawn.h, 150],
+    ] as const)
+      expect(Math.abs(got - want)).toBeLessThan(4);
+    await page.screenshot({ path: 'test-results/decks-zoom.png' });
+    await drag([1400, 775], [1440, 735]);
+    await expect.poll(async () => Math.abs((await objects()).at(-1)!.box.x - 1340)).toBeLessThan(12);
+    await menu(page, 'View', 'Zoom', 'Fit');
+    await expect.poll(width).toBeCloseTo(fit, 0);
+    await page.keyboard.press('Control+Alt+Equal');
+    await expect.poll(width).toBeCloseTo(fit * 1.25, -1);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('one click types in an empty box; the toolbar keeps to one row on a laptop, its line tool with it', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Lesson/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Title and points', exact: true }).click();
+    const title = async () => (await openSlide(page)).objects.find((o) => o.origin?.ph === 'title')!;
+    const b = (await title()).box;
+    // A drag moves it, as before.
+    const p = await canvasPoint(page, b.x + b.w / 2, b.y + b.h / 2);
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    await page.mouse.move(p.x + 30, p.y + 20, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => (await title()).box.x).toBeGreaterThan(b.x);
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => (await title()).box.x).toBe(b.x);
+    await page.keyboard.press('Escape');
+    await page.mouse.click(p.x, p.y);
+    await page.keyboard.type('One click');
+    await expect.poll(async () => (await title()).text).toBe('One click');
+    // With words in it a click chooses the whole box, as it did.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.mouse.click(p.x, p.y);
+    await page.keyboard.press('Control+b');
+    expect((await title()).text).toBe('One click');
+
+    for (const width of [1440, 1280, 1180]) {
+      await page.setViewportSize({ width, height: 760 });
+      await settle(page);
+      const bar = (await page.locator('.gs-tools').boundingBox())!;
+      const end = (await page.getByRole('button', { name: 'Format options', exact: true }).boundingBox())!;
+      expect(bar.height, `${width}`).toBeLessThan(50);
+      expect(end.y).toBeLessThan(bar.y + bar.height);
+      await page.screenshot({ path: `test-results/decks-bar-${width}.png` });
+      await expect(
+        page
+          .getByRole('group', { name: 'Insert onto slide' })
+          .getByRole('button', { name: 'Line', exact: true }),
+      ).toBeVisible();
+    }
+    // A table's cell, with the longest bar, does not push the slide down.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.keyboard.press('Escape');
+    await menu(page, 'Insert', 'Table');
+    await page.locator('[data-ctx-flyout]').getByRole('gridcell', { name: '3 by 2 table' }).click();
+    const table = async () => (await openSlide(page)).objects.at(-1)!.box;
+    await expect.poll(async () => (await openSlide(page)).objects.at(-1)!.type).toBe('shape');
+    const t = await table();
+    const cell = await canvasPoint(page, t.x + 40, t.y + 40);
+    await page.mouse.click(cell.x, cell.y);
+    await expect(page.locator('.gs-tools').getByRole('button', { name: 'Borders' }).first()).toBeVisible();
+    expect((await page.locator('.gs-tools').boundingBox())!.height).toBeLessThan(50);
+    await page.screenshot({ path: 'test-results/decks-cell.png' });
+  } finally {
+    hub.kill();
+  }
+});
+
+test('hands and keys: a copy is dragged out, Ctrl and the arrows are the order, a letter types in what is selected', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Lesson/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    const objects = async () => (await openSlide(page)).objects;
+    const bar = page.getByRole('group', { name: 'Insert onto slide' });
+    const go = async (a: [number, number], b: [number, number], key?: string) => {
+      const [p, q] = [await canvasPoint(page, ...a), await canvasPoint(page, ...b)];
+      await page.mouse.move(p.x, p.y);
+      if (key) await page.keyboard.down(key);
+      await page.mouse.down();
+      await page.mouse.move(q.x, q.y, { steps: 6 });
+      await page.mouse.up();
+      if (key) await page.keyboard.up(key);
+    };
+    const n = (await objects()).length;
+    await bar.getByRole('button', { name: 'Shape', exact: true }).click();
+    await page.getByRole('gridcell', { name: 'Rectangle', exact: true }).click();
+    await go([300, 200], [600, 400]);
+    await expect.poll(async () => (await objects()).length).toBe(n + 1);
+    const first = (await objects()).at(-1)!;
+    // A letter with the shape selected goes in it, the first one too.
+    await page.keyboard.type('Hello');
+    await expect.poll(async () => (await objects()).at(-1)!.text).toBe('Hello');
+    await expect.poll(async () => (await objects()).length).toBe(n + 2);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
+    // Dragged with Alt, then with Ctrl: the shape and its words both go, the first ones stay, one Undo each.
+    for (const [i, key] of (['Alt', 'Control'] as const).entries()) {
+      await go([330, 230], [330 + 500 * (i + 1), 530], key);
+      await expect.poll(async () => (await objects()).length, key).toBe(n + 4 + 2 * i);
+      const now = await objects();
+      expect(now.find((o) => o.id === first.id)!.box).toMatchObject({ x: first.box.x, y: first.box.y });
+      const copies = now.filter((o) => Math.abs(o.box.x - first.box.x - 500 * (i + 1)) < 12);
+      expect(copies.map((o) => o.type).sort(), key).toEqual(['shape', 'text']);
+      for (const c of copies) expect(Math.abs(c.box.y - first.box.y - 300)).toBeLessThan(12);
+    }
+    await page.screenshot({ path: 'test-results/decks-copies.png' });
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => (await objects()).length).toBe(n + 4);
+
+    // The order of the first shape and its words, which are under the copy.
+    const start = await canvasPoint(page, 330, 230);
+    await page.mouse.click(start.x, start.y);
+    const place = async () => (await objects()).findIndex((o) => o.id === first.id);
+    const under = await place();
+    await page.keyboard.press('Control+Shift+ArrowUp');
+    await expect.poll(place).toBe(n + 2);
+    await page.keyboard.press('Control+Shift+ArrowDown');
+    await expect.poll(place).toBeLessThanOrEqual(under);
+    const box = (await objects()).find((o) => o.id === first.id)!.box;
+    expect(box).toMatchObject({ x: first.box.x, y: first.box.y });
+
+    // In a table's selected cell too.
+    await page.keyboard.press('Escape');
+    await menu(page, 'Insert', 'Table');
+    await page.locator('[data-ctx-flyout]').getByRole('gridcell', { name: '3 by 2 table' }).click();
+    await expect.poll(async () => (await objects()).length).toBe(n + 5);
+    const t = (await objects()).at(-1)!.box;
+    const cell = await canvasPoint(page, t.x + 40, t.y + 40);
+    await page.mouse.click(cell.x, cell.y);
+    await page.keyboard.type('Cell');
+    await expect.poll(async () => JSON.stringify((await objects()).at(-1))).toContain('"Cell"');
   } finally {
     hub.kill();
   }

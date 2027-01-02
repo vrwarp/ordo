@@ -110,6 +110,7 @@ const LIBRARY_API: Row[] = [
   ['PUT', '/api/v1/presentations/:id/draft', 'decks', 'light', 'presentation:edit'],
   ['DELETE', '/api/v1/presentations/:id/draft', 'decks', 'light', 'filtered'],
   ['POST', '/api/v1/presentations/:id/editing', 'decks', 'light', 'presentation:edit'],
+  ['POST', '/api/v1/presentations/:id/discard', 'decks', 'light', 'presentation:manage'],
   ['GET', '/api/v1/presentations/:id/comments', 'decks', 'view', 'presentation:view'],
   ['POST', '/api/v1/presentations/:id/comments', 'decks', 'light', 'presentation:view'],
   ['PUT', '/api/v1/presentations/:id/comments/:comment', 'decks', 'light', 'presentation:edit'],
@@ -251,6 +252,9 @@ const LIBRARY_API: Row[] = [
   ['GET', '/api/v1/presentations/:id/prerenders', 'decks', 'full', 'presentation:view'],
   ['DELETE', '/api/v1/presentations/:id/prerenders/:key', 'decks', 'full', 'presentation:edit'],
   ['POST', '/api/v1/presentations/:id/prerenders/:key/failed', 'decks', 'full', 'presentation:edit'],
+  ['GET', '/api/v1/presentations/:id/thumbs/:key', 'decks', 'view', 'presentation:view'],
+  ['PUT', '/api/v1/presentations/:id/thumbs/:key', 'decks', 'full', 'presentation:edit'],
+  ['POST', '/api/v1/thumbs/missing', 'decks', 'full', 'filtered'],
   ['GET', '/api/v1/diagnostics/export', 'operate', 'full', 'filtered'],
   // owners, shares and handing over (routes-shares.ts)
   ['GET', '/api/v1/presentations/:id/shares', 'decks', 'light', 'presentation:view'],

@@ -29,7 +29,7 @@ export interface InsertPanelProps {
   /** Track S: new shape colours on this slide. */
   readonly colours?: InsertColours;
   /** A gallery inserted these objects (`edit`: type into the last, a text box). */
-  onInsert(objects: SlideObject[], kind: InsertKindId, opts?: { edit?: boolean }): void;
+  onInsert(objects: SlideObject[], kind: InsertKindId, opts?: { edit?: boolean; draw?: boolean }): void;
   /** The gallery gave a countdown's media item. */
   onCountdown?(media: Media): void;
 }

@@ -113,6 +113,7 @@ describe('font matches in the thumbnail worker’s list', () => {
         hash: 'geom',
         url: url('geom'),
         unicodeRange: 'U+0-FF',
+        covers: 'U+0-FF',
         standIn: true,
         substitute: true,
       },
@@ -128,7 +129,7 @@ describe('font matches in the thumbnail worker’s list', () => {
     expect(thumbs.version).toBe(before + 3);
   });
 
-  it('without a match a row is posted with the fields it had, its range left out', async () => {
+  it('without a match a row is posted with the fields it had, its range only to tell which characters it is for', async () => {
     const thumbs = await freshThumbs();
     thumbs.warm();
     thumbs.setFonts([
@@ -136,7 +137,7 @@ describe('font matches in the thumbnail worker’s list', () => {
       { ...font, id: 'f2', scope: 'P' },
     ]);
     expect(lists(FakeWorker.made[0]!)[0]!.map((f) => Object.keys(f))).toEqual([
-      ['family', 'weight', 'style', 'hash', 'url'],
+      ['family', 'weight', 'style', 'hash', 'url', 'covers'],
       ['family', 'weight', 'style', 'hash', 'url', 'scope'],
     ]);
   });

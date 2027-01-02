@@ -3,6 +3,13 @@
 .editor .canvasbox {
   touch-action: none;
 }
+/* The slide drawn larger than its pane (canvas/useZoomPan.ts): its margins are the work area round it. */
+.editor .canvasbox.zoomed {
+  overflow: auto;
+  padding: 0;
+  align-items: safe center;
+  justify-content: safe center;
+}
 .ed-looks {
   flex: none;
   max-height: 145px;

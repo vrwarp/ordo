@@ -44,7 +44,8 @@
   gap: 8px;
   font-size: 12px;
 }
-.ins-pop:not(.ins-sheet) .ins-panel-head.named {
+.ins-pop:not(.ins-sheet) .ins-panel-head.named,
+.ctx-flyout .ins-panel-head.named {
   display: none;
 }
 .ins-tiles {

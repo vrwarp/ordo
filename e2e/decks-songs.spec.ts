@@ -60,6 +60,7 @@ test('a song from the library: added in a look, its order typed, a chorus change
     await a.put('settings/motion', { data: { enabled: true, moving: true } });
     const page = await person(browser, 'Maria');
     await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     await expect(page.getByLabel('Deck title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     const deck = async () => (await (await a.get(`presentations/${id}`)).json()) as Presentation;
@@ -175,6 +176,7 @@ test('the background finder has the booth’s layout: a large picture, the five 
     await a.put('settings/motion', { data: { enabled: true, moving: true } });
     const page = await person(browser, 'Maria');
     await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     await expect(page.getByLabel('Deck title')).toBeVisible();
     await page.getByRole('button', { name: 'Background', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Generated', exact: true }).click();
@@ -210,6 +212,7 @@ test('multi-slide song stanzas stay locked together after setting lines per slid
     expect((await a.post('presentations', { data: song })).ok()).toBe(true);
     const page = await person(browser, 'Maria');
     await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     await expect(page.getByLabel('Deck title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     const deck = async () => (await (await a.get(`presentations/${id}`)).json()) as Presentation;
@@ -289,6 +292,7 @@ test('lines per slide of a song with ProPresenter labels and a second language, 
     expect((await a.post('presentations', { data: song })).ok()).toBe(true);
     const page = await person(browser, 'Maria');
     await page.getByRole('button', { name: /^Sermon/ }).click();
+    await page.getByRole('button', { name: 'Create deck' }).click();
     await expect(page.getByLabel('Deck title')).toBeVisible();
     const id = /#\/edit\/([^?]+)/.exec(page.url())![1]!;
     const slides = async () =>

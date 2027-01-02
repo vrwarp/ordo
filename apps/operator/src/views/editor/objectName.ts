@@ -1,4 +1,5 @@
 import type { ShapeObject, SlideObject } from '@ordo/domain';
+import { isCurveGeom } from './lineCurve.ts';
 import { geomInfo } from './ObjectShapeFields.tsx';
 import { isLocked } from './ops/group.ts';
 import { tileOf } from './ops/shapes.ts';
@@ -10,7 +11,7 @@ export const LOCKED_LABEL = 'From PowerPoint (not editable)';
 /** A shape's name as its gallery has it ('5-point star'), 'Freeform' for stored paths. */
 export function shapeName(o: ShapeObject): string {
   const info = geomInfo(o);
-  if (info?.kind === 'custom') return 'Freeform';
+  if (info?.kind === 'custom') return o.shape === 'line' && isCurveGeom(o.geom) ? 'Curve' : 'Freeform';
   return shapeLabel(info?.kind === 'unknown' ? o.shape : (tileOf(o) ?? o.shape));
 }
 

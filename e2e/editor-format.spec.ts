@@ -18,6 +18,7 @@ import {
   selectText,
   slidesOf,
   insertRectangle,
+  placeDrawn,
 } from './editorhelpers.ts';
 import { portOf } from './ports.ts';
 import type { HubProcess } from './hubproc.ts';
@@ -164,6 +165,7 @@ test('number verses starting at 17', async ({ page }) => {
   await openSlide(page, 3);
   // A new text box with two verses, numbered from 17.
   await page.getByRole('button', { name: '+ Text' }).click();
+  await placeDrawn(page);
   await expect.poll(async () => (await editorState(page)).objectId).toBeTruthy();
   const id = (await editorState(page)).objectId!;
   const field = page.locator('#ordo-text-editor');

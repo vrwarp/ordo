@@ -10,6 +10,10 @@ import {
   withoutNoteLinks,
   withSongTitleSlide,
 } from '@ordo/domain';
+import { isCoarsePointer } from '../../components/pointer.ts';
+import { selectObject } from './editorStore.ts';
+import { setDrawerOpen, setTab } from './page/editorUi.ts';
+import { withMenuIcons } from './menuIcons.ts';
 import { shownBackground } from '@ordo/domain';
 import {
   Fragment,
@@ -31,7 +35,7 @@ import { sectionCode } from '../../lib/arrangement.ts';
 import { clipNotice } from '../../lib/slideMedia.ts';
 import { useLibrary } from '../../state/library.ts';
 import { heldBy, useLocks } from '../../state/slideLocks.ts';
-import { LayoutMenu, SlidePic } from './DeckTools.tsx';
+import { LayoutMenu, pickLayout, SlidePic } from './DeckTools.tsx';
 import { type DraftSlides, showDraft, useVerses } from './verseTools.ts';
 import { buildSectionHeaderContextMenu } from './editorContextMenu.ts';
 import { change, useEditor } from './editorStore.ts';
@@ -154,7 +158,30 @@ function SlideItem(props: {
       onContextMenu={(e) => {
         // A click on one of several picked slides acts on them all.
         if (pickedWith(props.slide.id).length < 2) pickSlide(props.slide.id);
-        openContextMenu(e, slideMenu(props.p, props.slide, props.readOnly, props.songTools), {
+        const lines = slideMenu(props.p, props.slide, props.readOnly, props.songTools);
+        // On a computer Decks' toolbar has the layouts' pictures to show, and the panel a button for the slide's options.
+        if (decks && !isCoarsePointer() && pickedWith(props.slide.id).length < 2)
+          lines.splice(
+            Math.max(0, lines.length - 2),
+            0,
+            { kind: 'separator' },
+            {
+              label: 'Apply layout…',
+              icon: 'slides',
+              disabled: props.readOnly || !!props.slide.imported,
+              onSelect: () => pickLayout('apply'),
+            },
+            {
+              label: 'Slide options',
+              icon: 'sliders',
+              onSelect: () => {
+                selectObject(undefined);
+                setTab('slide');
+                setDrawerOpen(true);
+              },
+            },
+          );
+        openContextMenu(e, withMenuIcons(lines), {
           ariaLabel: `Slide ${props.number} actions`,
         });
       }}

@@ -162,14 +162,6 @@ function starter(
 export const starterDeck = (id: StarterId): Starter =>
   starter(id, (layout, look, words, asks) => layoutSlide(layout, look, { ...asks, ...words }));
 
-let tiles: { id: StarterId; name: string; what: string; slide: Slide }[] | undefined;
-/**
- * The starters as Home shows them, each with its first slide. Made once: a slide made again has new ids, so its
- * thumbnail would be drawn and kept again each time Home opens.
- */
-export const starterTiles = () =>
-  (tiles ??= STARTERS.map((s) => ({ ...s, slide: starterDeck(s.id).slides[0]! })));
-
 /** The deck somebody gets: only what is meant to be shown is words on it. */
 export const newStarterDeck = (id: StarterId): Starter =>
   starter(id, (layout, look, words, asks) => withAsks(layoutSlide(layout, look, words), asks));

@@ -3,6 +3,12 @@ import { type Plan, type Presentation, type Theme, withPlanNames } from '@ordo/d
 import type { Settings, SettingsKey } from '@ordo/protocol';
 import { scoped } from '../core/storeKeys.ts';
 
+/**
+ * How large the slide is drawn in the editor: fitted to its pane, or that times a number. (`1` is 'fit': an older
+ * build's 100%.)
+ */
+export type Zoom = 'fit' | 0.5 | 0.75 | 1 | 1.25 | 1.5 | 2;
+
 export type EditorUiPersist = {
   tab?: 'object' | 'slide' | 'motion' | 'presentation';
   drawerOpen?: boolean;
@@ -10,7 +16,7 @@ export type EditorUiPersist = {
   songMode?: 'reflow' | 'canvas' | null;
   deckMode?: 'canvas' | 'notes';
   notesDockOpen?: boolean | null;
-  zoom?: 'fit' | 0.5 | 0.75 | 1;
+  zoom?: Zoom;
 };
 
 /**

@@ -144,6 +144,8 @@ const LIMITS = { LOGICAL_WIDTH, LOGICAL_HEIGHT, TABLE_LIMITS, DECOR_LIMITS };
  */
 const RECORDED = {
   version: 2,
+  // Line handles (same pixels, PRERENDER_VERSION unchanged): geom/ends.ts gains `openRun`, which measures an open
+  // path for the editor's handles; nothing that draws calls it.
   // shape-raster-2 (same pixels, PRERENDER_VERSION unchanged): clamp.ts `clampOrigin` copies the optional provenance field `raster` of
   // an object's origin; an origin is never drawn, so no pixel moves (the renderer, text and clamp tests pass unchanged). The
   // branch's own recorded value yielded to the integrator's at the merge; the integrator records the merged digest right after.
@@ -712,7 +714,9 @@ const RECORDED = {
   // so its stored pictures are keyed anew; every other chart draws the same pixels.
   // Deck templates (design/50; same pixels, PRERENDER_VERSION unchanged): defaults.ts has the default of a setting,
   // `DEFAULT_NEW_ITEMS`, which no drawing reads.
-  digest: 'd3b1dad96174f52bfccade59e949aca1e8e971c348b58c3f2604e928d9b559b1',
+  // Faces are read a few at a time (`FACES_AT_ONCE`), and families one by one (`add`, `missed`; same pixels, PRERENDER_VERSION
+  // unchanged): when a face loads, not what is drawn.
+  digest: '31dd738f653328e061aee400a04791a807a2463702f48ba64a82ad97c14319bf',
 };
 
 /** The source without comments and layout. */

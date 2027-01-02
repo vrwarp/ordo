@@ -41,6 +41,7 @@ async function deck(browser: Browser, port: number): Promise<{ page: Page; id: s
   await page.locator('input.pin').fill('018642');
   await page.getByRole('button', { name: 'OK' }).click();
   await home(page).click();
+  await page.getByRole('button', { name: 'Create deck' }).click();
   await expect(title(page)).toBeVisible();
   const id = /#\/edit\/([^/?]+)/.exec(page.url())![1]!;
   return { page, id, said };

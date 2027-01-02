@@ -35,6 +35,8 @@ export const WordArtGallery = part('WordArtGallery');
 const BendBarAction = part('BendBarAction');
 // ed1 EO-8
 const TextEffectsBarAction = part('TextEffectsBarAction');
+export const ChangeShapePicker = part('ChangeShapePicker');
+export const CropShapePicker = part('CropShapePicker');
 // A QR code
 export const QrGallery = part('QrGallery');
 export const QrSection = part('QrSection');
@@ -49,6 +51,8 @@ export const ShapeGeometryEditor = part('ShapeGeometryEditor');
 const PictureBarCropToShape = part('PictureBarCropToShape');
 
 const PARTS = [
+  ChangeShapePicker,
+  CropShapePicker,
   ChartSection,
   ChartGallery,
   ChartDataGrid,

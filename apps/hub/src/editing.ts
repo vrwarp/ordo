@@ -185,6 +185,14 @@ export class Editing {
     };
   }
 
+  /** Whether another page than `client` has the deck open, or may still have it: one not heard from for a while counts. */
+  openElsewhere(deck: string, client: string): boolean {
+    const now = this.now();
+    return [...(this.decks.get(deck)?.editors ?? [])].some(
+      ([id, e]) => id !== client && now - e.seen <= LOCK_GRACE_MS,
+    );
+  }
+
   private list(editors: Map<string, Editor>, but: string, now: number): EditingRes['others'] {
     return [...editors]
       .filter(([id]) => id !== but)

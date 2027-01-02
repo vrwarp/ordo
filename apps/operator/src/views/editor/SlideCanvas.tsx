@@ -22,7 +22,11 @@ import { CanvasGuides } from './CanvasGuides.tsx';
 import type { SlideRect } from './deckArea.ts';
 import { canvasContent } from './canvasContent.ts';
 import { useEditorTools } from './editorTools.ts';
+import { useZoomPan, ZOOMED_AROUND } from './canvas/useZoomPan.ts';
+import { emptyPlaceholder } from './ops/clipboard.ts';
+import { DrawLayer } from './canvas/DrawLayer.tsx';
 import { AdjustHandles } from './AdjustHandles.tsx';
+import { hasOwnPoints } from './lineCurve.ts';
 import { VerseFrame, VerseOffer } from './Verses.tsx';
 import { CropHandles } from './CropControl.tsx';
 import {
@@ -37,7 +41,8 @@ import {
 } from './editorStore.ts';
 import { isTypingTarget, releaseBackingField } from './editorKeys.ts';
 import { TEXT_FIELD_ID } from './fieldSelection.ts';
-import { dragSelection, transformSelection } from './actions.ts';
+import { isMac } from '../../components/ContextMenu.tsx';
+import { dragSelection, duplicateSelection, transformSelection } from './actions.ts';
 import { updateObject, updateSlide } from './ops.ts';
 import { isQrPlace } from './ops/qrPlace.ts';
 import { fillableFrame, heldIds, lockBadges, userLockOf } from './ops/userLock.ts';
@@ -129,6 +134,12 @@ import { useEditLayer } from './canvas/useEditLayer.ts';
 // B3 WordArt: the editor draws warped text bent (flat while edited), its painter loaded with the drawers.
 registerWordArtLoader();
 
+/** Shift held while something is dragged: it goes straight across or straight up and down, whichever it has gone further. */
+function alongOne(e: { shiftKey?: boolean }, dx: number, dy: number): { dx: number; dy: number } {
+  if (!e.shiftKey) return { dx, dy };
+  return Math.abs(dx) >= Math.abs(dy) ? { dx, dy: 0 } : { dx: 0, dy };
+}
+
 /** The 1920x1080 slide canvas, scaled to fit, with selection, transforms and snapping guides. */
 export function SlideCanvas(props: {
   slide: Slide;
@@ -148,6 +159,8 @@ export function SlideCanvas(props: {
   floatingBar?: ReactNode;
   /** Optional stage zoom multiplier (`'fit'` or e.g. `0.5`, `0.75`, `1`). */
   zoom?: 'fit' | number;
+  /** The next size up or down was asked for (Ctrl or Cmd and the wheel, a trackpad's pinch). */
+  onZoomStep?: (by: 1 | -1) => void;
   /** Optional top-right pane region occupied by a non-modal floating tool (e.g. `Find and replace`). */
   avoidTopRight?: { w: number; h: number };
   /** True when an external inspector panel (`ObjectPanel`) is already mounting `#ordo-text-editor`. */
@@ -173,6 +186,8 @@ export function SlideCanvas(props: {
   frames?: boolean;
   /** A press on nothing: what lies behind the objects may be meant (a countdown, design/38). */
   onEmpty?: () => void;
+  /** A shape or a line drawn with the draw tool (`DrawLayer`); `at`: a click, where it goes at its own size. */
+  onDraw?: (objects: SlideObject[], edit: boolean, at?: { x: number; y: number } | 'middle') => void;
   /** A click on something the slide's layout draws (`dressing`), which is not the slide's own. */
   onArt?: (id: string) => void;
   /** What lies behind the objects is chosen: the slide has a frame. */
@@ -243,7 +258,9 @@ export function SlideCanvas(props: {
   const fit = canvasFit(pane, coarse, props.zoom, dpr)!;
   const size = { w: fit.w, h: fit.h };
   const scale = fit.scale;
-  const around = workArea(pane, size);
+  /** Larger than fitted: the pane scrolls. */
+  const zoomed = typeof props.zoom === 'number' && props.zoom > 1;
+  const around = workArea(pane, size, zoomed ? ZOOMED_AROUND : 0);
   const density = fit.density;
   const { slide } = props;
   // What the screens draw (design/27 §5): the slide's picture, then its objects (on a slide set to show its
@@ -302,6 +319,13 @@ export function SlideCanvas(props: {
     [drawn.objects, lockOn],
   );
   const lockedSel = selected.some(isLocked);
+  // A line, a connector or a curve is worked by its own points (`AdjustHandles`): no box, no rotation marker.
+  const only = selected.length === 1 && selected[0]!.type === 'shape' ? selected[0] : undefined;
+  const shapeTools = useEditorTools().shapes;
+  const ownPoints = useMemo(
+    () => !!only && shapeTools && !props.readOnly && !heldSel && !isLocked(only) && hasOwnPoints(only),
+    [only, shapeTools, props.readOnly, heldSel],
+  );
   const mistakes = useSpelling(drawn.objects, !!props.spelling);
   const { decks } = useAppMode();
   const painting = usePaint((s) => !!s.paint);
@@ -446,6 +470,11 @@ export function SlideCanvas(props: {
   );
   // The group box when a transform of a multi-object selection started (Konva's own measure of it).
   const transformFrom = useRef<Box | undefined>(undefined);
+  /** Decks: Alt (⌥), or Ctrl but on a Mac, held at the end of a drag leaves the things where they were and puts copies. */
+  const copies = (e: Event) => {
+    const m = e as MouseEvent;
+    return decks && !props.readOnly && !props.frames && (!!m.altKey || (!!m.ctrlKey && !isMac));
+  };
   const inGroup = (id: string) => {
     const st = useEditor.getState();
     return st.objectIds.length > 1 && st.objectIds.includes(id);
@@ -570,6 +599,19 @@ export function SlideCanvas(props: {
       const r = release.current;
       release.current = undefined;
       if (!r || e?.type === 'pointercancel') return;
+      // A click on a box that asks for words types in it, as in Google Slides. (A layout's own boxes are only placed.)
+      const asks = drawn.objects.find((x) => x.id === r.id);
+      if (
+        asks &&
+        (e?.evt as PointerEvent | undefined)?.pointerType === 'mouse' &&
+        !(r.moved || r.alt || r.shift || props.readOnly || props.frames) &&
+        emptyPlaceholder(asks) &&
+        !isLocked(asks) &&
+        !held.has(asks.id)
+      ) {
+        startInlineEditing(asks.id, { start: 0, end: 0 });
+        return;
+      }
       const sel = releaseInPair({ objects: drawn.objects }, { ids: r.before }, r.id, r);
       if (sel) selectObjects(sel.ids, sel.primary);
     },
@@ -577,7 +619,13 @@ export function SlideCanvas(props: {
       endPress();
       // A drag starts within a few pixels, before the finger has moved off by `checkPicked`'s measure.
       checkPicked(e.evt);
-      if (release.current) release.current.moved = true;
+      const r = release.current;
+      if (r) r.moved = true;
+      // Alt is a copy here (`copies`), not one thing out of its group: what a plain press would have selected goes.
+      if (r?.alt && copies(e.evt)) {
+        const sel = clickSelection({ objects: drawn.objects }, { ids: r.before }, o.id);
+        if (sel) selectObjects(sel.ids, sel.primary);
+      }
       if (!inGroup(o.id)) return;
       const d = drag.current;
       if (d && nodes.current.get(d.leader)?.isDragging()) return;
@@ -603,13 +651,15 @@ export function SlideCanvas(props: {
           ...guideBoxes(props.deckGuides),
         ];
         const snapped = snapBox(moved, rest, 10);
-        const dx = snapped.x - d.box.x;
-        const dy = snapped.y - d.box.y;
+        const { dx, dy } = alongOne(e.evt, snapped.x - d.box.x, snapped.y - d.box.y);
         for (const [id, q] of d.from) {
           const m = nodes.current.get(id);
           // The others follow once they drag (the Transformer starts them on the first move, by this delta).
           // The words of a shape are not the Transformer's: they go along by themselves.
-          if (m && (id === o.id || id === pair?.text.id || id === pair?.shape.id || m.isDragging()))
+          if (
+            m &&
+            (id === o.id || id === pair?.text.id || id === pair?.shape.id || m.isDragging() || copies(e.evt))
+          )
             m.position({ x: q.x + dx, y: q.y + dy });
         }
         useEditor.setState({ guides: snapped.guides });
@@ -622,7 +672,8 @@ export function SlideCanvas(props: {
         [...others, ...guideBoxes(props.deckGuides)],
         10,
       );
-      n.position({ x: snapped.x + b.w / 2, y: snapped.y + b.h / 2 });
+      const { dx, dy } = alongOne(e.evt, snapped.x - b.x, snapped.y - b.y);
+      n.position({ x: b.x + dx + b.w / 2, y: b.y + dy + b.h / 2 });
       useEditor.setState({ guides: snapped.guides });
       overlayFollow();
     },
@@ -637,8 +688,10 @@ export function SlideCanvas(props: {
         const p0 = d.from.get(o.id)!;
         const dx = Math.round(n.x() - p0.x);
         const dy = Math.round(n.y() - p0.y);
-        if (dx || dy) dragSelection(dx, dy);
+        const copy = (dx || dy) && copies(e.evt);
+        if (!copy && (dx || dy)) dragSelection(dx, dy);
         else for (const [id, q] of d.from) nodes.current.get(id)?.position(q);
+        if (copy) duplicateSelection({ dx, dy });
         return;
       }
       const b = o.box;
@@ -646,6 +699,11 @@ export function SlideCanvas(props: {
       const x = Math.round(n.x() - b.w / 2);
       const y = Math.round(n.y() - b.h / 2);
       if (x === b.x && y === b.y) return;
+      if (copies(e.evt) && useEditor.getState().objectId === o.id) {
+        n.position({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+        duplicateSelection({ dx: x - b.x, dy: y - b.y });
+        return;
+      }
       change((p) => updateObject(p, slide.id, o.id, (ob) => ({ ...ob, box: { ...ob.box, x, y } })));
     },
     transformEnd(o, e) {
@@ -856,6 +914,7 @@ export function SlideCanvas(props: {
     [drawn.objects],
   );
   const stageContainerRef = useRef<HTMLDivElement>(null);
+  useZoomPan(box, stageContainerRef, scale, props.onZoomStep);
   const slideAt = (e: { clientX: number; clientY: number }) => {
     const r = stageContainerRef.current?.getBoundingClientRect();
     return r ? { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale } : { x: 960, y: 540 };
@@ -1120,9 +1179,10 @@ export function SlideCanvas(props: {
           tr.current = t;
           edgeFrame(t);
         }}
-        rotateEnabled={!lockedSel && !tableSel && !heldSel}
+        rotateEnabled={!lockedSel && !tableSel && !heldSel && !ownPoints}
         keepRatio={aspect}
-        enabledAnchors={heldSel ? [] : aspect ? CORNER_ANCHORS : ALL_ANCHORS}
+        borderEnabled={!ownPoints}
+        enabledAnchors={heldSel || ownPoints ? [] : aspect ? CORNER_ANCHORS : ALL_ANCHORS}
         onTransformStart={() => {
           const t = tr.current;
           transformFrom.current = t && t.nodes().length > 1 ? trBox(t) : undefined;
@@ -1186,7 +1246,7 @@ export function SlideCanvas(props: {
   return (
     <div
       ref={box}
-      className={`canvasbox${painting ? ' painting' : ''}${dropping ? ' dropping' : ''}`}
+      className={`canvasbox${painting ? ' painting' : ''}${dropping ? ' dropping' : ''}${zoomed ? ' zoomed' : ''}`}
       data-editor-keys=""
       onDragOver={(e) => {
         if (!props.onDropFiles || props.readOnly || !e.dataTransfer.types.includes('Files')) return;
@@ -1224,6 +1284,7 @@ export function SlideCanvas(props: {
         style={{
           position: 'relative',
           flex: 'none',
+          ...(zoomed ? { margin: `${around.y}px ${around.x}px` } : {}),
           width: size.w,
           height: size.h,
           background: '#000',
@@ -1304,6 +1365,15 @@ export function SlideCanvas(props: {
             </Layer>
           )}
         </Stage>
+        {props.onDraw && !props.readOnly && (
+          <DrawLayer
+            size={size}
+            around={around}
+            scale={scale}
+            objects={drawn.objects}
+            onDraw={props.onDraw}
+          />
+        )}
         <canvas
           ref={hold}
           data-picture-hold=""
@@ -1350,7 +1420,7 @@ export function SlideCanvas(props: {
             <EmptyBox
               key={o.id}
               o={o}
-              prompt={promptFor(o, slide, asShown, props.backgroundMediaId, scale)}
+              prompt={promptFor(o, slide, asShown, props.backgroundMediaId, scale, coarse)}
               scale={scale}
               readOnly={!!props.readOnly || !!o.text}
             />

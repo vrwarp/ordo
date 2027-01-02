@@ -25,6 +25,8 @@ import { boothWarning, type Shared, takeOutWords } from './shareRules.ts';
 import { goWhereItLands, homeListsNow, landing, placeQuery } from './homeStore.ts';
 import { editHash } from './route.ts';
 import { newStarterDeck, type StarterId } from './starters.ts';
+import { noteUsed } from './templateUse.ts';
+import { keepStarted, noteStarted } from './untouched.ts';
 import { saidTrashed } from '../services/trash.ts';
 
 /**
@@ -64,6 +66,8 @@ export async function newDeck(starter: StarterId, wanted?: string, team?: string
     });
     upsertLocal('presentations', saved);
     goWhereItLands(folderId, team);
+    if (starter !== 'blank') noteUsed(`starter-${starter}`);
+    noteStarted(saved.id);
     location.hash = editHash(saved.id);
   } catch (e) {
     toast(`Could not make a deck: ${refused(e, 'folder')}`, 'error');
@@ -211,6 +215,7 @@ export async function moveTo(
   name: string,
   where?: string,
 ): Promise<boolean> {
+  keepStarted(id);
   try {
     const { undo } = await api<MoveRes>(`${pathOf(what, id)}/move`, { method: 'POST', json: to });
     toast(where ? `“${name}” is in ${where} now.` : `“${name}” is moved.`, 'ok', UNDO_SAID_MS, {

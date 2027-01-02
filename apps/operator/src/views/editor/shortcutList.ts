@@ -42,6 +42,10 @@ export const shortcutList = (): { name: string; keys: readonly (readonly [string
         [`${k('')}click`, 'Add or remove slide from selection'],
         ['Shift+click', 'Select a range of slides'],
         ['Alt+N', 'Speaker notes'],
+        [
+          `${k('+', { alt: true })}, ${k('−', { alt: true })}`,
+          'Zoom in or out; also Ctrl or ⌘ with the mouse wheel',
+        ],
       ],
     },
     {
@@ -51,7 +55,13 @@ export const shortcutList = (): { name: string; keys: readonly (readonly [string
         ['Arrows', 'Move a little'],
         ['Shift+arrows', 'Move ten times as far'],
         ['Shift+click', 'Add or remove object from selection'],
-        ['Enter', 'Type in a text box'],
+        [
+          'Shift while dragging',
+          'Move straight across or up and down; turn a line by 45°; keep a shape’s sides equal',
+        ],
+        ['Alt+drag', 'Drag out a copy'],
+        [`${k('↑')}, ${k('↓')}`, 'Bring forward or send backward; with Shift, to the front or back'],
+        ['Enter, or a letter', 'Type in a text box or a shape'],
         ['Esc', 'Stop typing, then deselect'],
         [k('Y', { alt: true }), 'Edit image alt text'],
       ],

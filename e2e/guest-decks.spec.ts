@@ -62,6 +62,7 @@ test('Guest Decks & Bridges: admin gate, local guest deck, claim (B2), drop-off 
     await expect(guestPage.getByRole('searchbox', { name: 'Search decks' })).toBeVisible();
 
     await guestPage.getByRole('button', { name: /^Sermon/ }).click();
+    await guestPage.getByRole('button', { name: 'Create deck' }).click();
     const titleInput = guestPage.getByLabel('Deck title');
     await expect(titleInput).toBeVisible();
     await titleInput.fill('Guest Sermon Draft');
@@ -286,6 +287,7 @@ test('a guest sends the pictures of a deck: they are seen in the review, and com
     await guest.goto(`${decks}/`);
     await guest.locator('[data-guest-decks]').click();
     await guest.getByRole('button', { name: /^Sermon/ }).click();
+    await guest.getByRole('button', { name: 'Create deck' }).click();
     await guest.getByLabel('Deck title').fill('With a picture');
     await guest.evaluate(async () => {
       const c = new OffscreenCanvas(1600, 900);

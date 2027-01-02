@@ -39,10 +39,12 @@ export function canvasFit(
 export function workArea(
   pane: { w: number; h: number },
   size: { w: number; h: number },
+  /** The least it reaches: what a slide larger than its pane has round it, scrolled to. */
+  least = 0,
 ): { x: number; y: number } {
   return {
-    x: Math.max(0, Math.floor((pane.w - size.w) / 2)),
-    y: Math.max(0, Math.floor((pane.h - size.h) / 2)),
+    x: Math.max(least, Math.floor((pane.w - size.w) / 2)),
+    y: Math.max(least, Math.floor((pane.h - size.h) / 2)),
   };
 }
 

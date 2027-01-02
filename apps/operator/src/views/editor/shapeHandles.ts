@@ -298,13 +298,31 @@ export function dragHandle(
   return p;
 }
 
-/** Handles are hidden when the box on screen is smaller than this on its shorter side (§3.2). */
-export const MIN_HANDLE_BOX_PX = 120;
+/**
+ * Handles are hidden when the box's shorter side on screen is smaller than this many times what a handle keeps clear of
+ * an anchor: there is no room between the anchors then (48 px with a mouse, 118 px under a finger).
+ */
+const MIN_BOX_REACHES = 3.2;
+
+/** A handle as the canvas shows it: at (x, y), which is (dx, dy) from where its adjust values put it. */
+export interface ShownHandle extends ShapeHandle {
+  readonly dx: number;
+  readonly dy: number;
+}
+
+/** A resize box's anchors: its corners and edge middles. */
+export function anchorPoints(w: number, h: number): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  for (const ax of [0, 0.5, 1])
+    for (const ay of [0, 0.5, 1]) if (ax !== 0.5 || ay !== 0.5) out.push({ x: ax * w, y: ay * h });
+  return out;
+}
 
 /**
- * The handles shown on screen at `scale` (screen px per logical px): none when the box's shorter side is
- * under 120 px on screen; else those whose hit area (`hitPx`) does not overlap a resize anchor's
- * (`anchorPx`, at the corners and edge middles).
+ * The handles shown on screen at `scale` (screen px per logical px): none when the box is too small
+ * on screen to hold one between its anchors. One whose hit area (`hitPx`) would overlap a resize anchor's (`anchorPx`, at the
+ * corners and edge middles) is shown moved towards the box's middle until it is clear: hiding it, as 0.18 did,
+ * lost it in the middle of a drag, with no way to take it back.
  */
 export function shownHandles(
   handles: readonly ShapeHandle[],
@@ -313,18 +331,69 @@ export function shownHandles(
   scale: number,
   hitPx: number,
   anchorPx: number,
-): ShapeHandle[] {
+): ShownHandle[] {
   const s = fin(scale, 0);
   const bw = Math.abs(fin(w)) * s;
   const bh = Math.abs(fin(h)) * s;
-  if (!(s > 0) || Math.min(bw, bh) < MIN_HANDLE_BOX_PX) return [];
-  const anchors: [number, number][] = [];
-  for (const ax of [0, 0.5, 1])
-    for (const ay of [0, 0.5, 1]) if (ax !== 0.5 || ay !== 0.5) anchors.push([ax * bw, ay * bh]);
   const reach = (hitPx + anchorPx) / 2;
-  return handles.filter((hd) =>
-    anchors.every(([x, y]) => Math.max(Math.abs(hd.x * s - x), Math.abs(hd.y * s - y)) >= reach),
-  );
+  if (!(s > 0) || Math.min(bw, bh) < reach * MIN_BOX_REACHES) return [];
+  const anchors = anchorPoints(bw, bh);
+  const free = (x: number, y: number) =>
+    anchors.every((a) => Math.max(Math.abs(x - a.x), Math.abs(y - a.y)) >= reach);
+  const shown = handles.map((hd): ShownHandle => {
+    const x = hd.x * s;
+    const y = hd.y * s;
+    const far = Math.hypot(bw / 2 - x, bh / 2 - y);
+    for (let d = 0; d < far; d++) {
+      const px = x + ((bw / 2 - x) / far) * d;
+      const py = y + ((bh / 2 - y) / far) * d;
+      if (free(px, py))
+        return d === 0
+          ? { ...hd, dx: 0, dy: 0 }
+          : { ...hd, x: px / s, y: py / s, dx: (px - x) / s, dy: (py - y) / s };
+    }
+    return { ...hd, dx: 0, dy: 0 };
+  });
+  return apart(shown, bw / s, bh / s, s, hitPx, free);
+}
+
+/** How near two handles' middles may come: this part of a handle's hit area (14 px with a mouse, its drawn size). */
+const APART = 0.7;
+
+/**
+ * `shown` with none on top of another, where only the upper could be taken hold of: a later one moves aside to the
+ * nearest clear place, towards the box's middle first. `free`: where on screen a handle may stand.
+ */
+function apart(
+  shown: readonly ShownHandle[],
+  w: number,
+  h: number,
+  s: number,
+  hitPx: number,
+  free: (x: number, y: number) => boolean,
+): ShownHandle[] {
+  const gap = hitPx * APART;
+  const out: ShownHandle[] = [];
+  const clear = (x: number, y: number) => out.every((o) => Math.hypot(o.x * s - x, o.y * s - y) >= gap);
+  for (const hd of shown) {
+    const x = hd.x * s;
+    const y = hd.y * s;
+    let at: { x: number; y: number } | undefined;
+    if (!clear(x, y)) {
+      const to = Math.atan2((h * s) / 2 - y, (w * s) / 2 - x);
+      for (let ring = 1; ring <= 3 && !at; ring++)
+        for (let k = 0; k < 16 && !at; k++) {
+          // Towards the middle, then a step to either side of that, and so on round.
+          const a = to + (Math.ceil(k / 2) * (k % 2 ? 1 : -1) * Math.PI) / 8;
+          const q = { x: x + Math.cos(a) * gap * ring * 1.05, y: y + Math.sin(a) * gap * ring * 1.05 };
+          if (clear(q.x, q.y) && free(q.x, q.y)) at = q;
+        }
+    }
+    out.push(
+      at ? { ...hd, x: at.x / s, y: at.y / s, dx: hd.dx + (at.x - x) / s, dy: hd.dy + (at.y - y) / s } : hd,
+    );
+  }
+  return out;
 }
 
 /** Handle sizes on screen (§3.2): drawn 14 px; hit 44 px under a finger, 20 px with a mouse. */
@@ -335,24 +404,38 @@ export const HANDLE_HIT_COARSE_PX = 44;
 export const ANCHOR_FINE_PX = 10;
 export const ANCHOR_COARSE_PX = 30;
 
+/** The hit areas on screen of a handle and of a resize anchor, for a finger or a mouse. */
+export interface HandleSizes {
+  readonly hit: number;
+  readonly anchor: number;
+}
+export const handleSizes = (coarse: boolean): HandleSizes =>
+  coarse
+    ? { hit: HANDLE_HIT_COARSE_PX, anchor: ANCHOR_COARSE_PX }
+    : { hit: HANDLE_HIT_FINE_PX, anchor: ANCHOR_FINE_PX };
+
 /**
  * The handles a preset shape shows on the canvas at `scale` (screen px per logical px): placed from the pairs
  * it is drawn with (`adjWide` winning), at the box the renderer draws (`clampBox`: a zero, negative or
- * non-finite side draws nothing, so it shows no handle), hidden as `shownHandles` says for the pointer.
+ * non-finite side draws nothing, so it shows no handle), kept clear of the anchors as `shownHandles` says for the pointer.
  */
-export function canvasHandles(o: ShapeObject, scale: number, coarse: boolean): ShapeHandle[] {
+export function canvasHandles(
+  o: ShapeObject,
+  scale: number,
+  coarse: boolean,
+  /** Whether it has a resize box round it; one without has its handles where they are, at any size. */
+  boxed = true,
+): ShownHandle[] {
   const preset = o.geom?.preset;
   const w = o.box?.w;
   const h = o.box?.h;
   if (typeof preset !== 'string' || !(Number.isFinite(w) && w > 0 && Number.isFinite(h) && h > 0)) return [];
-  return shownHandles(
-    shapeHandles(preset, w, h, effectiveAdj(o.geom)),
-    w,
-    h,
-    scale,
-    coarse ? HANDLE_HIT_COARSE_PX : HANDLE_HIT_FINE_PX,
-    coarse ? ANCHOR_COARSE_PX : ANCHOR_FINE_PX,
-  );
+  const { hit, anchor } = handleSizes(coarse);
+  if (!boxed) {
+    const all = shapeHandles(preset, w, h, effectiveAdj(o.geom)).map((hd) => ({ ...hd, dx: 0, dy: 0 }));
+    return scale > 0 ? apart(all, w, h, scale, hit, () => true) : all;
+  }
+  return shownHandles(shapeHandles(preset, w, h, effectiveAdj(o.geom)), w, h, scale, hit, anchor);
 }
 
 /**

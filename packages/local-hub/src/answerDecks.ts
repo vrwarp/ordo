@@ -289,6 +289,17 @@ export async function answerDecks({ m, path, seg, req, url, l }: LibraryAsk): Pr
       await save({ ...l, presentations: l.presentations.filter((x) => x.id !== id), plans });
       return noContent();
     }
+    // Left as it was made (design/50 §4.1). There is no trash here, so it is gone.
+    if (m === 'POST' && seg[1] && seg[2] === 'discard') {
+      const id = seg[1];
+      const p = l.presentations.find((x) => x.id === id);
+      if (!p) return fail(404, 'not_found', 'No such presentation');
+      const said = (await getDoc<DeckComment[]>(`comments:${id}`))?.length;
+      if (p.rev !== 1 || isTemplate(p) || said || l.plans.some((pl) => showsDeck(pl, id)))
+        return json({ kept: true });
+      await save({ ...l, presentations: l.presentations.filter((x) => x.id !== id) });
+      return json({ kept: false });
+    }
     if (m === 'POST' && seg[2] === 'restore') {
       const id = seg[1];
       const targetRev = Number(seg[3]);

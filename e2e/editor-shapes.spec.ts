@@ -1,7 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { shapeHandles } from '../apps/operator/src/views/editor/shapeHandles.ts';
+import { curvePoints, lineEnds, pieceMiddles } from '../apps/operator/src/views/editor/lineCurve.ts';
+import { lineHandles } from '../apps/operator/src/views/editor/lineHandles.ts';
+import { handleSizes, shapeHandles } from '../apps/operator/src/views/editor/shapeHandles.ts';
+import type { ShapeObject } from '../packages/domain/src/index.ts';
 import { CHART_LOOK_ON } from '../packages/domain/src/fx016.ts';
 import { layoutChart } from '../packages/renderer/src/chart/layout.ts';
 import {
@@ -12,6 +15,7 @@ import {
   type Obj,
   openEditor,
   openSlide,
+  placeDrawn,
   type PresentationRec,
   saveAndReload,
   slidesOf,
@@ -129,6 +133,7 @@ test('shapes: insert a star, drag its handle, change it to a heart, undo, save; 
   await expect(g.getByText('Callouts (with text)')).toBeVisible();
   await g.getByRole('gridcell', { name: '5-point star' }).click();
   await expect(g).toHaveCount(0);
+  await placeDrawn(page);
   await expect.poll(async () => (await objects(page)).length).toBe(2);
   const star = (await objects(page))[1]!;
   expect(star).toMatchObject({ type: 'shape', shape: 'rect', geom: { preset: 'star5' } });
@@ -179,6 +184,7 @@ test('shapes: insert a star, drag its handle, change it to a heart, undo, save; 
   // Line → Arrow.
   g = await openGallery(page, 'Line', 'line');
   await g.getByRole('gridcell', { name: 'Arrow', exact: true }).click();
+  await placeDrawn(page);
   await expect.poll(async () => (await objects(page)).length).toBe(3);
   const arrow = (await objects(page))[2]!;
   expect(arrow).toMatchObject({ shape: 'line', ends: { tail: { type: 'triangle' } } });
@@ -187,6 +193,7 @@ test('shapes: insert a star, drag its handle, change it to a heart, undo, save; 
   // A speech bubble and its words, typed into at once.
   g = await openGallery(page, 'Shape', 'shape');
   await g.getByRole('gridcell', { name: 'Speech bubble', exact: true }).click();
+  await placeDrawn(page);
   await expect.poll(async () => (await objects(page)).length).toBe(5);
   const [bubble, words] = (await objects(page)).slice(3);
   expect(bubble).toMatchObject({ geom: { preset: 'wedgeRectCallout' } });
@@ -350,6 +357,131 @@ function sliderFrames(page: Page, label: string, n: number): Promise<number[]> {
   );
 }
 
+test('lines: width and arrowhead handles; a curve by its points; Double arrow back to Line', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const p = await deck('Lines');
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openEditor(page, PORT, p.id, { edopts: ED1_CLOSE_OFF });
+  const scale = async () =>
+    (await page.locator('.canvasbox [data-stage-box]').first().boundingBox())!.width / 1920;
+  const drag = async (o: Shape, from: { x: number; y: number }, by: { x: number; y: number }) => {
+    const a = await canvasPoint(page, o.box.x + from.x, o.box.y + from.y);
+    const b = await canvasPoint(page, o.box.x + from.x + by.x, o.box.y + from.y + by.y);
+    await frames(page);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 8 });
+    await page.mouse.up();
+    await frames(page);
+  };
+  const last = async () => (await objects(page)).at(-1)! as Shape & ShapeObject;
+  const insert = async (name: string, count: number) => {
+    const g = await openGallery(page, 'Line', 'line');
+    await g.getByRole('gridcell', { name, exact: true }).click();
+    await placeDrawn(page);
+    await expect.poll(async () => (await objects(page)).length).toBe(count);
+  };
+
+  await insert('Double arrow', 2);
+  let o = await last();
+  const at = async (kind: string) =>
+    lineHandles(o, await scale(), handleSizes(false), curvePoints(o) ?? lineEnds(o), false).find(
+      (h) => h.kind === kind,
+    )!;
+  const w = await at('width');
+  await drag(o, w, { x: w.out.x * 10, y: w.out.y * 10 });
+  await expect.poll(async () => (await last()).stroke!.width).toBeGreaterThan(20);
+  o = await last();
+  const t = await at('tail');
+  await drag(o, t, { x: t.out.x * 90 + t.back.x * 90, y: t.out.y * 90 + t.back.y * 90 });
+  await expect
+    .poll(async () => (await last()).ends)
+    .toMatchObject({ tail: { w: 'lg', len: 'lg' }, head: { w: 'med' } });
+  expect((await last()).box).toEqual(o.box);
+  for (const [tile, ends] of [
+    ['Arrow', { tail: { type: 'triangle', w: 'lg', len: 'lg' } }],
+    ['Line', undefined],
+  ] as const) {
+    await page.locator('[data-shape-action="change-shape"]').first().click();
+    const cs = page.getByRole('dialog', { name: 'Change shape' });
+    await cs.getByRole('gridcell', { name: tile, exact: true }).first().click();
+    await expect.poll(async () => (await last()).ends).toEqual(ends);
+  }
+
+  // Its right end dragged down: the line turns, the left end stays, and no resize box is in the way.
+  o = await last();
+  await page.screenshot({ path: 'test-results/editor-shapes/line.png' });
+  await drag(o, lineEnds(o)![1], { x: -100, y: 200 });
+  const turned = await last();
+  expect(turned.box.rotation).toBeGreaterThan(5);
+  const r = (turned.box.rotation * Math.PI) / 180;
+  const left = turned.box.x + turned.box.w / 2 - (Math.cos(r) * turned.box.w) / 2;
+  expect(Math.abs(left - o.box.x)).toBeLessThan(1);
+
+  // Drawn, as in Google Slides: a line from the press to the release, a shape between two corners, Escape for neither.
+  const sweep = async (kind: 'Line' | 'Shape', name: string, a: [number, number], b: [number, number]) => {
+    const g = await openGallery(page, kind, kind.toLowerCase());
+    await g.getByRole('gridcell', { name, exact: true }).click();
+    await page.locator('[data-draw-layer]').waitFor();
+    const [p0, p1] = [await canvasPoint(page, ...a), await canvasPoint(page, ...b)];
+    await page.mouse.move(p0.x, p0.y);
+    await page.mouse.down();
+    await page.mouse.move(p1.x, p1.y, { steps: 6 });
+    if (name === 'Oval') await page.screenshot({ path: 'test-results/editor-shapes/drawing.png' });
+    await page.mouse.up();
+  };
+  await sweep('Shape', 'Oval', [1500, 900], [1200, 700]);
+  await expect.poll(async () => (await last()).shape).toBe('ellipse');
+  const oval = await last();
+  for (const [k, v] of Object.entries({ x: 1200, y: 700, w: 300, h: 200 }))
+    expect(Math.abs(oval.box[k as 'x'] - v), k).toBeLessThan(3);
+  await sweep('Line', 'Arrow', [300, 900], [700, 600]);
+  await expect.poll(async () => (await objects(page)).length).toBe(4);
+  expect((await last()).box.rotation).toBeCloseTo((Math.atan2(-300, 400) * 180) / Math.PI, 0);
+  expect((await last()).box.w).toBeCloseTo(500, -1);
+  const g = await openGallery(page, 'Shape', 'shape');
+  await g.getByRole('gridcell', { name: 'Rectangle', exact: true }).click();
+  await page.locator('[data-draw-layer]').waitFor();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-draw-layer]')).toHaveCount(0);
+  expect((await objects(page)).length).toBe(4);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await objects(page)).length).toBe(2);
+
+  // The curve: its middle, a control, a point added, and that point removed.
+  await insert('Curved connector', 3);
+  o = await last();
+  await page.screenshot({ path: 'test-results/editor-shapes/curve-before.png' });
+  await drag(o, curvePoints(o)![3]!, { x: 270, y: 20 });
+  await expect.poll(async () => !!curvePoints(await last()) && !(await last()).geom!.preset).toBe(true);
+  o = await last();
+  const mid = curvePoints(o)![3]!;
+  expect(o.box.x + mid.x).toBeCloseTo(960 + 270, -1);
+  // An end, past its box: the box follows, the other end stays.
+  await drag(o, curvePoints(o)![6]!, { x: 150, y: 200 });
+  const grown = await last();
+  expect(grown.box.h).toBeGreaterThan(o.box.h + 150);
+  expect(grown.box.x + curvePoints(grown)![0]!.x).toBeCloseTo(o.box.x + curvePoints(o)![0]!.x, 0);
+  await drag(grown, curvePoints(grown)![2]!, { x: -120, y: 60 });
+  await expect.poll(async () => (await last()).geom).not.toEqual(grown.geom);
+  o = await last();
+  await drag(o, pieceMiddles(curvePoints(o)!)[0]!, { x: 0, y: -160 });
+  await expect.poll(async () => curvePoints(await last())!.length).toBe(10);
+  await page.screenshot({ path: 'test-results/editor-shapes/curve-after.png' });
+  o = await last();
+  const added = curvePoints(o)![3]!;
+  const c = await canvasPoint(page, o.box.x + added.x, o.box.y + added.y);
+  await page.mouse.dblclick(c.x, c.y);
+  await expect.poll(async () => curvePoints(await last())!.length).toBe(7);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => curvePoints(await last())!.length).toBe(10);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => curvePoints(await last())!.length).toBe(7);
+});
+
 test('§4.10 timings: shape galleries, Adjust slider, handle drag and Change shape hover on a 12 MP slide and a 240-slide deck', async ({
   page,
 }) => {
@@ -434,6 +566,7 @@ test('§4.10 timings: shape galleries, Adjust slider, handle drag and Change sha
   const measure = async (n: number, tag: string) => {
     await island(page).getByRole('button', { name: 'Shape', exact: true }).click();
     await page.locator('.ins-pop [data-shape-tile="star5"]').first().click();
+    await placeDrawn(page);
     await expect
       .poll(async () => slidesOf((await editorState(page)).draft as PresentationRec)[n]!.objects.length)
       .toBe(3);

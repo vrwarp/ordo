@@ -18,6 +18,22 @@ export type IconName =
   | 'close'
   | 'plus'
   | 'minus'
+  | 'pointer'
+  | 'toFront'
+  | 'toBack'
+  | 'flipH'
+  | 'flipV'
+  | 'rotateRight'
+  | 'rotateLeft'
+  | 'group'
+  | 'spreadX'
+  | 'spreadY'
+  | 'download'
+  | 'paste'
+  | 'omega'
+  | 'hash'
+  | 'book'
+  | 'table'
   | 'textBox'
   | 'moreHorizontal'
   | 'grip'
@@ -121,6 +137,22 @@ const PATHS: Record<IconName, string> = {
   close: 'M5.5 5.5l9 9M14.5 5.5l-9 9',
   plus: 'M10 4.5v11M4.5 10h11',
   minus: 'M4.5 10h11',
+  omega: 'M4 15.5h4v-1.8a5 5 0 1 1 4 0v1.8h4',
+  hash: 'M4 7.5h12.5M3.5 12.5H16M8 3.5l-1.5 13M13.5 3.5 12 16.5',
+  book: 'M4.5 4.5A1.5 1.5 0 0 1 6 3h9.5v11H6a1.5 1.5 0 0 0-1.5 1.5zM4.5 15.5A1.5 1.5 0 0 0 6 17h9.5v-3M10 5.5v5M8.2 7.2h3.6',
+  table: 'M3.5 4h13v12h-13zM3.5 8h13M8 8v8M12.3 8v8',
+  toFront: 'M7 7h6v6H7zM4 8V4h4M12 16h4v-4',
+  toBack: 'M4 4h6v6H4zM10 10h6v6h-6z',
+  flipH: 'M10 3.5v13M7.5 6v8H3zM12.5 6v8H17z',
+  flipV: 'M3.5 10h13M6 7.5h8V3zM6 12.5h8V17z',
+  rotateRight: 'M15 10a5 5 0 1 1-1.5-3.5M15.5 3.5v3.4h-3.4',
+  rotateLeft: 'M5 10a5 5 0 1 0 1.5-3.5M4.5 3.5v3.4h3.4',
+  group: 'M4 4h12v12H4zM6.5 6.5h4v4h-4zM9.5 9.5h4v4h-4z',
+  spreadX: 'M3.5 4v12M16.5 4v12M8 6.5h4v7H8z',
+  spreadY: 'M4 3.5h12M4 16.5h12M6.5 8h7v4h-7z',
+  download: 'M10 4v8.5M6.5 9.5 10 13l3.5-3.5M4.5 16h11',
+  paste: 'M6 5h8v11.5H6zM8 3.5h4V6H8z',
+  pointer: 'M5.5 3.5l9.5 6-4.3 1-2.2 4zM10.7 10.5l3.3 5',
   textBox: 'M3.5 3.5h13v13h-13zM7 7.5h6M10 7.5V13',
   moreHorizontal: 'M5 10h.01M10 10h.01M15 10h.01',
   grip: 'M7.5 5.5h.01M7.5 10h.01M7.5 14.5h.01M12.5 5.5h.01M12.5 10h.01M12.5 14.5h.01',

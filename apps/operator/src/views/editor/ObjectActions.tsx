@@ -11,6 +11,22 @@ export const ORDERS = [
   ['back', 'Send to back'],
 ] as const;
 
+/** Their keys in Decks (`useEditorKeys.ts`). */
+export const ORDER_KEY = {
+  front: fmtShortcut('↑', { shift: true }),
+  forward: fmtShortcut('↑'),
+  backward: fmtShortcut('↓'),
+  back: fmtShortcut('↓', { shift: true }),
+} as const;
+
+/** Their pictures in the menus. */
+export const ORDER_ICON = {
+  front: 'toFront',
+  forward: 'arrowUp',
+  backward: 'arrowDown',
+  back: 'toBack',
+} as const;
+
 /**
  * The items of 'Arrange': its four orders and, given the objects to lock (`lockIds`, the Object panel's title row with
  * `OBJECT_LOCK_ON`, owner 2026-12-25), "Lock" and "Lock position only", or "Unlock" while they are locked (`held`).

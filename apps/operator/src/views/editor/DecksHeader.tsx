@@ -1,3 +1,4 @@
+import { type Zoom, ZOOMS, zoomBy, zoomOf, zoomValue } from './zoom.ts';
 import { isTemplate, type Presentation, type Slide, type SlideObject } from '@ordo/domain';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { accessTo, mayManage, useHasOwners } from '../../lib/access.ts';
@@ -12,7 +13,7 @@ import {
   useOpenMenu,
 } from '../../components/ContextMenu.tsx';
 import { HubSaidAround } from '../../components/HubSaid.tsx';
-import { Icon } from '../../components/Icons.tsx';
+import { Icon, type IconName } from '../../components/Icons.tsx';
 import { Menu, type MenuItem } from '../../components/Menu.tsx';
 import {
   alignSelection,
@@ -27,17 +28,26 @@ import {
 import { ungroupSelection } from './actions/groups.ts';
 import { CommentsButton } from './CommentsPanel.tsx';
 import type { Closed } from './deckAccess.ts';
-import { EDIT_LAYOUTS, layOutSlide, LayoutMenu, newSlideOf, PeopleHere } from './DeckTools.tsx';
+import { EDIT_LAYOUTS, LayoutMenu, newSlideOf, pickLayout, PeopleHere } from './DeckTools.tsx';
 import { change, type EditorUiState, redo, selectObjects, undo, useEditor } from './editorStore.ts';
 import { composing } from './editorKeys.ts';
 import { useEditorTools } from './editorTools.ts';
 import { FloatingContextBar } from './FloatingContextBar.tsx';
 import type { InsertKind, InsertKindId } from './insertKinds.ts';
 import { editLayouts } from './LayoutsPanel.tsx';
-import { hasGroup } from './ops/group.ts';
+import { isLocked } from './ops/group.ts';
+import { pairSelected } from './ops/shapeText.ts';
+import { canFlip, withFlip } from './ops/shapes.ts';
+import { insertMenuLines } from './insertMenu.ts';
+import { ORDER_ICON, ORDER_KEY, ORDERS } from './ObjectActions.tsx';
+import { groupCommandFor } from './actions/groups.ts';
+import { turnSelection } from './actions/selection.ts';
+import { groupSelection } from './actions.ts';
+import { writeObject } from './objectWrite.ts';
+import { BoxAlignIcon } from '../../components/AlignIcons.tsx';
 import { isBackdrop } from './ops/deckLook.ts';
 import { stanzaSlides } from './ops/deckSongs.ts';
-import { deckLayouts, hasNumbers, layoutGroupOf, setNumbers } from './ops/layouts.ts';
+import { hasNumbers, setNumbers } from './ops/layouts.ts';
 import { lockRefusals, userLockOf } from './ops/userLock.ts';
 import { FORMATS } from './formatMenu.ts';
 import {
@@ -65,8 +75,17 @@ import { openPanelSection } from './panelFolds.ts';
 
 type Entry = ContextMenuEntry | false | undefined;
 const LINE: Entry = { kind: 'separator' };
+/** Pictures for the lines the app gives the File menu, by their words. */
+const FILE_ICON: Record<string, IconName> = {
+  'New deck': 'plus',
+  'Import a deck…': 'import',
+  'Make a copy': 'copy',
+  'Save as template…': 'slides',
+  'Keep on this computer…': 'download',
+};
 const fromItem = (it: MenuItem): Entry => ({
   label: it.name ?? String(it.label),
+  icon: FILE_ICON[typeof it.label === 'string' ? it.label : (it.name ?? '')],
   checked: it.checked,
   disabled: it.disabled,
   danger: it.danger,
@@ -189,8 +208,8 @@ export type DecksHeaderProps = {
   onBack: (e: React.MouseEvent<HTMLAnchorElement>) => void;
   canUndo: boolean;
   canRedo: boolean;
-  zoom: 'fit' | 0.5 | 0.75 | 1;
-  onZoom: (z: 'fit' | 0.5 | 0.75 | 1) => void;
+  zoom: Zoom;
+  onZoom: (z: Zoom) => void;
   comments: boolean;
   onComments: () => void;
   onHistory: () => void;
@@ -206,6 +225,8 @@ export type DecksHeaderProps = {
   inserts: readonly InsertKind[];
   insertBlocked: string | undefined;
   onInsert: (id: InsertKindId) => void;
+  /** A gallery's picker, for the Insert menu (`close` closes the menu). */
+  picker: (id: InsertKindId, close: () => void) => ReactNode;
   /** The slide's countdown is chosen: Delete takes it off. */
   onDeleteCountdown?: () => void;
   /** The toolbar's insert buttons. */
@@ -228,9 +249,17 @@ export function DecksHeader(h: DecksHeaderProps) {
   const objectIds = useEditor((s) => s.objectIds);
   const picked = slide?.objects.filter((o) => objectIds.includes(o.id)) ?? [];
   const noObj = readOnly || !obj;
+  const options = obj ? 'object' : 'slide';
+  /** A table's cell has the words' tools and the table's: the longest bar. */
+  const inCell = useEditor((s) => s.cell !== undefined || !!s.cellRange);
   // Follow-up 0.17.0 item 2 (OBJECT_LOCK_ON): what the selection's locks refuse is disabled, not refused with a toast
   // (`lockRefusals`); Link…, Description… and brightness act on one object, the first selected. Off: nothing.
   const tools = useEditorTools();
+  const grouping = slide && groupCommandFor(slide.objects, objectIds, tools);
+  // One shape or picture, or a shape with its words (the shape is what turns over).
+  const flipped =
+    pairSelected(slide?.objects ?? [], objectIds)?.shape ?? (picked.length === 1 ? picked[0] : undefined);
+  const flippable = flipped && !isLocked(flipped) && canFlip(flipped) ? flipped : undefined;
   const refused = lockRefusals(picked, tools);
   const firstHeld = !!picked[0] && userLockOf(picked[0], tools) === 'all';
   const noText = readOnly || !obj || obj.type !== 'text' || refused.content;
@@ -246,14 +275,21 @@ export function DecksHeader(h: DecksHeaderProps) {
       const { guides: _was, ...meta } = q.meta;
       return { ...q, meta: g ? { ...meta, guides: g } : meta };
     });
-  const group = layoutGroupOf(p, slide);
-  const layouts = deckLayouts(p, group);
-  const newSlides: Entry = {
-    kind: 'submenu',
-    label: 'New slide',
-    disabled: noSlides,
-    items: layouts.map((l) => ({ label: l.name, onSelect: () => newSlideOf(l.id, group) })),
-  };
+  const newSlides: Entry[] = [
+    {
+      label: 'New slide',
+      icon: 'plus',
+      shortcut: fmtShortcut('M'),
+      disabled: noSlides,
+      onSelect: () => newSlideOf(),
+    },
+    {
+      label: 'New slide with layout…',
+      icon: 'slides',
+      disabled: noSlides || h.allNotes,
+      onSelect: () => pickLayout('new'),
+    },
+  ];
   const slides = p.sections.flatMap((sec) => sec.slides.map((s) => ({ s, sec })));
   const canMoveUp = !!slide && canShiftSlide(p, slide.id, -1);
   const canMoveDown = !!slide && canShiftSlide(p, slide.id, 1);
@@ -276,52 +312,81 @@ export function DecksHeader(h: DecksHeaderProps) {
       items: () => [
         ...(app.file?.(p, () => h.onTool('import')) ?? []).map(fromItem),
         LINE,
-        { label: 'Share…', onSelect: () => app.share?.(p.id) },
+        { label: 'Share…', icon: 'users', onSelect: () => app.share?.(p.id) },
         {
           kind: 'submenu',
           label: 'Download',
+          icon: 'download',
           items: (app.downloads?.(p.id) ?? []).map(fromItem) as ContextMenuEntry[],
         },
         ...(template ? [] : (app.keep?.(p.id) ?? []).map(fromItem)),
         LINE,
-        { label: 'Rename', disabled: deckLocked, onSelect: () => title.current?.select() },
-        { label: 'Version history', disabled: !!h.closed, onSelect: h.onHistory },
-        { label: 'Deck settings', onSelect: () => h.onDrawer('presentation') },
+        { label: 'Rename', icon: 'edit', disabled: deckLocked, onSelect: () => title.current?.select() },
+        { label: 'Version history', icon: 'history', disabled: !!h.closed, onSelect: h.onHistory },
+        { label: 'Deck settings', icon: 'settings', onSelect: () => h.onDrawer('presentation') },
         ...(removes
-          ? [
+          ? ([
               LINE,
               ...(accounts && !p.archived && !template
-                ? [{ label: 'Archive', disabled: deckLocked, onSelect: () => app.archive?.(p.id) }]
+                ? ([
+                    {
+                      label: 'Archive',
+                      icon: 'backup',
+                      disabled: deckLocked,
+                      onSelect: () => app.archive?.(p.id),
+                    },
+                  ] as Entry[])
                 : []),
               {
                 label: accounts ? 'Delete…' : 'Remove…',
+                icon: 'trash',
                 disabled: deckLocked,
                 danger: true,
                 onSelect: () => app.remove?.(p.id),
               },
-            ]
+            ] as Entry[])
           : []),
       ],
     },
     {
       name: 'Edit',
       items: () => [
-        { label: 'Undo', shortcut: fmtShortcut('Z'), disabled: readOnly || !h.canUndo, onSelect: undo },
-        { label: 'Redo', shortcut: fmtShortcut('Y'), disabled: readOnly || !h.canRedo, onSelect: redo },
+        {
+          label: 'Undo',
+          icon: 'undo',
+          shortcut: fmtShortcut('Z'),
+          disabled: readOnly || !h.canUndo,
+          onSelect: undo,
+        },
+        {
+          label: 'Redo',
+          icon: 'redo',
+          shortcut: fmtShortcut('Y'),
+          disabled: readOnly || !h.canRedo,
+          onSelect: redo,
+        },
         LINE,
         {
           label: 'Cut',
+          icon: 'scissors',
           shortcut: fmtShortcut('X'),
           disabled: readOnly || !slide || (!!obj && refused.delete),
           onSelect: () => void (obj ? cutSelection() : cutSlideSelection()),
         },
         {
           label: 'Copy',
+          icon: 'copy',
           shortcut: fmtShortcut('C'),
           disabled: !slide,
           onSelect: () => void (obj ? copySelection() : copySlideSelection()),
         },
-        { label: 'Paste', shortcut: fmtShortcut('V'), disabled: readOnly, onSelect: () => h.onPaste(false) },
+        {
+          label: 'Paste',
+          icon: 'paste',
+          shortcut: fmtShortcut('V'),
+          disabled: readOnly,
+          onSelect: () => h.onPaste(false),
+        },
         {
           label: 'Paste as plain text',
           shortcut: fmtShortcut('V', { shift: true }),
@@ -342,37 +407,54 @@ export function DecksHeader(h: DecksHeaderProps) {
         },
         {
           label: 'Duplicate',
+          icon: 'copy',
           shortcut: fmtShortcut('D'),
           disabled: noObj,
           onSelect: () => duplicateSelection(),
         },
         {
           label: 'Delete',
+          icon: 'trash',
           shortcut: 'Del',
           disabled: readOnly || (obj ? refused.delete : !h.onDeleteCountdown),
           onSelect: () => (obj ? deleteSelection() : h.onDeleteCountdown?.()),
         },
         LINE,
-        { label: 'Find and replace…', shortcut: fmtShortcut('F'), onSelect: h.onFind },
+        { label: 'Find and replace…', icon: 'search', shortcut: fmtShortcut('F'), onSelect: h.onFind },
       ],
     },
     {
       name: 'View',
       items: () => [
-        ...(template ? [] : [{ label: 'Present', shortcut: 'F5', onSelect: present }, LINE]),
+        ...(template
+          ? []
+          : ([{ label: 'Present', icon: 'play', shortcut: 'F5', onSelect: present }, LINE] as Entry[])),
         {
           kind: 'submenu',
           label: 'Zoom',
-          items: (
-            [
-              ['fit', 'Fit'],
-              [0.5, '50%'],
-              [0.75, '75%'],
-              [1, '100%'],
-            ] as const
-          ).map(([z, label]) => ({ label, checked: h.zoom === z, onSelect: () => h.onZoom(z) })),
+          icon: 'search',
+          items: [
+            {
+              label: 'Zoom in',
+              icon: 'plus',
+              shortcut: fmtShortcut('+', { alt: true }),
+              onSelect: () => h.onZoom(zoomBy(h.zoom, 1)),
+            },
+            {
+              label: 'Zoom out',
+              icon: 'minus',
+              shortcut: fmtShortcut('−', { alt: true }),
+              onSelect: () => h.onZoom(zoomBy(h.zoom, -1)),
+            },
+            { kind: 'separator' },
+            ...ZOOMS.map(([z, label]) => ({
+              label,
+              checked: zoomValue(h.zoom) === zoomValue(z),
+              onSelect: () => h.onZoom(z),
+            })),
+          ],
         },
-        { label: 'Grid of slides', checked: h.grid, disabled: h.layouts, onSelect: h.onGrid },
+        { label: 'Grid of slides', icon: 'grid', checked: h.grid, disabled: h.layouts, onSelect: h.onGrid },
         {
           kind: 'submenu',
           label: 'Guides',
@@ -397,46 +479,54 @@ export function DecksHeader(h: DecksHeaderProps) {
         },
         {
           label: 'Speaker notes',
+          icon: 'notes',
           shortcut: 'Alt+N',
           checked: h.notesOpen && !h.allNotes,
           disabled: h.allNotes,
           onSelect: h.onNotes,
         },
         { label: 'All notes on one page', checked: h.allNotes, onSelect: h.onAllNotes },
-        { label: 'Comments', checked: h.comments, onSelect: h.onComments },
+        { label: 'Comments', icon: 'message', checked: h.comments, onSelect: h.onComments },
         LINE,
-        { label: 'Full screen', onSelect: h.onFullScreen },
+        { label: 'Full screen', icon: 'maximize', onSelect: h.onFullScreen },
       ],
     },
     {
       name: 'Insert',
       items: () => [
-        ...h.inserts.map(
-          (k): Entry => ({
-            label: k.id === 'text' ? 'Text box' : `${k.tile}…`,
-            disabled: !!h.insertBlocked || h.allNotes,
-            onSelect: () => h.onInsert(k.id),
-          }),
-        ),
+        ...insertMenuLines({
+          entries: h.inserts,
+          disabled: !!h.insertBlocked || h.allNotes,
+          act: h.onInsert,
+          picker: h.picker,
+        }),
+        { label: 'Bible passage…', icon: 'book', disabled: noSlides, onSelect: () => h.onTool('bible') },
+        { label: 'Song…', icon: 'music', disabled: noSlides, onSelect: () => h.onTool('song') },
+        {
+          label: 'Slides from a deck or file…',
+          icon: 'import',
+          disabled: noSlides,
+          onSelect: () => h.onTool('find'),
+        },
+        LINE,
         {
           label: 'Special characters and emoji…',
+          icon: 'omega',
           disabled: readOnly || !slide,
           onSelect: () => h.onTool('characters'),
         },
         {
           label: 'Link…',
+          icon: 'link',
           shortcut: fmtShortcut('K'),
           disabled: noObj || firstHeld,
           onSelect: () => h.onTool('link'),
         },
         LINE,
-        { label: 'Bible passage…', disabled: noSlides, onSelect: () => h.onTool('bible') },
-        { label: 'Song…', disabled: noSlides, onSelect: () => h.onTool('song') },
-        { label: 'Slides from a deck or file…', disabled: noSlides, onSelect: () => h.onTool('find') },
-        newSlides,
-        LINE,
+        ...newSlides,
         {
           label: 'Slide numbers',
+          icon: 'hash',
           checked: hasNumbers(p),
           disabled: deckLocked,
           onSelect: () => change((q) => setNumbers(q, !hasNumbers(q), slide)),
@@ -452,6 +542,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         LINE,
         {
           label: 'Copy formatting',
+          icon: 'paint',
           shortcut: fmtShortcut('C', { alt: true }),
           disabled: !obj,
           onSelect: copyLook,
@@ -465,6 +556,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         LINE,
         {
           label: 'Image brightness and contrast',
+          icon: 'image',
           disabled: obj?.type !== 'image' || userLockOf(obj, tools) === 'all',
           onSelect: () => {
             if (obj) openPanelSection(obj.id, 'content');
@@ -478,52 +570,67 @@ export function DecksHeader(h: DecksHeaderProps) {
           onSelect: () => h.onTool('alt'),
         },
         LINE,
-        { label: 'Format options', disabled: !obj, onSelect: () => h.onDrawer('object') },
+        { label: 'Format options', icon: 'sliders', disabled: !slide, onSelect: () => h.onDrawer(options) },
       ],
     },
     {
       name: 'Slide',
       items: () => [
-        newSlides,
+        ...newSlides,
         {
           label: `Duplicate ${slideWord}`,
+          icon: 'copy',
           disabled: noSlides || !slide,
           onSelect: () => duplicateSlides(several),
         },
         {
           label: `Delete ${slideWord}`,
+          icon: 'trash',
           disabled: readOnly || noSlides || !slide || slides.length <= several.length,
           onSelect: () => deleteSlides(several),
         },
         {
           label: `Hide ${slideWord}`,
+          icon: 'eyeOff',
           checked: !!slide?.hidden,
           disabled: readOnly || noSlides || !slide,
           onSelect: () => slide && skipSlides(several, !slide.hidden),
         },
-        { label: `Move ${moveUnit} up`, disabled: deckLocked || !canMoveUp, onSelect: () => move(-1) },
+        {
+          label: `Move ${moveUnit} up`,
+          icon: 'arrowUp',
+          disabled: deckLocked || !canMoveUp,
+          onSelect: () => move(-1),
+        },
         {
           label: `Move ${moveUnit} down`,
+          icon: 'arrowDown',
           disabled: deckLocked || !canMoveDown,
           onSelect: () => move(1),
         },
         LINE,
         {
-          kind: 'submenu',
-          label: 'Apply layout',
-          disabled: !!h.insertBlocked || h.layouts,
-          items: layouts.map((l) => ({ label: l.name, onSelect: () => layOutSlide(l.id, group) })),
+          label: 'Apply layout…',
+          icon: 'slides',
+          disabled: !!h.insertBlocked || h.layouts || h.allNotes,
+          onSelect: () => pickLayout('apply'),
         },
-        { label: EDIT_LAYOUTS, disabled: noSlides, onSelect: () => editLayouts() },
-        { label: 'Change background…', disabled: readOnly || !slide, onSelect: h.onBackground },
-        { label: 'Change theme…', disabled: deckLocked, onSelect: () => h.onTool('look') },
+        { label: EDIT_LAYOUTS, icon: 'grid', disabled: noSlides, onSelect: () => editLayouts() },
+        {
+          label: 'Change background…',
+          icon: 'bgLayer',
+          disabled: readOnly || !slide,
+          onSelect: h.onBackground,
+        },
+        { label: 'Change theme…', icon: 'theme', disabled: deckLocked, onSelect: () => h.onTool('look') },
         {
           label: 'Transition and motion',
+          icon: 'motion',
           disabled: !slide || h.layouts,
           onSelect: () => h.onDrawer('motion'),
         },
         LINE,
-        { label: 'Slide options', disabled: !slide, onSelect: () => h.onDrawer('slide') },
+        { label: 'Slide options', icon: 'sliders', disabled: !slide, onSelect: () => h.onDrawer('slide') },
       ],
     },
     {
@@ -532,30 +639,85 @@ export function DecksHeader(h: DecksHeaderProps) {
         {
           kind: 'submenu',
           label: 'Order',
+          icon: 'layers',
           disabled: noObj || refused.reorder,
-          items: [
-            { label: 'Bring to front', onSelect: () => reorderSelection('front') },
-            { label: 'Bring forward', onSelect: () => reorderSelection('forward') },
-            { label: 'Send backward', onSelect: () => reorderSelection('backward') },
-            { label: 'Send to back', onSelect: () => reorderSelection('back') },
-          ],
+          items: ORDERS.map(([to, label]) => ({
+            label,
+            icon: ORDER_ICON[to],
+            shortcut: ORDER_KEY[to],
+            onSelect: () => reorderSelection(to),
+          })),
         },
         {
           kind: 'submenu',
           label: 'Align to slide',
+          icon: 'arrange',
           disabled: noObj || refused.move,
-          items: ALIGN.map(([to, label]) => ({ label, onSelect: () => alignSelection(to) })),
+          items: ALIGN.map(([to, label]) => ({
+            label,
+            icon: <BoxAlignIcon to={to} />,
+            onSelect: () => alignSelection(to),
+          })),
         },
         {
           kind: 'submenu',
           label: 'Space evenly',
+          icon: 'spreadX',
           disabled: readOnly || !spreadable(slide?.objects ?? [], picked, tools),
           items: [
-            { label: 'Left to right', onSelect: () => spreadSelection('x') },
-            { label: 'Top to bottom', onSelect: () => spreadSelection('y') },
+            { label: 'Left to right', icon: 'spreadX', onSelect: () => spreadSelection('x') },
+            { label: 'Top to bottom', icon: 'spreadY', onSelect: () => spreadSelection('y') },
           ],
         },
-        { label: 'Ungroup', disabled: noObj || !hasGroup(picked), onSelect: () => ungroupSelection() },
+        {
+          kind: 'submenu',
+          label: 'Rotate',
+          icon: 'rotateRight',
+          disabled: noObj || refused.move || picked.some((o) => isLocked(o)),
+          items: [
+            {
+              label: 'Clockwise 90°',
+              icon: 'rotateRight',
+              disabled: picked.some((o) => o.type === 'shape' && !!o.table),
+              onSelect: () => turnSelection(90),
+            },
+            {
+              label: 'Counterclockwise 90°',
+              icon: 'rotateLeft',
+              disabled: picked.some((o) => o.type === 'shape' && !!o.table),
+              onSelect: () => turnSelection(-90),
+            },
+            LINE as ContextMenuEntry,
+            {
+              label: 'Flip horizontal',
+              icon: 'flipH',
+              disabled: !flippable,
+              onSelect: () =>
+                flippable && slide && writeObject(slide.id, flippable.id, (x) => withFlip(x, 'h')),
+            },
+            {
+              label: 'Flip vertical',
+              icon: 'flipV',
+              disabled: !flippable,
+              onSelect: () =>
+                flippable && slide && writeObject(slide.id, flippable.id, (x) => withFlip(x, 'v')),
+            },
+          ],
+        },
+        LINE,
+        {
+          label: 'Group',
+          icon: 'group',
+          shortcut: fmtShortcut('G'),
+          disabled: readOnly || grouping !== 'group',
+          onSelect: () => groupSelection(),
+        },
+        {
+          label: grouping === 'takeOut' ? 'Take out of group' : 'Ungroup',
+          shortcut: fmtShortcut('G', { shift: true }),
+          disabled: readOnly || (grouping !== 'ungroup' && grouping !== 'takeOut'),
+          onSelect: () => ungroupSelection(),
+        },
       ],
     },
     {
@@ -573,7 +735,12 @@ export function DecksHeader(h: DecksHeaderProps) {
           onSelect: () => setSpelling(!spellingOn()),
         },
         LINE,
-        { label: 'Keyboard shortcuts', shortcut: fmtShortcut('/'), onSelect: () => h.onTool('shortcuts') },
+        {
+          label: 'Keyboard shortcuts',
+          icon: 'keyboard',
+          shortcut: fmtShortcut('/'),
+          onSelect: () => h.onTool('shortcuts'),
+        },
       ],
     },
   ];
@@ -650,7 +817,7 @@ export function DecksHeader(h: DecksHeaderProps) {
         )}
       </div>
       {!h.allNotes && (
-        <div className="gs-tools" role="toolbar" aria-label="Tools">
+        <div className={`gs-tools${inCell ? ' full' : ''}`} role="toolbar" aria-label="Tools">
           <LayoutMenu
             p={p}
             disabled={noSlides}
@@ -698,27 +865,24 @@ export function DecksHeader(h: DecksHeaderProps) {
           <select
             aria-label="Canvas zoom"
             title="Zoom"
-            value={String(h.zoom)}
+            value={zoomValue(h.zoom)}
             onChange={(e) => {
-              const v = e.target.value;
-              h.onZoom(v === 'fit' ? 'fit' : (Number(v) as 0.5 | 0.75 | 1));
+              h.onZoom(zoomOf(e.target.value));
+              // The keys are the slide's again.
+              e.target.blur();
             }}
           >
-            <option value="fit">Fit</option>
-            <option value="0.5">50%</option>
-            <option value="0.75">75%</option>
-            <option value="1">100%</option>
+            {ZOOMS.map(([z, label]) => (
+              <option key={label} value={zoomValue(z)}>
+                {label}
+              </option>
+            ))}
           </select>
           <span className="gs-sep" />
           {h.island}
           <span className="gs-sep" />
           {obj ? (
-            <FloatingContextBar
-              docked
-              readOnly={readOnly}
-              drawerOpen={h.drawer === 'object'}
-              onToggleDrawer={() => h.onDrawer('object')}
-            />
+            <FloatingContextBar docked readOnly={readOnly} onToggleDrawer={() => h.onDrawer('object')} />
           ) : (
             <>
               <button
@@ -770,6 +934,24 @@ export function DecksHeader(h: DecksHeaderProps) {
               </button>
             </>
           )}
+          {/* Always here: the panel of what is selected, or of the slide while nothing is. */}
+          <button
+            type="button"
+            className={`small ghost gs-format${h.drawer === options ? ' on' : ''}`}
+            aria-expanded={h.drawer === options}
+            disabled={!slide}
+            aria-label="Format options"
+            title={
+              obj
+                ? 'Every setting of what is selected, in the panel'
+                : 'Everything about this slide, in the panel'
+            }
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => h.onDrawer(options)}
+          >
+            <Icon name="sliders" size={18} />
+            <span>Format options</span>
+          </button>
         </div>
       )}
     </div>

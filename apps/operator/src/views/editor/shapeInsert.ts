@@ -87,6 +87,20 @@ export function readRecents(store: Pick<Storage, 'getItem'> | undefined = storag
   }
 }
 
+/** The Line gallery's tiles, and the one used last: what the toolbar's Line button shows and draws. */
+export const LINE_TILES = ['line', 'arrow', 'doubleArrow', 'bentConnector3', 'curvedConnector3'] as const;
+export type LineTile = (typeof LINE_TILES)[number];
+export const LAST_LINE_KEY = 'ordo-line-last';
+const isLineTile = (x: unknown): x is LineTile => LINE_TILES.includes(x as LineTile);
+export function lastLine(store: Pick<Storage, 'getItem'> | undefined = storage()): LineTile {
+  try {
+    const v = store?.getItem(LAST_LINE_KEY);
+    return isLineTile(v) ? v : 'line';
+  } catch {
+    return 'line';
+  }
+}
+
 /** Put `id` first in the recents; storage failures are ignored. Returns the new list. */
 export function pushRecent(
   id: ShapeTileId,
@@ -96,6 +110,7 @@ export function pushRecent(
   const next = [id, ...readRecents(store).filter((x) => x !== id)].slice(0, RECENTS_MAX);
   try {
     store?.setItem(RECENTS_KEY, JSON.stringify(next));
+    if (isLineTile(id)) store?.setItem(LAST_LINE_KEY, id);
   } catch {
     // Private window or full storage: recents are a convenience only.
   }

@@ -6,6 +6,7 @@ import { Icon } from '../../components/Icons.tsx';
 import { isCoarsePointer, useCoarsePointer } from '../../components/pointer.ts';
 import { selectObject, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
+import { writeObject } from './objectWrite.ts';
 import { GRID_KEYS, InsertPopover, wrapMove } from './InsertPopover.tsx';
 import { createFrameWriter, setPreviewOverride } from './lockedWrite.ts';
 import type { ObjectBarContext } from './objectBars.ts';
@@ -392,7 +393,7 @@ export interface ShapeInsertProps {
   readonly theme: Theme;
   readonly colours?: InsertColours;
   /** Insert these (one `change()`); `edit`: the last is a text box to type into (callouts). */
-  onInsert(objects: SlideObject[], opts?: { edit?: boolean }): void;
+  onInsert(objects: SlideObject[], opts?: { edit?: boolean; draw?: boolean }): void;
   /** Line's gallery: the lines and arrows alone. */
   readonly lines?: boolean;
 }
@@ -415,21 +416,33 @@ export function shapeInsert(
   return { objects: [newPresetShape(id, AT, isLinePreset(id) ? line : fill, shadow)], edit: false };
 }
 
-/** Shape v and Line v: the gallery; a tile inserts once and the host closes the gallery (P3). */
+/** Shape v and Line v: the gallery; a tile is drawn on the slide (or inserted) once and the host closes the gallery (P3). */
 export function ShapeInsertGallery({ theme, colours, onInsert, lines }: ShapeInsertProps) {
   const done = useRef(false);
+  // A tile picked with the keyboard goes in at once: drawing takes a pointer.
+  const keyed = useRef(false);
   return (
-    <ShapeGallery
-      mode="insert"
-      lines={lines}
-      onPick={(id) => {
-        if (!id || done.current) return;
-        done.current = true;
-        pushRecent(id);
-        const { objects, edit } = shapeInsert(theme, id, colours);
-        onInsert(objects, { edit });
+    <div
+      style={{ display: 'contents' }}
+      onKeyDownCapture={() => {
+        keyed.current = true;
       }}
-    />
+      onPointerDownCapture={() => {
+        keyed.current = false;
+      }}
+    >
+      <ShapeGallery
+        mode="insert"
+        lines={lines}
+        onPick={(id) => {
+          if (!id || done.current) return;
+          done.current = true;
+          pushRecent(id);
+          const { objects, edit } = shapeInsert(theme, id, colours);
+          onInsert(objects, { edit, draw: !keyed.current });
+        }}
+      />
+    </div>
   );
 }
 
@@ -591,6 +604,43 @@ export function ChangeShapeButton(props: {
         />
       )}
     </GalleryButton>
+  );
+}
+
+/** Change shape's gallery on its own, beside the right-click menu. */
+export function ChangeShapePicker(props: { o: ShapeObject; slideId: string; close: () => void }) {
+  const { o, slideId, close } = props;
+  const tools = useEditorTools();
+  const on = tools.insert;
+  const preview = (id: ShapeTileId | undefined) =>
+    setPreviewOverride(id ? { slideId, id: o.id, object: withPreset(o, id) } : undefined, on);
+  // The menu can close with a tile still shown on the canvas.
+  useEffect(() => () => setPreviewOverride(undefined, on), [on]);
+  return (
+    <ShapeGallery
+      mode="change"
+      current={currentTile(o)}
+      onPreview={preview}
+      onPick={(id) => {
+        if (!id) return;
+        close();
+        writeObject(slideId, o.id, (x) => (x.type === 'shape' ? withPreset(x, id) : x));
+      }}
+    />
+  );
+}
+
+/** Crop to shape's gallery on its own, beside the right-click menu. */
+export function CropShapePicker(props: { o: ImageObject; slideId: string; close: () => void }) {
+  return (
+    <ShapeGallery
+      mode="mask"
+      current={props.o.mask?.preset}
+      onPick={(id) => {
+        props.close();
+        writeObject(props.slideId, props.o.id, (x) => (x.type === 'image' ? withMask(x, id) : x));
+      }}
+    />
   );
 }
 

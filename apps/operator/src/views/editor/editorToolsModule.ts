@@ -8,6 +8,8 @@ export { ChartDataGrid, ChartGallery, ChartSection } from './ChartTools.tsx';
 export { EffectsBarAction, EffectsSection } from './Effects.tsx';
 export { QrDialog, QrGallery, QrSection } from './QrTools.tsx';
 export {
+  ChangeShapePicker,
+  CropShapePicker,
   CropToShapeButton,
   FlipButtons,
   PictureBarCropToShape,
@@ -19,3 +21,4 @@ export {
 export { TextLookSection, WordArtGallery } from './TextLook.tsx';
 // ed1 EO-8
 export { TextEffectsBarAction } from './TextEffectsBar.tsx';
+export { shapeInsert } from './ShapeTools.tsx';

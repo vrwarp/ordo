@@ -1,5 +1,6 @@
+import { isTable } from '../canvas/tables.ts';
 import { SVG_HEAD_BYTES } from '@ordo/domain';
-import { type RefObject, useCallback, useEffect } from 'react';
+import { type RefObject, useCallback, useEffect, useRef } from 'react';
 import { toast } from '../../../state/toasts.ts';
 import {
   addToSlide,
@@ -42,15 +43,18 @@ import { groupCommandFor, ungroupSelection } from '../actions/groups.ts';
 import { lockShortcut, selectionShortcut } from '../selectionKeys.ts';
 import { moveToCell } from '../canvas/tables.ts';
 import { escapeFromPair, pairSelected } from '../ops/shapeText.ts';
+import { reorderSelection } from '../actions/selection.ts';
 import { typeInShape } from '../actions/shapeText.ts';
 import { uploadFiles } from '../../library/mediaShared.tsx';
 import {
   canEditorClipboard,
   composing,
   controlOnCanvas,
+  typesAKey,
   editorUndoes,
   historyKey,
   keyLetter,
+  givesKeysBack,
   keyPlace,
   slideNavKey,
   stepSlide,
@@ -253,6 +257,24 @@ export function useEditorKeys({
     [deckKeys, readOnlyNow],
   );
 
+  /** The focus is where the pointer last put it, not where the keyboard went. */
+  const pointed = useRef(false);
+  useEffect(() => {
+    const down = () => {
+      pointed.current = true;
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' || (e.target as Element | null)?.closest?.('[role="menu"]'))
+        pointed.current = false;
+    };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', key, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('keydown', key, true);
+    };
+  }, []);
+
   // The refs and setters never change: the listeners are bound again for the first four only.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -261,7 +283,9 @@ export function useEditorKeys({
       const ctrl = e.ctrlKey || e.metaKey;
       // Where the focus is decides which shortcuts apply (editorKeys.ts): a dialog keeps every key, a field
       // its own keys, a button Enter, Space, the arrows and Delete; the slide canvas gets them all.
-      const place = keyPlace(e.target);
+      const focused = keyPlace(e.target);
+      const place =
+        focused === 'control' && givesKeysBack(e.target, e.key, pointed.current) ? 'canvas' : focused;
       // F5 presents, Shift+F5 from this slide (design/31 W5).
       if (e.key === 'F5' && !ctrl && presentRef.current && place !== 'dialog') {
         e.preventDefault();
@@ -486,6 +510,20 @@ export function useEditorKeys({
         duplicateSelection();
         return;
       }
+      // Decks, as Google Slides: Ctrl/Cmd with Up or Down is the order, all the way with Shift.
+      if (
+        mine &&
+        ctrl &&
+        !e.altKey &&
+        place === 'canvas' &&
+        !hidden &&
+        (e.key === 'ArrowUp' || e.key === 'ArrowDown')
+      ) {
+        e.preventDefault();
+        const up = e.key === 'ArrowUp';
+        reorderSelection(e.shiftKey ? (up ? 'front' : 'back') : up ? 'forward' : 'backward');
+        return;
+      }
       if (place !== 'canvas' || ctrl || e.altKey) return;
       // A selected table's cells: Enter, Tab, Escape and Delete (design/15 "Table editing").
       if (tableKey(e, o, readOnly, { tabRow: tools.tableTabRow })) {
@@ -515,6 +553,24 @@ export function useEditorKeys({
       if (e.key === 'Enter' && o.type === 'text') {
         e.preventDefault();
         startInlineEditing(o.id);
+      }
+      // Decks: a letter typed with a box, a shape or a cell selected goes in after its words. The field takes the focus
+      // here, so the key itself types in it (one of an input method too).
+      if (
+        mine &&
+        !mine.grid &&
+        !hidden &&
+        !st.inlineEditingId &&
+        typesAKey(e) &&
+        !controlOnCanvas(e.target)
+      ) {
+        const one = st.objectIds.length === 1 || !!pairSelected(currentSlide()?.objects ?? [], st.objectIds);
+        if (!one) return;
+        if (isTable(o)) {
+          if (st.cell !== undefined) tableKey({ key: 'Enter', shiftKey: false }, o, readOnly);
+        } else if (o.type === 'text') startInlineEditing(o.id, { start: o.text.length, end: o.text.length });
+        else typeInShape(o.id);
+        return;
       }
       if (e.key === 'Enter' && qrEditable(o)) {
         e.preventDefault();

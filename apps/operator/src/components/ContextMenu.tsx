@@ -1,6 +1,8 @@
 import {
   type KeyboardEvent as KeyEvent,
   type MouseEvent as ReactMouseEvent,
+  type ReactElement,
+  type ReactNode,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -9,11 +11,15 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { covered } from './dialogEscape.ts';
-import { Icon } from './Icons.tsx';
+import { Icon, type IconName } from './Icons.tsx';
+
+/** A line's picture: one of the app's icons, or one drawn for it. */
+export type MenuIcon = IconName | ReactElement;
 
 export type ContextMenuAction = {
   kind?: 'item';
   label: string;
+  icon?: MenuIcon;
   shortcut?: string;
   checked?: boolean;
   disabled?: boolean;
@@ -33,15 +39,29 @@ export type ContextMenuLabel = {
 export type ContextMenuSubmenu = {
   kind: 'submenu';
   label: string;
+  icon?: MenuIcon;
   disabled?: boolean;
   items: ContextMenuEntry[];
+};
+
+/** An entry that opens a picker of its own beside the menu (a table's grid, the shapes), rather than more lines. */
+export type ContextMenuFlyout = {
+  kind: 'flyout';
+  label: string;
+  icon?: MenuIcon;
+  disabled?: boolean;
+  /** Its width, CSS px. */
+  width: number;
+  /** `close` closes the whole menu. */
+  render: (close: () => void) => ReactNode;
 };
 
 export type ContextMenuEntry =
   | ContextMenuAction
   | ContextMenuSeparator
   | ContextMenuLabel
-  | ContextMenuSubmenu;
+  | ContextMenuSubmenu
+  | ContextMenuFlyout;
 
 export type OpenContextMenuOptions = {
   /** Accessible label for the menu surface. */
@@ -226,6 +246,71 @@ function clampSubmenuPosition(
   return { left: Math.round(left), top: Math.round(top) };
 }
 
+/** A flyout's picker, beside its line and kept in the window as it grows. Its keys are its own, but for Left and Escape. */
+function FlyoutPanel(props: {
+  entry: ContextMenuFlyout;
+  anchorRect: DOMRect;
+  focus: boolean;
+  onClose: () => void;
+  onBack: () => void;
+}) {
+  const { entry, anchorRect, focus } = props;
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: -9999, top: -9999 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const place = () =>
+      setPos(
+        clampSubmenuPosition(
+          anchorRect,
+          el.offsetWidth,
+          el.offsetHeight,
+          window.innerWidth,
+          window.innerHeight,
+        ),
+      );
+    place();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [anchorRect]);
+  // Opened with the keyboard: its first tile (which may still be loading) takes the focus.
+  useEffect(() => {
+    const el = ref.current;
+    if (!focus || !el) return;
+    const first = () => {
+      const b = el.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"], [role="gridcell"], button');
+      b?.focus({ preventScroll: true });
+      return !!b;
+    };
+    if (first()) return;
+    const mo = new MutationObserver(() => {
+      if (first()) mo.disconnect();
+    });
+    mo.observe(el, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [focus]);
+  return (
+    <div
+      ref={ref}
+      role="dialog"
+      aria-label={entry.label}
+      data-ctx-flyout=""
+      className="ctx-flyout"
+      style={{ position: 'fixed', left: pos.left, top: pos.top, width: entry.width }}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' || e.defaultPrevented || isEditableTarget(e.target)) return;
+        e.preventDefault();
+        props.onBack();
+      }}
+    >
+      {entry.render(props.onClose)}
+    </div>
+  );
+}
+
 function ContextMenuPanel({
   entries,
   ariaLabel,
@@ -283,7 +368,8 @@ function ContextMenuPanel({
 
   const onKeyDown = (e: KeyEvent<HTMLDivElement>) => {
     // A side menu is drawn inside this one and has handled its own keys: its lines are not among these.
-    if ((e.target as HTMLElement).closest('[role="menu"]') !== panelRef.current) return;
+    // Nor are a flyout's.
+    if ((e.target as HTMLElement).closest('[role="menu"], [data-ctx-flyout]') !== panelRef.current) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -317,7 +403,7 @@ function ContextMenuPanel({
       if (idxAttr !== undefined) {
         const idx = Number(idxAttr);
         const entry = entries[idx];
-        if (entry?.kind === 'submenu' && !entry.disabled) {
+        if ((entry?.kind === 'submenu' || entry?.kind === 'flyout') && !entry.disabled) {
           e.preventDefault();
           e.stopPropagation();
           setOpenSub({ index: idx, rect: btn.getBoundingClientRect(), focusFirst: true });
@@ -328,8 +414,28 @@ function ContextMenuPanel({
 
   const openSubEntry = openSub ? entries[openSub.index] : undefined;
   const hasChecks = entries.some(
-    (e) => e.kind !== 'separator' && e.kind !== 'label' && e.kind !== 'submenu' && e.checked !== undefined,
+    (e) => (e.kind === undefined || e.kind === 'item') && e.checked !== undefined,
   );
+  // With pictures, a checked line has its check where its picture would be.
+  const hasIcons = entries.some((e) => 'icon' in e && !!e.icon);
+  const lead = (icon: MenuIcon | undefined, checked?: boolean) =>
+    hasIcons ? (
+      <span className={checked ? 'ctx-check ctx-icon' : 'ctx-icon'} aria-hidden="true">
+        {checked ? (
+          <Icon name="check" size={16} />
+        ) : typeof icon === 'string' ? (
+          <Icon name={icon} size={16} />
+        ) : (
+          icon
+        )}
+      </span>
+    ) : (
+      hasChecks && (
+        <span className="ctx-check" aria-hidden="true">
+          {checked && <Icon name="check" size={12} />}
+        </span>
+      )
+    );
 
   return (
     <div
@@ -356,7 +462,7 @@ function ContextMenuPanel({
             </div>
           );
         }
-        if (entry.kind === 'submenu') {
+        if (entry.kind === 'submenu' || entry.kind === 'flyout') {
           const isOpen = openSub?.index === idx;
           return (
             <button
@@ -364,7 +470,7 @@ function ContextMenuPanel({
               key={idx}
               type="button"
               role="menuitem"
-              aria-haspopup="menu"
+              aria-haspopup={entry.kind === 'flyout' ? 'dialog' : 'menu'}
               aria-expanded={isOpen}
               data-ctx-index={idx}
               className={`ctx-item${isOpen ? ' ctx-sub-open' : ''}`}
@@ -389,7 +495,7 @@ function ContextMenuPanel({
                 }
               }}
             >
-              {hasChecks && <span className="ctx-check" aria-hidden="true" />}
+              {lead(entry.icon)}
               <span className="ctx-text">{entry.label}</span>
               <span className="ctx-arrow" aria-hidden="true">
                 <Icon name="chevronRight" size={12} />
@@ -415,16 +521,26 @@ function ContextMenuPanel({
               entry.onSelect();
             }}
           >
-            {hasChecks && (
-              <span className="ctx-check" aria-hidden="true">
-                {entry.checked && <Icon name="check" size={12} />}
-              </span>
-            )}
+            {lead(entry.icon, entry.checked)}
             <span className="ctx-text">{entry.label}</span>
             {entry.shortcut && <span className="ctx-shortcut">{entry.shortcut}</span>}
           </button>
         );
       })}
+      {openSub && openSubEntry?.kind === 'flyout' && (
+        <FlyoutPanel
+          key={openSub.index}
+          entry={openSubEntry}
+          anchorRect={openSub.rect}
+          focus={openSub.focusFirst}
+          onClose={onClose}
+          onBack={() => {
+            const idx = openSub.index;
+            setOpenSub(null);
+            panelRef.current?.querySelector<HTMLButtonElement>(`[data-ctx-index="${idx}"]`)?.focus();
+          }}
+        />
+      )}
       {openSub && openSubEntry?.kind === 'submenu' && (
         <ContextMenuPanel
           entries={openSubEntry.items}
@@ -646,6 +762,8 @@ export function ContextMenuHost() {
     if (!state) return;
     const close = () => closeContextMenu();
     const onScroll = (e: Event) => {
+      // The menu's own scroll, or a flyout's, moves nothing under it.
+      if (e.target instanceof Element && e.target.closest('.ctx-menu')) return;
       if (scrollClosesMenu(e.target)) close();
     };
     const onKey = (e: KeyboardEvent) => {

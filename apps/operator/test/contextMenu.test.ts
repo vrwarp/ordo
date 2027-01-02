@@ -357,6 +357,25 @@ describe('Editor context menu builders', () => {
       'QR code…',
       'Sound…',
     ]);
+    // With a picker (Decks' and Booth's editor): the Insert menu's own lines, its galleries beside the menu.
+    const withPicker = buildCanvasContextMenu(
+      makeCanvasArgs({
+        objectIds: [],
+        decks: true,
+        insert: { entries: insertEntries(tools), act: () => {}, picker: (id) => id },
+      }),
+    );
+    const insert = withPicker.find((e) => e.kind === 'submenu' && e.label === 'Insert');
+    if (insert?.kind !== 'submenu') throw new Error('no Insert submenu');
+    expect(insert.items.flatMap((e) => (e.kind === 'flyout' ? [e.label] : []))).toEqual([
+      'Shape',
+      'Line',
+      'Table',
+      'Chart',
+    ]);
+    const said = (es: typeof insert.items) => es.flatMap((e) => ('label' in e ? [e.label] : []));
+    expect(said(insert.items)).toHaveLength(insertEntries(tools).length);
+    expect(said(withPicker)).toContain('Format options');
     for (const item of sub.items) if (item.kind === undefined || item.kind === 'item') item.onSelect();
     expect(acted).toEqual(insertEntries(tools).map((k) => k.id));
     expect(added).toEqual([]);
@@ -412,7 +431,8 @@ describe('Editor context menu builders', () => {
       buildCanvasContextMenu(makeCanvasArgs({ objectIds: ['shp-1'], primaryId: 'shp-1', shapes: true })),
     );
     expect(plain).toContain('Flip >');
-    expect(plain).toContain('Change shape >');
+    // Its gallery, not three names (`flyout`).
+    expect(plain).toContain('Change shape');
     const base = makeCanvasArgs({ shapes: true });
     const chart = {
       ...newChart(

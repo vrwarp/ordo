@@ -22,7 +22,7 @@ import '../../../output/src/prepare/tables.ts';
 import { setGeometryUnits } from '../../../output/src/prepare/units.ts';
 import { type PropsSample, samplePropsModel } from '../lib/lookPropsSample.ts';
 import { slidePasses } from '../lib/slidePasses.ts';
-import { createScopedFaces } from '../lib/scopedFaces.ts';
+import { ANY_CHAR, createFontDemand, fontNeed } from '../lib/fontDemand.ts';
 import { fitMessage } from '../views/editor/textFit.ts';
 
 /** Thumbnail worker (design/15): the shared 2D rasterizer on an OffscreenCanvas; the main thread never rasterizes. */
@@ -42,6 +42,8 @@ export type ThumbJob = {
   clear?: Rgba;
   /** Look previews: the following slide, for a look that shows it (the stage look). */
   nextSlide?: Slide;
+  /** The presentation the slide is of: its thumbnail may be kept for everyone (services/thumbStore.ts). Not read here. */
+  of?: string;
   /** The presentation whose deck-embedded faces draw the slide (B3; set when one of them is listed). */
   fontScope?: string;
   /**
@@ -69,6 +71,8 @@ export type ThumbFont = {
   scope?: string;
   /** `Font.unicodeRange`, for a font match's face only: every other face is registered whole, as before. */
   unicodeRange?: string;
+  /** `Font.unicodeRange` of every face: which characters the file is for, to read it only for those (lib/fontDemand.ts). */
+  covers?: string;
   /** A font match's face (`standInFields`): it stops drawing when it leaves the list. */
   standIn?: true;
   /** A font match's face of other widths than the family's (`FontFile.substitute`). */
@@ -95,9 +99,10 @@ export type ThumbIn =
 export type ThumbOut =
   /**
    * `flat`: a warped text was drawn flat because its painter could not be loaded (B3 WordArt, the desktop worker
-   * `thumbBent.worker.ts`): show it, do not keep it, so the next request loads the painter again.
+   * `thumbBent.worker.ts`): show it, do not keep it, so the next request loads the painter again. `whole`: every picture
+   * and font the slide needs was there, so it may be given to others (design/52 §4).
    */
-  | { t: 'done'; id: number; blob?: Blob; error?: string; flat?: true }
+  | { t: 'done'; id: number; blob?: Blob; error?: string; flat?: true; whole?: true }
   | ({ t: 'motion'; id: number } & SlideParts)
   /** A font failed at first and has loaded since: thumbnails drawn before used a fallback for it. */
   | { t: 'fonts'; families: string[] }
@@ -121,7 +126,6 @@ function decodeViaMainThread(hash: string): Promise<ImageBitmap | undefined> {
     scope.postMessage({ t: 'decode', id, hash } satisfies ThumbOut);
   });
 }
-let fontsReady: Promise<unknown> = Promise.resolve();
 /** Where each font file is fetched from when the service-file cache does not have it. */
 const fontUrls = new Map<string, string>();
 
@@ -147,7 +151,7 @@ function clearBitmaps(map: Map<string, Decoded>): void {
   map.clear();
 }
 
-/** How long the decoded files stay after the last slide was drawn: together they can be some 175 MB. */
+/** How long the decoded files stay after the last slide was drawn: together they can be some 100 MB. */
 export const BITMAPS_IDLE_MS = 30_000;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 /** A slide is drawn: the decoded files go once none has been for a while (one still drawn with them keeps its own). */
@@ -188,6 +192,9 @@ const fileBlob = readThumbBlob;
 /** The width a file is decoded at: a grid's thumbnail, or a slide drawn big (a presenter's view, an export). */
 const SMALL = 640;
 const BIG = 1920;
+/** How many of each stay decoded: 0.9 MB each for a wide picture, and 8 MB. The thumbnails drawn with them are kept apart. */
+export const SMALL_KEPT = 40;
+const BIG_KEPT = 8;
 
 /** The file decoded, held for the caller until it says `done`. */
 function bitmap(
@@ -228,13 +235,17 @@ function bitmap(
     });
     d = { got, users: 0 };
     bitmaps.set(key, d);
-    if (bitmaps.size > (big ? 8 : 120)) {
+    if (bitmaps.size > (big ? BIG_KEPT : SMALL_KEPT)) {
       const first = bitmaps.entries().next().value;
       if (first) {
         bitmaps.delete(first[0]);
         letGo(first[1]);
       }
     }
+  } else {
+    // The last one asked for goes last: a background that many slides share stays.
+    bitmaps.delete(key);
+    bitmaps.set(key, d);
   }
   d.users++;
   return d;
@@ -249,15 +260,26 @@ const fonts = new FontResolver({
     if (!b) throw new Error('file unavailable');
     return b.arrayBuffer();
   },
+  missed: (family, scope) => faces.miss(family, scope),
 });
 installFontEnv(fonts);
 fonts.onChange((c) => {
   if (c.late) scope.postMessage({ t: 'fonts', families: c.families } satisfies ThumbOut);
 });
-// B3: the library's faces from the list, a deck's embedded faces with its first thumbnail (lib/scopedFaces.ts).
-const faces = createScopedFaces<ThumbFont>((list) => {
-  fontsReady = Promise.allSettled([fontsReady, fonts.sync(list)]);
+/** The faces read: those of the slides drawn so far, a deck's embedded ones with its first thumbnail (B3). */
+const faces = createFontDemand<ThumbFont>({
+  sync: (list) => fonts.sync(list),
+  add: (list) => fonts.add(list),
 });
+/** What was asked for while something was drawn and is in the library after all: read now. True: draw it again. */
+async function readMissed(): Promise<boolean> {
+  const missed = faces.missed();
+  for (const m of missed)
+    await faces.want({ families: new Set([m.family]), chars: new Set([ANY_CHAR]), scope: m.scope });
+  return missed.length > 0;
+}
+/** How often one slide is drawn again for a font that its text did not tell of. */
+const REDRAWS = 3;
 
 /**
  * Whether the slides hold a warped text whose painter has a loader but is not registered (B3 WordArt): it is about
@@ -276,6 +298,8 @@ type Painted = {
   canvas: OffscreenCanvas;
   bms: Map<string, ImageBitmap>;
   flat: boolean;
+  /** Every file it needs could be read. */
+  whole: boolean;
   release: () => void;
 };
 
@@ -283,10 +307,11 @@ type Painted = {
  * The slide drawn on a canvas of its own. One past what a draw takes (`slidePasses`) is drawn in passes, each with its
  * pictures read for it alone, so that no more are decoded at once than for any slide; `bms` are then the last pass's.
  */
-async function paint(job: ThumbJob): Promise<Painted> {
+async function paint(job: ThumbJob, again = 0): Promise<Painted> {
   letBitmapsRest();
-  faces.want(job.fontScope);
-  await fontsReady;
+  const need = fontNeed([job.slide, job.look, job.nextSlide, job.propsNow], job.fontScope);
+  await faces.want(need);
+  let whole = true;
   const canvas = new OffscreenCanvas(job.width, job.height);
   // CPU-backed, as the effect sprites and prepared pictures drawn into it (`@ordo/renderer` effects.ts, picture.ts):
   // the thumbnail is encoded (`convertToBlob`), and a GPU-backed canvas is read back from the GPU process for that,
@@ -313,10 +338,17 @@ async function paint(job: ThumbJob): Promise<Painted> {
     for (const d of held) done(d);
     held = [];
   };
-  const decoded = (hash: string) => {
+  const decoded = async (hash: string) => {
     const d = bitmap(hash, big, jobFileOpts, job.urls?.[hash]);
     held.push(d);
-    return d.got;
+    const b = await d.got;
+    if (!b) whole = false;
+    return b;
+  };
+  const read = async (hash: string) => {
+    const b = await fileBlob(hash, undefined, jobFileOpts);
+    if (!b) whole = false;
+    return b;
   };
   let flat = false;
   const draw = async (one: ThumbJob, first: boolean) => {
@@ -329,7 +361,7 @@ async function paint(job: ThumbJob): Promise<Painted> {
         look: one.look,
         ...(one.fontScope ? { fontScope: one.fontScope } : {}),
       },
-      { read: (hash) => fileBlob(hash, undefined, jobFileOpts), slice: async (fn) => fn(), check: () => {} },
+      { read, slice: async (fn) => fn(), check: () => {} },
     );
     await Promise.all(
       Object.entries(one.images).map(async ([mediaId, hash]) => {
@@ -375,7 +407,13 @@ async function paint(job: ThumbJob): Promise<Painted> {
     release();
     throw e;
   }
-  return { canvas, bms, flat, release };
+  if (again < REDRAWS && (await readMissed())) {
+    release();
+    return paint(job, again + 1);
+  }
+  const failed = fonts.failedFamilies();
+  if (failed.some((f) => need.families.has(f))) whole = false;
+  return { canvas, bms, flat, whole, release };
 }
 
 /** The slide's base and its parts, each on a frame of its own. */
@@ -408,13 +446,13 @@ async function takeApart(job: ThumbJob): Promise<SlideParts> {
   return { base: canvas.transferToImageBitmap(), parts };
 }
 
-async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean }> {
-  const { canvas, flat, release } = await paint(job);
+async function render(job: ThumbJob): Promise<{ blob: Blob; flat: boolean; whole: boolean }> {
+  const { canvas, flat, whole, release } = await paint(job);
   release();
   const blob = await (job.clear && job.clear.a < 1
     ? canvas.convertToBlob({ type: 'image/png' })
     : canvas.convertToBlob({ type: 'image/jpeg', quality: job.width > 1280 ? 0.93 : 0.82 }));
-  return { blob, flat };
+  return { blob, flat, whole };
 }
 
 /**
@@ -481,17 +519,23 @@ scope.onmessage = (ev: MessageEvent<ThumbIn>) => {
   }
   if (m.t === 'fit') {
     const answer = (fits: boolean) => scope.postMessage({ t: 'fit', id: m.id, fits } satisfies ThumbOut);
-    faces.want(m.fontScope);
-    fontsReady
-      .then(() => answer(!withFontScope(m.fontScope, () => fitMessage(m.text))))
-      .catch(() => answer(true));
+    const measure = () => withFontScope(m.fontScope, () => fitMessage(m.text));
+    (async () => {
+      await faces.want(fontNeed([m.text], m.fontScope));
+      let says = measure();
+      if (await readMissed()) says = measure();
+      answer(!says);
+    })().catch(() => answer(true));
     return;
   }
   render(m.job).then(
-    ({ blob, flat }) =>
-      scope.postMessage(
-        (flat ? { t: 'done', id: m.id, blob, flat } : { t: 'done', id: m.id, blob }) satisfies ThumbOut,
-      ),
+    ({ blob, flat, whole }) =>
+      scope.postMessage({
+        t: 'done',
+        id: m.id,
+        blob,
+        ...(flat ? { flat } : whole ? { whole } : {}),
+      } satisfies ThumbOut),
     (e) => scope.postMessage({ t: 'done', id: m.id, error: String(e) } satisfies ThumbOut),
   );
 };
