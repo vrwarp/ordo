@@ -1,6 +1,6 @@
 # Roadmap: 2027 to 2031
 
-Status: proposal, 2027-01-01. Nothing here is decided until its year's decisions (section 8) are
+Status: proposal, 2027-01-01, revised 2027-01-02 against 0.54.0. Nothing here is decided until its year's decisions (section 8) are
 made. It follows [milestones.md](milestones.md): M1 to M3 get ordo to its first service, and this
 document says what comes after. Like the milestones, every year ends with a measured gate, not a
 date.
@@ -19,23 +19,27 @@ The counts are proposals to argue with. The order is the argument: prove it at h
 where the developer is not, connect it to the rest of the building, remove the hardware from the
 entry price, then leave the category.
 
-## 2. Where ordo stands on 1 January 2027
+## 2. Where ordo stands on 2 January 2027
 
-- 59 days old (first commit 2026-11-03), 255 pull requests, about 747,000 lines of TypeScript
-  with tests, 1,227 unit test files, 177 Playwright specs, 41 ADRs. `APP_VERSION` is 0.48.0.
-- Built: Booth, the WebGPU outputs, the stage display, Decks, the band's page with charts, a
-  Cast receiver, Google accounts, teams and sharing, rooms, Booth without the hub,
-  sections and triggers, and importers for ProPresenter 7, SongSelect files and PowerPoint.
-- Not yet true anywhere but CI: the venue tasks of every milestone (1.1, 1.25, 2.13, 3.12) are
-  open. WebGPU has run on SwiftShader only. No real iPad, Chromecast, audio interface or Google
-  Drive account has been tried. There has been no live service.
-- The pace of building is not the limit: 127 pull requests merged in the week of 24 December.
-  What is scarce is what cannot be parallelized: 52 Sundays a year, real hardware, volunteers'
-  trust, and one person's attention.
+- 60 days old (first commit 2026-11-03), 320 pull requests, about 892,000 lines of TypeScript
+  with tests, 1,284 unit test files, 190 Playwright specs, 44 ADRs. `APP_VERSION` is 0.54.0.
+- Built: Booth with a rehearsal mode and a Bible passage over the live slide (design/49), the
+  WebGPU outputs, the stage display, Decks with templates, the band's page with charts and a
+  list of songs played for CCLI, a Cast receiver, Google accounts, teams and sharing, rooms,
+  Booth without the hub, sections and triggers, and importers for ProPresenter 7, SongSelect
+  files and PowerPoint. Booth, Decks and Band each install as an app (design/51).
+- Licensed under Apache-2.0 since 2027-01-01, with third-party notices that CI checks.
+- A hub holds a real library: 292 presentations and 3,256 slides (design/52). The venue tasks of
+  every milestone (1.1, 1.25, 2.13, 3.12) are still listed as open, and no soak, real iPad,
+  audio interface or Google Drive account has a recorded result. WebGPU is recorded on
+  SwiftShader only. No live service is recorded.
+- The pace of building is not the limit: 334 commits reached main between 31 December and
+  2 January. What is scarce is what cannot be parallelized: 52 Sundays a year, real hardware,
+  volunteers' trust, and one person's attention.
 - Structural limits a wider plan must change: one church per hub (by decision), Chrome on
-  Windows for the booth, Google as the only sign-in, TLS by Synology DSM (ADR 0002), no schema
-  rollback without a backup (ADRs 0032 to 0040), about 99 compile-time `*_ON` switches, no
-  mixed-version clients (design/13), no LICENSE file, no tags, an unused issue tracker, and a
+  Windows for the booth, Google as the only sign-in, TLS by Synology DSM (ADR 0002), upgrades
+  that cannot be undone without losing later work (0.54.0 is the latest, ADR 0044), 103
+  compile-time `*_ON` switches, no mixed-version clients (design/13), no version tags, and a
   bus factor of one.
 
 ## 3. What this plan assumes
@@ -82,7 +86,7 @@ Ecosystem:
 - Planning Center's API is open to any developer (OAuth, no partner approval [U]). It is the
   first integration a switching church asks for.
 - CCLI's SongSelect partner program is closed to new partners. Plan on file import, stored
-  CCLI numbers, and a usage export for manual reporting. No scraping.
+  CCLI numbers, and the list of songs played (built) for manual reporting. No scraping.
 - Bibles: bundle only public-domain and freely licensed texts (KJV, ASV, WEB, BSB [U]).
   API.Bible bars sub-licensing and treats multi-church products as commercial.
 - H.264 is still patent-encumbered and fees rose in 2026. The hub transcodes with ffmpeg
@@ -126,7 +130,8 @@ record the result there, and let each failure become the next work.
   result decides D4.
 - The offline laptop list H1 to H12 (design/42 §7), a service-length Chromecast run
   (design/46 §11), Google Drive with a real account (design/48 §8).
-- Merge or close the 28 open pull requests, then freeze new surfaces until the M3 gate passes.
+- Freeze new surfaces until the M3 gate passes. Renames and format changes that cannot be undone
+  (ADR 0044) land before the first service or wait for a major version.
 
 Then:
 
@@ -134,10 +139,10 @@ Then:
 - Release discipline: tags, real package versions, a stable channel apart from `edge`, a Sunday
   build pinned by Thursday, and a report after every service (frames, GO latency, faults).
 - Schema migrations that can roll back; the `*_ON` switches become per-venue settings or are
-  deleted; the legacy pptx-preview renderer is removed.
-- The gaps the home church will feel first: an unplanned verse in Booth (design/33), retiring
-  the edit PIN (design/34 phase 5), "the speaker drives" in Decks (design/31 §4.9).
-- A LICENSE (D1), the issue tracker in use, and a map of the code a second person could read.
+  deleted.
+- The gaps the home church will feel first: retiring the edit PIN (design/34 phase 5),
+  and "the speaker drives" in Decks (design/31 §4.9).
+- The issue tracker in use, and a map of the code a second person could read.
 
 Not this year: a second church, integrations, phones in the service, anything hosted.
 
@@ -161,8 +166,9 @@ evening.
   after (extends ADR 0025).
 - Booths beyond Windows: Chrome on macOS and on ChromeOS verified, with a list of hardware
   known to work. The Chromebook promise of the founding document is kept or withdrawn here.
-- Planning Center Services: a plan becomes a playlist, songs matched by CCLI number.
-- CCLI numbers on every song and a usage export for reporting.
+- Planning Center Services: a plan there becomes a plan in ordo, songs matched by CCLI number.
+- CCLI reporting: the list of songs played (prd/16 AFTER-3, built) checked against what CCLI's
+  report asks for, and used for a real one.
 - Languages: the interface translated, section labels in other languages, two languages on one
   slide.
 - Support without the developer: a diagnostics bundle, a documentation site, and stable
@@ -175,7 +181,7 @@ Not this year: hosting, native NDI, a plugin system, venues that are not churche
 
 Goal: ordo is the thing the rest of the room is wired to.
 
-Gate: twenty-five churches weekly; one drives lights and stream cues from playlist sections
+Gate: twenty-five churches weekly; one drives lights and stream cues from plan sections
 for eight Sundays; one runs two rooms at once; a Companion module is published.
 
 - The hub as the bridge the founding document described: a documented HTTP and WebSocket API,
@@ -189,7 +195,8 @@ for eight Sundays; one runs two rooms at once; a Companion module is published.
 - Rooms finished: permissions per room, rooms that follow another, a library shared between
   campuses.
 - Help from the machine, on the device, under rule 4: captions and translation as an output,
-  scripture suggested from speech, and the next lyric suggested by ear. Each is on by default
+  scripture suggested from speech in
+  Booth's Bible window, and the next lyric suggested by ear. Each is on by default
   only after it has beaten a volunteer's miss rate in rehearsal.
 - Lyrics driven by MIDI from Ableton or MultiTracks Playback. Click and stems in ordo itself
   only if the pilot churches ask.
@@ -239,8 +246,9 @@ weekly use; no single person is required for a release.
 | ---------------------------------------------------------- | ------------------------- | ------------------- |
 | Venue soak, WebGPU on real hardware, audio interface       | milestones, ADR 0020      | 2027                |
 | Real iPads, Chromecast, Drive account, offline laptop      | prd/16, design/42, 46, 48 | 2027                |
-| Retire the edit PIN; the speaker drives; unplanned verse   | design/34, 31, 33         | 2027                |
-| Planning Center; CCLI reports                              | prd/01, design/39         | 2028                |
+| Retire the edit PIN; the speaker drives                    | design/34, 31             | 2027                |
+| A Bible passage nobody planned                             | design/49                 | Built, 0.50.0       |
+| Planning Center; a real CCLI report                        | prd/01, design/39         | 2028                |
 | Sign-in without Google; people without Google accounts     | design/34 §10             | 2028                |
 | Stream by WebRTC                                           | prd/04                    | 2028                |
 | Companion bridge, OSC, Art-Net through the hub             | design/19, founding doc   | 2029                |
@@ -261,7 +269,7 @@ weekly use; no single person is required for a release.
 
 | #   | Decision                                                                                       | Due                     |
 | --- | ---------------------------------------------------------------------------------------------- | ----------------------- |
-| D1  | License. Without one nobody else may run ordo. Open source keeps the "church owns it" promise. | Before the first service |
+| D1  | License. **Decided 2027-01-01: Apache-2.0.** LibreOffice ports stay under MPL 2.0, and the decks in `reference/golden-pptx` are not covered. | Done |
 | D2  | One church or many (section 3).                                                                | End of 2027             |
 | D3  | How it pays for itself: donations under a nonprofit (FreeShow), or a free self-hosted core with a paid hosted hub per campus. The second fits the architecture and 2030. | End of 2028 |
 | D4  | Web only, or a native wrapper for the band's iPads and the booth shell.                        | After the iPad afternoon |
