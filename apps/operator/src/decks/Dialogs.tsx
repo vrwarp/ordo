@@ -32,7 +32,7 @@ export function Dialogs() {
         }}
       />
     );
-  if (a.do === 'look') return <LookDialog key={a.id} id={a.id} onClose={close} />;
+  if (a.do === 'look') return <LookDialog key={a.id} {...a} onClose={close} />;
   if (a.do === 'keep') return <KeepDialog key={a.id} id={a.id} onClose={close} />;
   if (a.do === 'repeat') return <RepeatDialog key={a.id} id={a.id} slideId={a.slideId} onClose={close} />;
   if (a.do === 'team') return <TeamDialog key={a.id} id={a.id} onClose={close} />;
