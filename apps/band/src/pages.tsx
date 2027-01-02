@@ -1,5 +1,6 @@
 /** The pages beside the set and the chart. */
 import { ApiFailure, api } from '@ordo/client';
+import { installApp, installWay, onInstallChange } from '@ordo/client/install.ts';
 import {
   BAND_NAME,
   type BandPlan,
@@ -169,6 +170,38 @@ export function First() {
   );
 }
 
+/** Installs Band, or shows how with pictures for this browser (design/51); nothing where it is installed or cannot be. */
+function Install({ row }: { row?: boolean }) {
+  const way = useSyncExternalStore(onInstallChange, installWay, () => undefined);
+  const [failed, setFailed] = useState(false);
+  if (!way) return null;
+  const why = isIpad()
+    ? 'Only from the Home Screen does your copy of the set stay on this device.'
+    : `${BAND_NAME} gets an icon of its own, and your copy of the set stays on this device.`;
+  const act = failed ? (
+    <small>That did not work. Look for “Install” or “Add to Home Screen” in the menu of the browser.</small>
+  ) : (
+    <button
+      type="button"
+      className="bt"
+      data-install-app
+      onClick={() => void installApp(why).catch(() => setFailed(true))}
+    >
+      {way === 'prompt' ? 'Install' : 'Show me how'}
+    </button>
+  );
+  if (!row) return act;
+  return (
+    <li>
+      <div>
+        <strong>Install {BAND_NAME}</strong>
+        <small>{why}</small>
+      </div>
+      {act}
+    </li>
+  );
+}
+
 /** Why, and how, it goes to the Home Screen (SET-1, SET-9). */
 export function HomeHint() {
   if (fromHome() || !isIpad()) return null;
@@ -183,6 +216,7 @@ export function HomeHint() {
         </li>
         <li>Open {BAND_NAME} from there. You are signed in already, and the set is fetched by itself.</li>
       </ol>
+      <Install />
     </details>
   );
 }
@@ -296,6 +330,7 @@ export function Ready(p: { plan: BandPlan | undefined; onBack: () => void; onSig
           ? 'In Safari the iPad can delete the copy'
           : 'On a computer this does not matter',
       ok: fromHome() || (isIpad() ? false : 'ask'),
+      act: <Install />,
     },
     {
       t: 'The screen stays on',
@@ -1068,6 +1103,7 @@ export function More(p: { plan: BandPlan | undefined; go: Go; onBack: () => void
         <ul className="checks">
           {item('My chart', 'Instrument, size, columns, pedal, who turns', () => p.go('mine'))}
           {!guest && <Notify onVisible={setAlerts} />}
+          {!guest && <Install row />}
         </ul>
       </section>
       {!guest && (

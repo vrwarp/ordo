@@ -1,8 +1,7 @@
 {
-  "name": "ordo",
-  "short_name": "ordo",
-  "description": "Build services, edit songs and preview looks for the ordo presentation system.",
-  "id": "./",
+  "name": "ordo Booth",
+  "short_name": "Booth",
+  "description": "Plan services, edit songs and run the screens.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

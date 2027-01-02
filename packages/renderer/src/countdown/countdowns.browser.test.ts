@@ -26,7 +26,8 @@ describe.skipIf(!canOpenPages)('the countdowns in headless Chromium', () => {
         ids.filter((_, i) => i % PAGES === k),
       );
     rows = (await Promise.all(Array.from({ length: PAGES }, (_, k) => run(k)))).flat();
-  }, 180_000);
+    // Not a bound on the drawing: it is done by the CPU, and CI's slower machines take 200 s where others take 90.
+  }, 400_000);
   afterAll(() => closeAll());
 
   it('draws every one, with its numerals', () => {

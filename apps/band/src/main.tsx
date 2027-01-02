@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { watchInstall } from '@ordo/client/install.ts';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { countStart } from './plain.ts';
@@ -39,6 +40,7 @@ class Safe extends Component<{ children: ReactNode }, { n: number; error?: strin
 }
 
 countStart();
+watchInstall();
 createRoot(document.getElementById('root')!).render(
   <Safe>
     <App />

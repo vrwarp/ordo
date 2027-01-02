@@ -45,6 +45,9 @@
   padding: 7px 0;
   border-top: 1px solid var(--line);
 }
+.ready-list li:has([data-install-app]) {
+  grid-template-columns: 12px minmax(120px, 200px) 1fr auto;
+}
 .ready-ipads li {
   grid-template-columns: 12px minmax(120px, 200px) 1fr auto;
   align-items: center;

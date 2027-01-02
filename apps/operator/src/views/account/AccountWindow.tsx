@@ -4,6 +4,7 @@ import { ACCOUNT_ROUTES, type MePerson, type SessionRow } from '@ordo/protocol';
 import { useCallback, useEffect, useState } from 'react';
 import { confirmDialog } from '../../components/Confirm.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
+import { InstallApp } from '../../components/InstallApp.tsx';
 import { formatDay, formatDayTime, t } from '../../i18n/index.ts';
 import { thisIsPhone } from '../../lib/layout.ts';
 import { capOf, refreshSession, thisApp, useSession } from '../../state/session.ts';
@@ -70,6 +71,7 @@ export function AccountWindow({ onClose }: AccountWindowProps) {
                 {t('acc.people')}
               </a>
             )}
+            <InstallApp label={t('acc.install', { app: APP_NAME[thisApp()] })} />
           </div>
         </section>
         {person.teams.length > 0 && (
