@@ -76,7 +76,7 @@ export function goesIn(until: string, now = Date.now()): string {
 export function trashedWhat(r: Pick<TrashRow, 'kind' | 'decks'>): string {
   const n = r.decks === 1 ? '1 deck' : `${r.decks} decks`;
   if (r.kind === 'presentation') return 'Deck';
-  if (r.kind === 'playlist') return 'Playlist';
+  if (r.kind === 'plan') return 'Plan';
   if (r.kind === 'media') return 'Media';
   const what = r.kind === 'team' ? 'Team' : 'Folder';
   return r.decks ? `${what} with ${n}` : `Empty ${what.toLowerCase()}`;

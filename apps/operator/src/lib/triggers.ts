@@ -12,8 +12,8 @@ import {
   newId,
   partActions,
   type partSettings,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   SERVICE_PART_KINDS,
   type ServicePart,
   servicePartsOf,
@@ -108,25 +108,25 @@ export type PartOf = { part: ServicePart; actions: TriggerAction[] };
 
 /** The section of the heading at `index` and what it does; undefined: it is a plain heading. */
 export function partOf(
-  playlist: Pick<Playlist, 'items' | 'serviceTime'>,
+  plan: Pick<Plan, 'items' | 'serviceTime'>,
   index: number,
   stored: readonly ServicePart[] | undefined,
 ): PartOf | undefined {
-  const it = playlist.items[index];
+  const it = plan.items[index];
   const parts = servicePartsOf(stored);
   const part = it?.kind === 'header' && it.part ? parts.find((p) => p.id === it.part!.typeId) : undefined;
-  return part && { part, actions: partActions(playlist, index, parts) };
+  return part && { part, actions: partActions(plan, index, parts) };
 }
 
-/** Whether a playlist sends lights at all. */
-export const playlistSendsLights = (
-  playlist: Pick<Playlist, 'items' | 'serviceTime'>,
+/** Whether a plan sends lights at all. */
+export const planSendsLights = (
+  plan: Pick<Plan, 'items' | 'serviceTime'>,
   stored: readonly ServicePart[] | undefined,
 ): boolean =>
-  playlist.items.some((it, i) => {
+  plan.items.some((it, i) => {
     const actions =
       it.kind === 'header'
-        ? partOf(playlist, i, stored)?.actions
+        ? partOf(plan, i, stored)?.actions
         : it.skipped
           ? []
           : it.kind === 'trigger'
@@ -164,13 +164,13 @@ export type PartValue = ReturnType<typeof partSettings>;
 export const itemCan = (a: TriggerAction): a is ItemAction => ItemActionSchema.safeParse(a).success;
 
 /** The item after a trigger row that could do what the row does. */
-export function itemAfter(items: readonly PlaylistItem[], id: string): PlaylistItem | undefined {
+export function itemAfter(items: readonly PlanItem[], id: string): PlanItem | undefined {
   const next = items[items.findIndex((it) => it.id === id) + 1];
   return next && next.kind !== 'header' && next.kind !== 'trigger' ? next : undefined;
 }
 
 /** The row's actions on the item after it, and the row gone; undefined when that cannot be. */
-export function rowOntoItem(items: readonly PlaylistItem[], id: string): PlaylistItem[] | undefined {
+export function rowOntoItem(items: readonly PlanItem[], id: string): PlanItem[] | undefined {
   const row = items.find((it) => it.id === id);
   const to = itemAfter(items, id);
   if (row?.kind !== 'trigger' || !to || !row.actions.every(itemCan)) return undefined;
@@ -178,16 +178,16 @@ export function rowOntoItem(items: readonly PlaylistItem[], id: string): Playlis
   const trigger = [...row.actions.filter(itemCan), ...had];
   if (trigger.length > 8) return undefined;
   return items.flatMap((it) =>
-    it.id === id ? [] : it.id === to.id ? [{ ...it, trigger } as PlaylistItem] : [it],
+    it.id === id ? [] : it.id === to.id ? [{ ...it, trigger } as PlanItem] : [it],
   );
 }
 
 /** What an item does as it begins, as a row of its own before it. */
-export function itemOntoRow(items: readonly PlaylistItem[], id: string, title: string): PlaylistItem[] {
+export function itemOntoRow(items: readonly PlanItem[], id: string, title: string): PlanItem[] {
   return items.flatMap((it) => {
     if (it.id !== id || it.kind === 'header' || it.kind === 'trigger' || !it.trigger?.length) return [it];
     const { trigger, ...rest } = it;
-    return [{ ...newTrigger(), title: title.slice(0, 200), actions: trigger }, rest as PlaylistItem];
+    return [{ ...newTrigger(), title: title.slice(0, 200), actions: trigger }, rest as PlanItem];
   });
 }
 
@@ -204,7 +204,7 @@ export function ranWords(
 /** The headings and rows before what is live that would have moved the lights a scene, and did not run. */
 export function scenesJumpedOver(s: LiveState): string[] {
   if (s.live === undefined) return [];
-  return (s.resolved?.playlist.items ?? [])
+  return (s.resolved?.plan.items ?? [])
     .slice(0, (s.cues[s.live]?.itemIndex ?? -1) + 1)
     .filter((it) => !it.skipped && !s.ran?.by[it.id] && lightSteps(actionsOf(it), s.resolved?.midiPresets))
     .flatMap((it) => (it.kind === 'header' || it.kind === 'trigger' ? it.title : []));

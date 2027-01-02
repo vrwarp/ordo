@@ -3,6 +3,8 @@
  * files the visitor added (uploads, ProPresenter media) as blobs, and import jobs. The sample content's
  * files are not copied: they are served from the site (`demo/files/<hash>`).
  */
+import { withPlanNames } from '@ordo/domain/storedPlans.ts';
+
 const DB_NAME = 'ordo-demo-hub';
 const VERSION = 1;
 
@@ -43,7 +45,7 @@ function req<T>(r: IDBRequest<T>): Promise<T> {
 
 export async function getDoc<T>(key: string): Promise<T | undefined> {
   const db = await open();
-  return (await req(db.transaction('docs').objectStore('docs').get(key))) as T | undefined;
+  return withPlanNames((await req(db.transaction('docs').objectStore('docs').get(key))) as T | undefined);
 }
 
 export async function putDoc(key: string, value: unknown): Promise<void> {

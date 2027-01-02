@@ -1,4 +1,4 @@
-import type { Media, Playlist, Presentation } from '@ordo/domain';
+import type { Media, Plan, Presentation } from '@ordo/domain';
 import { withOurs } from './clash.ts';
 import { addedSave, isSave, type SavedHere, type Waiting } from './waiting.ts';
 
@@ -36,11 +36,11 @@ export function decided(
   if (choice === 'theirs') return out;
   // What waits here of it already was made after this.
   const open = out.find((x) => isSave(x) && x.state === 'waiting' && x.entity.id === w.entity.id);
-  const on = (open && isSave(open) ? open.entity : hubs) as Presentation | Playlist | Media | undefined;
+  const on = (open && isSave(open) ? open.entity : hubs) as Presentation | Plan | Media | undefined;
   const entity = !on
     ? w.entity
     : mine.length
-      ? mine.reduce<Presentation | Playlist | Media>((x, c) => withOurs(w.what, x, w.entity, w.base, c), on)
+      ? mine.reduce<Presentation | Plan | Media>((x, c) => withOurs(w.what, x, w.entity, w.base, c), on)
       : { ...w.entity, rev: on.rev };
   return addedSave(
     out,

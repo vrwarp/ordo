@@ -30,12 +30,12 @@ export function emptyLibrary(): LibraryData {
   return {
     seq: 0,
     presentations: [],
-    playlists: [],
+    plans: [],
     media: [],
     fonts: [],
     themes: [],
     folders: [],
-    playlistFolders: [],
+    planFolders: [],
     settings: EMPTY_SETTINGS,
     jobs: {},
   };
@@ -255,8 +255,8 @@ export class LibraryStore {
       if (cached && this.source === 'none') {
         let data: LibraryData = {
           ...cached,
-          // Not in a copy from before there were folders of playlists.
-          playlistFolders: cached.playlistFolders ?? [],
+          // Not in a copy from before there were folders of plans.
+          planFolders: cached.planFolders ?? [],
           settings: withDefaults(cached.settings),
           jobs: {},
         };
@@ -275,7 +275,7 @@ export class LibraryStore {
   seedLocal(snap: LibrarySnapshot): void {
     const data: LibraryData = {
       ...snap,
-      playlistFolders: snap.playlistFolders ?? [],
+      planFolders: snap.planFolders ?? [],
       settings: withDefaults(snap.settings),
       jobs: {},
     };

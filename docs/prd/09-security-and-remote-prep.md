@@ -16,9 +16,9 @@ A hub has PINs. When the church sets up Google (`deploy/README.md`, section 6), 
 
 | Access         | Gives                                                                                                                                    |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Decks          | Decks: own files, what is shared with them, and Booth's songs to copy. No playlists or booth settings                                    |
+| Decks          | Decks: own files, what is shared with them, and Booth's songs to copy. No plans or booth settings                                    |
 | Booth: view    | Plans, words and slides, for musicians; no notes or comments of decks. Changes nothing (ADR 0031)                                        |
-| Booth: prepare | Songs, media, playlists, and the decks that Booth has. Cannot go live                                                                    |
+| Booth: prepare | Songs, media, plans, and the decks that Booth has. Cannot go live                                                                    |
 | Booth: run     | Also Go live, outputs and settings                                                                                                       |
 | Admin          | People, teams, invitations, booth computers and backups. Always has Decks. Sees no private deck, but can hand somebody's files to anyone |
 
@@ -41,7 +41,7 @@ A hub has PINs. When the church sets up Google (`deploy/README.md`, section 6), 
 | Role    | Grants                                                                | Credential                                                |
 | ------- | --------------------------------------------------------------------- | --------------------------------------------------------- |
 | Operate | Operator view, live control, launching outputs, stage tools, settings | Operate PIN, or a person with Booth: run                  |
-| Edit    | Library, editor, playlists, imports, media upload; no live control    | Edit PIN, or a person with Booth: prepare                 |
+| Edit    | Library, editor, plans, imports, media upload; no live control    | Edit PIN, or a person with Booth: prepare                 |
 | Decks   | Decks only: own files and what is shared with them                    | A person without Booth                                    |
 | Output  | An output or stage window: receives live state and media only         | Per-output token in the URL, issued by the hub, rotatable |
 
@@ -68,8 +68,8 @@ A hub has PINs. When the church sets up Google (`deploy/README.md`, section 6), 
 
 ## Editing from home
 
-- The edit role can do everything in the library except touch the live playlist and the
-  presentations it references, which are locked while a playlist is live.
+- The edit role can do everything in the library except touch the live plan and the
+  presentations it references, which are locked while a plan is live.
 - Concurrent editors: last save wins with a revision created for every save; the editor
   warns when the presentation changed since it was opened and offers to reload.
 - Uploads from home are transcoded on the NAS and appear when done.

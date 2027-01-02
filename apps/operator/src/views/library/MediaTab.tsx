@@ -10,13 +10,7 @@ import { SplitPane } from '../../components/SplitPane.tsx';
 import { VirtualList } from '../../components/VirtualList.tsx';
 import { accessTo, isShared, mayEdit, mayManage } from '../../lib/access.ts';
 import { movesNote } from '../../lib/generated.ts';
-import {
-  mediaInUseText,
-  musicUsing,
-  playlistsUsing,
-  presentationsUsing,
-  setAside,
-} from '../../lib/mediaUse.ts';
+import { mediaInUseText, musicUsing, plansUsing, presentationsUsing, setAside } from '../../lib/mediaUse.ts';
 import { patchMedia } from '../../services/mediaPatch.ts';
 import { canPlayPreview } from '../../services/previewPlayer.ts';
 import { useSearch } from '../../services/search.ts';
@@ -91,7 +85,7 @@ export function MediaTab() {
 
   const del = async (m: Media) => {
     const users = presentationsUsing(m.id, lib.presentations);
-    const lists = playlistsUsing(m.id, lib.playlists);
+    const lists = plansUsing(m.id, lib.plans);
     const music = musicUsing(m.id, lib.settings.music ?? []);
     const used = users.length + lists.length > 0;
     const ask =

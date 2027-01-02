@@ -5,7 +5,7 @@ import { displayText, primaryScreen, type ScreenInfo, toScreenRef } from '../../
 import { controller } from '../../services/controller.ts';
 import { log } from '../../services/log.ts';
 import { outputWindows, useLaunch } from '../../services/outputs.ts';
-import { missingDeck, usePlaylistChecks } from '../../state/playlistCheck.ts';
+import { missingDeck, usePlanChecks } from '../../state/planCheck.ts';
 import { saveSettings, settings, useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 
@@ -109,9 +109,8 @@ export function ConflictDialog() {
       }
     >
       <p style={{ marginTop: 0 }}>
-        While the hub wasn’t reachable, this computer ran <b>{conflict.localPlaylist ?? 'the service'}</b>.
-        The hub now has <b>{conflict.hubPlaylist ?? 'another playlist'}</b> live (someone went live
-        elsewhere).
+        While the hub wasn’t reachable, this computer ran <b>{conflict.localPlan ?? 'the service'}</b>. The
+        hub now has <b>{conflict.hubPlan ?? 'another plan'}</b> live (someone went live elsewhere).
       </p>
       <p>Which one should the screens show?</p>
     </Dialog>
@@ -122,7 +121,7 @@ export function ConflictDialog() {
 export function EndedUsedDialog() {
   const e = useLive((s) => s.endedUsed);
   if (!e) return null;
-  const name = <b>{e.playlist ?? 'The service'}</b>;
+  const name = <b>{e.plan ?? 'The service'}</b>;
   return (
     <Dialog
       title="This service ended here, but not at the hub"
@@ -151,7 +150,7 @@ function goLiveAdvice(reason: string): string {
   return [
     /still processing/.test(reason) ? 'Wait until the files are ready, then try again.' : '',
     /could not be prepared|is missing/.test(reason)
-      ? 'Import the failed or missing files again, or take them out of the playlist.'
+      ? 'Import the failed or missing files again, or take them out of the plan.'
       : '',
   ]
     .filter(Boolean)
@@ -182,35 +181,35 @@ export function GoLiveErrorDialog() {
 }
 
 /**
- * Go live with the hub unreachable (design/17 "Going live without the hub"). The playlist is checked
+ * Go live with the hub unreachable (design/17 "Going live without the hub"). The plan is checked
  * against this PC's copy of the library and its downloaded files; the operator decides.
  */
 export function LocalGoLiveDialog() {
-  const playlistId = useLive((s) => s.localGoLive);
+  const planId = useLive((s) => s.localGoLive);
   const check = useLive((s) => (s.localGoLive ? s.offlineChecks[s.localGoLive] : undefined));
   const connected = useLive((s) => s.hubConnected);
   // "This computer only" is a choice, not what is left when the hub is away.
   const alone = useLive((s) => !!s.localAlone);
   const hubConnected = connected && !alone;
-  const playlist = useLibrary((s) => s.data.playlists.find((p) => p.id === playlistId));
+  const plan = useLibrary((s) => s.data.plans.find((p) => p.id === planId));
   const presentations = useLibrary((s) => s.data.presentations);
   const accounts = useLibrary((s) => !!s.data.access);
-  const why = usePlaylistChecks((s) => (playlistId ? s[playlistId] : undefined));
-  if (!playlistId) return null;
+  const why = usePlanChecks((s) => (planId ? s[planId] : undefined));
+  if (!planId) return null;
   // On a hub with accounts, what Booth does not have is left out, here as on the hub (design/34 §4.4).
   const left =
-    accounts && playlist
-      ? leftOutItems(playlist, presentations, (deck) => missingDeck(deck, why)).filter((l) => !l.skipped)
+    accounts && plan
+      ? leftOutItems(plan, presentations, (deck) => missingDeck(deck, why)).filter((l) => !l.skipped)
       : [];
   const close = () => useLive.setState({ localGoLive: undefined, localAlone: undefined });
   const go = () => {
     close();
-    if (hubConnected) controller()?.goLive(playlistId);
-    else controller()?.goLiveLocal(playlistId, alone);
+    if (hubConnected) controller()?.goLive(planId);
+    else controller()?.goLiveLocal(planId, alone);
   };
   const shared = () => {
     close();
-    controller()?.goLive(playlistId);
+    controller()?.goLive(planId);
   };
   const missing = check?.missing ?? [];
   return (
@@ -256,18 +255,18 @@ export function LocalGoLiveDialog() {
         <>
           {alone ? (
             <p>
-              This computer runs <b>{playlist?.name ?? 'this playlist'}</b> by itself until you press “End
-              service”, and the internet may come and go. A spare computer cannot take over; it would start
-              the playlist again.
+              This computer runs <b>{plan?.name ?? 'this plan'}</b> by itself until you press “End service”,
+              and the internet may come and go. A spare computer cannot take over; it would start the plan
+              again.
             </p>
           ) : (
             <p>
-              The hub isn’t reachable. This computer can run <b>{playlist?.name ?? 'this playlist'}</b> from
-              its own copy of the library. The screens follow this computer until you press “End service”,
-              even if the hub comes back in the meantime; the next service goes through the hub again.
+              The hub isn’t reachable. This computer can run <b>{plan?.name ?? 'this plan'}</b> from its own
+              copy of the library. The screens follow this computer until you press “End service”, even if the
+              hub comes back in the meantime; the next service goes through the hub again.
             </p>
           )}
-          {!check && <p className="muted">Checking the playlist on this computer…</p>}
+          {!check && <p className="muted">Checking the plan on this computer…</p>}
           {check && !check.ok && (
             <div className="banner red" style={{ whiteSpace: 'pre-line' }}>
               {check.error}
@@ -296,7 +295,7 @@ export function LocalGoLiveDialog() {
               </b>{' '}
               and will be missing from the screens: {missing.slice(0, 8).join(', ')}
               {missing.length > 8 ? `, and ${missing.length - 8} more` : ''}. Text slides show as usual. Next
-              time, use “Download for offline use” on the playlist beforehand.
+              time, use “Download for offline use” on the plan beforehand.
             </div>
           )}
         </>

@@ -62,7 +62,7 @@ import type { Store } from './store.ts';
 export const KEYS_START_DELAY_MS = 120_000;
 /** Changes of one burst (a Google font's subsets, an import's media) share one recompute. */
 const DEBOUNCE_MS = 300;
-/** Go live's `fillNow` waits at most this for the playlist's presentations' rows (else lists no rows for the rest). */
+/** Go live's `fillNow` waits at most this for the plan's presentations' rows (else lists no rows for the rest). */
 export const FILL_NOW_DEADLINE_MS = 3000;
 /** The pause between two slides of a job: it never holds the library's loop. */
 const JOB_PAUSE_MS = 5;

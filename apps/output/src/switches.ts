@@ -9,7 +9,7 @@ import { PICTURE_SWITCH_PARAM, type PictureSwitch, pictureSwitch } from './pictu
  * - `?renderer=2d` forces the Canvas 2D compositor, `?renderer=webgpu` keeps WebGPU on a software adapter;
  * - `?late=next`: a slide's parts made after it was shown appear at its next draw instead of fading in
  *   (`LATE_UNIT` 'fade' otherwise);
- * - `?warm=off`: the live playlist's units are not made ahead;
+ * - `?warm=off`: the live plan's units are not made ahead;
  * - `?effects=base`: effects and decorations drawn as 62a1c3a drew them (wave r2b's effect units off; C6);
  * - `?frame=off`: a slide past a count (more than 200 shapes, more than 16 pictures) is drawn cut as before the
  *   underlay frame (design/14 "The underlay frame"); `?effects=base` implies it;

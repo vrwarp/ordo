@@ -1,5 +1,5 @@
 import { type APIRequestContext, expect, test } from '@playwright/test';
-import type { HeaderItem, Playlist, ServicePart } from '../packages/domain/src/index.ts';
+import type { HeaderItem, Plan, ServicePart } from '../packages/domain/src/index.ts';
 import { json } from './helpers.ts';
 import { HubProcess } from './hubproc.ts';
 import { portOf } from './ports.ts';
@@ -25,7 +25,7 @@ import {
 } from './triggerhelpers.ts';
 
 /*
- * Sections (design/47) as a church has them: set up once, put into a playlist, and run by the first slide under their
+ * Sections (design/47) as a church has them: set up once, put into a plan, and run by the first slide under their
  * heading, from the booth's own buttons to the pretend lighting desk and the stage screen. SHOTS=<folder> keeps pictures.
  */
 const PORT = portOf('sections');
@@ -43,9 +43,9 @@ test.afterEach(async () => {
   hub?.kill();
 });
 const parts = () => json<ServicePart[]>(api.get('settings/serviceParts'));
-const playlist = (id: string) => json<Playlist>(api.get(`playlists/${id}`));
+const planNow = (id: string) => json<Plan>(api.get(`plans/${id}`));
 
-test('set up once in the settings, then a heading in a playlist does it, with its own time', async ({
+test('set up once in the settings, then a heading in a plan does it, with its own time', async ({
   page,
   context,
 }) => {
@@ -82,18 +82,18 @@ test('set up once in the settings, then a heading in a playlist does it, with it
       ['Baptism', 'house', undefined, undefined],
     ]);
 
-  // Into a playlist from its Add menu.
-  const plan = await json<Playlist>(api.post('playlists', { data: { name: 'Evening', items: [] } }));
+  // Into a plan from its Add menu.
+  const plan = await json<Plan>(api.post('plans', { data: { name: 'Evening', items: [] } }));
   await page.evaluate((id) => {
-    location.hash = `#/playlists/${id}`;
+    location.hash = `#/plans/${id}`;
   }, plan.id);
-  await page.getByRole('button', { name: 'Add to playlist' }).first().click();
+  await page.getByRole('button', { name: 'Add to plan' }).first().click();
   await page.getByRole('button', { name: 'Section', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Worship' }).click();
   await expect
-    .poll(async () => (await playlist(plan.id)).items.map((it) => it.kind === 'header' && it.part?.typeId))
+    .poll(async () => (await planNow(plan.id)).items.map((it) => it.kind === 'header' && it.part?.typeId))
     .toEqual(['part-worship']);
-  const heading = page.locator('[data-playlist-item]').first();
+  const heading = page.locator('[data-plan-item]').first();
   await expect(heading.locator('[data-section-does]')).toHaveText(
     'Lights: Worship · Stage: Lyrics and chords · 20 min',
   );
@@ -107,9 +107,9 @@ test('set up once in the settings, then a heading in a playlist does it, with it
   await options.getByLabel('Minutes').press('Enter');
   await choose(options, page, 'Stage layout', 'No change');
   await expect(heading.locator('[data-section-does]')).toHaveText('Lights: Worship · 12 min');
-  await shot(page, 'playlist-section');
+  await shot(page, 'plan-section');
   await expect
-    .poll(async () => ((await playlist(plan.id)).items[0] as HeaderItem).part)
+    .poll(async () => ((await planNow(plan.id)).items[0] as HeaderItem).part)
     .toEqual({ typeId: 'part-worship', stageLookId: null, minutes: 12 });
   expect(await desk(page)).toEqual([]);
 });
@@ -121,7 +121,7 @@ test('a service with sections: each once, with its first slide, on the desk and 
   await setUpChurch(api, (own) => own);
   const plan = await sunday(api);
   const booth = await boothLive(context, PORT);
-  await send(api, { k: 'goLive', playlistId: plan.id });
+  await send(api, { k: 'goLive', planId: plan.id });
   const stage = await openStage(context, api, PORT);
   await booth.bringToFront();
   const digits = stage.locator('.stage-timer');
@@ -176,7 +176,7 @@ test('a service with sections: each once, with its first slide, on the desk and 
   await expect(digits).toHaveText(/^\s*(35:00|34:5\d)$/);
   await shot(stage, 'stage-talk');
 
-  // The same section again, with what the playlist says of it here.
+  // The same section again, with what the plan says of it here.
   await next();
   await next();
   await next();
@@ -199,7 +199,7 @@ test('going back and jumping: the scene of where you are, and the timer goes on'
   const booth = await boothLive(context, PORT);
   const stage = await openStage(context, api, PORT);
   await booth.bringToFront();
-  await send(api, { k: 'goLive', playlistId: plan.id });
+  await send(api, { k: 'goLive', planId: plan.id });
   await expect(liveRow(booth, 'Sermon')).toBeVisible({ timeout: 20_000 });
 
   // Straight to the middle of the sermon: its section begins there, and nothing of what was jumped over.
@@ -243,7 +243,7 @@ test('changed while the service runs: this service goes on as it began, the next
   await setUpChurch(api, (own) => own);
   const plan = await sunday(api);
   const booth = await boothLive(context, PORT);
-  await send(api, { k: 'goLive', playlistId: plan.id });
+  await send(api, { k: 'goLive', planId: plan.id });
   await expect(liveRow(booth, 'Sermon')).toBeVisible({ timeout: 20_000 });
   await go(api, CUE.welcome);
   await deskGot(booth, ['before']);
@@ -255,7 +255,7 @@ test('changed while the service runs: this service goes on as it began, the next
   await go(api, CUE.praise);
   await deskGot(booth, ['before', 'worship']);
   await send(api, { k: 'endService' });
-  await send(api, { k: 'goLive', playlistId: plan.id });
+  await send(api, { k: 'goLive', planId: plan.id });
   await go(api, CUE.praise);
   await deskGot(booth, ['before', 'worship', 'house']);
 });
@@ -283,7 +283,7 @@ test('a stage screen that keeps its own layout', async ({ page, context }) => {
     .toEqual([true]);
   const stage = await openStage(context, api, PORT);
   const own = await stageColor(stage);
-  await send(api, { k: 'goLive', playlistId: plan.id });
+  await send(api, { k: 'goLive', planId: plan.id });
   await go(api, CUE.praise);
   // It has the section's timer all the same.
   await expect(stage.locator('.stage-timer')).toHaveText(/^\s*(20:00|19:5\d)$/, { timeout: 15_000 });

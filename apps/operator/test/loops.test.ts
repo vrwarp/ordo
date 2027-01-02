@@ -1,5 +1,5 @@
-/** Loops on the playlist pages (lib/loops.ts, design/37 §5). */
-import { type LoopItem, Media, type Playlist, type PlaylistItem, Presentation } from '@ordo/domain';
+/** Loops on the plan pages (lib/loops.ts, design/37 §5). */
+import { type LoopItem, Media, type Plan, type PlanItem, Presentation } from '@ordo/domain';
 import type { Pro7LoopOffer } from '@ordo/protocol';
 import { describe, expect, it } from 'vitest';
 import {
@@ -12,12 +12,12 @@ import {
   otherLoops,
   playAsLoop,
   playByHand,
-  playlistRows,
+  planRows,
   removeRow,
   takeOut,
   withOfferedLoop,
 } from '../src/lib/loops.ts';
-import { mergePlaylists } from '@ordo/domain';
+import { mergePlans } from '@ordo/domain';
 
 const decks = Object.fromEntries(
   ['a', 'b', 'c', 'song'].map((id) => [
@@ -59,8 +59,8 @@ const op = {
   presentation: (id: string) => decks[id],
   media: (id: string) => files[id as keyof typeof files],
 };
-const deck = (id: string): PlaylistItem => ({ id: `i-${id}`, kind: 'presentation', presentationId: id });
-const media = (id: string): PlaylistItem => ({ id: `i-${id}`, kind: 'media', mediaId: id });
+const deck = (id: string): PlanItem => ({ id: `i-${id}`, kind: 'presentation', presentationId: id });
+const media = (id: string): PlanItem => ({ id: `i-${id}`, kind: 'media', mediaId: id });
 const loop = (...ids: string[]): LoopItem => ({
   id: 'loop',
   kind: 'loop',
@@ -73,7 +73,7 @@ const loop = (...ids: string[]): LoopItem => ({
 });
 const none = new Set<string>();
 /** `x[a b]` for a loop with those entries. */
-const shape = (items: readonly PlaylistItem[]) =>
+const shape = (items: readonly PlanItem[]) =>
   items
     .map((it) =>
       it.kind === 'loop'
@@ -94,15 +94,8 @@ describe('dragging', () => {
     return `${shape(r.items)}${r.refused ? ` (${r.refused})` : ''}`;
   };
   it('has the entries of an open loop as rows of their own, and a place after them', () => {
-    expect(playlistRows(items, none).map((r) => r.k)).toEqual([
-      'item',
-      'item',
-      'entry',
-      'entry',
-      'end',
-      'item',
-    ]);
-    expect(playlistRows(items, new Set(['loop'])).map((r) => r.id)).toEqual(['i-song', 'loop', 'i-c']);
+    expect(planRows(items, none).map((r) => r.k)).toEqual(['item', 'item', 'entry', 'entry', 'end', 'item']);
+    expect(planRows(items, new Set(['loop'])).map((r) => r.id)).toEqual(['i-song', 'loop', 'i-c']);
   });
   it('puts a deck into the loop, at the place it is dropped', () => {
     expect(drag(5, 2)).toBe('song loop[c a b]');
@@ -147,7 +140,7 @@ describe('the menus', () => {
     expect(addToLoop([full], 'loop', [deck('b')], op).refused).toBe('full');
   });
   it('play a deck as a loop and by hand again, with what it had', () => {
-    const it0: PlaylistItem = {
+    const it0: PlanItem = {
       ...deck('a'),
       hiddenSlides: ['a1'],
       backgroundMediaId: 'pic',
@@ -184,21 +177,21 @@ describe('what a loop says', () => {
     expect(loopSubtitle(loop('a', 'odd'), op)).toBe('Loop · 1 deck, 1 video · over 0:12 a round');
     expect(loopSubtitle(loop('a', 'gone'), op)).toContain('1 missing');
   });
-  it('the loops of other playlists, latest services first', () => {
-    const pl = (id: string, serviceDate: string | undefined, items: PlaylistItem[]) =>
-      ({ id, name: id, rev: 1, items, serviceDate }) as Playlist;
+  it('the loops of other plans, latest services first', () => {
+    const pl = (id: string, serviceDate: string | undefined, items: PlanItem[]) =>
+      ({ id, name: id, rev: 1, items, serviceDate }) as Plan;
     const all = [
       pl('old', '2026-01-04', [loop('a')]),
       pl('here', '2026-02-01', [loop('a')]),
       pl('new', '2026-01-25', [loop('b'), deck('a')]),
       pl('empty', '2026-03-01', [loop()]),
     ];
-    expect(otherLoops(all, 'here').map((o) => o.playlist.id)).toEqual(['new', 'old']);
+    expect(otherLoops(all, 'here').map((o) => o.plan.id)).toEqual(['new', 'old']);
   });
 });
 
 describe('changes made offline before the upgrade', () => {
-  const pl = (items: PlaylistItem[]): Playlist => ({ id: 'p', rev: 1, name: 'Sunday', items });
+  const pl = (items: PlanItem[]): Plan => ({ id: 'p', rev: 1, name: 'Sunday', items });
   const base = pl([deck('a'), deck('b')]);
   const moved: LoopItem = {
     id: 'i-a',
@@ -207,18 +200,18 @@ describe('changes made offline before the upgrade', () => {
     entries: [{ id: 'i-a-1', kind: 'presentation', presentationId: 'a' }],
   };
   it('go into the loop the item is now', () => {
-    const mine = pl([{ ...deck('a'), hiddenSlides: ['a1'] } as PlaylistItem, deck('b')]);
-    const { merged, lost } = mergePlaylists(base, mine, pl([moved, deck('b')]));
+    const mine = pl([{ ...deck('a'), hiddenSlides: ['a1'] } as PlanItem, deck('b')]);
+    const { merged, lost } = mergePlans(base, mine, pl([moved, deck('b')]));
     expect(lost).toBe(false);
     expect(merged.items[0]).toEqual({ ...moved, entries: [{ ...moved.entries[0], hiddenSlides: ['a1'] }] });
   });
   it('take it out where it was taken out', () => {
-    expect(shape(mergePlaylists(base, pl([deck('b')]), pl([moved, deck('b')])).merged.items)).toBe('b');
+    expect(shape(mergePlans(base, pl([deck('b')]), pl([moved, deck('b')])).merged.items)).toBe('b');
   });
   it('leave a loop somebody made of a deck by hand to the usual rule', () => {
     const byHand = playAsLoop(deck('a'))!;
-    const mine = pl([{ ...deck('a'), hiddenSlides: ['a1'] } as PlaylistItem, deck('b')]);
-    expect(mergePlaylists(base, mine, pl([byHand, deck('b')])).lost).toBe(true);
+    const mine = pl([{ ...deck('a'), hiddenSlides: ['a1'] } as PlanItem, deck('b')]);
+    expect(mergePlans(base, mine, pl([byHand, deck('b')])).lost).toBe(true);
   });
 });
 
@@ -229,9 +222,9 @@ describe('the loop an import offers', () => {
     rev: 1,
     name: 'Sunday',
     items: [{ id: 'h', kind: 'header', title: 'Before' }, deck('a'), deck('b'), deck('c')],
-  } as Playlist;
+  } as Plan;
   const offer: Pro7LoopOffer = {
-    playlistId: 'pl',
+    planId: 'pl',
     part: 'before',
     take: ['i-b'],
     drop: ['i-a'],

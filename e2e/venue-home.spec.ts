@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { portOf } from './ports.ts';
-import { type Laptop, playlist, rewrite, songs, Venue, words } from './venue.ts';
+import { type Laptop, plan, rewrite, songs, Venue, words } from './venue.ts';
 
 /** Back home, and church has gone on too: what both changed (design/42 step 9). */
 
@@ -13,7 +13,7 @@ async function away(k: number) {
     Grace: ['Amazing grace', 'How sweet', 'That saved'],
     Holy: ['Holy, holy', 'Lord God'],
   });
-  const id = await playlist(v.api, 'Sunday', [s.Grace!, s.Holy!]);
+  const id = await plan(v.api, 'Sunday', [s.Grace!, s.Holy!]);
   const l = await v.laptop();
   await l.booth();
   await l.getReady();
@@ -78,8 +78,8 @@ test('T9.3 church deleted the song: it is asked, and comes back only when somebo
   try {
     await l.editLyrics(s.Grace!, 'Amazing grace', 'Amazing love');
     await l.editLyrics(s.Holy!, 'Lord God', 'Lord our God');
-    const pl = await (await v.api.get(`playlists/${id}`)).json();
-    expect((await v.api.put(`playlists/${id}`, { data: { ...pl, items: [] } })).ok()).toBe(true);
+    const pl = await (await v.api.get(`plans/${id}`)).json();
+    expect((await v.api.put(`plans/${id}`, { data: { ...pl, items: [] } })).ok()).toBe(true);
     for (const x of [s.Grace!, s.Holy!]) expect((await v.api.delete(`presentations/${x}`)).ok()).toBe(true);
     await v.internet.restore();
     await expect.poll(() => l.changes(), { timeout: 60_000 }).toBe('2 changes need a decision');

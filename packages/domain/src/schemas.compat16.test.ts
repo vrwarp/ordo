@@ -6,8 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LOOKS } from './defaults.ts';
-import { validatePlaylist, validatePlaylistWith } from './goLive.ts';
-import { Look, Playlist, PlaylistItem, Section, Slide } from './schemas.ts';
+import { validatePlan, validatePlanWith } from './goLive.ts';
+import { Look, Plan, PlanItem, Section, Slide } from './schemas.ts';
 import * as prev from './schemas.prev15.test-util.ts';
 
 const header = {
@@ -20,37 +20,37 @@ const header = {
 const pres = { id: 'p1', kind: 'presentation', presentationId: 'P' };
 const media = { id: 'm1', kind: 'media', mediaId: 'M' };
 
-describe('0.16.0 playlist header item', () => {
+describe('0.16.0 plan header item', () => {
   it('(a) the current schema keeps a header', () => {
-    expect(PlaylistItem.parse(header)).toEqual(header);
-    expect(PlaylistItem.parse({ id: 'h2', kind: 'header', title: '' })).toEqual({
+    expect(PlanItem.parse(header)).toEqual(header);
+    expect(PlanItem.parse({ id: 'h2', kind: 'header', title: '' })).toEqual({
       id: 'h2',
       kind: 'header',
       title: '',
     });
   });
   it('(c) a malformed colour is dropped; an over-long title refused', () => {
-    const r = PlaylistItem.parse({ ...header, color: 'red' });
+    const r = PlanItem.parse({ ...header, color: 'red' });
     expect(r).toEqual({ id: 'h1', kind: 'header', title: 'Worship', note: 'band' });
-    expect(PlaylistItem.safeParse({ ...header, title: 'x'.repeat(201) }).success).toBe(false);
-    expect(PlaylistItem.safeParse({ ...header, note: 'x'.repeat(501) }).success).toBe(false);
+    expect(PlanItem.safeParse({ ...header, title: 'x'.repeat(201) }).success).toBe(false);
+    expect(PlanItem.safeParse({ ...header, note: 'x'.repeat(501) }).success).toBe(false);
   });
-  it('(d) 0.15.0 refuses a header item without a throw and its validatePlaylist skips only that item', () => {
-    expect(prev.PlaylistItem.safeParse(header).success).toBe(false);
+  it('(d) 0.15.0 refuses a header item without a throw and its validatePlan skips only that item', () => {
+    expect(prev.PlanItem.safeParse(header).success).toBe(false);
     const raw = { id: 'pl', name: 'Sunday', items: [header, pres, header, media] };
-    const { playlist, problems } = validatePlaylistWith(prev, raw);
-    expect(playlist.items.map((i) => i.id)).toEqual(['p1', 'm1']);
+    const { plan, problems } = validatePlanWith(prev, raw);
+    expect(plan.items.map((i) => i.id)).toEqual(['p1', 'm1']);
     expect(problems.map((p) => p.reason)).toEqual([
-      expect.stringMatching(/^playlist item 1 is invalid .*; skipped$/),
-      expect.stringMatching(/^playlist item 3 is invalid .*; skipped$/),
+      expect.stringMatching(/^plan item 1 is invalid .*; skipped$/),
+      expect.stringMatching(/^plan item 3 is invalid .*; skipped$/),
     ]);
     // (e) what 0.15.0 saves back parses here.
-    expect(Playlist.safeParse(playlist).success).toBe(true);
+    expect(Plan.safeParse(plan).success).toBe(true);
   });
-  it('the current validatePlaylist keeps headers', () => {
+  it('the current validatePlan keeps headers', () => {
     const raw = { id: 'pl', name: 'Sunday', items: [header, pres] };
-    expect(validatePlaylist(raw).playlist.items).toHaveLength(2);
-    expect(validatePlaylist(raw).problems).toEqual([]);
+    expect(validatePlan(raw).plan.items).toHaveLength(2);
+    expect(validatePlan(raw).problems).toEqual([]);
   });
 });
 
@@ -60,15 +60,15 @@ describe('0.16.0 showMedia (items) and itemMedia (looks)', () => {
       { ...pres, showMedia: true },
       { ...media, showMedia: true },
     ]) {
-      expect(PlaylistItem.parse(it)).toEqual(it);
-      const old = prev.PlaylistItem.parse(it);
+      expect(PlanItem.parse(it)).toEqual(it);
+      const old = prev.PlanItem.parse(it);
       expect(old).not.toHaveProperty('showMedia');
-      expect(PlaylistItem.parse(old)).toEqual(old);
+      expect(PlanItem.parse(old)).toEqual(old);
       expect(
-        (PlaylistItem.parse({ ...it, showMedia: 'yes' }) as { showMedia?: boolean }).showMedia,
+        (PlanItem.parse({ ...it, showMedia: 'yes' }) as { showMedia?: boolean }).showMedia,
       ).toBeUndefined();
     }
-    expect(PlaylistItem.parse(pres)).toEqual(pres);
+    expect(PlanItem.parse(pres)).toEqual(pres);
   });
   it('Look.layers.media.itemMedia', () => {
     const base = DEFAULT_LOOKS[0]!;

@@ -47,7 +47,7 @@ test.use({ launchOptions: webgpuLaunch() });
  * - its hidden slide keeps a flagged cue: Next and Prev skip it, a double-click in the slide grid shows it,
  *   and every slide keeps its own notes and text.
  *
- * Playlist (cues): [0-4] the deck (cue 2 the hidden slide); [5-6] "Reference", typed in ordo: the verse
+ * Plan (cues): [0-4] the deck (cue 2 the hidden slide); [5-6] "Reference", typed in ordo: the verse
  * text as plain text, and the same text without its verse numbers (the band comparisons). Its port: e2e/ports.ts row
  * 'pptx-native', #0.
  */
@@ -187,7 +187,7 @@ test('an imported PowerPoint deck draws like the harness, shows its text everywh
         ],
       },
     });
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: {
         name: 'Imported deck',
         items: [
@@ -208,7 +208,7 @@ test('an imported PowerPoint deck draws like the harness, shows its text everywh
           : l,
       ),
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
 
     const live = async () => (await apiJson<{ state: Live }>(a, 'live')).state;
     const st = await live();

@@ -89,12 +89,12 @@ describe('the browser parse of a PowerPoint import (design/27 §2)', () => {
     expect(useImportParse.getState()).toMatchObject({ parsed: 1, hub: { live: 0, timeout: 0, failed: 0 } });
   });
 
-  it('starts no worker while a playlist is live: the hub parses the deck', async () => {
+  it('starts no worker while a plan is live: the hub parses the deck', async () => {
     const { factory, workers } = fake();
     expect(await clientScene(req({ live: true }), { worker: factory })).toBeUndefined();
     expect(workers).toHaveLength(0);
     expect(useImportParse.getState().hub.live).toBe(1);
-    expect(logLines().at(-1)?.text).toMatch(/Sunday\.pptx: the hub parses it \(a playlist was live\)/);
+    expect(logLines().at(-1)?.text).toMatch(/Sunday\.pptx: the hub parses it \(a plan was live\)/);
   });
 
   it('terminates a worker past its deadline and leaves the deck to the hub', async () => {

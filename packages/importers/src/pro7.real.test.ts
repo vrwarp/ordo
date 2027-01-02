@@ -35,11 +35,11 @@ describe('files written by ProPresenter 7', () => {
   });
 
   it('a playlist export: two embedded songs, arrangements found by name, header and placeholder noted', async () => {
-    // 0.15.0's import: PRO7_KEEP_ON and PLAYLIST_HEADERS_ON off (injected; 0.16.0 ships both on).
+    // 0.15.0's import: PRO7_KEEP_ON and PLAN_HEADERS_ON off (injected; 0.16.0 ships both on).
     const r = importPro7(await readZip(bytes('TestPlaylist.proplaylist')), { keep: false, headers: false });
     expect(r.presentations.map((p) => p.title)).toEqual(['Embedded Song One', 'Embedded Song Two']);
-    expect(r.playlists).toHaveLength(1);
-    const [pl] = r.playlists;
+    expect(r.plans).toHaveLength(1);
+    const [pl] = r.plans;
     expect(pl!.name).toBe('TestPlaylist');
     const items = pl!.items.map((i) =>
       i.kind === 'presentation' ? [i.presentationId, i.arrangementId] : [i.kind],
@@ -54,7 +54,7 @@ describe('files written by ProPresenter 7', () => {
     expect(msgs).toContain('playlist "TestPlaylist": header "Songs" before item 1 not imported');
     // The build's (both on in 0.16.0): the header is the playlist's first item, not a log line.
     const kept = importPro7(await readZip(bytes('TestPlaylist.proplaylist')));
-    expect(kept.playlists[0]!.items.map((i) => i.kind)).toEqual(['header', 'presentation', 'presentation']);
+    expect(kept.plans[0]!.items.map((i) => i.kind)).toEqual(['header', 'presentation', 'presentation']);
     expect(kept.log.map((l) => l.message)).not.toContain(
       'playlist "TestPlaylist": header "Songs" before item 1 not imported',
     );

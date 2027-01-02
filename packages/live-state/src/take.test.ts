@@ -7,10 +7,10 @@ import {
   localDigest,
   type Media,
   partOf,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   type Presentation,
-  resolvePlaylist,
+  resolvePlan,
   shownPresentations,
   type Take,
   withTaken,
@@ -63,23 +63,23 @@ const deck = (id: string, words: string[], rev = 1): Presentation => ({
   arrangements: [],
   archived: false,
 });
-const row = (id: string, presentationId = id): PlaylistItem => ({ id, kind: 'presentation', presentationId });
-type Lib = { playlist: Playlist; decks: Presentation[]; media?: Media[] };
-const resolve = (lib: Lib, playlist = lib.playlist) =>
-  resolvePlaylist(
+const row = (id: string, presentationId = id): PlanItem => ({ id, kind: 'presentation', presentationId });
+type Lib = { plan: Plan; decks: Presentation[]; media?: Media[] };
+const resolve = (lib: Lib, plan = lib.plan) =>
+  resolvePlan(
     {
-      playlist,
+      plan,
       presentation: (id) => lib.decks.find((d) => d.id === id),
       media: (id) => lib.media?.find((m) => m.id === id),
       fonts: () => [],
       looks: [],
       general: {},
     },
-    playlist.id,
+    plan.id,
     { digest: localDigest },
   );
 const lib = (over: Partial<Lib> = {}): Lib => ({
-  playlist: { id: 'pl', rev: 3, name: 'Sunday', items: [row('song'), row('talk')] },
+  plan: { id: 'pl', rev: 3, name: 'Sunday', items: [row('song'), row('talk')] },
   decks: [deck('song', ['verse', 'chorus']), deck('talk', ['one', 'two', 'three']), deck('extra', ['new'])],
   ...over,
 });
@@ -91,9 +91,9 @@ const live = (l: Lib, cueIndex: number, ...more: LiveEvent[]) =>
   ]);
 /** As the hub and Booth do it. */
 function taking(s: LiveState, l: Lib, take: Take): LiveState {
-  expect(GoLiveCommand.safeParse({ k: 'goLive', playlistId: 'pl', take }).success).toBe(true);
+  expect(GoLiveCommand.safeParse({ k: 'goLive', planId: 'pl', take }).success).toBe(true);
   const now = settleTextEdits(s, true);
-  const part = resolve(l, partOf(now.resolved!.playlist, take));
+  const part = resolve(l, partOf(now.resolved!.plan, take));
   const resolved = withTaken(now.resolved!, part, take, { digest: localDigest, fixed: now.fixedTexts });
   const out = reduce(s, {
     k: 'goLive',
@@ -112,7 +112,7 @@ const words = (s: LiveState) => {
   return o?.type === 'text' ? o.text : undefined;
 };
 const next = (s: LiveState) => reduce(s, { k: 'next', at: 6000 });
-const rows = (s: LiveState) => s.resolved?.playlist.items.map((i) => i.id);
+const rows = (s: LiveState) => s.resolved?.plan.items.map((i) => i.id);
 
 describe('an item added to a running service', () => {
   it('is in its place, and the slide on air is the one that was', () => {
@@ -120,7 +120,7 @@ describe('an item added to a running service', () => {
     const s = taking(live(l, 1), l, { items: [{ item: row('extra'), after: 'song' }] });
     expect(rows(s)).toEqual(['song', 'extra', 'talk']);
     expect([words(s), words(next(s)), words(next(next(s)))]).toEqual(['chorus', 'new', 'one']);
-    expect(s.resolved?.playlist.rev).toBe(3);
+    expect(s.resolved?.plan.rev).toBe(3);
   });
   it('before the live one moves it along, and goes last when its neighbour is not there', () => {
     const l = lib();
@@ -149,9 +149,9 @@ describe('an item added to a running service', () => {
   });
   it('while a video plays: it plays on, wherever it is now', () => {
     const l = lib({ media: [media('clip')] });
-    l.playlist = {
-      ...l.playlist,
-      items: [...l.playlist.items, { id: 'film', kind: 'media', mediaId: 'clip' }],
+    l.plan = {
+      ...l.plan,
+      items: [...l.plan.items, { id: 'film', kind: 'media', mediaId: 'clip' }],
     };
     const was = live(l, 5);
     const s = taking(was, l, { items: [{ item: row('extra') }] });
@@ -220,9 +220,9 @@ describe('a deck replaced in a running service', () => {
   it('keeps the file that plays, and takes the newer one of the deck that changed', () => {
     const l = lib({ media: [media('clip'), media('bg', 'bg-1', 'image')] });
     l.decks[1] = { ...l.decks[1]!, backgroundMediaId: 'bg' } as Presentation;
-    l.playlist = {
-      ...l.playlist,
-      items: [...l.playlist.items, { id: 'film', kind: 'media', mediaId: 'clip' }],
+    l.plan = {
+      ...l.plan,
+      items: [...l.plan.items, { id: 'film', kind: 'media', mediaId: 'clip' }],
     };
     const was = live(l, 5);
     l.media = [media('clip', 'clip-2'), media('bg', 'bg-2', 'image')];

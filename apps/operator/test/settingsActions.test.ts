@@ -48,7 +48,7 @@ describe('what an action names (Keyboard, Stream Deck and MIDI pages)', () => {
   it('names what uses a lighting preset', () => {
     const lights = [{ do: 'lights', presetId: 'full' }];
     const lib = {
-      playlists: [
+      plans: [
         { id: 'l', name: 'Sunday', items: [{ id: 'a', kind: 'trigger', title: '', actions: lights }] },
         { id: 'm', name: 'Evening', items: [{ id: 'b', kind: 'header', title: 'Worship' }] },
       ],
@@ -56,7 +56,7 @@ describe('what an action names (Keyboard, Stream Deck and MIDI pages)', () => {
     } as unknown as Parameters<typeof presetUsersText>[1];
     const keys: KeyMap = { F9: { id: 'midiPreset', arg: 'Lights: Full' }, F10: { id: 'next' } };
     expect(presetUsersText(preset, lib, keys, surfaces)).toBe(
-      'the section “Worship” and the playlist “Sunday” and a key or MIDI mapping',
+      'the section “Worship” and the plan “Sunday” and a key or MIDI mapping',
     );
     expect(presetUsersText({ id: 'none', name: 'None' }, lib, keys, surfaces)).toBe('');
   });

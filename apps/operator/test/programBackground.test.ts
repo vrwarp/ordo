@@ -8,9 +8,9 @@ import {
   type LiveState,
   type Look,
   type Media,
-  type PlaylistItem,
+  type PlanItem,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type Slide,
 } from '@ordo/domain';
 import { initialState, reduce, reduceAll } from '@ordo/live-state';
@@ -84,12 +84,12 @@ const presentations = {
   grace: song('grace', [slide('g1')], { backgroundMediaId: 'song' }),
   plain: song('plain', [slide('p1')]),
 };
-const item = (presentationId: string, over: Partial<PlaylistItem> = {}) =>
-  ({ id: `i-${presentationId}`, kind: 'presentation', presentationId, ...over }) as PlaylistItem;
+const item = (presentationId: string, over: Partial<PlanItem> = {}) =>
+  ({ id: `i-${presentationId}`, kind: 'presentation', presentationId, ...over }) as PlanItem;
 
-function live(items: PlaylistItem[], ...events: LiveEvent[]): LiveState {
-  const resolved: ResolvedPlaylist = {
-    playlist: { id: 'pl', rev: 1, name: 'Sunday', items },
+function live(items: PlanItem[], ...events: LiveEvent[]): LiveState {
+  const resolved: ResolvedPlan = {
+    plan: { id: 'pl', rev: 1, name: 'Sunday', items },
     presentations,
     media: library,
     fonts: [],
@@ -123,7 +123,7 @@ function both(state: LiveState, look: Look) {
 }
 
 describe("Program's own picture is over the background on air", () => {
-  it("a playlist item's Background is shown, without the colour the slide was imported on", () => {
+  it("a plan item's Background is shown, without the colour the slide was imported on", () => {
     const { program, screen } = both(
       live([item('grace', { backgroundMediaId: 'chosen' })], go(0)),
       LOOK_MAIN,

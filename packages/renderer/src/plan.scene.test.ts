@@ -4,7 +4,7 @@ import {
   LOOK_STAGE,
   LOOK_STREAM,
   type Look,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
 } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { clipLive, cueOf, withClips } from './fixtures.scene.test-util.ts';
@@ -51,14 +51,14 @@ describe('planner: a clip playing inside its slide', () => {
   });
 
   it("carries the clip's own size, which the plane is fitted with whatever the poster", () => {
-    const sized: ResolvedPlaylist = {
+    const sized: ResolvedPlan = {
       ...withClips,
       media: { ...withClips.media, vid: { ...media.vid!, width: 1280, height: 720 } },
     };
     const p = planFrame({ ...clipLive('c1'), resolved: sized }, LOOK_MAIN);
     expect(p.slide.desc?.video).toEqual({ objectId: 'v1', mediaId: 'vid', hash: 'd2', w: 1280, h: 720 });
     // A size it does not know is left out (the asset worker then uses the poster's).
-    const half: ResolvedPlaylist = {
+    const half: ResolvedPlan = {
       ...withClips,
       media: { ...withClips.media, vid: { ...media.vid!, width: 1280, height: 0 } },
     };
@@ -112,7 +112,7 @@ describe('planner: a clip playing inside its slide', () => {
     }
   });
 
-  it('a media content without objectId (a playlist media cue) is planned as before', () => {
+  it('a media content without objectId (a plan media cue) is planned as before', () => {
     const p = planFrame(clipLive('c1', { objectId: undefined }), LOOK_MAIN);
     expect(p.media.key).toBe(`md|${cueOf('c1')}|vid|d2`);
     expect(p.media.desc?.inSlide).toBeUndefined();
@@ -123,7 +123,7 @@ describe('planner: a clip playing inside its slide', () => {
   it('an image media or a video without a delivery is never inSlide', () => {
     const img = planFrame(clipLive('c1', { mediaId: 'hold', mediaKind: 'image' }), LOOK_MAIN);
     expect(img.media.desc?.inSlide).toBeUndefined();
-    const noDelivery: ResolvedPlaylist = {
+    const noDelivery: ResolvedPlan = {
       ...withClips,
       media: { ...media, vid: { ...media.vid!, delivery: undefined } },
     };

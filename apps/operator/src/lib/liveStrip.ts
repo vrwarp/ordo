@@ -6,7 +6,7 @@ import { t } from '../i18n/index.ts';
  * the source that feeds it (P0: the 8 s `/live/summary` poll, lib/venueLive.ts; P1: the `venue` push) and
  * whether the phone is online. Pure.
  */
-export type LiveStripPlan = { readonly playlistName: string };
+export type LiveStripPlan = { readonly planName: string };
 
 export type LiveStripInput = {
   /** What the venue runs (undefined when idle or not known yet). */
@@ -37,7 +37,7 @@ export function liveStrip(input: LiveStripInput): LiveStrip {
     return { kind: 'unknown', text: t('live.unknown'), reason: 'offline' };
   if (input.status === 'failing') return { kind: 'unknown', text: t('live.unknown'), reason: 'unreachable' };
   if (input.status !== 'ok' || !input.live) return { kind: 'hidden' };
-  const name = String(input.live.playlistName ?? '').slice(0, MAX_NAME);
+  const name = String(input.live.planName ?? '').slice(0, MAX_NAME);
   return { kind: 'live', text: t('live.strip', { name }), name };
 }
 

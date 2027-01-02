@@ -9,7 +9,7 @@ export function deckView(s: LiveState, connected: boolean, masterDb?: number): D
   const liveCue = s.live !== undefined ? s.cues[s.live] : undefined;
   const cur = s.live === undefined ? undefined : s.cues[s.live]?.itemIndex;
   const nextItems: string[] = [];
-  const items = s.resolved?.playlist.items ?? [];
+  const items = s.resolved?.plan.items ?? [];
   // The items Next item goes to, one press each: those after the live one with a cue that is not hidden
   // (design/27 §9), so the "Next N" keys, which press it N times, land on the item they name.
   let last: number | undefined;

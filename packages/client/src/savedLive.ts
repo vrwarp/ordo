@@ -1,4 +1,4 @@
-import type { Cue, LiveState, Presentation, ResolvedPlaylist } from '@ordo/domain';
+import type { Cue, LiveState, Presentation, ResolvedPlan } from '@ordo/domain';
 
 /**
  * How a window keeps the running service on its own computer (design/29 §2.3 M2, A22; live-by-ref).
@@ -18,7 +18,7 @@ export type CopyKv = {
 };
 
 export type CopyMarker = { id: string; presentations: string[]; cues: boolean; at: number };
-export type LoadedCopy = { id: string; resolved: ResolvedPlaylist; cues: Cue[] };
+export type LoadedCopy = { id: string; resolved: ResolvedPlan; cues: Cue[] };
 
 /** The state without its copy and its cue list: what a GO writes (as big as its slim fields, whatever the service). */
 export type SlimState = Omit<LiveState, 'resolved' | 'cues'>;
@@ -34,8 +34,8 @@ export function joinSaved(slim: SlimState, copy: Pick<LoadedCopy, 'resolved' | '
 }
 
 /** The copy without its presentations, and its presentations by id (the objects themselves). */
-export function splitResolved(resolved: ResolvedPlaylist): {
-  head: Omit<ResolvedPlaylist, 'presentations'> & { presentations: Record<string, never> };
+export function splitResolved(resolved: ResolvedPlan): {
+  head: Omit<ResolvedPlan, 'presentations'> & { presentations: Record<string, never> };
   parts: Map<string, Presentation>;
 } {
   const parts = new Map<string, Presentation>(Object.entries(resolved.presentations));
@@ -43,10 +43,10 @@ export function splitResolved(resolved: ResolvedPlaylist): {
 }
 
 export function joinResolved(
-  head: Omit<ResolvedPlaylist, 'presentations'>,
+  head: Omit<ResolvedPlan, 'presentations'>,
   parts: Map<string, Presentation>,
-): ResolvedPlaylist {
-  return { ...head, presentations: Object.fromEntries(parts) } as ResolvedPlaylist;
+): ResolvedPlan {
+  return { ...head, presentations: Object.fromEntries(parts) } as ResolvedPlan;
 }
 
 const markerKey = (scope: string) => `copy:${scope}`;
@@ -83,7 +83,7 @@ export async function saveCopy(
   kv: CopyKv,
   scope: string,
   id: string,
-  resolved: ResolvedPlaylist,
+  resolved: ResolvedPlan,
   cues: Cue[],
   opts: SaveOptions = {},
 ): Promise<'saved' | 'present' | 'aborted' | 'failed'> {
@@ -129,7 +129,7 @@ export async function loadCopy(kv: CopyKv, scope: string): Promise<LoadedCopy | 
   try {
     const marker = await kv.get<unknown>(markerKey(scope));
     if (!isMarker(marker)) return undefined;
-    const head = await kv.get<Omit<ResolvedPlaylist, 'presentations'>>(headKey(scope, marker.id));
+    const head = await kv.get<Omit<ResolvedPlan, 'presentations'>>(headKey(scope, marker.id));
     if (!head || typeof head !== 'object') return undefined;
     const cues = marker.cues ? await kv.get<Cue[]>(cuesKey(scope, marker.id)) : [];
     if (!Array.isArray(cues)) return undefined;

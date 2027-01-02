@@ -150,7 +150,7 @@ test('W14 Practise with nobody in the booth', async ({ browser }) => {
   });
   await step('W14.c', 'Vic starts the service meanwhile: nobody is moved over without a touch', async () => {
     await live(w.admin, 'Practice');
-    await button(w.admin, 'Go live with this playlist').click();
+    await button(w.admin, 'Go live with this plan').click();
     await first(w.admin, 'Come, Thou Fount');
     await expect(say(leah, 'booth')).toContainText('The booth is running now');
     await expect(chart(leah)).toHaveAttribute('data-song', 'It Is Well');
@@ -185,7 +185,7 @@ test('W24 Play the set; W26 look ahead; W27 prayer and the talk', async ({ brows
     archived: false,
   });
   p.items[2] = { id: p.items[2]!.id, kind: 'presentation', presentationId: sermon.id };
-  await w.ask(vic, 'PUT', `playlists/${p.id}`, p);
+  await w.ask(vic, 'PUT', `plans/${p.id}`, p);
   const leah = await w.ipad(browser, 'Leah');
   const jo = await w.ipad(browser, 'Jo', 'Vocals');
   const dan = await w.ipad(browser, 'Dan', 'Drums');
@@ -194,7 +194,7 @@ test('W24 Play the set; W26 look ahead; W27 prayer and the talk', async ({ brows
     await openSong(x, 'It Is Well');
   }
   await live(vic, 'Morning');
-  await button(vic, 'Go live with this playlist').click();
+  await button(vic, 'Go live with this plan').click();
 
   await step('W24.1', 'the first chart is up and follows', async () => {
     await expect(pill(leah)).toContainText('With the band');
@@ -391,11 +391,11 @@ test('The booth is on something that is no song: to follow it opens the song to 
     });
     p.items[i] = { id: p.items[i]!.id, kind: 'presentation', presentationId: deck.id };
   }
-  await w.ask(vic, 'PUT', `playlists/${p.id}`, p);
+  await w.ask(vic, 'PUT', `plans/${p.id}`, p);
   const [ada, bo] = [await w.ipad(browser, 'Ada'), await w.ipad(browser, 'Bo')];
   for (const x of [ada, bo]) await openSet(x, 'Around the songs');
   await live(vic, 'Around the songs');
-  await button(vic, 'Go live with this playlist').click();
+  await button(vic, 'Go live with this plan').click();
   await first(vic, 'Before');
   await test.step('before the first song', async () => {
     await expect(ada.locator('.songs .other.hi')).toContainText('Before');
@@ -444,7 +444,7 @@ test('A song of no set while the booth is live: the way back to the band', async
     archived: false,
   });
   p.items[2] = { id: p.items[2]!.id, kind: 'presentation', presentationId: deck.id };
-  await w.ask(vic, 'PUT', `playlists/${p.id}`, p);
+  await w.ask(vic, 'PUT', `plans/${p.id}`, p);
   await w.plan('Of long ago', ['fount', 'well'], { serviceDate: dayOf(-90) });
   const cleo = await w.ipad(browser, 'Cleo');
   await openSet(cleo, 'Way back');
@@ -457,7 +457,7 @@ test('A song of no set while the booth is live: the way back to the band', async
     await cleo.getByRole('button', { name: 'Close', exact: true }).click();
   });
   await live(vic, 'Way back');
-  await button(vic, 'Go live with this playlist').click();
+  await button(vic, 'Go live with this plan').click();
   await first(vic, 'It Is Well');
   await test.step('the booth begins: it says so, and nobody is moved', async () => {
     await expect(pill(cleo)).toContainText('Back to the band');
@@ -545,7 +545,7 @@ test('A song of no set while the booth is live: the way back to the band', async
     const abe = await w.ipad(browser, 'Abe');
     await findSong(abe, 'Holy, Holy, Holy');
     await live(vic, 'Of long ago');
-    await button(vic, 'Go live with this playlist').click();
+    await button(vic, 'Go live with this plan').click();
     await first(vic, 'It Is Well');
     await expect(pill(abe)).toContainText('It Is Well');
     await pill(abe).click();
@@ -638,7 +638,7 @@ test('A song of no set while two rooms run: which one is ours is asked first', a
   ] as const) {
     await live(x, name);
     // With several rooms it says in which.
-    await x.getByRole('button', { name: /^Go live (with this playlist|in )/ }).click();
+    await x.getByRole('button', { name: /^Go live (with this plan|in )/ }).click();
     await expect(strip(x)).toBeVisible({ timeout: 30_000 });
     await first(x, song);
   }
@@ -670,7 +670,7 @@ test('W28 A song nobody planned', async ({ browser }) => {
     if (x !== grace) await openSong(x, 'It Is Well');
   }
   await live(vic, 'Evening');
-  await button(vic, 'Go live with this playlist').click();
+  await button(vic, 'Go live with this plan').click();
   await first(vic, 'It Is Well');
   const send = async (words: string, title: string) => {
     await grace.getByRole('searchbox').fill(words);
@@ -740,7 +740,7 @@ test('W30 My iPad fails in the middle of a song', async ({ browser }) => {
   await openSet(jo, 'Night');
   await openSong(jo, 'It Is Well');
   await live(vic, 'Night');
-  await button(vic, 'Go live with this playlist').click();
+  await button(vic, 'Go live with this plan').click();
   await first(vic, 'It Is Well');
   await order(vic).nth(2).click();
   await expect(nowIn(jo)).toContainText('Chorus');

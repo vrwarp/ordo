@@ -19,7 +19,7 @@ Click tracks and stems are out of scope; the channel matrix does not preclude th
 - Settings page: pick the house output device (any device from `enumerateDevices`,
   shown with channel count) and the preview device. Define named pairs (for example
   "House L/R" = channels 1 and 2, "Lobby" = 3 and 4). The default pair applies to new items.
-- Each media item has an output pair and a gain (dB). A playlist item can override both.
+- Each media item has an output pair and a gain (dB). A plan item can override both.
 - Master gain and mute in the operator bottom bar, with per-source meters.
 - Fade out on clear-all-to-black and on End service, 500 ms.
 

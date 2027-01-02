@@ -59,7 +59,7 @@ async function seed(api: Awaited<ReturnType<typeof startPhoneHub>>['api']) {
   for (const [i, t] of ['Amazing Grace', 'Be Thou My Vision', 'Come Thou Fount'].entries())
     ids.push((await (await api.post('import/songselect', { data: { text: song(t, i) } })).json()).id);
   const make = async (name: string, date: string, items: object[]) =>
-    (await (await api.post('playlists', { data: { name, serviceDate: date, items } })).json()) as Plan;
+    (await (await api.post('plans', { data: { name, serviceDate: date, items } })).json()) as Plan;
   const next = await make('Next service', day(3), [
     { id: 'i1', kind: 'presentation', presentationId: ids[0] },
     { id: 'i2', kind: 'presentation', presentationId: ids[1] },
@@ -68,7 +68,7 @@ async function seed(api: Awaited<ReturnType<typeof startPhoneHub>>['api']) {
   return {
     ids,
     next,
-    get: async (id = next.id) => (await (await api.get(`playlists/${id}`)).json()) as Plan,
+    get: async (id = next.id) => (await (await api.get(`plans/${id}`)).json()) as Plan,
   };
 }
 
@@ -82,7 +82,7 @@ test('a plan is changed on a phone, and every change can be taken back', async (
     const keyboard = await phoneKeyboard(p);
     const refusals = watchRefusals(p);
     await signInPhone(p, url);
-    await p.goto(`${url}#/playlists`);
+    await p.goto(`${url}#/plans`);
     const row = p.locator('[data-compact-plans] .compact-row', { hasText: 'Next service' });
     await expect(row.locator('[data-plan-checks="0"]')).toHaveText('Ready');
     await expect(p.getByText('Long ago')).toBeHidden();
@@ -187,7 +187,7 @@ test('shortly before the service it asks first, and a live plan can still be edi
     const soon = new Date(Date.now() + 30 * 60_000);
     const at = (o: Intl.DateTimeFormatOptions) =>
       new Intl.DateTimeFormat('sv-SE', { timeZone: zone, ...o }).format(soon);
-    const res = await api.put(`playlists/${next.id}`, {
+    const res = await api.put(`plans/${next.id}`, {
       data: {
         ...(await get()),
         serviceDate: at({ dateStyle: 'short' }),
@@ -197,7 +197,7 @@ test('shortly before the service it asks first, and a live plan can still be edi
     expect(res.ok(), await res.text()).toBe(true);
     const p = await phone(browser);
     await signInPhone(p, url);
-    await p.goto(`${url}#/playlists/${next.id}`);
+    await p.goto(`${url}#/plans/${next.id}`);
     await tap(p, 'Edit');
     await expect(p.getByRole('dialog')).toContainText('The volunteer may already have checked these slides.');
     await shot(p, 'soon');
@@ -211,7 +211,7 @@ test('shortly before the service it asks first, and a live plan can still be edi
     await expect(p.locator('[data-plan-kept="no"]')).toBeVisible();
 
     const live = await api.post('live/events', {
-      data: { id: 'gl', event: { k: 'goLive', playlistId: next.id } },
+      data: { id: 'gl', event: { k: 'goLive', planId: next.id } },
     });
     expect(live.ok(), await live.text()).toBe(true);
     await expect(p.locator('[data-plan-live]')).toBeVisible();
@@ -231,13 +231,13 @@ test('a plan’s change the phone had not saved when its page went is offered ag
     // No service worker: once one has the page, WebKit sends its saves past `route` below, and they are saved.
     const p = await phone(browser, { serviceWorkers: 'block' });
     await signInPhone(p, url);
-    await p.goto(`${url}#/playlists/${next.id}`);
-    const saves = `**/api/v1/playlists/${next.id}`;
+    await p.goto(`${url}#/plans/${next.id}`);
+    const saves = `**/api/v1/plans/${next.id}`;
     await p.route(saves, (r) => (r.request().method() === 'PUT' ? r.abort() : r.continue()));
     await tap(p, 'Edit');
     await tap(p, 'Move Be Thou My Vision up');
     await expect(p.locator('[data-plan-unsaved]')).toBeVisible();
-    await p.goto(`${url}#/playlists`);
+    await p.goto(`${url}#/plans`);
     p.on('dialog', (d) => void d.accept());
     await p.reload();
     await p.unroute(saves);
@@ -259,7 +259,7 @@ test('a plan’s change the phone had not saved when its page went is offered ag
     await line.getByRole('button', { name: 'Try again' }).tap();
     await expect.poll(order).toEqual([ids[1], ids[0]]);
     await expect(line).toBeHidden();
-    await p.goto(`${url}#/playlists`);
+    await p.goto(`${url}#/plans`);
     await p.reload();
     await openMore();
     await expect(more).toContainText('All edits are synced.');

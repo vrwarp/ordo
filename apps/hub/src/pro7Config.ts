@@ -1,7 +1,7 @@
 import {
   type MidiCue,
   type MidiPreset,
-  type Playlist,
+  type Plan,
   type Presentation,
   type SectionsOffer,
   servicePartsOf,
@@ -54,7 +54,7 @@ export type Pro7Added = {
 
 /**
  * ProPresenter's Configuration in ordo: what it has a place for goes into the settings (`apply`), and its macros
- * are kept, so playlists imported then or later do what their macros did (`link`).
+ * are kept, so plans imported then or later do what their macros did (`link`).
  */
 export class Pro7Configuration {
   private lib: Library;
@@ -123,7 +123,7 @@ export class Pro7Configuration {
   }
 
   /**
-   * What an import's slides did in ProPresenter, as triggers in its playlists (design/47 §8): a deck that was there for that
+   * What an import's slides did in ProPresenter, as triggers in its plans (design/47 §8): a deck that was there for that
    * alone becomes a trigger row, and what the first slide of another deck did is what its item does. Two things are
    * somebody's to say, and only offered: the loops around the service, and headings as sections.
    */
@@ -286,10 +286,10 @@ export class Pro7Configuration {
     // Before anything is a row: a loop is found by its decks.
     const imported = new Map(result.presentations.map((p) => [p.id, p]));
     const looped = new Set<string>();
-    const loops = result.playlists.flatMap((pl) =>
+    const loops = result.plans.flatMap((pl) =>
       loopOffers(pl, (id) => imported.get(id), { plays, clears, countdowns }).map((o) => {
         for (const id of [...o.take, ...o.drop]) looped.add(deckIdOf(pl.items.find((x) => x.id === id)));
-        return { playlistId: pl.id, ...o };
+        return { planId: pl.id, ...o };
       }),
     );
     // The timers before the countdowns, so that an item keeps the timer that is its own.
@@ -298,10 +298,10 @@ export class Pro7Configuration {
     let lit = 0;
     const gone = new Set<string>();
     const rows = new Map<string, Pro7Unit[]>();
-    for (const pl of result.playlists) {
+    for (const pl of result.plans) {
       for (const it of pl.items) {
         const deck = decks.get(deckIdOf(it));
-        // Imported playlists have no loops of their own (design/37): a deck here is always an item.
+        // Imported plans have no loops of their own (design/37): a deck here is always an item.
         if (it.kind !== 'presentation' || !deck || deck.trigger) continue;
         const timer = deck.timer ?? deck.units.flatMap((u) => u.actions).find((a) => a.do === 'stageTimer');
         if (timer) {
@@ -337,7 +337,7 @@ export class Pro7Configuration {
       });
     }
     const sections = headingSections(
-      result.playlists,
+      result.plans,
       decks,
       servicePartsOf(this.lib.getSetting('serviceParts')),
       rows,
@@ -349,24 +349,24 @@ export class Pro7Configuration {
     });
     // What somebody agreed to once is not asked again.
     if (sections && !sections.ask) {
-      result.playlists.forEach((pl, i) => {
-        const to = sections.offer.playlists.find((x) => x.playlistId === pl.id);
+      result.plans.forEach((pl, i) => {
+        const to = sections.offer.plans.find((x) => x.planId === pl.id);
         const next = to && withOfferedSections(pl, to);
-        if (next) result.playlists[i] = next;
+        if (next) result.plans[i] = next;
       });
       log('the headings are sections, as in the import before');
     }
 
-    if (!result.playlists.length && [...decks.values()].some((d) => d.units.length > 0))
+    if (!result.plans.length && [...decks.values()].some((d) => d.units.length > 0))
       log(
-        '[info] what these slides set off (macros, MIDI, music, timers) belongs to a playlist in ordo: import that to have it',
+        '[info] what these slides set off (macros, MIDI, music, timers) belongs to a plan in ordo: import that to have it',
       );
-    if (lit) log(`${lit} playlist item(s) send a lighting preset, as in ProPresenter`);
+    if (lit) log(`${lit} plan item(s) send a lighting preset, as in ProPresenter`);
     if (lit && !surfaces.midiEnabled)
       log('[warn] MIDI is off, so no lighting is sent. Turn it on in Settings → MIDI.');
-    if (gone.size) log(`${gone.size} deck(s) without anything to show are trigger rows in the playlist`);
-    if (counted) log(`${counted} playlist item(s) show a countdown, as a ProPresenter macro did`);
-    if (timed) log(`${timed} playlist item(s) have a stage timer, as in ProPresenter`);
+    if (gone.size) log(`${gone.size} deck(s) without anything to show are trigger rows in the plan`);
+    if (counted) log(`${counted} plan item(s) show a countdown, as a ProPresenter macro did`);
+    if (timed) log(`${timed} plan item(s) have a stage timer, as in ProPresenter`);
     for (const l of extra) log(`[info] ${l}`);
     if (late.length)
       log(
@@ -395,10 +395,10 @@ export class Pro7Configuration {
   }
 }
 
-/** What an import has to say about its slides and playlists. */
+/** What an import has to say about its slides and plans. */
 export type Pro7Linkable = {
   presentations: Presentation[];
-  playlists: Playlist[];
+  plans: Plan[];
   macroUses?: Pro7MacroUse[];
   musicUses?: Pro7MusicUse[];
   timerUses?: Pro7TimerUse[];
@@ -448,7 +448,7 @@ function presetFor(
  * that started it. So the items up to the one that clears it get it too; where nothing does, the next item only.
  */
 function addCountdowns(
-  pl: Playlist,
+  pl: Plan,
   starts: (presentationId: string) => string | undefined,
   ends: (presentationId: string) => boolean,
 ): number {

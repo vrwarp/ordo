@@ -22,8 +22,8 @@ const ROUTES: Route[] = [
     (tab): Route => ({ name: 'library', tab }),
   ),
   { name: 'edit', id: 'song-1' },
-  { name: 'playlists' },
-  { name: 'playlists', id: 'pl-1' },
+  { name: 'plans' },
+  { name: 'plans', id: 'pl-1' },
   ...SETTINGS_PAGES.map((page): Route => ({ name: 'settings', page })),
   { name: 'setup' },
   { name: 'checklist' },
@@ -45,8 +45,8 @@ function before(r: Route, role: 'operate' | 'edit', profile: 'full' | 'edit'): P
       return { page: 'library', props: { tab: r.tab } };
     case 'edit':
       return { page: 'edit', props: { id: r.id } };
-    case 'playlists':
-      return { page: 'playlists', props: { id: r.id } };
+    case 'plans':
+      return { page: 'plans', props: { id: r.id } };
     case 'settings':
       return role === 'operate' ? { page: 'settings', props: { page: r.page } } : { page: null };
     case 'setup':
@@ -113,12 +113,12 @@ describe('pageFor', () => {
       });
   });
 
-  it('the editor keeps the page it was opened from, and the playlist opens at an item', () => {
+  it('the editor keeps the page it was opened from, and the plan opens at an item', () => {
     const ctx = { role: 'operate', profile: 'full', layout: 'regular', restricted: false } as const;
-    const plan = { name: 'playlists', id: 'p', itemId: 'i/1' } as const;
-    expect(routeHash(plan)).toBe('#/playlists/p/i%2F1');
+    const plan = { name: 'plans', id: 'p', itemId: 'i/1' } as const;
+    expect(routeHash(plan)).toBe('#/plans/p/i%2F1');
     expect(parseRoute(routeHash(plan))).toEqual(plan);
-    expect(pageFor(plan, ctx)).toEqual({ page: 'playlists', props: { id: 'p', itemId: 'i/1' } });
+    expect(pageFor(plan, ctx)).toEqual({ page: 'plans', props: { id: 'p', itemId: 'i/1' } });
     const froms: Route[] = [
       plan,
       { name: 'live' },
@@ -156,7 +156,7 @@ describe('pageFor', () => {
       '#/settings/themes',
     ])
       expect(compactRedirect(parseRoute(hash)!), hash).toEqual(LIBRARY);
-    for (const hash of ['#/library', '#/library/media', '#/playlists', '#/playlists/x', '#/previews/x/y'])
+    for (const hash of ['#/library', '#/library/media', '#/plans', '#/plans/x', '#/previews/x/y'])
       expect(compactRedirect(parseRoute(hash)!), hash).toBeNull();
   });
 

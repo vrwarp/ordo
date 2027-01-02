@@ -300,7 +300,7 @@ describe('the records', () => {
     const all = lib.snapshot({ withTokens: false });
     expect(all.presentations.length).toBe(3);
     expect(all.access).toBeUndefined();
-    // Decks only: no playlists, no outputs
+    // Decks only: no plans, no outputs
     const decks = lib.snapshot({ withTokens: false, viewer: ben });
     expect(decks.settings.outputs).toEqual([]);
     expect(decks.settings.general).toEqual(all.settings.general);

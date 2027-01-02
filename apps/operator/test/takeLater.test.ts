@@ -1,18 +1,18 @@
-import type { LiveCommand, Media, Playlist, PlaylistItem, Take } from '@ordo/domain';
+import type { LiveCommand, Media, Plan, PlanItem, Take } from '@ordo/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GoingLive, type GoingLiveDeps } from '../src/core/goingLive.ts';
 
 /** What is added to a running service while the hub still prepares its file. */
 
-const timer = (id: string, mediaId?: string): PlaylistItem => ({
+const timer = (id: string, mediaId?: string): PlanItem => ({
   id,
   kind: 'timer',
   timer: { kind: 'elapsed', label: id },
   ...(mediaId ? { mediaId } : {}),
 });
 
-let saved: PlaylistItem[];
-let running: PlaylistItem[];
+let saved: PlanItem[];
+let running: PlanItem[];
 let media: Partial<Media>[];
 let mode: 'live' | 'idle';
 let sent: Take[];
@@ -27,11 +27,11 @@ beforeEach(() => {
   mode = 'live';
   sent = [];
   later = [];
-  const list = (items: PlaylistItem[]) => ({ id: 'pl', rev: 1, name: 'S', items }) as Playlist;
+  const list = (items: PlanItem[]) => ({ id: 'pl', rev: 1, name: 'S', items }) as Plan;
   going = new GoingLive({
     hub: () => ({ connected: true }),
-    core: () => ({ authority: 'hub', view: { mode, resolved: { playlist: list(running) } } }),
-    data: () => ({ playlists: [list(saved)], presentations: [], media }),
+    core: () => ({ authority: 'hub', view: { mode, resolved: { plan: list(running) } } }),
+    data: () => ({ plans: [list(saved)], presentations: [], media }),
     waiting: () => [],
     sendHome: async () => {},
     submit: (cmd: LiveCommand) => {
@@ -45,7 +45,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const add = (item: PlaylistItem, after?: string) =>
+const add = (item: PlanItem, after?: string) =>
   void going.take({ items: [{ item, ...(after ? { after } : {}) }] }, 'x');
 const added = () => sent.flatMap((t) => (t.items ?? []).map((x) => [x.item.id, x.after]));
 
@@ -93,7 +93,7 @@ describe('added to a running service before its file is ready', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('what was added meanwhile keeps its place in the saved playlist', async () => {
+  it('what was added meanwhile keeps its place in the saved plan', async () => {
     saved = [timer('a'), timer('first'), timer('new', 'm1'), timer('next'), timer('z')];
     add(timer('new', 'm1'), 'a');
     add(timer('next'), 'new');
@@ -105,7 +105,7 @@ describe('added to a running service before its file is ready', () => {
     expect(added()[1]).toEqual(['new', 'first']);
   });
 
-  it('does not go in after the service ended, or when it was taken out of the playlist', async () => {
+  it('does not go in after the service ended, or when it was taken out of the plan', async () => {
     add(timer('new', 'm1'), 'a');
     await vi.advanceTimersByTimeAsync(1000);
     saved = [timer('a'), timer('z')];

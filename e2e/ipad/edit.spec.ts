@@ -25,7 +25,7 @@ type Pres = {
   title: string;
   sections: { slides: { id: string; objects: { id: string; type: string; text?: string }[] }[] }[];
 };
-type Playlist = { id: string; name: string; items: { presentationId?: string; arrangementId?: string }[] };
+type Plan = { id: string; name: string; items: { presentationId?: string; arrangementId?: string }[] };
 
 /** This project's device for a second context (the descriptors of playwright.config.ts). */
 function sameDevice() {
@@ -37,7 +37,7 @@ function sameDevice() {
   return devices[name.includes('portrait') ? 'iPad Pro 11' : 'iPad Pro 11 landscape']!;
 }
 
-test('the worship lead builds a service on the iPad: search, new song, edit, previews, playlist', async ({
+test('the worship lead builds a service on the iPad: search, new song, edit, previews, plan', async ({
   page,
 }) => {
   const { hub, api, url } = await startHub(portOf('ipad-edit', 0));
@@ -125,13 +125,13 @@ test('the worship lead builds a service on the iPad: search, new song, edit, pre
     await previewsSettled(page);
     await shot(page, 'previews-edited');
 
-    // A new playlist with the song in one of its arrangements; no Go live on this device.
-    await page.getByRole('link', { name: 'Playlists' }).tap();
-    await page.getByPlaceholder('New playlist name').fill('iPad Sunday');
-    await page.getByRole('button', { name: 'New playlist' }).tap();
+    // A new plan with the song in one of its arrangements; no Go live on this device.
+    await page.getByRole('link', { name: 'Plans' }).tap();
+    await page.getByPlaceholder('New plan name').fill('iPad Sunday');
+    await page.getByRole('button', { name: 'New plan' }).tap();
     await expect(page.locator('[data-go-live-note]')).toHaveText('Go live from the booth computer.');
     await expect(page.getByRole('button', { name: 'Go live' })).toHaveCount(0);
-    await page.locator('[data-add-to-playlist]').tap();
+    await page.locator('[data-add-to-plan]').tap();
     const songRow = page.locator('.add-items .vrow', { hasText: 'Tablet Test Song' }).first();
     const addBtn = songRow.getByRole('button', { name: 'Add Tablet Test Song' });
     await expect(addBtn).toBeVisible({ timeout: 15_000 });
@@ -140,11 +140,11 @@ test('the worship lead builds a service on the iPad: search, new song, edit, pre
     );
     expect(song.arrangements.length).toBeGreaterThan(0);
     await addBtn.tap();
-    await shot(page, 'playlist');
+    await shot(page, 'plan');
     await expect
       .poll(
         async () => {
-          const all = await json<Playlist[]>(api.get('playlists'));
+          const all = await json<Plan[]>(api.get('plans'));
           const pl = all.find((p) => p.name === 'iPad Sunday');
           return pl?.items.map((it) => `${it.presentationId}:${it.arrangementId}`) ?? [];
         },
@@ -236,7 +236,7 @@ test('with a service live, an iPad signed in with the EDIT PIN sees the live chi
   try {
     const song = await json<{ id: string }>(api.post('import/songselect', { data: { text: SONG } }));
     const pl = await json<{ id: string }>(
-      api.post('playlists', {
+      api.post('plans', {
         data: {
           name: 'Sunday at the venue',
           items: [{ id: 'item-song', kind: 'presentation', presentationId: song.id }],
@@ -245,7 +245,7 @@ test('with a service live, an iPad signed in with the EDIT PIN sees the live chi
     );
     await json(
       api.post('live/events', {
-        data: { id: `golive-${Date.now()}`, event: { k: 'goLive', playlistId: pl.id } },
+        data: { id: `golive-${Date.now()}`, event: { k: 'goLive', planId: pl.id } },
       }),
     );
     // The edit PIN: GET /live is refused, the live summary (GET /live/summary) is not.
@@ -269,9 +269,9 @@ test('with a service live, an iPad signed in with the EDIT PIN sees the live chi
     await thumbsRendered(page, 3);
     await shot(page, 'editor-live');
 
-    // The live playlist: no Go live and no way to Live on this device.
-    await page.getByRole('link', { name: 'Playlists' }).tap();
-    await page.locator('[data-playlist-card]', { hasText: /Sunday at the venue/ }).tap();
+    // The live plan: no Go live and no way to Live on this device.
+    await page.getByRole('link', { name: 'Plans' }).tap();
+    await page.locator('[data-plan-card]', { hasText: /Sunday at the venue/ }).tap();
     await expect(page.locator('[data-live-note]')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Go live' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Open on Live' })).toHaveCount(0);

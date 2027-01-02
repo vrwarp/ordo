@@ -8,7 +8,7 @@
  *   upload route, as an operator does; waits for every job; and writes per deck the job state, the time to
  *   version 1, the classes, `pending`, the `missing` kinds, `simplified`, the presentation's bytes and its
  *   largest slide's, and whether a goLive of it resolves every media, geometry and decoration file it names
- *   (`resolvePlaylist`, then each manifest file fetched). `--libreoffice` runs the same with LibreOffice on
+ *   (`resolvePlan`, then each manifest file fetched). `--libreoffice` runs the same with LibreOffice on
  *   the PATH (its `pptx-lo` slides are counted). `--dry-run` lists the decks without starting a hub.
  * - **`--before hub`** (`beforehub.ts`): the same hub, LibreOffice present, its version 2 drawn by the
  *   harness's renderer: what a hub with LibreOffice really showed (`HubSession`, `hubSlides`).
@@ -51,7 +51,7 @@ import {
   type FileRef,
   type Media,
   type Presentation,
-  resolvePlaylist,
+  resolvePlan,
   SCRIPT_FALLBACK_FONTS,
   SIZE_BUDGETS,
   type Slide,
@@ -669,9 +669,9 @@ async function manifestCheck(
     if (b) files.set(ref, { hash: ref, bytes: b.length, mime: 'application/json', path: '' });
   }
   try {
-    const resolved = resolvePlaylist(
+    const resolved = resolvePlan(
       {
-        playlist: {
+        plan: {
           id: 'hub-import',
           rev: 1,
           name: 'hub import',

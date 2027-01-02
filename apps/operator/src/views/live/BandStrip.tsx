@@ -75,7 +75,7 @@ function Strip() {
   const now = useHubNow(2000);
   const [open, setOpen] = useState(false);
   const live = useMemo(() => bandLiveOf(state), [state]);
-  const plan = state.resolved?.playlist;
+  const plan = state.resolved?.plan;
   const on = live.pos && live.items.find((x) => x.id === live.pos!.item);
   const it = on?.song ? plan?.items.find((x) => x.id === on.id) : undefined;
   const deck = on?.song ? state.resolved?.presentations[on.song] : undefined;
@@ -219,7 +219,7 @@ function Strip() {
 /** A song nobody planned, sent to every iPad as the next one: its words come after the song that is on (LIVE-5). */
 function NextSong({ after }: { after: string | undefined }) {
   const next = useBand((s) => s.now.live.next);
-  const items = useLive((s) => s.state.resolved?.playlist.items);
+  const items = useLive((s) => s.state.resolved?.plan.items);
   const known = useLibrary((s) => s.data.presentations.some((p) => p.id === next?.song));
   if (!next || !items) return null;
   const at = items.findIndex((x) => x.id === after);
@@ -262,7 +262,7 @@ function NextSong({ after }: { after: string | undefined }) {
 /** Who changed what last, and the way back, which anybody may take (LIVE-3, ALL-13). */
 function LastSaid({ w }: { w: Said }) {
   const resolved = useLive((s) => s.state.resolved);
-  const it = resolved?.playlist.items.find((x) => x.id === w.item);
+  const it = resolved?.plan.items.find((x) => x.id === w.item);
   const d = it?.kind === 'presentation' ? resolved?.presentations[it.presentationId] : undefined;
   if (!it || !d) return null;
   const song = planSong(it as SongItem, songOf(d));

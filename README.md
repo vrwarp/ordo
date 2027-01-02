@@ -17,7 +17,7 @@ path and the zero-dropped-frame target still need verification on the booth comp
 | Path                  | What                                                                           |
 | --------------------- | ------------------------------------------------------------------------------ |
 | `apps/hub`            | Node hub: API, WebSocket live service, SQLite library, media pipeline, backups |
-| `apps/operator`       | Operator app: live view, editor, library, playlists, settings (React)          |
+| `apps/operator`       | Operator app: live view, editor, library, plans, settings (React)          |
 | `apps/band`           | The band's page: charts, PDFs and the set on musicians' iPads (React)          |
 | `apps/output`         | Output window: WebGPU compositor with render and asset workers                 |
 | `apps/stage`          | Stage display (DOM)                                                            |
@@ -132,7 +132,7 @@ These cannot be verified in CI and are the rehearsal gates in [docs/milestones.m
 2. A 60-minute soak on the booth computer passes:
 
    ```bash
-   pnpm soak --hub https://op.<venue>.synology.me --pin <operate pin> --playlist "<name>" --minutes 60
+   pnpm soak --hub https://op.<venue>.synology.me --pin <operate pin> --plan "<name>" --minutes 60
    ```
 
 3. Synology DDNS resolves the role subdomains and DSM issues the wildcard certificate ([deploy/README.md](deploy/README.md)).

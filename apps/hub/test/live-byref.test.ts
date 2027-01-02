@@ -54,9 +54,9 @@ const later = async () => {
   await turn();
 };
 /** The goLive applied, and the turns of the loop in which its second copy is written (design/29 M2's measured decision). */
-const goLive = async (live: LiveService, playlistId = 'pl') => {
-  const replaces = live.state.resolved?.playlist.id;
-  const seq = await live.submitQueued({ k: 'goLive', playlistId, replaces }, OP);
+const goLive = async (live: LiveService, planId = 'pl') => {
+  const replaces = live.state.resolved?.plan.id;
+  const seq = await live.submitQueued({ k: 'goLive', planId, replaces }, OP);
   await later();
   return seq;
 };
@@ -226,7 +226,7 @@ describe('legacy forms (step 4)', () => {
       const again = restarted(f);
       expect(again.state.mode).toBe('live');
       expect(again.state.seq).toBe(state.seq);
-      expect(again.state.resolved?.playlist.id).toBe(resolved.playlist.id);
+      expect(again.state.resolved?.plan.id).toBe(resolved.plan.id);
       expect(rows(f.db).length).toBe(0);
       again.snapshot(true);
       await later();
@@ -291,7 +291,7 @@ describe('the periodic snapshot (step 4)', () => {
 });
 
 describe('naming (steps 4 and 5)', () => {
-  it('two goLives of one playlist that differ in one clip trim have different ids', async () => {
+  it('two goLives of one plan that differ in one clip trim have different ids', async () => {
     const clip = (trim?: { startMs: number; endMs: number }): Media => {
       const hash = 'c'.repeat(64);
       return {
@@ -311,7 +311,7 @@ describe('naming (steps 4 and 5)', () => {
     const p = song('Trim');
     const make = (trim?: { startMs: number; endMs: number }) =>
       bundleBytes({
-        playlist: {
+        plan: {
           id: 'pl',
           rev: 1,
           name: 'S',
@@ -339,17 +339,17 @@ describe('naming (steps 4 and 5)', () => {
     const hub = await startHub();
     try {
       const p = hub.lib.presentations.insert(song('In process'));
-      const pl = hub.lib.playlists.insert({
+      const pl = hub.lib.plans.insert({
         id: 'pl-ip',
         rev: 1,
         name: 'Sunday',
         items: [{ id: 'i1', kind: 'presentation', presentationId: p.id }],
       } as never);
-      hub.live.submit({ k: 'goLive', playlistId: pl.id }, OP);
+      hub.live.submit({ k: 'goLive', planId: pl.id }, OP);
       // the goLive named the copy (the apply's one serialisation, with its journal row, snapshot and delta by
       // name): nothing after it serialises the copy again, however many sockets ask for it
       const spy = stringifySpy(
-        (a) => !!field(a, 'presentations') && !!field(a, 'playlist') && !!field(a, 'manifestId'),
+        (a) => !!field(a, 'presentations') && !!field(a, 'plan') && !!field(a, 'manifestId'),
       );
       const first = hub.live.rows.resolvedCopy();
       const second = hub.live.rows.resolvedCopy();
@@ -596,7 +596,7 @@ describe('the take-over leaves the loop to what arrived meanwhile (M2: a GO pres
       return real.apply(this, a);
     };
     try {
-      await s.live.submitQueued({ k: 'goLive', playlistId: 'pl' }, OP);
+      await s.live.submitQueued({ k: 'goLive', planId: 'pl' }, OP);
       for (let i = 0; i < 200 && !seen.length; i++) await new Promise((r) => setTimeout(r, 10));
       expect(seen.length).toBeGreaterThan(0);
       // the key was read with the first copy written and the second not yet: it is applied before the write
@@ -618,8 +618,8 @@ describe('the snapshots retained', () => {
   });
 });
 
-function bigBundleBytes(mib: number, playlistId: string): Uint8Array {
-  return bundleBytes(bigBundle(mib, playlistId));
+function bigBundleBytes(mib: number, planId: string): Uint8Array {
+  return bundleBytes(bigBundle(mib, planId));
 }
 
 describe('d/svc 10a: the cue list serialised and hashed in the goLive worker (CUES_IN_WORKER_ON)', () => {

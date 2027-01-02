@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { copyFileSync, mkdirSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { newId, type Playlist, type Presentation, slideContent, type TextObject } from '@ordo/domain';
+import { newId, type Plan, type Presentation, slideContent, type TextObject } from '@ordo/domain';
 import { pro7Type, readZip, remapMediaIds } from '@ordo/importers';
 import type { Job } from '@ordo/protocol';
 import JSZip from 'jszip';
@@ -22,7 +22,7 @@ const fakePro7: Importers['importPro7'] = (files) => {
     backgroundMediaId: 'pro7media:Media/bg.png',
     source: { kind: 'pro7' },
   };
-  const pl: Playlist = {
+  const pl: Plan = {
     id: newId(),
     rev: 1,
     name: 'Imported Sunday',
@@ -34,7 +34,7 @@ const fakePro7: Importers['importPro7'] = (files) => {
   };
   const r: Pro7Result = {
     presentations: [pres],
-    playlists: [pl],
+    plans: [pl],
     media: [
       { key: 'pro7media:Media/bg.png', path: 'Media/bg.png' },
       { key: 'pro7media:Media/missing.mp4', path: 'Media/missing.mp4' },
@@ -99,7 +99,7 @@ describe('SongSelect import', () => {
 });
 
 describe('ProPresenter 7 import', () => {
-  it('imports a zip: uploads media, remaps ids, saves presentations and playlists, keeps the log', async () => {
+  it('imports a zip: uploads media, remaps ids, saves presentations and plans, keeps the log', async () => {
     const zip = new JSZip();
     zip.file('Library/Imported Song.pro', new Uint8Array([1, 2, 3]));
     zip.file('Media/bg.png', readFileSync(fixtures.png(fx)));
@@ -112,14 +112,14 @@ describe('ProPresenter 7 import', () => {
     await hub.jobs.idle();
     const done = await ed.json<Job>(`/jobs/${job.id}`);
     expect(done.state).toBe('done');
-    expect(done.result).toMatchObject({ presentations: 1, playlists: 1, media: 1, protoVersion: 'test' });
+    expect(done.result).toMatchObject({ presentations: 1, plans: 1, media: 1, protoVersion: 'test' });
     expect(done.log.join('\n')).toMatch(/\[warn\] Imported Song\.pro: builds and animations/);
     expect(done.log.join('\n')).toMatch(/media Media\/missing\.mp4: file not in the import/);
     const media = hub.lib.media.list().find((m) => m.tags.includes('pro7'))!;
     expect(media.state).toBe('ready');
     const pres = hub.lib.presentations.list().find((p) => p.title === 'Imported Song')!;
     expect(pres.backgroundMediaId).toBe(media.id);
-    const pl = hub.lib.playlists.list().find((p) => p.name === 'Imported Sunday')!;
+    const pl = hub.lib.plans.list().find((p) => p.name === 'Imported Sunday')!;
     expect(pl.items.length).toBe(2); // unresolved media item dropped by remapMediaIds
     expect(pl.items[0]).toMatchObject({ kind: 'presentation', presentationId: pres.id });
     expect(pl.items[1]).toMatchObject({ kind: 'media', mediaId: media.id });
@@ -150,7 +150,7 @@ describe('ProPresenter 7 import', () => {
     expect(done.state).toBe('done');
     expect(done.result).toMatchObject({
       presentations: 1,
-      playlists: 1,
+      plans: 1,
       presentationId: expect.any(String),
       protoVersion: 'test',
     });
@@ -228,14 +228,14 @@ describe('the same .proPlaylist imported again', () => {
       type: 'TYPE_PLAYLIST',
       items: { items: [{ uuid: { string: `${id}-H` }, name: 'Worship', header: {} }] },
     });
-    const playlists = [node('A', '20240107'), node('B', '20240329 Good Friday')];
-    const folder = { name: '2024', type: 'TYPE_GROUP', playlists: { playlists } };
+    const plans = [node('A', '20240107'), node('B', '20240329 Good Friday')];
+    const folder = { name: '2024', type: 'TYPE_GROUP', playlists: { playlists: plans } };
     const rootNode = { type: 'TYPE_ROOT', playlists: { playlists: [folder] } };
     const data = T.encode(T.fromObject({ type: 'TYPE_PRESENTATION', rootNode })).finish();
     return new JSZip().file('data', data).generateAsync({ type: 'uint8array' });
   };
 
-  it('updates its playlists, and a job that goes on after a crash skips those it had', async () => {
+  it('updates its plans, and a job that goes on after a crash skips those it had', async () => {
     const h = await startHub({ dataDir: tempDir() });
     try {
       const dir = join(h.dir, 'import');
@@ -248,16 +248,16 @@ describe('the same .proPlaylist imported again', () => {
         await h.jobs.idle();
         const done = await c.json<Job>(`/jobs/${job.id}`);
         expect(done.state, done.error).toBe('done');
-        expect(done.result).toMatchObject({ playlists: 2 });
-        return h.lib.playlists.list().filter((p) => p.name.startsWith('2024'));
+        expect(done.result).toMatchObject({ plans: 2 });
+        return h.lib.plans.list().filter((p) => p.name.startsWith('2024'));
       };
       const first = await run();
       expect(first.map((p) => [p.name, p.serviceDate])).toEqual([
         ['20240107', '2024-01-07'],
         ['20240329 Good Friday', '2024-03-29'],
       ]);
-      const [a, b] = first as [Playlist, Playlist];
-      await c.json(`/playlists/${a.id}`, {
+      const [a, b] = first as [Plan, Plan];
+      await c.json(`/plans/${a.id}`, {
         method: 'PUT',
         json: { ...a, serviceDate: '2024-01-06', serviceTime: '18:00' },
       });
@@ -268,10 +268,10 @@ describe('the same .proPlaylist imported again', () => {
       ]);
       expect(again.map((p) => p.items)).toEqual(first.map((p) => p.items));
 
-      const done = { media: {}, presentations: {}, playlists: { [a.id]: a.id } };
+      const done = { media: {}, presentations: {}, plans: { [a.id]: a.id } };
       h.jobs.enqueue('pro7-import', { path, name: '2024', done }, 'light');
       await h.jobs.idle();
-      expect([a, b].map((p) => h.lib.playlists.rev(p.id))).toEqual([2, 1]);
+      expect([a, b].map((p) => h.lib.plans.rev(p.id))).toEqual([2, 1]);
     } finally {
       await h.cleanup();
     }

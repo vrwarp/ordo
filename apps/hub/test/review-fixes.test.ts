@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFile
 import { request } from 'node:http';
 import { join } from 'node:path';
 import type { Socket } from 'node:net';
-import { type LiveState, newId, type Output, type Playlist, type Presentation } from '@ordo/domain';
+import { type LiveState, newId, type Output, type Plan, type Presentation } from '@ordo/domain';
 import { readZip, remapMediaIds } from '@ordo/importers';
 import { APP_VERSION, type Job, type LibrarySnapshot, type LibrarySnapshotDelta } from '@ordo/protocol';
 import JSZip from 'jszip';
@@ -42,9 +42,9 @@ afterEach(async () => {
 
 const fx = tempDir('ordo-fx-');
 
-async function livePlaylist(h: TestHub): Promise<Playlist> {
+async function livePlan(h: TestHub): Promise<Plan> {
   const p = h.lib.savePresentation(song(), { create: true });
-  return h.lib.playlists.insert({
+  return h.lib.plans.insert({
     id: newId(),
     rev: 1,
     name: 'Sunday',
@@ -117,9 +117,9 @@ describe('item 5: nightly backup scheduling', () => {
 describe('item 15: operator timestamps are clamped to the hub clock', () => {
   it('replaces at outside [now - 500, now + 2000] by now + 33 and keeps at inside it', async () => {
     hub = await startHub();
-    const pl = await livePlaylist(hub);
+    const pl = await livePlan(hub);
     const op = await login(hub.url, OPERATE_PIN);
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     for (const offset of [-10_000, -AT_PAST_MS - 300, AT_FUTURE_MS + 300, 60_000]) {
       const before = Date.now();
       await op.json('/live/events', { method: 'POST', json: { k: 'go', cueIndex: 0, at: before + offset } });
@@ -139,8 +139,8 @@ describe('item 15: operator timestamps are clamped to the hub clock', () => {
 describe('item 16: media.ended is believed only from the audio master', () => {
   it('rejects other outputs and the stage, accepts any output when no master is configured', async () => {
     hub = await startHub();
-    const pl = await livePlaylist(hub);
-    hub.live.submit({ k: 'goLive', playlistId: pl.id }, { role: 'operate' });
+    const pl = await livePlan(hub);
+    hub.live.submit({ k: 'goLive', planId: pl.id }, { role: 'operate' });
     const outs = hub.lib.getSetting('outputs');
     const master = outs.find((o) => o.audioMaster)!;
     const other = outs.find((o) => !o.audioMaster && o.kind === 'output')!;
@@ -222,9 +222,9 @@ describe('item 17: shutdown with a stuck client', () => {
   it('stops jobs, snapshots the live state and exits within 2 s without a close handshake', async () => {
     hub = await startHub();
     const h = hub;
-    const pl = await livePlaylist(h);
+    const pl = await livePlan(h);
     const op = await login(h.url, OPERATE_PIN);
-    h.live.submit({ k: 'goLive', playlistId: pl.id }, { role: 'operate' });
+    h.live.submit({ k: 'goLive', planId: pl.id }, { role: 'operate' });
     h.live.submit({ k: 'next', at: Date.now() }, { role: 'operate' });
     // A job that only ends when its signal fires (an ffmpeg child is killed the same way).
     let aborted = false;
@@ -291,7 +291,7 @@ function twoSongs(): Importers['importPro7'] {
     };
     const a = mk('11111111-1111-4111-8111-111111111111', 'Song A');
     const b = mk('22222222-2222-4222-8222-222222222222', 'Song B');
-    const pl: Playlist = {
+    const pl: Plan = {
       id: '33333333-3333-4333-8333-333333333333',
       rev: 1,
       name: 'Imported',
@@ -303,7 +303,7 @@ function twoSongs(): Importers['importPro7'] {
     };
     const r: Pro7Result = {
       presentations: [a, b],
-      playlists: [pl],
+      plans: [pl],
       media: [{ key: 'pro7media:Media/bg.png', path: 'Media/bg.png' }],
       log: [],
       protoVersion: 'test',
@@ -353,14 +353,14 @@ describe('items 18 and 19: resumable, idempotent imports', () => {
     expect(Object.keys(payload.done.media)).toEqual(['pro7media:Media/bg.png']);
     expect(Object.keys(payload.done.presentations)).toEqual(['11111111-1111-4111-8111-111111111111']);
     expect(remaps).toBe(1);
-    // Resume: Song A and the media are skipped; Song B and the playlist are written once.
+    // Resume: Song A and the media are skipped; Song B and the plan are written once.
     hub.jobs.start();
     await hub.jobs.idle();
     const done = hub.jobs.get(job.id);
     expect(done.state).toBe('done');
-    expect(done.result).toMatchObject({ presentations: 2, playlists: 1, media: 1 });
+    expect(done.result).toMatchObject({ presentations: 2, plans: 1, media: 1 });
     expect(done.log.join('\n')).toMatch(/resuming: 2 item\(s\)/);
-    expect(remaps).toBe(3); // Song B + the playlist
+    expect(remaps).toBe(3); // Song B + the plan
     const pro7 = () => hub!.lib.presentations.list().filter((p) => p.source?.kind === 'pro7');
     expect(
       pro7()
@@ -368,7 +368,7 @@ describe('items 18 and 19: resumable, idempotent imports', () => {
         .sort(),
     ).toEqual(['Song A', 'Song B']);
     expect(hub.lib.media.list().filter((m) => m.tags.includes('pro7')).length).toBe(1);
-    expect(hub.lib.playlists.list().filter((p) => p.name === 'Imported').length).toBe(1);
+    expect(hub.lib.plans.list().filter((p) => p.name === 'Imported').length).toBe(1);
     expect(existsSync(hub.jobs.get(job.id).id)).toBe(false);
     // tmp/ holds nothing of the import afterwards (the spilled clip and the inflated documents are gone).
     expect(readdirSync(join(hub.dir, 'tmp'))).toEqual([]);
@@ -388,7 +388,7 @@ describe('items 18 and 19: resumable, idempotent imports', () => {
       ['Song B', 1],
     ]);
     expect(
-      hub.lib.playlists
+      hub.lib.plans
         .list()
         .filter((p) => p.name === 'Imported')
         .map((p) => p.rev),
@@ -396,11 +396,11 @@ describe('items 18 and 19: resumable, idempotent imports', () => {
     expect(hub.lib.media.list().filter((m) => m.tags.includes('pro7')).length).toBe(1);
   });
 
-  it('imports a document while a playlist is live (design/39 §6)', async () => {
+  it('imports a document while a plan is live (design/39 §6)', async () => {
     hub = await startHub();
-    const pl = await livePlaylist(hub);
+    const pl = await livePlan(hub);
     const ed = await login(hub.url, EDIT_PIN);
-    hub.live.submit({ k: 'goLive', playlistId: pl.id }, { role: 'operate' });
+    hub.live.submit({ k: 'goLive', planId: pl.id }, { role: 'operate' });
     // Not refused for the service: this folder is not one to import from.
     expect((await ed.fetch('/import/pro7', { method: 'POST', json: { path: '/etc' } })).status).toBe(403);
     const fd = new FormData();
@@ -426,9 +426,9 @@ describe('items 18 and 19: resumable, idempotent imports', () => {
 describe('item 34: live event schemas are strict and bounded', () => {
   it('rejects unknown keys, negative or huge indices and a day-long message ttl', async () => {
     hub = await startHub();
-    const pl = await livePlaylist(hub);
+    const pl = await livePlan(hub);
     const op = await login(hub.url, OPERATE_PIN);
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     const post = (event: unknown) => op.fetch('/live/events', { method: 'POST', json: event });
     const at = Date.now();
     expect((await post({ k: 'go', cueIndex: -1, at })).status).toBe(400);
@@ -442,7 +442,7 @@ describe('item 34: live event schemas are strict and bounded', () => {
       (await post({ k: 'message.send', id: newId(), text: 'hi', ttlMs: 7 * 86_400_000, at })).status,
     ).toBe(400);
     expect((await post({ k: 'message.send', id: newId(), text: 'hi', ttlMs: -1, at })).status).toBe(400);
-    expect((await post({ k: 'goLive', playlistId: pl.id, resolved: {} })).status).toBe(400);
+    expect((await post({ k: 'goLive', planId: pl.id, resolved: {} })).status).toBe(400);
     expect((await post({ k: 'message.send', id: newId(), text: 'hi', ttlMs: 60_000, at })).status).toBe(200);
     expect((await post({ k: 'go', cueIndex: 0, at })).status).toBe(200);
   });

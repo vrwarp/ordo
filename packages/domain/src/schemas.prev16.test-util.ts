@@ -67,7 +67,7 @@ export const SlideSound = z.object({
   loop: z.boolean().optional(),
   gainDb: z.number().min(-100).max(100).optional(),
   muted: z.boolean().optional(),
-  /** PowerPoint's numSld: plays across this many shown slides of the same playlist item. */
+  /** PowerPoint's numSld: plays across this many shown slides of the same plan item. */
   slides: z.number().int().min(1).max(999).optional(),
 });
 export type SlideSound = z.infer<typeof SlideSound>;
@@ -1039,7 +1039,7 @@ export const MidiPreset = z.object({
 });
 export type MidiPreset = z.infer<typeof MidiPreset>;
 
-/** Uniform MIDI trigger attached to a PlaylistItem, Section, or Slide. */
+/** Uniform MIDI trigger attached to a PlanItem, Section, or Slide. */
 export const MidiTrigger = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('preset'), presetId: Id }),
   z.object({ kind: z.literal('cues'), cues: z.array(MidiCue).min(1).max(8) }),
@@ -1433,7 +1433,7 @@ export const ActionId = z.enum([
 ]);
 export type ActionId = z.infer<typeof ActionId>;
 
-export const PlaylistItem = z.discriminatedUnion('kind', [
+export const PlanItem = z.discriminatedUnion('kind', [
   z.object({
     id: Id,
     kind: z.literal('presentation'),
@@ -1450,7 +1450,7 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     keepBackground: z.boolean().optional(),
     audioMediaId: Id.optional(),
     countdownTimer: TimerSpec.optional(),
-    /** Optional MIDI trigger fired once when entering this playlist item. */
+    /** Optional MIDI trigger fired once when entering this plan item. */
     midi: MidiTrigger.optional().catch(undefined),
     /** 0.16.0 SO-2: show this item's media on looks whose media layer is hidden but allow it (`itemMedia`). */
     showMedia: z.boolean().optional().catch(undefined),
@@ -1463,7 +1463,7 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     loop: z.boolean().optional(),
     onEnd: MediaOnEnd.optional(),
     audio: z.object({ pairId: Id.optional(), gainDb: z.number().min(-100).max(100).optional() }).optional(),
-    /** Optional MIDI trigger fired once when entering this playlist item. */
+    /** Optional MIDI trigger fired once when entering this plan item. */
     midi: MidiTrigger.optional().catch(undefined),
     /** 0.16.0 SO-2: show this item's media on looks whose media layer is hidden but allow it (`itemMedia`). */
     showMedia: z.boolean().optional().catch(undefined),
@@ -1473,13 +1473,13 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     kind: z.literal('timer'),
     timer: TimerSpec,
     skipped: z.boolean().optional(),
-    /** Optional MIDI trigger fired once when entering this playlist item. */
+    /** Optional MIDI trigger fired once when entering this plan item. */
     midi: MidiTrigger.optional().catch(undefined),
   }),
   z.object({ id: Id, kind: z.literal('action'), action: ActionId, skipped: z.boolean().optional() }),
   /**
    * 0.16.0 SO-1: a header / divider row ("Worship", "Message"). Never a cue: navigation steps over it. 0.15.0
-   * refuses the item (its validatePlaylist skips it with one line).
+   * refuses the item (its validatePlan skips it with one line).
    */
   z.object({
     id: Id,
@@ -1492,18 +1492,18 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     midi: z.undefined().optional().catch(undefined),
   }),
 ]);
-export type PlaylistItem = z.infer<typeof PlaylistItem>;
+export type PlanItem = z.infer<typeof PlanItem>;
 
-export const Playlist = z.object({
+export const Plan = z.object({
   id: Id,
   rev: z.number().int().min(0).default(1),
   name: name(),
   serviceDate: z.string().max(100).optional(),
-  items: z.array(PlaylistItem).max(5000).default([]),
+  items: z.array(PlanItem).max(5000).default([]),
   createdAt: z.string().max(100).optional(),
   updatedAt: z.string().max(100).optional(),
 });
-export type Playlist = z.infer<typeof Playlist>;
+export type Plan = z.infer<typeof Plan>;
 
 export const LayerName = z.enum(['background', 'slide', 'lowerThird', 'media', 'props']);
 export type LayerName = z.infer<typeof LayerName>;

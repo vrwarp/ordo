@@ -1,6 +1,6 @@
 import type { ActionId } from '@ordo/domain';
 
-/** What each action is called on the keys, the Stream Deck, MIDI and in a playlist. */
+/** What each action is called on the keys, the Stream Deck, MIDI and in a plan. */
 export const ACTION_LABELS: Record<ActionId, string> = {
   go: 'Show armed slide',
   next: 'Next',
@@ -12,7 +12,7 @@ export const ACTION_LABELS: Record<ActionId, string> = {
   skipNextItem: 'Skip next item',
   goToSection: 'Go to section',
   goToSlide: 'Go to slide in section',
-  goToItem: 'Go to playlist item',
+  goToItem: 'Go to plan item',
   goToSlideItem: 'Go to slide in item',
   clearSlide: 'Blank slide',
   toggleBlankText: 'Hold blank',

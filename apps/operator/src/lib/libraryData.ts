@@ -1,16 +1,16 @@
-import type { Font, Media, Playlist, Presentation, Theme } from '@ordo/domain';
+import type { Font, Media, Plan, Presentation, Theme } from '@ordo/domain';
 import type { AccessMap, Folder, Job, LibraryDelta, LibrarySnapshot, Settings } from '@ordo/protocol';
 
 export type LibraryData = {
   seq: number;
   presentations: Presentation[];
-  playlists: Playlist[];
+  plans: Plan[];
   media: Media[];
   fonts: Font[];
   themes: Theme[];
   folders: Folder[];
-  /** The folders of playlists (design/40 §7); none from an older hub, and none without Booth. */
-  playlistFolders: Folder[];
+  /** The folders of plans (design/40 §7); none from an older hub, and none without Booth. */
+  planFolders: Folder[];
   settings: Settings;
   jobs: Record<string, Job>;
   /** What each deck, folder and media item is to whoever is signed in (design/34); absent without accounts. */
@@ -30,12 +30,12 @@ export function fromSnapshot(s: LibrarySnapshot): LibraryData {
   return {
     seq: s.seq,
     presentations: s.presentations,
-    playlists: s.playlists,
+    plans: s.plans,
     media: s.media,
     fonts: s.fonts,
     themes: s.themes,
     folders: s.folders,
-    playlistFolders: s.playlistFolders ?? [],
+    planFolders: s.planFolders ?? [],
     settings: s.settings,
     jobs: {},
     ...(s.access ? { access: s.access } : {}),
@@ -104,8 +104,8 @@ export function applyLibraryDelta(
           presentations: upsert(out.presentations, c.id, c.entity as Presentation, c.deleted),
         };
         break;
-      case 'playlist':
-        out = { ...out, playlists: upsert(out.playlists, c.id, c.entity as Playlist, c.deleted) };
+      case 'plan':
+        out = { ...out, plans: upsert(out.plans, c.id, c.entity as Plan, c.deleted) };
         break;
       case 'media':
         out = { ...out, media: upsert(out.media, c.id, c.entity as Media, c.deleted) };
@@ -119,10 +119,10 @@ export function applyLibraryDelta(
       case 'folder':
         out = { ...out, folders: upsert(out.folders, c.id, c.entity as Folder, c.deleted) };
         break;
-      case 'playlistFolder':
+      case 'planFolder':
         out = {
           ...out,
-          playlistFolders: upsert(out.playlistFolders, c.id, c.entity as Folder, c.deleted),
+          planFolders: upsert(out.planFolders, c.id, c.entity as Folder, c.deleted),
         };
         break;
       case 'job': {

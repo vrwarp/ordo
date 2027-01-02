@@ -315,8 +315,8 @@ describe('the actions (BT5)', () => {
     expect(await bakeActions.makeNow()).toEqual({ ok: false, why: 'hub' });
     expect(state.loads).toBe(0);
     state.verdict = OK;
-    expect(await bakeActions.makeNow({ playlistId: 'pl' })).toEqual({ ok: true, queued: 2 });
-    expect(state.fake.makeNow).toHaveBeenCalledWith({ playlistId: 'pl' });
+    expect(await bakeActions.makeNow({ planId: 'pl' })).toEqual({ ok: true, queued: 2 });
+    expect(state.fake.makeNow).toHaveBeenCalledWith({ planId: 'pl' });
   });
 
   it('BT5 Make picture again and the focus go to the service; the focus of a computer that cannot is nothing', async () => {

@@ -19,7 +19,7 @@ export class UnderlayFrames {
    * is never blamed on the cue live at the time).
    */
   private framesOverKey = '';
-  /** W46 (review live-6): the playlist copy (`manifestId`) live when that frame was dropped. */
+  /** W46 (review live-6): the plan copy (`manifestId`) live when that frame was dropped. */
   private framesOverManifest = '';
   framesMade = 0;
   frameWorkBytes = 0;
@@ -45,7 +45,7 @@ export class UnderlayFrames {
     this.frameWorkBytes = m.frames.workBytes;
   }
 
-  /** W46 (review live-6): End service, or another playlist copy live, forgets the last dropped frame's slide. */
+  /** W46 (review live-6): End service, or another plan copy live, forgets the last dropped frame's slide. */
   forgetService(state: LiveState): void {
     if (
       this.framesOverKey &&

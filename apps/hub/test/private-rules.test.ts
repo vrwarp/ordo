@@ -342,7 +342,7 @@ describe('where a deck and a folder may go', () => {
   });
 });
 
-describe('songs and playlists', () => {
+describe('songs and plans', () => {
   it('someone with Decks only makes and changes no song, and copies one of Booth’s with its picture', async () => {
     const made = await ben.json<Presentation>('/presentations', {
       method: 'POST',
@@ -385,7 +385,7 @@ describe('songs and playlists', () => {
     expect((await answer(inDecks, `/presentations/${d.id}`, 'PUT', { ...d, kind: 'song' })).status).toBe(400);
   });
 
-  it('a playlist takes only what Booth has, and says so of a deck one cannot see as of none', async () => {
+  it('a plan takes only what Booth has, and says so of a deck one cannot see as of none', async () => {
     const d = await make(maria);
     const own = await make(signIn(hub, ben.id, 'decks'));
     const plan = (...ids: string[]) => ({
@@ -393,30 +393,30 @@ describe('songs and playlists', () => {
       items: ids.map((presentationId) => ({ id: newId(), kind: 'presentation', presentationId })),
     });
     for (const id of [d.id, newId()]) {
-      const r = await answer(ben, '/playlists', 'POST', plan(id));
+      const r = await answer(ben, '/plans', 'POST', plan(id));
       expect(r).toMatchObject({ status: 409, error: { code: 'not_shared_with_booth' } });
       expect(JSON.stringify(r.error)).not.toContain(id);
     }
-    const r = await answer(ben, '/playlists', 'POST', plan(d.id, own.id));
+    const r = await answer(ben, '/plans', 'POST', plan(d.id, own.id));
     expect(r.error).toMatchObject({ code: 'not_shared_with_booth', presentations: [own.id] });
     // his own, once it was Booth's: the check says that he can share it again
     const decks = signIn(hub, ben.id, 'decks');
     await share(decks, own.id, { kind: 'booth' }, 'view');
-    const p = await ben.json<{ id: string; items: { id: string }[] }>('/playlists', {
+    const p = await ben.json<{ id: string; items: { id: string }[] }>('/plans', {
       method: 'POST',
       json: plan(own.id),
     });
     await share(decks, own.id, { kind: 'booth' }, null);
     const itemId = p.items[0]!.id;
-    expect(await ben.json(`/playlists/${p.id}/check`)).toEqual({
+    expect(await ben.json(`/plans/${p.id}/check`)).toEqual({
       missing: [{ itemId, why: 'not_shared', yours: true }],
     });
     const pin = await pinIn(hub, 'booth');
-    expect(await pin.json(`/playlists/${p.id}/check`)).toEqual({
+    expect(await pin.json(`/plans/${p.id}/check`)).toEqual({
       missing: [{ itemId, why: 'not_shared', owner: 'Ben' }],
     });
     await answer(decks, `/presentations/${own.id}`, 'DELETE');
-    expect(await pin.json(`/playlists/${p.id}/check`)).toEqual({ missing: [{ itemId, why: 'trash' }] });
+    expect(await pin.json(`/plans/${p.id}/check`)).toEqual({ missing: [{ itemId, why: 'trash' }] });
   });
 });
 

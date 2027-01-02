@@ -334,7 +334,7 @@ test.beforeAll(async () => {
   const ordinary = await deck('Ordinary', ordinarySlide(mediaIds));
   const effects = await deck('Effects', effectsSlide());
   const ordinary2 = await deck('Ordinary again', { ...ordinarySlide(mediaIds), id: 'ordinary2' });
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: {
       name: 'Live frame',
       items: [
@@ -345,7 +345,7 @@ test.beforeAll(async () => {
       ],
     },
   });
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
   const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
   audience1 = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
   audience2 = outs.find((o) => o.hostIndex === 2 && o.kind !== 'stage')!;

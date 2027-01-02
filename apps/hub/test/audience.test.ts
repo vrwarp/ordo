@@ -73,7 +73,7 @@ describe('the messages of a batch', () => {
       { kind: 'theme', id: 't', entity: {} },
       { kind: 'settings', id: 'general', entity: {} },
       { kind: 'font', id: 'f', entity: {} },
-      { kind: 'playlist', id: 'p', entity: {} },
+      { kind: 'plan', id: 'p', entity: {} },
       { kind: 'media', id: 'm', entity: {}, grants: { everyone: 'view', booth: 'edit' } },
     ];
     expect(read(all, { kind: 'none' })).toBeUndefined();
@@ -168,7 +168,7 @@ it('without accounts every socket gets the bytes it always got: nothing left out
   hub.lib.onChange((changes) => sent.push(JSON.stringify({ t: 'library.delta', v: 1, changes })));
   const c = await login(hub.url, EDIT_PIN);
   const p = await c.json<{ id: string; rev: number }>('/presentations', { method: 'POST', json: deck() });
-  await c.json('/playlists', { method: 'POST', json: { name: 'Sunday', items: [] } });
+  await c.json('/plans', { method: 'POST', json: { name: 'Sunday', items: [] } });
   await c.fetch(`/presentations/${p.id}`, { method: 'DELETE' });
   await expect.poll(() => got.edit?.length).toBe(3);
   await expect.poll(() => got.operate?.length).toBe(3);
@@ -391,13 +391,13 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(gone(heard, id)).toEqual(all);
     });
 
-    it('playlists and the outputs are told to Booth only, the links of the outputs to operators only', async () => {
+    it('plans and the outputs are told to Booth only, the links of the outputs to operators only', async () => {
       const outputs = lib().getSetting('outputs');
       const token = outputs[0]!.token!;
       let id = '';
       const heard = await during(async () => {
         id = (
-          await ben.json<{ id: string }>('/playlists', {
+          await ben.json<{ id: string }>('/plans', {
             method: 'POST',
             json: { name: 'Sunday', items: [] },
           })
@@ -557,12 +557,12 @@ for (const mode of ['one process', 'two processes'] as const)
         const ola = addPerson(h, { name: 'Ola' });
         await socket('eva', eva, 'operate', 'booth');
         await socket('ola', ola, 'edit', 'decks');
-        const pl = await ben.json<{ id: string }>('/playlists', {
+        const pl = await ben.json<{ id: string }>('/plans', {
           method: 'POST',
           json: { name: 'Sunday', items: [] },
         });
         const say = (e: object) => ben.json('/live/events', { method: 'POST', json: e });
-        await say({ k: 'goLive', playlistId: pl.id });
+        await say({ k: 'goLive', planId: pl.id });
         db.prepare(`UPDATE user_sessions SET expires_at = ? WHERE user_id IN (?, ?)`).run(
           Date.now() - 1000,
           eva.id,

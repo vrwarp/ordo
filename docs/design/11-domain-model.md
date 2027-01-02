@@ -108,7 +108,7 @@ type SlideSound = {
   loop?: boolean;
   gainDb?: number;
   muted?: boolean;
-  slides?: number; // 1..999: plays across this many shown slides of the same playlist item
+  slides?: number; // 1..999: plays across this many shown slides of the same plan item
 };
 
 type SlideObject = TextObject | ImageObject | ShapeObject;
@@ -280,15 +280,15 @@ type Font = {
   unicodeRange?: string; // CSS unicode-range of a subset face (Google Fonts subsets, design/27 §10)
 };
 
-// Playlists
-type Playlist = {
+// Plans
+type Plan = {
   id: Id;
   rev: number;
   name: string;
   serviceDate?: string;
-  items: PlaylistItem[];
+  items: PlanItem[];
 };
-type PlaylistItem =
+type PlanItem =
   | {
       id: Id;
       kind: 'presentation';
@@ -424,13 +424,13 @@ before it (`expandCues`).
 
 ### 0.16.0 service order fields (all optional; 0.15.0 strips them or skips the item)
 
-- `PlaylistItem` kind `'loop'` (design/37): `{ id, title?, entries, defaultSlideMs, … }`, its entries decks, videos and pictures.
+- `PlanItem` kind `'loop'` (design/37): `{ id, title?, entries, defaultSlideMs, … }`, its entries decks, videos and pictures.
   `Presentation.kind: 'loop'` and `Presentation.loop` are still read and never written. Ask an item for its decks with
-  `decksOf` and change them with `mapDecks` (`playlistDecks.ts`), never with `kind === 'presentation'`
-- `PlaylistItem` kind `'header'` `{ id, title ≤200, color?, note? ≤500 }` (`PLAYLIST_HEADERS_ON`): a divider, never a cue
-  (`expandCues` emits nothing; `goToItem n` counts the items that are not headers). 0.15.0's `validatePlaylist` skips
-  it with one line; a 0.15.0 hub refuses to save a playlist that still holds one (rollback note).
-- `PlaylistItem.showMedia?` (presentation, media) and `Look.layers.media.itemMedia?` (`ITEM_MEDIA_ON`): a look whose
+  `decksOf` and change them with `mapDecks` (`planDecks.ts`), never with `kind === 'presentation'`
+- `PlanItem` kind `'header'` `{ id, title ≤200, color?, note? ≤500 }` (`PLAN_HEADERS_ON`): a divider, never a cue
+  (`expandCues` emits nothing; `goToItem n` counts the items that are not headers). 0.15.0's `validatePlan` skips
+  it with one line; a 0.15.0 hub refuses to save a plan that still holds one (rollback note).
+- `PlanItem.showMedia?` (presentation, media) and `Look.layers.media.itemMedia?` (`ITEM_MEDIA_ON`): a look whose
   media layer is hidden shows the item's media when both say so (`serviceOrder.mediaShown`).
 - `Section.color?`, `Section.hotKey?`, `Slide.label?`, `Slide.hotKey?` (`PRO7_KEEP_ON`, `HOTKEYS_ON`): kept from
   ProPresenter; `HotKey` is the keymap's combo form, malformed dropped.
@@ -660,7 +660,7 @@ The output's link worker chooses the file (prerender-outputs, behind `PRERENDER_
 (`referencedMediaIds`, `drawnMediaIds`, `slideImages`, `previewMedia`) never pass one, so they list the stand-in's
 pictures and never the picture file.
 
-**goLive** (`goLive.ts`, design/29 §1.7): `ResolvedPlaylist.prerenders` lists the pictures the hub keeps of the
+**goLive** (`goLive.ts`, design/29 §1.7): `ResolvedPlan.prerenders` lists the pictures the hub keeps of the
 service's pre-rendered slides (`GoLiveInputs.prerenders`: the newest per slide, variant and size, of the key set
 or a standby, W39) and `prerenderKeys` carries the key set the live process checks `prerender.add` against. Into
 `files` (and `geoms`, which the live process serves while the library is down) go, in cue order from the first
@@ -689,7 +689,7 @@ Owned by the hub (or the operator in fallback), produced by the pure reducer in
 ```ts
 type LiveState = {
   seq: number; // increments on every applied event
-  playlist?: { id: Id; rev: number; items: ResolvedItem[] }; // frozen copy with presentations and arrangements expanded into cues
+  plan?: { id: Id; rev: number; items: ResolvedItem[] }; // frozen copy with presentations and arrangements expanded into cues
   cues: Cue[]; // flat, ordered; index is the operator's position
   live?: CueRef;
   armed?: CueRef; // CueRef = { cueIndex: number }
@@ -760,7 +760,7 @@ type OutputHealth = {
 };
 ```
 
-The reducer handles events: `goLive(playlistId)`, `endService`, `select(cueIndex)`
+The reducer handles events: `goLive(planId)`, `endService`, `select(cueIndex)`
 (arms), `go(cueIndex?, at)`, `next`, `prev`, `clear(layer | 'all')`, `logo`,
 `media.play|pause|restart`, `timer.start|stop|reset`, `stageTimer.start|stop|resume|reset|warn|clear`, `message.send|dismiss`,
 `output.register|health`. It is deterministic so hub, operator and outputs compute the
@@ -768,7 +768,7 @@ same state from the same event sequence.
 
 A slide's backdrops are the unlocked `origin.role: 'bg'` shapes at the bottom of its objects: the
 solid or gradient background an importer drew under the slide (a PowerPoint slide's fill, a ProPresenter
-slide's own color or its presentation's background, design/20). Over a playlist item's Background
+slide's own color or its presentation's background, design/20). Over a plan item's Background
 override (`Cue.backgroundOverride`) the screens that show backgrounds and the live slide grid draw the slide
 without them (`withoutBackdrops`), and the editor's background replace removes them, so the picture shows.
 An older build draws them, as before.
@@ -780,7 +780,7 @@ hidden cues (`nextShownCue`, `prevShownCue`; an item whose slides are all hidden
 (`sectionsOfItem().entry`); `go` and `select` reach any cue. A slide sound's `untilCue` counts
 shown slides only, so a hidden cue inside its range keeps the sound playing when a click shows it.
 
-The item's countdown starts on whichever cue enters a playlist item (the live cue's item changes; `timer` on
+The item's countdown starts on whichever cue enters a plan item (the live cue's item changes; `timer` on
 every slide cue of the item). So Next past a hidden first slide, Next item, a go-to-item key or MIDI jump, a
 click on a later slide of the continuous grid, Prev back into an earlier item and a loop started part-way all
 behave like entering on the first slide. Moving within the item does not: a loop that wraps to its first slide
@@ -806,14 +806,14 @@ works it out last, over all cues (`withNextBackgrounds`, `nextBackground.ts`), s
   is a drawn countdown) the cue is what the slide would be by itself: the item's Background, the presentation's,
   or none.
 - The slide's own background goes before it; it goes before the item's Background and the presentation's.
-- An item with such a slide is worked out again when the playlist changes, also where its deck is unread.
+- An item with such a slide is worked out again when the plan changes, also where its deck is unread.
 
 In its deck alone (the editor, a card, print, a link, Send to preview) the order is the deck's own and the last
 slide has none after it: `shownBackground(p, slide)`, which every such place asks.
 
 What a preview shows behind a slide is `runningBackgrounds(cues, media)`: the background layer after a GO to each
 cue in order, in one pass. A hidden slide and a skipped item get what a jump to them would show and leave nothing for
-what follows. The live grid, the playlist editor's preview and the playlist cards use it.
+what follows. The live grid, the plan editor's preview and the plan cards use it.
 
 A slide cue can carry its own media (design/27 §8): the playing ImageObject's clip
 (`mediaObjectId`, `mediaStart`, `mediaShowWhenStopped` with the cue's media fields) goes on
@@ -821,7 +821,7 @@ the media layer with `objectId`, and `Slide.audio` (`slideAudio` with `untilCue`
 the audio slot as `slideOwned` until the live cue leaves `[cueIndex, untilCue]`.
 
 - `expandCues` sets these fields only for media in `resolved.media`. `untilCue` is the cue
-  reached after `slides` shown slides of the same playlist item (the slide itself counts as
+  reached after `slides` shown slides of the same plan item (the slide itself counts as
   the first, hidden slides do not), else the item's last cue.
 - A click-start video goes live paused at 0, and F8 plays it. A click-start sound waits for
   F8 (`pendingSlideSound`) without touching the audio slot; F8 starts it, after a waiting
@@ -829,11 +829,11 @@ the audio slot as `slideOwned` until the live cue leaves `[cueIndex, untilCue]`.
   of the same media still playing with the entered cue inside its range is never restarted,
   so a loop that wraps back to it, or an arrangement that repeats the slide, keeps the music
   running.
-- A slide's sound replaces playlist audio once it starts (an autoplay sound when its slide
-  goes live, a click-start one on F8); playlist audio otherwise plays on under slides.
+- A slide's sound replaces plan audio once it starts (an autoplay sound when its slide
+  goes live, a click-start one on F8); plan audio otherwise plays on under slides.
   `clear('slide')` also clears the slide's video and sound. onEnd works as for media cues,
   because `cueIndex` is the slide's own cue.
-- A video or image item of the playlist takes the screen: its GO puts it on the media layer and clears the
+- A video or image item of the plan takes the screen: its GO puts it on the media layer and clears the
   slide layer (0.16.1). The slide before it used to stay underneath, covered only where a look shows the media
   layer: it stayed on a lobby or stream look that hides the layer and on the Stage as the current slide, and it
   came back on the audience screen when a video set to end in black ended. An audio item changes nothing on
@@ -842,11 +842,11 @@ the audio slot as `slideOwned` until the live cue leaves `[cueIndex, untilCue]`.
   failed is left out with a `degraded` note, and the slide shows its poster. So is the own
   background of a PowerPoint slide (`Slide.pptx` set: the importer makes a looping, muted
   full-slide video its motion background): left out, the cue shows the item's or the
-  presentation's background instead. So is a playlist item's music (`audioMediaId`, the
+  presentation's background instead. So is a plan item's music (`audioMediaId`, the
   pre-service loop's): deleted, failed or still processing, the item plays without it and goLive
   carries a whole-service `degraded` note ("The music of "Welcome loop" is missing; the item plays
   without music"), which the live view shows as "Live with a warning". The same media played by a
-  media item of the playlist stays required.
+  media item of the plan stays required.
 
 ## Identifiers and content addressing
 
@@ -872,7 +872,7 @@ same transaction, design/12 "Storage"), not the revisions' JSON.
 
 ## Arrangement expansion
 
-`expandCues(playlist, presentations)` in `packages/domain` turns a playlist into the flat
+`expandCues(plan, presentations)` in `packages/domain` turns a plan into the flat
 `cues` list: for each presentation item, walk the arrangement's section ids and emit one
 cue per slide; for media, timer and trigger items emit one cue. This is the single
 source of the operator's position space, the Stream Deck's section buttons and the

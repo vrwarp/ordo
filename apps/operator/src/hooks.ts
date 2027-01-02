@@ -107,41 +107,41 @@ export function usePresentationLookup(): (id: string) => Presentation | undefine
 
 /**
  * The presentations the service that runs shows a version of (design/39 §6): they can be edited, for next time. An edit-profile device (an iPad) learns the venue's
- * live playlist by polling (lib/venueLive.ts); the venue PC's store stays empty.
+ * live plan by polling (lib/venueLive.ts); the venue PC's store stays empty.
  */
 export function useLiveIds(): Set<string> {
   const resolved = useLive((s) => (s.state.mode === 'live' ? s.state.resolved : undefined));
   const venue = useVenueLive((s) => s.live);
   return useMemo(() => {
     const ids = new Set<string>(venue?.presentationIds);
-    if (!resolved || isShowPlaylist(resolved.playlist.id)) return ids;
-    for (const id of deckIdsOf(resolved.playlist)) ids.add(id);
+    if (!resolved || isShowPlaylist(resolved.plan.id)) return ids;
+    for (const id of deckIdsOf(resolved.plan)) ids.add(id);
     return ids;
   }, [resolved, venue]);
 }
 
 /**
- * The media the live playlist uses (backgrounds, items, audio). An iPad
+ * The media the live plan uses (backgrounds, items, audio). An iPad
  * knows only which documents are live, and reads the media out of those.
  */
 export function useLiveMediaIds(): Set<string> {
   const resolved = useLive((s) => (s.state.mode === 'live' ? s.state.resolved : undefined));
   const venue = useVenueLive((s) => s.live);
-  const { media, playlists, presentations } = useLibrary((s) => s.data);
+  const { media, plans, presentations } = useLibrary((s) => s.data);
   return useMemo(() => {
     if (resolved || !venue) return new Set(Object.keys(resolved?.media ?? {}));
     const ids = new Set(venue.presentationIds);
     return new Set(
       mediaUsedIn(media, [
-        ...playlists.filter((p) => p.id === venue.playlistId),
+        ...plans.filter((p) => p.id === venue.planId),
         ...presentations.filter((p) => ids.has(p.id)),
       ]),
     );
-  }, [resolved, venue, media, playlists, presentations]);
+  }, [resolved, venue, media, plans, presentations]);
 }
 
-export function useLivePlaylistId(): string | undefined {
-  const own = useLive((s) => (s.state.mode === 'live' ? s.state.resolved?.playlist.id : undefined));
-  const venue = useVenueLive((s) => s.live?.playlistId);
+export function useLivePlanId(): string | undefined {
+  const own = useLive((s) => (s.state.mode === 'live' ? s.state.resolved?.plan.id : undefined));
+  const venue = useVenueLive((s) => s.live?.planId);
   return isShowPlaylist(own) ? venue : (own ?? venue);
 }

@@ -1,6 +1,6 @@
 /*
  * The stored-model schema of 0.15.0 (main ed8248e, PR #69), kept verbatim below this header as a test fixture: the
- * build a venue rolls back to from 0.16.0. Every 0.16.0 stored field (playlist header items, item showMedia,
+ * build a venue rolls back to from 0.16.0. Every 0.16.0 stored field (plan header items, item showMedia,
  * Look.layers.media.itemMedia, Section.color/hotKey, Slide.label/hotKey) is checked against it in
  * schemas.compat.test.ts. It imports `chart.ts` and `three-names.ts` of the current tree, unchanged since ed8248e;
  * a change to either copies ed8248e's into this fixture first. (One copy per release: other tracks share it.)
@@ -68,7 +68,7 @@ export const SlideSound = z.object({
   loop: z.boolean().optional(),
   gainDb: z.number().min(-100).max(100).optional(),
   muted: z.boolean().optional(),
-  /** PowerPoint's numSld: plays across this many shown slides of the same playlist item. */
+  /** PowerPoint's numSld: plays across this many shown slides of the same plan item. */
   slides: z.number().int().min(1).max(999).optional(),
 });
 export type SlideSound = z.infer<typeof SlideSound>;
@@ -1017,7 +1017,7 @@ export const MidiPreset = z.object({
 });
 export type MidiPreset = z.infer<typeof MidiPreset>;
 
-/** Uniform MIDI trigger attached to a PlaylistItem, Section, or Slide. */
+/** Uniform MIDI trigger attached to a PlanItem, Section, or Slide. */
 export const MidiTrigger = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('preset'), presetId: Id }),
   z.object({ kind: z.literal('cues'), cues: z.array(MidiCue).min(1).max(8) }),
@@ -1379,7 +1379,7 @@ export const ActionId = z.enum([
 ]);
 export type ActionId = z.infer<typeof ActionId>;
 
-export const PlaylistItem = z.discriminatedUnion('kind', [
+export const PlanItem = z.discriminatedUnion('kind', [
   z.object({
     id: Id,
     kind: z.literal('presentation'),
@@ -1396,7 +1396,7 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     keepBackground: z.boolean().optional(),
     audioMediaId: Id.optional(),
     countdownTimer: TimerSpec.optional(),
-    /** Optional MIDI trigger fired once when entering this playlist item. */
+    /** Optional MIDI trigger fired once when entering this plan item. */
     midi: MidiTrigger.optional().catch(undefined),
   }),
   z.object({
@@ -1407,7 +1407,7 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     loop: z.boolean().optional(),
     onEnd: MediaOnEnd.optional(),
     audio: z.object({ pairId: Id.optional(), gainDb: z.number().min(-100).max(100).optional() }).optional(),
-    /** Optional MIDI trigger fired once when entering this playlist item. */
+    /** Optional MIDI trigger fired once when entering this plan item. */
     midi: MidiTrigger.optional().catch(undefined),
   }),
   z.object({
@@ -1415,23 +1415,23 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
     kind: z.literal('timer'),
     timer: TimerSpec,
     skipped: z.boolean().optional(),
-    /** Optional MIDI trigger fired once when entering this playlist item. */
+    /** Optional MIDI trigger fired once when entering this plan item. */
     midi: MidiTrigger.optional().catch(undefined),
   }),
   z.object({ id: Id, kind: z.literal('action'), action: ActionId, skipped: z.boolean().optional() }),
 ]);
-export type PlaylistItem = z.infer<typeof PlaylistItem>;
+export type PlanItem = z.infer<typeof PlanItem>;
 
-export const Playlist = z.object({
+export const Plan = z.object({
   id: Id,
   rev: z.number().int().min(0).default(1),
   name: name(),
   serviceDate: z.string().max(100).optional(),
-  items: z.array(PlaylistItem).max(5000).default([]),
+  items: z.array(PlanItem).max(5000).default([]),
   createdAt: z.string().max(100).optional(),
   updatedAt: z.string().max(100).optional(),
 });
-export type Playlist = z.infer<typeof Playlist>;
+export type Plan = z.infer<typeof Plan>;
 
 export const LayerName = z.enum(['background', 'slide', 'lowerThird', 'media', 'props']);
 export type LayerName = z.infer<typeof LayerName>;

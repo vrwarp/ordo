@@ -80,7 +80,7 @@ function SetupForm() {
         <h2>Welcome to ordo</h2>
         <p className="muted" style={{ margin: 0 }}>
           Set two PINs. The <b>operate</b> PIN runs services and changes settings. The <b>edit</b> PIN
-          prepares songs and playlists, including from home, but cannot control the live service.
+          prepares songs and plans, including from home, but cannot control the live service.
         </p>
         <div className="grid2">
           {pinInput(operatePin, setOperate, 'Operate PIN')}

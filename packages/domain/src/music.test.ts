@@ -2,10 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { expandCues } from './cues.ts';
 import { DEFAULT_GENERAL } from './defaults.ts';
-import { degradedKind, type GoLiveInputs, resolvePlaylist } from './goLive.ts';
+import { degradedKind, type GoLiveInputs, resolvePlan } from './goLive.ts';
 import { songAt, withMusic } from './music.ts';
-import { planReadiness } from './playlistOps.ts';
-import { type Media, MusicPlaylist, Playlist } from './schemas.ts';
+import { planReadiness } from './planOps.ts';
+import { type Media, MusicPlaylist, Plan } from './schemas.ts';
 
 const list = (n: number, shuffle?: true): MusicPlaylist => ({
   id: 'M',
@@ -36,11 +36,11 @@ const pre = {
   entries: [{ id: 'e', kind: 'media', mediaId: 'pic' }],
 };
 const pic = (id: string, over = {}) => ({ id, kind: 'media', mediaId: 'pic', ...over });
-const playlist = (items: unknown[]) => Playlist.parse({ id: 'P', rev: 1, name: 'Sunday', items });
+const plan = (items: unknown[]) => Plan.parse({ id: 'P', rev: 1, name: 'Sunday', items });
 const go = (items: unknown[], lists: MusicPlaylist[], lib: Record<string, Media | undefined> = {}) =>
-  resolvePlaylist(
+  resolvePlan(
     {
-      playlist: withMusic(playlist(items), lists),
+      plan: withMusic(plan(items), lists),
       presentation: () => undefined,
       media: (id) => (Object.hasOwn(lib, id) ? lib[id] : media(id)),
       fonts: () => [],
@@ -82,7 +82,7 @@ describe('the order of the songs', () => {
 describe('going live with music', () => {
   it('takes a copy of the music playlist, with its songs among the files', () => {
     const r = go([pre], [list(2)]);
-    expect(r.playlist.items[0]).toMatchObject({ music: { name: 'Pre & Post Christmas' } });
+    expect(r.plan.items[0]).toMatchObject({ music: { name: 'Pre & Post Christmas' } });
     expect(Object.keys(r.media).sort()).toEqual(['pic', 'song0', 'song1']);
     expect(r.degraded).toBeUndefined();
     expect(expandCues(r)[0]!.slideAudio).toEqual({
@@ -100,7 +100,7 @@ describe('going live with music', () => {
   });
   it('goes on without a song that is missing, and says which', () => {
     const r = go([pre], [list(3)], { song0: undefined, song1: media('song1', { state: 'failed' }) });
-    expect(r.playlist.items[0]).toMatchObject({ music: { songs: [{ mediaId: 'song2' }] } });
+    expect(r.plan.items[0]).toMatchObject({ music: { songs: [{ mediaId: 'song2' }] } });
     expect(r.degraded!.map((d) => d.reason)).toEqual([
       'A song of the music playlist "Pre & Post Christmas" is missing; the others play',
       '"song1" (a song of the music playlist "Pre & Post Christmas") failed; the others play',
@@ -146,7 +146,7 @@ describe('music carried on', () => {
 describe('what is not ready', () => {
   it('names songs, an empty and a deleted music playlist', () => {
     const at = (lists: MusicPlaylist[]) =>
-      planReadiness(playlist([pre]), {
+      planReadiness(plan([pre]), {
         music: lists,
         presentation: () => undefined,
         media: (id) => (id === 'song1' ? undefined : media(id)),
@@ -181,9 +181,9 @@ describe('music that a trigger starts', () => {
     actions: [{ do: 'music', play }],
   });
   const go = (lists: MusicPlaylist[], items: unknown[], lib: Record<string, Media> = {}) =>
-    resolvePlaylist(
+    resolvePlan(
       {
-        playlist: withMusic(playlist(items), lists),
+        plan: withMusic(plan(items), lists),
         presentation: () => plain,
         media: (id) => lib[id] ?? media(id),
         fonts: () => [],
@@ -199,13 +199,13 @@ describe('music that a trigger starts', () => {
     const header = { id: 'h', kind: 'header', title: 'After', actions: [{ do: 'music', play: 'M' }] };
     for (const items of [[row('M')], [{ ...item, trigger: [{ do: 'music', play: 'M' }] }], [header, item]]) {
       const resolved = go([list(2), other], items);
-      expect(resolved.playlist.music).toEqual([list(2)]);
+      expect(resolved.plan.music).toEqual([list(2)]);
       expect(resolved.files.map((f) => f.hash).sort()).toEqual(['song0', 'song1']);
       expect(resolved.degraded ?? []).toEqual([]);
     }
   });
   it('a service that only fades it has none', () => {
-    expect(go([list(2)], [row()]).playlist).not.toHaveProperty('music');
+    expect(go([list(2)], [row()]).plan).not.toHaveProperty('music');
   });
   it('one that was deleted is said at Go live', () => {
     expect(go([other], [row('gone')]).degraded).toEqual([
@@ -214,12 +214,12 @@ describe('music that a trigger starts', () => {
   });
   it('a song that is not ready is left out, and the others play', () => {
     const resolved = go([list(2)], [row('M')], { song0: media('song0', { state: 'processing' }) });
-    expect(resolved.playlist.music![0]!.songs.map((x) => x.mediaId)).toEqual(['song1']);
+    expect(resolved.plan.music![0]!.songs.map((x) => x.mediaId)).toEqual(['song1']);
     expect((resolved.degraded ?? [])[0]!.reason).toContain('Pre & Post Christmas');
   });
   it('is part of what Ready? looks at', () => {
     const at = (music: MusicPlaylist[]) =>
-      planReadiness(playlist([row('M')]), { presentation: () => undefined, media, music });
+      planReadiness(plan([row('M')]), { presentation: () => undefined, media, music });
     expect(at([])).toEqual([{ level: 'check', itemId: 't', what: 'music_gone' }]);
     expect(at([list(0)])).toEqual([{ level: 'check', itemId: 't', what: 'music_empty' }]);
     expect(at([list(2)])).toEqual([]);

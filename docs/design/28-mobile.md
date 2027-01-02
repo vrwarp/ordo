@@ -5,10 +5,10 @@
 Packages and apps involved:
 
 - `apps/operator`: a compact layout of the edit profile, phone-first views, drafts and a phone cache.
-- `apps/hub`: session caps, two small socket messages, preview renditions, playlist revisions, pacing of
+- `apps/hub`: session caps, two small socket messages, preview renditions, plan revisions, pacing of
   jobs and uploads while live, upload hygiene.
-- `packages/domain`: per-service fields on playlist items, `updatedBy`, `Playlist.serviceTime`,
-  `Media.preview`, playlist operations, plan readiness.
+- `packages/domain`: per-service fields on plan items, `updatedBy`, `Plan.serviceTime`,
+  `Media.preview`, plan operations, plan readiness.
 - `packages/protocol`: the `venue` and `library.poke` messages.
 - `e2e`: phone projects in WebKit and Chromium.
 
@@ -42,7 +42,7 @@ make **light changes** (fix a typo or a lyric line, reorder or add a song to a p
 hide or duplicate a slide, swap a background or picture from the camera roll, add an announcement slide
 from a template, edit a stage note), safely, from home or anywhere, over the public hostname. Live control,
 a phone remote, GO or Next on a phone, a confidence or stage view on a phone and an audience lyrics feed
-are out of scope (§11). The Live now indicator and the lock of the live playlist's presentations stay.
+are out of scope (§11). The Live now indicator and the lock of the live plan's presentations stay.
 
 **The rule volunteers can repeat: a phone can look at everything and change a little. It never changes
 what is live.**
@@ -185,8 +185,8 @@ fail just as surely as a live command could break the current one, so readiness 
    Drafts are written to the phone as you type. _Revised 2026-12-25: a phone's changes are a draft kept on the hub
    until Done (§17.4)._
 8. **Plan edits are operations saved at once**, with Undo. On a 409 they are re-applied to the fresh plan
-   by item id. Playlists get revisions and History, like presentations.
-9. **"For this service" is one playlist write.** A plan item can carry its own section order
+   by item id. Plans get revisions and History, like presentations.
+9. **"For this service" is one plan write.** A plan item can carry its own section order
    (`sections`), slides hidden in this service (`hiddenSlides`) and a background that overrides every slide
    (`backgroundMediaId`, made a true override). One write, one lock, nothing added to the song.
 10. **Song-wide changes say so.** Fixing words, hiding everywhere, duplicating a slide and a background on
@@ -195,12 +195,12 @@ fail just as surely as a live command could break the current one, so readiness 
 11. **Announcement templates are presentations tagged `template`.** (As built, a template has a mark of its own
     and not a tag: [design/50](50-deck-templates.md) §3.) "Add from template" copies a template
     slide into this service's own announcements deck, never into a shared loop without asking.
-12. **Live safety stays the hub's**: the 423 lock on the live playlist and its presentations, and the copy
+12. **Live safety stays the hub's**: the 423 lock on the live plan and its presentations, and the copy
     frozen at goLive. The phone adds no live path. Live now is a small push with the plan's name and lock
     count, never slide text.
 13. **Protect the next service.** A readiness check per plan (missing items, media not ready, fonts, text
     that does not fit, changes since the booth computer downloaded for offline use) shows on the phone and in the
-    booth computer's playlist editor. Media that is not ready cannot be attached within 12 hours of a plan's
+    booth computer's plan editor. Media that is not ready cannot be attached within 12 hours of a plan's
     service time. Uploads stop when the NAS's free space falls below a floor.
 14. **Phones never slow a service, by a measured budget.** Capped sockets get a sequence number instead of
     the library delta, Live now is pushed rather than polled, heavy jobs and large uploads wait while live,
@@ -217,7 +217,7 @@ fail just as surely as a live command could break the current one, so readiness 
     passkey-backed device passes (P3, ADR 0015), issued from the iPad or the booth computer, never while live. _Revised
     2026-12-25: signing in with Google (design/34) does what most of the passes were for; view-only access for
     musicians is still to be designed (§17.2, step 5)._
-19. **The booth computer hears about phone edits in its playlist editor**: marks and readiness, never next to Go
+19. **The booth computer hears about phone edits in its plan editor**: marks and readiness, never next to Go
     live, never modal, never taking focus.
 20. **Languages and right to left from the first phone screen**, and search folds every combining mark.
 21. **Reuse #24's pieces, not its layout.** The words editor reuses the Lyric Script's operations (split at
@@ -239,7 +239,7 @@ fail just as surely as a live command could break the current one, so readiness 
 | **The tech lead**                       | Operate PIN on the PC and iPad; edit pass | Everything Priya does; issue and revoke passes from the iPad; read who changed what in History                                                                  | Give a phone the operate role, an output URL or a stage URL |
 | **Ben, communications**                 | Edit pass, or upload pass (P3)            | Add Saturday's picnic slide from a template with a photo from his camera roll; upload event photos to the Inbox                                                 | Browse or change the rest of the library (upload pass)      |
 | **Leila, interpreter**                  | View PIN, view pass                       | Read the week's songs and sermon slides ahead of time, right-to-left paragraphs shown correctly                                                                 | n/a                                                         |
-| **The volunteer at the booth computer** | Operate PIN, booth computer only          | Sees phone changes and readiness in the playlist editor before the service                                                                                      | Be surprised by a change made at 9:55                       |
+| **The volunteer at the booth computer** | Operate PIN, booth computer only          | Sees phone changes and readiness in the plan editor before the service                                                                                      | Be surprised by a change made at 9:55                       |
 | **Congregation and visitors**           | none                                      | Not served (audience feed: §11)                                                                                                                                 | n/a                                                         |
 
 ### 1.2 The week
@@ -251,7 +251,7 @@ fail just as surely as a live command could break the current one, so readiness 
 | Tuesday to Thursday       | Maria fills next Sunday's plan: adds songs, picks their order for this service, reorders. Musicians open the plan and rehearse from the words.                                            |
 | Friday                    | Daniel uploads the sermon deck from his laptop, checks it on his phone and hides slide 12 for this service. Ben adds the picnic announcement from a template with a photo.                |
 | Saturday                  | Priya checks the slides on the Bottom-Third Stream. The booth computer downloads the plan for offline use. Readiness says "Ready" or names what to fix.                                   |
-| Sunday before the service | Phones can still edit the plan until it goes live. Within 60 minutes of its service time they warn first, and the booth computer's playlist editor marks what changed since its download. |
+| Sunday before the service | Phones can still edit the plan until it goes live. Within 60 minutes of its service time they warn first, and the booth computer's plan editor marks what changed since its download. |
 | During the service        | Phones can read everything. The live plan and its presentations are locked; other plans can still be edited. Transcodes wait and uploads over 25 MB wait.                                 |
 
 ## 2. Surfaces per phase
@@ -263,14 +263,14 @@ Booth's surfaces, by the part that designs them. The order they are built in is 
 | Surface                                            | Route (hash)                         | Who      | Phase |
 | -------------------------------------------------- | ------------------------------------ | -------- | ----- |
 | Shell: Live now strip, tab bar, sheets, sign-in    | all, `#/login`                       | everyone | P0    |
-| Plans (home) and Plan (read, with readiness)       | `#/playlists`, `#/plan/<id>` (new)   | everyone | P1    |
+| Plans (home) and Plan (read, with readiness)       | `#/plans`, `#/plan/<id>` (new)   | everyone | P1    |
 | Library with search and filters (rows open a view) | `#/library`                          | everyone | P1    |
 | Song or deck: words and slide previews             | `#/view/<presentationId>` (new)      | everyone | P1    |
 | Slide preview on every screen (the Stage lens)     | `#/previews/<id>/<slideId>`          | everyone | P1    |
 | Media grid                                         | `#/library/media`                    | everyone | P1    |
 | More: this phone, offline copy, language, sign out | `#/more` (new)                       | everyone | P1    |
 | Words editor (the Lyric Script's operations)       | `#/edit/<presentationId>` (compact)  | `light`  | P2    |
-| Plan editing                                       | `#/playlists/<id>` (compact)         | `light`  | P2    |
+| Plan editing                                       | `#/plans/<id>` (compact)         | `light`  | P2    |
 | Picture or background, camera roll upload          | sheet in a song, deck or plan        | `light`  | P2    |
 | New song from text, add from template              | sheets in Library and Plan           | `light`  | P2    |
 | History and conflicts                              | sheets                               | `light`  | P2    |
@@ -344,15 +344,15 @@ Library with bottom search, Song or deck and Media grid replace them): **Library
 `LibraryP0`) a search field at the top, never focused on open, and the presentations the core's index finds
 (archived ones left out), each a 56 px row (title, "Live · locked" for the live plan's, kind and author) that
 opens its previews; **Media** (`#/library/media`, `MediaP0`) the media by name (import pictures left out) with
-its still, state in words and kind, a tap opening the preview as a sheet; **Plans** (`#/playlists`,
-`PlansP0`) the plans in the booth computer's order (`sortPlaylistsUpcoming`: the next service first, past ones after,
+its still, state in words and kind, a tap opening the preview as a sheet; **Plans** (`#/plans`,
+`PlansP0`) the plans in the booth computer's order (`sortPlansUpcoming`: the next service first, past ones after,
 marked "(past)") with date and item count and "Live at the venue" on the live one, and a plan
-(`#/playlists/<id>`) its numbered items, a presentation linking to its previews (the Live now strip above names
+(`#/plans/<id>`) its numbered items, a presentation linking to its previews (the Live now strip above names
 the live plan); a presentation's previews (`#/previews/<id>[/<slide>]`,
 `PreviewP0`) one slide at a time under every look (`LookPreviews` as it is, its loop rules and
 `bottomThirdText` included), Previous and Next replacing the history entry, "Slide 3 of 8". No compact screen
 offers a write in P0 (no Edit, New, Upload, Rename, Delete or Archive) and none reaches the editor but
-`LookPreviews` (`apps/operator/test/compactImports.test.ts`); `PlaylistsView` and `PreviewsView` left the
+`LookPreviews` (`apps/operator/test/compactImports.test.ts`); `PlansView` and `PreviewsView` left the
 compact path (`COMPACT_LAZY` is empty).
 
 The Live now strip in P0 (`[data-live-strip]`, `views/compact/LiveNow.tsx`, its text from the pure
@@ -377,7 +377,7 @@ than an empty state while nothing has loaded.
   (`settings.general.timeZone`, `apps/hub/src/hub.ts:52-59`), not the phone's: the next plan as a card,
   then the coming ones, then earlier ones folded, then plans without a date under "Other plans". Two
   plans on one date are ordered by time, then name. (Today `nextSunday()` computes in UTC,
-  `apps/operator/src/views/playlists/PlaylistsView.tsx:128-132`; P1 fixes it.)
+  `apps/operator/src/views/plans/PlansView.tsx:128-132`; P1 fixes it.)
 - The card shows the items in one line, **readiness** in words ("Ready", or "1 to check: Offering video is
   still processing"), "Kept offline (8.2 MB)" and when it last changed.
 - **Plan** (read): one 64 px row per item with its number, a small first-slide preview, the title and one
@@ -386,7 +386,7 @@ than an empty state while nothing has loaded.
   state ("Processing"); for a timer or an action its label. The readiness block sits at the top and lists
   each finding with the item it belongs to (§5.2). A live plan says "Live at the venue" and can be
   edited too: the service keeps the version it began with (design/39 §6).
-- Built from the library copy by a pure `planView(playlist, presentations, media)` and
+- Built from the library copy by a pure `planView(plan, presentations, media)` and
   `planReadiness(...)` in `packages/domain`, so the phone and the booth computer agree.
 
 ### 2.4 Library and search (P1)
@@ -431,7 +431,7 @@ than an empty state while nothing has loaded.
   "PowerPoint picture", "Doesn't fit" (the editor's overflow check, `views/editor/textFit.ts`). Previews
   draw as they scroll into view (§3.8).
 - **Two kinds of hidden.** `Slide.hidden` hides a slide in every service: the editor's menus and Slide panel call
-  it "Hide slide" / "Show slide", and its tag is "Hidden". Per-service hiding (`PlaylistItem.hiddenSlides`, P2)
+  it "Hide slide" / "Show slide", and its tag is "Hidden". Per-service hiding (`PlanItem.hiddenSlides`, P2)
   has "in this service" in its words on the phone, whose two menu items read "Hide in this service" and "Hide
   everywhere".
 - Opened from a plan, the header shows that plan's order for this service as chips; tapping a chip scrolls
@@ -488,7 +488,7 @@ what of this section waits: the order of a song (step 3) and everything that wri
   - **The stream tag**: "✓ 2 lines", or "4 lines: too long for the livestream (2 lines)" (`:455-468`). It counts lines and
     measures nothing; the fit check below measures.
   - **Arrangement steps**: the section chips with × and + Step (`:285-327`). Opened from a plan they edit
-    that plan's order for this service (`PlaylistItem.sections`, one playlist write, §3.5); opened from the
+    that plan's order for this service (`PlanItem.sections`, one plan write, §3.5); opened from the
     Library they edit the song's default arrangement (`arrangements[0]`, as `setArrangementSections` does,
     `:34-44`) under the "Used in 3 plans" line.
 - **They must write through `editText` first.** On main the Lyric Script shows each slide's `firstText`,
@@ -523,7 +523,7 @@ what of this section waits: the order of a song (step 3) and everything that wri
   everywhere is the point; the line keeps it from being a surprise.
 - **Find and replace** in the header `⋯`: the existing `findReplace` (`views/editor/ops/slides.ts:184`),
   matches listed by slide before "Replace all 3".
-- **Slide menu**: Hide in this service (when opened from a plan; a playlist write, §3.7), Hide everywhere
+- **Slide menu**: Hide in this service (when opened from a plan; a plan write, §3.7), Hide everywhere
   (`hideSlide`, `ops/slides.ts:212`; second tap when the song is in more than one plan), Duplicate
   (`duplicateSlide`, `views/editor/ops.ts:123`; the same rule), Move up, Move down, Background… and Replace
   picture… (§2.9), Notes for the stage screen.
@@ -549,7 +549,7 @@ what of this section waits: the order of a song (step 3) and everything that wri
 
 ### 2.8 Plan editing (P2)
 
-_Since 2026-12-25 this is step 4 of §17.2: it starts with the playlist revisions, because plans have no history yet._
+_Since 2026-12-25 this is step 4 of §17.2: it starts with the plan revisions, because plans have no history yet._
 
 <img src="28-mobile/07-plan-reorder.png" width="260" alt="Plan editing: Be Thou My Vision being dragged up by its grip, move buttons on each row, an Add button at the bottom">
 
@@ -573,8 +573,8 @@ _Since 2026-12-25 this is step 4 of §17.2: it starts with the playlist revision
 
 <img src="28-mobile/08-photo-background.png" width="260" alt="Background sheet for Amazing Grace: for this service, a photo from the camera roll uploading with location removed, a preview on the Audience screen covering every slide, Use this waiting for the upload">
 
-- Three scopes, with **This service** as the default: `PlaylistItem.backgroundMediaId`, now a true
-  override (§3.5), a playlist write. **This slide** and **All N slides** run `replaceBackground`
+- Three scopes, with **This service** as the default: `PlanItem.backgroundMediaId`, now a true
+  override (§3.5), a plan write. **This slide** and **All N slides** run `replaceBackground`
   (`ops/slides.ts:361`) with the scope the editor offers, as presentation edits with the "used in N plans"
   line. A picture of another aspect is re-cropped, never stretched.
 - **From your photos** opens the native picker (§3.9). The sheet shows the upload, then the preview under the
@@ -664,7 +664,7 @@ _Since 2026-12-25 this is step 4 of §17.2: it starts with the playlist revision
 - **Forced profile guard**: `?profile=full` or `ordo.profile` is ignored on a device with neither Window
   Management nor WebHID, and on a phone whatever its browser has (it would give a broken operator there). The hub's cap, not this guard, is what
   protects a phone's cookie.
-- **Routes**: the existing ones (`#/library`, `#/library/media`, `#/edit/<id>`, `#/playlists[/<id>]`,
+- **Routes**: the existing ones (`#/library`, `#/library/media`, `#/edit/<id>`, `#/plans[/<id>]`,
   `#/previews/<id>/<slide>`) render compact views on the compact layout; `#/plan/<id>`, `#/view/<id>` and
   `#/more` are new and allowed for every role in `allowedForRole` (`lib/route.ts:91-101`). On the compact
   layout Setup, settings, Themes, Fonts, Import and Live go to the library (§2.1).
@@ -690,11 +690,11 @@ _Since 2026-12-25 this is step 4 of §17.2: it starts with the playlist revision
   loaded (`VENUE_CRITICAL`): any other page that failed is its own page's error, and the gate's Try again reloads the
   page when importing again cannot work (repair round 1, §16); a phone or the compact layout preloads nothing of
   that set. The service worker precaches by device class, chosen once at startup (`./sw.js?set=compact` on a
-  phone: the entry, the playlists and previews, the core and thumbnail workers). The thumbnail worker starts
+  phone: the entry, the plans and previews, the core and thumbnail workers). The thumbnail worker starts
   with the first preview on the compact layout and the document's fonts load on the regular layout only, so
   a phone's first load holds neither. Import sites moved instead of the editor: `services/fonts.ts` imports
   the renderer's font module, not its barrel; `ColorField` has its own module (so the deck swatches edge no
-  longer reaches every number field); the playlist item titles left `PlaylistPane`. `LookPreviews` and
+  longer reaches every number field); the plan item titles left `PlanPane`. `LookPreviews` and
   `SingleLookStagePreview` stay in `views/editor` until P1: the Previews chunk on the compact path imports
   them without the editor. Three checks keep it so: `apps/operator/test/entry.test.ts` (no static import from
   the entry into editor, live, settings, Setup or output code), the bundle report's compact violations, and
@@ -709,7 +709,7 @@ hub downgraded past it never finds a capped cookie and answers 401):
 | Cap     | Who                                                       | Can                                                                                                                          |
 | ------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `full`  | Sessions as today: the booth computer, the iPad, a laptop | Its role (operate or edit), unchanged                                                                                        |
-| `light` | A phone, whatever PIN matched (edit or operate)           | Read everything an edit session reads; write presentations, playlists, uploads, media names and tags, restores. Nothing else |
+| `light` | A phone, whatever PIN matched (edit or operate)           | Read everything an edit session reads; write presentations, plans, uploads, media names and tags, restores. Nothing else |
 | `view`  | The view PIN (P1), a view pass (P3)                       | Read, with deck notes, Inbox media, source documents and stored client scenes left out. No writes                            |
 
 - **How a phone gets `light`**: the sign-in on an edit-profile device whose shorter **screen** side (from
@@ -728,11 +728,11 @@ hub downgraded past it never finds a capped cookie and answers 401):
   single-process hub and both processes; the cap is checked before the role, so a phone on an operate route
   gets 403 `cap`.)
 - _Since design/47 no slide, section of a song or file has lights: what is said of `Slide.midiCues`, `Slide.midi`, `Section.midi`,
-  `Media.midi` and a plan item's `midi` in this document is about trigger rows, headings and `PlaylistItem.trigger` now (fields `item.trigger`,
+  `Media.midi` and a plan item's `midi` in this document is about trigger rows, headings and `PlanItem.trigger` now (fields `item.trigger`,
   `item.header` and `trigger`), and a slide can be duplicated or merged on a phone whatever its item does._
 - **Refused for `light`, per field**: `Slide.midiCues` (show control: MIDI notes to the lighting desk and
   the console, `schemas.ts:565`), and a plan item's `audioMediaId` and `countdownTimer`
-  (`schemas.ts:773-775`). Presentation and playlist saves are whole-document PUTs (`routes.ts:444-455`,
+  (`schemas.ts:773-775`). Presentation and plan saves are whole-document PUTs (`routes.ts:444-455`,
   `:530-538`), so the hub compares a capped session's body with the stored document, per slide id and per
   item id, and answers 403 `cap` (with the field's name) when one of these differs: a new slide or item may
   not carry them, a slide that has MIDI cues may not be removed, and a kept one keeps them unchanged. (P0 as
@@ -796,8 +796,8 @@ type Venue = {
   t: 'venue';
   v: 1;
   mode: 'idle' | 'live';
-  playlistId?: Id;
-  playlistName?: string;
+  planId?: Id;
+  planName?: string;
   since?: string; // no cue, no slide text
   lockedPresentationIds: Id[];
 };
@@ -835,12 +835,12 @@ type LibraryPoke = { t: 'library.poke'; v: 1; seq: number }; // capped sockets, 
 | P1    | `GET /files/:hash` for `view` principals limited to delivery files, preview renditions, posters and fonts; never source documents or stored client scenes | both    | Any principal can fetch any hash (`routes.ts:951-961`): a stored `.pptx` or client scene (`:878-886`) holds speaker notes                                                                                                                                                                             |
 | P1    | `Media.preview` renditions and their backfill, which runs only while no service is live                                                                   | library | §3.8                                                                                                                                                                                                                                                                                                  |
 | P1    | gzip (level 6) for JSON answers over 32 KB, cached per library sequence in the library process                                                            | library | The snapshot shrinks five to ten times; gzip rather than Brotli to spare the NAS CPU                                                                                                                                                                                                                  |
-| P1    | `Playlist.serviceTime`; dates in the venue's time zone                                                                                                    | domain  | §2.3, §5.2                                                                                                                                                                                                                                                                                            |
+| P1    | `Plan.serviceTime`; dates in the venue's time zone                                                                                                    | domain  | §2.3, §5.2                                                                                                                                                                                                                                                                                            |
 | P1    | Public `GET /health` answers `{ ok, version }`; mode and sequence for authenticated callers only (check its consumers first)                              | live    | Today it tells anyone whether a service is running (`routes.ts:324-331`)                                                                                                                                                                                                                              |
-| P2    | Playlist revisions: `playlist_revisions`, `GET /playlists/:id/revisions[/:rev]`, `POST /playlists/:id/restore/:rev` (423 while live)                      | library | Today a playlist has a `rev` and a 409 but no history                                                                                                                                                                                                                                                 |
+| P2    | Plan revisions: `plan_revisions`, `GET /plans/:id/revisions[/:rev]`, `POST /plans/:id/restore/:rev` (423 while live)                      | library | Today a plan has a `rev` and a 409 but no history                                                                                                                                                                                                                                                 |
 | P2    | Revision retention for both kinds: newest 50 or 30 days, whichever is more, but at most 200 revisions and 64 MB per presentation or plan                  | library | Today's prune has no cap (`apps/hub/src/library.ts:392-401`), and phone saves add revisions                                                                                                                                                                                                           |
 | P2    | Revision summaries (`title` done, migration 15; `slides`, `changed` to do) kept at save, listed without bodies; capped: 200 rows, 20 bodies per 10 min    | library | The title is kept at save and the list reads no body (`apps/hub/src/revisions.ts`); History fetches whole revisions (§2.11)                                                                                                                                                                           |
-| P2    | `updatedBy` on presentations and playlists; the per-service item fields; the background override (§3.5)                                                   | domain  | §3.5                                                                                                                                                                                                                                                                                                  |
+| P2    | `updatedBy` on presentations and plans; the per-service item fields; the background override (§3.5)                                                   | domain  | §3.5                                                                                                                                                                                                                                                                                                  |
 | P2    | Write budget per session: 60 writes a minute (burst 20) and, while live, 8 MB of request bodies a minute; uploads: 50 files and 4 GiB a day               | library | A stolen session cannot flood the NAS or the live process                                                                                                                                                                                                                                             |
 | P2    | Request bodies may be `Content-Encoding: gzip` (decompressed size capped at the presentation budget)                                                      | library | A save sends the whole presentation, up to 8 MB (`routes.ts:444-455`)                                                                                                                                                                                                                                 |
 | P2    | Image ingest removes location and device metadata from the stored original and the delivery file, applies orientation before reading dimensions; backfill | library | Images up to 3840 px are served as uploaded (`apps/hub/src/media/service.ts:381-395`), GPS included                                                                                                                                                                                                   |
@@ -852,20 +852,20 @@ type LibraryPoke = { t: 'library.poke'; v: 1; seq: number }; // capped sockets, 
 
 | Change                                                                           | Where                                | Meaning                                                                                                                                                                                                                                                                                                                                                    |
 | -------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PlaylistItem.sections?: Id[]` (at most 500)                                     | `schemas.ts:765-788`, `cues.ts`      | The section order for this service. When set it wins over `arrangementId`; ids the presentation no longer has are skipped. One playlist write instead of a new presentation arrangement plus a playlist write, which are not atomic and pile up                                                                                                            |
-| `PlaylistItem.hiddenSlides?: Id[]`                                               | same                                 | Slides hidden in this service. Their cues are marked `hidden`, exactly as `Slide.hidden` is: sequential navigation skips them, a click on one still shows it (design/27 §9)                                                                                                                                                                                |
-| `PlaylistItem.backgroundMediaId` becomes a true override                         | `cues.ts:46`                         | Today a slide's own background wins (`slideBackground(slide) ?? item.backgroundMediaId ?? p.backgroundMediaId`), so for ProPresenter imports, which set one per slide (`packages/importers/src/pro7.ts:1488`), the booth computer's "Background override" (`ItemSettings.tsx:129-135`) does nothing. The order becomes item, then slide, then presentation |
-| `updatedBy?: { kind: 'operate' \| 'edit' \| 'light' \| 'pass'; label?: string }` | `Presentation`, `Playlist`           | Who made the last change, for the booth computer's marks. Today `savedBy` is `role@ip` in the revisions table only (`library.ts:372-415`), and playlists record nothing                                                                                                                                                                                    |
-| `Playlist.serviceTime?: string` (`HH:MM`)                                        | `Playlist`                           | With `serviceDate`, in the venue's time zone: ordering, readiness windows, the warning                                                                                                                                                                                                                                                                     |
+| `PlanItem.sections?: Id[]` (at most 500)                                     | `schemas.ts:765-788`, `cues.ts`      | The section order for this service. When set it wins over `arrangementId`; ids the presentation no longer has are skipped. One plan write instead of a new presentation arrangement plus a plan write, which are not atomic and pile up                                                                                                            |
+| `PlanItem.hiddenSlides?: Id[]`                                               | same                                 | Slides hidden in this service. Their cues are marked `hidden`, exactly as `Slide.hidden` is: sequential navigation skips them, a click on one still shows it (design/27 §9)                                                                                                                                                                                |
+| `PlanItem.backgroundMediaId` becomes a true override                         | `cues.ts:46`                         | Today a slide's own background wins (`slideBackground(slide) ?? item.backgroundMediaId ?? p.backgroundMediaId`), so for ProPresenter imports, which set one per slide (`packages/importers/src/pro7.ts:1488`), the booth computer's "Background override" (`ItemSettings.tsx:129-135`) does nothing. The order becomes item, then slide, then presentation |
+| `updatedBy?: { kind: 'operate' \| 'edit' \| 'light' \| 'pass'; label?: string }` | `Presentation`, `Plan`           | Who made the last change, for the booth computer's marks. Today `savedBy` is `role@ip` in the revisions table only (`library.ts:372-415`), and plans record nothing                                                                                                                                                                                    |
+| `Plan.serviceTime?: string` (`HH:MM`)                                        | `Plan`                           | With `serviceDate`, in the venue's time zone: ordering, readiness windows, the warning                                                                                                                                                                                                                                                                     |
 | `Media.preview?: { hash, width, height }`                                        | `Media`                              | A JPEG at most 640 px wide (PNG with alpha) for drawings under 960 px                                                                                                                                                                                                                                                                                      |
 | `template` and `inbox` tags                                                      | `Presentation.meta.tags`, media tags | Conventions, no schema change                                                                                                                                                                                                                                                                                                                              |
-| `planView`, `planReadiness`, `applyPlaylistOps`                                  | `packages/domain`                    | Pure functions shared by the phone and the booth computer                                                                                                                                                                                                                                                                                                  |
+| `planView`, `planReadiness`, `applyPlanOps`                                  | `packages/domain`                    | Pure functions shared by the phone and the booth computer                                                                                                                                                                                                                                                                                                  |
 
 All fields are optional and additive (design/27 §3.2). The cue changes go with renderer and cue goldens and
 one `APP_VERSION` bump (to the next version, with the shared-source digest re-recorded, design/13
 "Versioning"). The override changes how existing plans look at their next Go live where an item background
 sits over a song with per-slide backgrounds; before the first service there are few such plans, and the venue
-PC's playlist editor marks them once ("Background for this service now covers every slide").
+PC's plan editor marks them once ("Background for this service now covers every slide").
 
 Since 2026-11-07 a plan item already has `audioMediaId` and `countdownTimer` (`schemas.ts:773-775`; it also had
 `keepBackground` until ADR 0042), all refused to capped sessions (§3.2), and PR #23 brings two things this table
@@ -895,19 +895,19 @@ builds on:
 - A 423 keeps the change as a draft marked "after the service"; when the `venue` push says idle, the phone
   offers it, merged with any newer version.
 
-### 3.7 Playlist operations and rebase
+### 3.7 Plan operations and rebase
 
 ```ts
-type PlaylistOp =
+type PlanOp =
   | { k: 'move'; itemId: Id; after: Id | null } // null = to the top
-  | { k: 'add'; item: PlaylistItem; after: Id | null } // item.id made on the phone
+  | { k: 'add'; item: PlanItem; after: Id | null } // item.id made on the phone
   | { k: 'remove'; itemId: Id }
   | { k: 'arrangement'; itemId: Id; arrangementId?: Id; sections?: Id[] }
   | { k: 'hide'; itemId: Id; hiddenSlides: Id[] }
   | { k: 'background'; itemId: Id; mediaId?: Id };
 ```
 
-- Each operation is applied to the phone's copy at once and saved with `PUT /playlists/:id` and the `rev` it
+- Each operation is applied to the phone's copy at once and saved with `PUT /plans/:id` and the `rev` it
   was made on.
 - **On 409** the phone fetches the plan, re-applies its unsaved operations in order by item id, and saves
   again, at most twice before it shows the conflict. A `move` after an item that is gone goes to the end,
@@ -917,9 +917,9 @@ type PlaylistOp =
   adds the song twice.
 - **On 423** (the plan went live) nothing is saved; the phone lists what was not saved and offers "Apply
   again after the service" from History.
-- `applyPlaylistOps` is pure, with property tests (re-applying is idempotent, item ids stay unique). The
-  regular layout's `PlaylistEditor` uses it too, so the iPad and the booth computer stop dropping a change on a
-  409 (`views/playlists/PlaylistEditor.tsx:69-84` today says "Reloaded the latest version; redo your last
+- `applyPlanOps` is pure, with property tests (re-applying is idempotent, item ids stay unique). The
+  regular layout's `PlanEditor` uses it too, so the iPad and the booth computer stop dropping a change on a
+  409 (`views/plans/PlanEditor.tsx:69-84` today says "Reloaded the latest version; redo your last
   change").
 
 ### 3.8 Previews as they will look
@@ -1030,14 +1030,14 @@ type PlaylistOp =
 
 Each item lands on a weekday with its own test, and none touches Go live:
 
-- **Marks in the playlist editor** only: items whose presentation, or the plan itself, changed in the last 24
+- **Marks in the plan editor** only: items whose presentation, or the plan itself, changed in the last 24
   hours from a capped session or a pass ("Lyrics changed Thu 21:14 · a phone", P3 "· Maria's phone"), from
   `updatedBy` and `updatedAt`. Non-modal, never taking focus (design/15 "Session expiry": a focused field
   would take the GO key), never beside Go live, never blocking it.
-- **Readiness** in the playlist editor, from the same `planReadiness` as the phone, plus one input only the
+- **Readiness** in the plan editor, from the same `planReadiness` as the phone, plus one input only the
   PC has: "New since this PC downloaded for offline use: download again", from comparing the plan's files
   with its cache (design/17 "Preparing").
-- `PlaylistEditor` applies plan changes as operations with rebase (§3.7) instead of dropping them on a 409.
+- `PlanEditor` applies plan changes as operations with rebase (§3.7) instead of dropping them on a 409.
 - "New for this service" (`ItemSettings.tsx:57-70`) writes the item's `sections` instead of creating a
   presentation arrangement; "Background override" becomes "Background for this service" and covers every
   slide (§3.5).
@@ -1053,7 +1053,7 @@ lost and shared phones, links forwarded in group chats and personal photos.
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A scanner guesses PINs and trips the global bucket  | LAN addresses leave the global bucket (P0); per-IP 5 per 15 minutes stays, counted before the PIN is verified, so a burst gets 5 guesses, not hundreds (P0 repair). LAN addresses have no hub-wide ceiling: on church Wi-Fi a guesser who changes address gets 5 more per address (owner question 15). Passes (P3) remove PIN typing on phones. |
 | A lost or stolen phone drives the service           | `light` sessions are refused every live and operate route and `live.event` (§3.2).                                                                                                                                                                                                                                                              |
-| A lost phone empties a plan                         | `light` may save a whole plan (§3.2), though no P0 screen writes: action and timer items and the item fields of §3.2 stay, but its presentations and media can be taken out, and plans have no revisions until P2; a backup restores them (owner question 16: plan saves at `full` until P2's playlist revisions).                              |
+| A lost phone empties a plan                         | `light` may save a whole plan (§3.2), though no P0 screen writes: action and timer items and the item fields of §3.2 stay, but its presentations and media can be taken out, and plans have no revisions until P2; a backup restores them (owner question 16: plan saves at `full` until P2's plan revisions).                              |
 | A lost phone deletes a song and its revisions       | `light` refuses every `DELETE` (today `DELETE /presentations/:id` also removes all revisions, `routes.ts:456-463`), fonts, themes, imports and folders.                                                                                                                                                                                         |
 | A lost phone shows the library offline              | 14-day expiry after the last signed-in contact; wiped on sign-out, `pin-changed` and `revoked` (§3.10). Change the edit PIN to cut off every phone (P0 to P2; as built, an edit PIN change ends every capped session, an operate PIN change those that signed in with it); revoke one pass (P3).                                                |
 | A phone holds an output or stage URL                | Never given: edit sessions receive no tokens (`ws.ts:519-541`). Opening the stage URL on a phone would also supersede and close the venue's stage screen (`ws.ts:386-394`); the volunteer guidance says so.                                                                                                                                     |
@@ -1077,7 +1077,7 @@ Phones is on.)
 
 ### 5.1 The live boundary
 
-- The live playlist and its presentations answer 423 to every write (`routes.ts:368-375`, `:444-478`,
+- The live plan and its presentations answer 423 to every write (`routes.ts:368-375`, `:444-478`,
   `:530-545`); the phone shows the lock first, from the `venue` push.
 - Even an unlocked write cannot reach a running service: goLive freezes a copy (`resolved`,
   `packages/domain/src/live.ts:25-57`, design/13 "Live events"). A save that lands during goLive says which
@@ -1096,7 +1096,7 @@ offline copy incomplete. goLive refuses missing presentations and media that is 
 failed (`packages/domain/src/goLive.ts:243-257`).
 
 - **Readiness** (`planReadiness`, from the library copy, no hub call), shown on the phone's Plan and in the
-  booth computer's playlist editor:
+  booth computer's plan editor:
 
   | Finding                                     | Level         | Example                                                           |
   | ------------------------------------------- | ------------- | ----------------------------------------------------------------- |
@@ -1116,8 +1116,8 @@ failed (`packages/domain/src/goLive.ts:243-257`).
   ready, item music and item backgrounds included; outside that window it can attach a processing medium,
   and readiness shows it until it is ready. On main an item's music missing or processing refuses Go live
   and the hub's media delete check (`presentationsUsingMedia`, `apps/hub/src/routes.ts:1069`) does not look
-  at playlists; live-safety (PR #23) makes the music optional (the item plays without it, with a warning)
-  and counts playlists in the check, so the finding is a check, not "Go live fails". Decoration plates
+  at plans; live-safety (PR #23) makes the music optional (the item plays without it, with a warning)
+  and counts plans in the check, so the finding is a check, not "Go live fails". Decoration plates
   (M9) are baked on the booth computer or a desktop editor, never on a phone (§3.2), so a phone's change can
   leave some for the booth computer's Go live.
   The hub runs jobs for media the next plan uses first, and between two services on one morning.
@@ -1127,7 +1127,7 @@ failed (`packages/domain/src/goLive.ts:243-257`).
 ### 5.3 Load on the live process
 
 The live process is the front door (design/12 "Routing"). For each phone it handles: the built app and
-fonts (it serves every font and the live playlist's media itself), the socket, `venue` and `library.poke`
+fonts (it serves every font and the live plan's media itself), the socket, `venue` and `library.poke`
 messages, `/auth/me`, and the proxying of every other request and upload body, including the hold of each
 write's answer until the change is applied (up to 2.5 s, design/12 "Read your writes"). Its heartbeat must
 reach the supervisor every 500 ms and it is restarted after 5 s of silence.
@@ -1266,7 +1266,7 @@ and before #24 (`d07fe12`) 1,685.4 KB and 527.3 KB. The core worker (301.7 KB) a
 | Themes, Fonts and Import tabs                                               | 49.4     | No (§2.4)                               |
 | Live views                                                                  | 45.6     | No: operate only                        |
 | Editor-only components (ColorPicker, TextStyleEditor, FontPicker, swatches) | 33.3     | No                                      |
-| Everything else (domain, client, library and playlist views, stores)        | 362.2    | Yes                                     |
+| Everything else (domain, client, library and plan views, stores)        | 362.2    | Yes                                     |
 
 Cutting the rows marked No leaves about 684 KB raw, about 214 KB gzip at the chunk's average ratio (an
 estimate; the split measures it with `tools/bundle-report.mjs` from PR #23). The thumbnail worker loads
@@ -1360,7 +1360,7 @@ Following design/23.
 - **Readiness**: each finding of §5.2 from a fixture; attaching a processing video within 12 hours is
   refused; the free-space floor (a small test volume) refuses an upload with 507.
 - **Hub**: renditions made and backfilled (never while live); deferred heavy jobs while live; location
-  gone from stored originals and delivery files and a portrait photo upright with the right size; playlist
+  gone from stored originals and delivery files and a portrait photo upright with the right size; plan
   revisions and restore (423 while live); retention caps; write budgets; `view` redaction in snapshots,
   `?since=` and `/files`; the global bucket ignoring LAN addresses; `Origin` refusals. (P0 as built: deferred
   heavy jobs measured by `e2e/phones-live-load.spec.ts`: with Phones on, a phone's video uploaded during a
@@ -1404,7 +1404,7 @@ first makes write through `editText` (§2.7). #24's own touch-target regressions
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **P0. A phone is safe to sign in** | Caps (`light`, `view`) at every route, failing closed; capped sign-ins never remembered; `Origin` and header checks; LAN out of the global bucket; live fonts locked; narrower `affectsContext`; jobs paced while live; one stringify per delta. The compact shell on main's flex column (tab bar instead of the nav, `.page` the one scroller), layout class, sheets, sign-in; every compact control at least 44 px; the editor, Setup and settings out of the compact bundle (≤ 300 KB gzip as the target, §7; the CI gate is 600 KB since 2026-11-20); the phone and tablet Playwright projects                                                                                                                                                                                                                                                           | Every compact route passes the layout and 44 px checks in WebKit and Chromium; the compact first load is at most 600 KB gzip (the CI gate since 2026-11-20, 300 KB until then; the 300 KB stays the target, §7) and fetches no editor chunk; the full profile's screenshots are unchanged; every refusal test of §8 "Live boundary" passes; a 500 MB video uploaded during a rehearsal service waits for End service, a photo upload makes no output refetch, and the outputs report zero missed vsync |
 | **P1. The library in your pocket** | Plans, Plan with readiness, Library with bottom search, Song or deck (Words and Slides), slide preview on every screen through the Stage lens (Audience, Bottom-Third Stream, Stage; the loop rules and `bottomThirdText`), Media grid, More; `venue` and `library.poke`; the view cap, view PIN and redaction; renditions and backfill; lazy fonts by family and script; Keep offline, expiry and wipe; gzip; `serviceTime`; search folding; the string catalog and `dir="auto"`; the WebKit line-break test; split DNS in design/22                                                                                                                                                                                                                                                                                                                        | The worship lead and two tech volunteers find any song in under 10 s, read Sunday's plan in airplane mode, and confirm on five real slides (main, lobby, stream, stage) that previews match the screens, or the line-break note shows where they do not; a musician reads the plan with the view PIN and sees no deck notes; budgets of §7 met at the venue with the church's library; a phone on church Wi-Fi reaches ordo                                                                            |
-| **P2. Light changes**              | Words editor on the Lyric Script's operations through `editText` (text, split at the caret, Auto-split into 2-line slides, the stream tag, arrangement steps, merge, find and replace, stage notes, hide, duplicate), drafts, History and restore (revision summaries, bodies on Preview only); Plan editing with operations, rebase, playlist revisions and retention caps; per-service order, hidden slides (after the item-entry fix) and background override; the "Hidden everywhere" rename; the per-field caps (`midiCues`, item music, countdown; the hub refusal lands in P0); camera-roll uploads with Inbox, location removal, Wake Lock and Android share; templates; new song from text; conflict sheet; `updatedBy`; write and upload budgets; the free-space floor; on the booth computer the marks, readiness and `PlaylistEditor` operations | The scripted conflict, lock and readiness scenarios pass end to end; in a usability session the worship lead does every light change of the direction one-handed on her own phone; during a rehearsal service 20 phones browse and two upload and save, with the §5.3 gate met; no 423 bypass in any test                                                                                                                                                                                              |
+| **P2. Light changes**              | Words editor on the Lyric Script's operations through `editText` (text, split at the caret, Auto-split into 2-line slides, the stream tag, arrangement steps, merge, find and replace, stage notes, hide, duplicate), drafts, History and restore (revision summaries, bodies on Preview only); Plan editing with operations, rebase, plan revisions and retention caps; per-service order, hidden slides (after the item-entry fix) and background override; the "Hidden everywhere" rename; the per-field caps (`midiCues`, item music, countdown; the hub refusal lands in P0); camera-roll uploads with Inbox, location removal, Wake Lock and Android share; templates; new song from text; conflict sheet; `updatedBy`; write and upload budgets; the free-space floor; on the booth computer the marks, readiness and `PlanEditor` operations | The scripted conflict, lock and readiness scenarios pass end to end; in a usability session the worship lead does every light change of the direction one-handed on her own phone; during a rehearsal service 20 phones browse and two upload and save, with the §5.3 gate met; no 423 bypass in any test                                                                                                                                                                                              |
 | **P3. Phones for the whole team**  | Passes with passkeys (`view`, `light`, `upload`), QR and invite claims, Settings → Phones on the iPad and the booth computer, labels in History and the marks, socket caps per pass, wipe on revoke; ADR 0015                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | A band of eight reads the plan on view passes for two weeks; revoking a pass closes its sockets within 1 s and wipes the copy on its next contact; the pass tests pass; the external scan (milestones 3.10) is repeated                                                                                                                                                                                                                                                                                |
 
 _Revised 2026-12-25 (owner): editing comes before band access, and Decks before Booth. §17.2 has the order._
@@ -1420,7 +1420,7 @@ no refused phone request; real phones in the room do the same by hand. A two-min
 **P0 status (integrated 2026-11-14).** Where each exit criterion is checked, and what is still open:
 
 1. _Every compact route passes the layout and 44 px checks in WebKit and Chromium_: `e2e/phone/shell.spec.ts`
-   (`layoutChecks` with the shared audit, no exceptions) on `#/library`, `#/library/media`, `#/playlists`, a
+   (`layoutChecks` with the shared audit, no exceptions) on `#/library`, `#/library/media`, `#/plans`, a
    plan, a presentation's previews, the sign-in and every sheet, in `webkit-iphone` (390x844, 390x664, 844x390,
    320x568) and `chromium-android` (360x800), and at 200% root text. Open: the bars inside the visual
    viewport with the keyboard open (a device check at the gate).
@@ -1534,7 +1534,7 @@ passes were for. Questions 17 to 21 came with §17._
     out the booth computer and the iPads that sign in during an attack unless they are remembered devices?
 16. **Plan saves from phones before P2** (P0 review): no P0 screen writes, but a phone's session may save a
     whole plan, and plans have no history until P2. Keep plan saves to the booth computer and the iPad until P2's
-    playlist revisions (the default proposed), or allow them now?
+    plan revisions (the default proposed), or allow them now?
 17. **Booth's lyrics and the Decks launch** (§17.2): one after the other, or side by side? _Default: Decks first._
 18. **Hide and duplicate slides** (§17.3): at the Decks launch, or later? _Default: at the launch; both operations
     exist._
@@ -1555,7 +1555,7 @@ passes were for. Questions 17 to 21 came with §17._
 3. **A lost phone exposes or erases.** Mitigated by the `light` cap, the 14-day expiry, wipe on PIN change
    and revocation, and passes with passkeys in P3.
 4. **Edits do nothing or change too much.** Mitigated by the true background override, per-service order
-   and hidden slides as one playlist write, and the "used in N plans" step for song-wide changes.
+   and hidden slides as one plan write, and the "used in N plans" step for song-wide changes.
 5. **Previews are not as they will look on an iPhone** (WebKit text measurement, a late font, a
    rendition). Mitigated by the line-break test, the honest labels and the same rasterizer.
 6. **Scope and timing**: about fifteen hub changes on a system that has not run its first service.
@@ -1573,16 +1573,16 @@ passes were for. Questions 17 to 21 came with §17._
     P3; owner question 15 decides a shared LAN ceiling.
 11. **A lost phone empties a plan.** A `light` session may save a whole plan before P2 (no P0 screen writes
     one), and plans have no revisions until then. §4's row "A lost phone empties a plan" holds the threat and
-    the restore from a backup; owner question 16 decides whether plan saves move to `full` until P2's playlist
+    the restore from a backup; owner question 16 decides whether plan saves move to `full` until P2's plan
     revisions.
 
 ## 14. Documents to update with each phase
 
 | Document                                                 | Change                                                                                                                                                                                        |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `design/15-operator-app.md`                              | "iPad editing" gains "Phones": the layout class, compact views, capped sign-in, the forced-profile guard, playlist operations, the PC's marks; "Touch" names the compact layout's 44 px audit |
-| `design/11-domain-model.md`                              | The item fields, the background override, `updatedBy`, `serviceTime`, `Media.preview`, playlist revisions, the tag conventions                                                                |
-| `design/12-hub.md`                                       | Caps, pokes and `venue`, renditions, gzip, playlist revisions, job pacing, upload hygiene, the free-space floor, budgets; passes in P3                                                        |
+| `design/15-operator-app.md`                              | "iPad editing" gains "Phones": the layout class, compact views, capped sign-in, the forced-profile guard, plan operations, the PC's marks; "Touch" names the compact layout's 44 px audit |
+| `design/11-domain-model.md`                              | The item fields, the background override, `updatedBy`, `serviceTime`, `Media.preview`, plan revisions, the tag conventions                                                                |
+| `design/12-hub.md`                                       | Caps, pokes and `venue`, renditions, gzip, plan revisions, job pacing, upload hygiene, the free-space floor, budgets; passes in P3                                                        |
 | `design/13-protocol.md`                                  | `venue` and `library.poke`                                                                                                                                                                    |
 | `design/21-security.md`                                  | Caps per route, `Origin` checks, the LAN exemption, `view` redaction and file scope, the corrections of §4; passes and WebAuthn in P3                                                         |
 | `design/22-deployment.md`                                | Split DNS for church Wi-Fi                                                                                                                                                                    |
@@ -1609,7 +1609,7 @@ The review of the synthesis (2026-11-07) found claims the code contradicts and g
 - **"Background for this service" did nothing** for songs with per-slide backgrounds: the item background
   becomes a true override (§3.5).
 - **An arrangement for this service was two non-atomic writes**: it is now the item's `sections`, one
-  playlist write. Hide and duplicate on a song are no longer silently song-wide (§2.7, §3.5).
+  plan write. Hide and duplicate on a song are no longer silently song-wide (§2.7, §3.5).
 - **`savedBy` was not in the library copy**: `updatedBy` is added (§3.5).
 - **"Nothing is deleted from a phone" held only in the UI**: the hub's `light` cap refuses deletes, fonts,
   themes, imports and folders (§3.2).
@@ -1631,7 +1631,7 @@ The review of the synthesis (2026-11-07) found claims the code contradicts and g
   (§2.12), the phone platform items (§3.11), focus in sheets, Voice Control, pinch zoom, mirrored
   controls, fonts by script, the catalog gap, location removal from originals with a backfill, the Inbox,
   file scope for `view`, the claim bucket and `/health`.
-- **Not taken**: presence and "show until" dates are in §11 with reasons; the booth computer's playlist editor,
+- **Not taken**: presence and "show until" dates are in §11 with reasons; the booth computer's plan editor,
   not the Go live area, carries the marks.
 
 ## 16. Revision against main (2026-11-13)
@@ -1733,7 +1733,7 @@ Where this differs from the text above, this is what the code does. Three lanes 
 - Measured by `e2e/phone/live-boundary.spec.ts` (all its checks fail at `d0f49cb`), `e2e/phones-writes.spec.ts`
   and `apps/hub/test/phones-*.test.ts`.
 - **Live fonts locked**: `DELETE /fonts/:id` of a face the frozen live copy draws with answers 423 "This font is
-  used by the live playlist", in both processes (the live process reports the font ids with its locks).
+  used by the live plan", in both processes (the live process reports the font ids with its locks).
 - **A narrower `affectsContext`**: a media change touches the outputs' config, and the live process's copy, only
   when the settings name that media (the logo, a look's holding image; a schema walk over every settings key
   keeps the list whole). A photo upload sends an output no delta, where `d0f49cb` sent three. The `phones`
@@ -1770,7 +1770,7 @@ Where this differs from the text above, this is what the code does. Three lanes 
   their chunks are never requested; `#/edit/<id>` opens `#/previews/<id>` until P1's `#/view`.
 - **The code split** (§3.1 status, §7 table): the page registry (`src/pages.ts`, no `React.lazy`), the startup
   preload and the booth computer's strict gate, the operate services in their own module, the import sites moved
-  (`services/fonts.ts`, `components/ColorField.tsx`, `lib/playlistItems.ts`), the thumbnail worker and the
+  (`services/fonts.ts`, `components/ColorField.tsx`, `lib/planItems.ts`), the thumbnail worker and the
   document's fonts on first use on the compact layout, the service worker's precache by device class
   (`src/sw/sets.ts`, `src/sw/register.ts`), the bundle report's compact section and CI budget (300,000 B gzip, 600,000 B
   since 2026-11-20; `tools/bundle-baseline.json` `compact`), and `apps/operator/test/entry.test.ts`. Nothing under
@@ -1985,7 +1985,7 @@ sharing, links, moving, folders and imports (`apps/hub/test/phones-routes.test.t
 | 1. The Decks launch | Open a deck; fix words, photos and the order of slides; undo                     | Nothing new: looking, as in P0                                                      | §17.3 to §17.5          |
 | 2. Lyrics           |                                                                                  | The words editor for songs; search and the song's view as they need it              | §17.6, §2.4, §2.5, §2.7 |
 | 3. Fast follows     | History, a new deck, layouts then boxes, a mark in Booth for a late edit (maybe) | The order of a song                                                                 | §2.11, §17.3            |
-| 4. Plans            |                                                                                  | Playlist revisions first; then add, remove and reorder, readiness, the offline copy | §2.3, §2.8, §3.7, §5.2  |
+| 4. Plans            |                                                                                  | Plan revisions first; then add, remove and reorder, readiness, the offline copy | §2.3, §2.8, §3.7, §5.2  |
 | 5. Musicians        |                                                                                  | View-only access for the band                                                       | §3.2, §17.2             |
 
 - **Decks first**, because the first person to edit from a phone is a speaker who fixes their own slides.
@@ -2182,20 +2182,20 @@ Computers show a waiting draft in the list, over the deck, and before Go live.
 - **The order of a song**: `views/words/SongOrder.tsx`, the computer's arrangement editor in a sheet. Making, naming and
   deleting arrangements stays on computers.
 - **The mark for a late edit**: the hub writes "phone" beside who saved a version, so the histories say it too, and `GET
-  /playlists/:id/check` names the decks and songs that a phone changed in the last 24 hours. Booth's playlist page says it
+  /plans/:id/check` names the decks and songs that a phone changed in the last 24 hours. Booth's plan page says it
   in its readiness strip, as news and not as a warning, and Live says nothing. This took the place of `updatedBy` on
   presentations (§3.5): an older hub refuses a top-level field that it does not know.
 
 **Step 4, plans.** `views/plans/`, a chunk of its own that a phone keeps for offline starts.
 
-- **A plan has a history and a time.** Every save of a playlist is a version on the hub (`apps/hub/src/playlisthistory.ts`,
+- **A plan has a history and a time.** Every save of a plan is a version on the hub (`apps/hub/src/planhistory.ts`,
   migration 24); saves by one person within two minutes are one. The newest 50 are kept, those of the last 30 days up to 200.
-  Restoring leaves out items that are gone, and says how many. `serviceTime` is kept in a table beside the playlist, so
-  that a hub from before it can still save plans after a rollback. Computers have both, in the playlist's page.
+  Restoring leaves out items that are gone, and says how many. `serviceTime` is kept in a table beside the plan, so
+  that a hub from before it can still save plans after a rollback. Computers have both, in the plan's page.
 - **Edit is a mode.** A plan opens to be read; Edit shows a grip, up and down, and `⋯` on each item: the order, hidden
   slides and background for this service, and Remove. A line with Undo stays for ten seconds. Each change is one operation
-  (`packages/domain/src/playlistOps.ts`), saved at once and not on Done: a plan is short, and two people work on it.
-- **A conflict** is put together by item with the merge the computer has (`packages/domain/src/playlistMerge.ts`), not by running the
+  (`packages/domain/src/planOps.ts`), saved at once and not on Done: a plan is short, and two people work on it.
+- **A conflict** is put together by item with the merge the computer has (`packages/domain/src/planMerge.ts`), not by running the
   operations again on the newer plan as §3.7 says. The result is the same for these operations, and there is one merge.
 - **Readiness** is one list for the plan's page and its row in Plans (`lib/planFindings.ts`): decks and files that are
   missing or not ready, and missing fonts. Hidden slides are told and not counted. Whether a text fits, and pictures of a

@@ -34,7 +34,7 @@ test('touch: the Live page fits a tablet both ways up and in half a screen, and 
       const s = await apiJson<{ id: string }>(api, 'import/songselect', { post: { text: words(title) } });
       items.push({ id: `i${items.length}`, kind: 'presentation', presentationId: s.id });
     }
-    await apiJson(api, 'playlists', { post: { name: 'Placeholder', items } });
+    await apiJson(api, 'plans', { post: { name: 'Placeholder', items } });
     const context = await browser.newContext({ hasTouch: true, viewport: { width: 1180, height: 746 } });
     const page = await context.newPage();
     await login(page, opOrigin(PORT));
@@ -51,7 +51,7 @@ test('touch: the Live page fits a tablet both ways up and in half a screen, and 
       'the whole name of a song',
     ).toBe(true);
 
-    await page.getByRole('button', { name: 'Go live with this playlist' }).tap();
+    await page.getByRole('button', { name: 'Go live with this plan' }).tap();
     await expect(page.locator('[data-band-strip]')).toBeVisible();
     await page.locator('.op .thumb').first().dblclick();
     await expect(page.locator('.band-order button').first()).toBeVisible();

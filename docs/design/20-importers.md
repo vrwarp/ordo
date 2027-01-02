@@ -5,8 +5,8 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
 
 ## ProPresenter 7
 
-- Format: Protocol Buffers. The `.pro` file is a `Presentation` message; playlists are in
-  the library's `Playlists` files; the schema is published by the community
+- Format: Protocol Buffers. The `.pro` file is a `Presentation` message; plans are in
+  the library's `Plans` files; the schema is published by the community
   (ProPresenter7-Proto). We vendor the `.proto` files under `packages/importers/proto/`
   and generate TypeScript with `protobufjs`. The proto version is pinned and recorded in
   the import log.
@@ -21,9 +21,9 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
 | `Slide.elements` of type image or video                     | `ImageObject` or slide background; path masks, crop insets, custom bounds, shadows, soft edges; media located relative to import root and uploaded         |
 | `Presentation.background`                                   | a backdrop shape on each slide without its own color (`role: 'bg'`, below); media → `backgroundMediaId`                                                    |
 | `arrangements`                                              | `Arrangement[]`                                                                                                                                            |
-| Playlists referencing `.pro` by UUID                        | `Playlist` items referencing imported presentations                                                                                                        |
+| Plans referencing `.pro` by UUID                        | `Plan` items referencing imported presentations                                                                                                        |
 | Builds, transitions per slide, timers, looks, audio routing | Skipped, logged                                                                                                                                            |
-| Macros a slide fires, MIDI commands on a slide              | Sections or triggers of the playlist, `clearBackground`, the item's `countdownTimer` and `stageTimer` ("Configuration" below); the rest logged             |
+| Macros a slide fires, MIDI commands on a slide              | Sections or triggers of the plan, `clearBackground`, the item's `countdownTimer` and `stageTimer` ("Configuration" below); the rest logged             |
 
 - **Music** (`pro7-music.ts`, hub `pro7Music.ts`): the audio playlists, and the loops before and after a service, are in
   [design/41](41-music-playlists.md) §6.
@@ -37,7 +37,7 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
     fixed length the elapsed timer's box. A message of plain words → a message preset. The CCLI number → General,
     when it has none.
   - The macros are kept in the internal settings row `pro7-macros`. Each import after that links its slides by the
-    macro's UUID, else its name. What the first slide of a deck fires is the trigger of its item in the playlist, a deck of empty slides that
+    macro's UUID, else its name. What the first slide of a deck fires is the trigger of its item in the plan, a deck of empty slides that
     only fire something is a custom trigger, and headings are offered as sections that do all of it (design/47 §8,
     `pro7Sections.ts`). The slide itself has a cleared background, a countdown to a time of day (`countdownTimer`). ProPresenter leaves a countdown on until something
     clears its messages, so the items up to the one whose macro does get it too; where none does, the next item only.
@@ -139,7 +139,7 @@ min(w, h) × 0.5`) are carried on shapes and images, and a shape and a picture w
   - Media URLs are tried as the exporting Mac's absolute path, then `local.path` (what
     ProPresenter itself resolves by), then a relative path; a bare file name that several
     entries share is taken only when one sits next to the document, else left unlinked.
-  - Playlist items carry `arrangement_name` (field 5, added to the vendored proto); the
+  - Plan items carry `arrangement_name` (field 5, added to the vendored proto); the
     arrangement is found by UUID, else by name. Headers become header items, hidden items are
     skipped, a missing document is a warning. What is linked in a template placeholder or a Planning Center
     item (`linked_data`) is imported as the item itself; an empty slot is skipped.
@@ -147,17 +147,17 @@ min(w, h) × 0.5`) are carried on shapes and images, and a shape and a picture w
     ordo's backgrounds are silent and loop. Loop, end behavior and volume are read from the media element; the
     action's own playback block is empty in real files.
   - Losses are warnings: skipped content people would see, hear or read (`LOST` in `pro7.ts`), and the
-    presentations an exported playlist brought that none of its items names. The import card lists the
+    presentations an exported plan brought that none of its items names. The import card lists the
     warnings; macros, looks, transitions and the like are only in the log.
   - A document's ordo id is `pro7-<uuid>`, so importing the library again finds the
     earlier copy: a song gets the new version as an arrangement and other presentations a copy, or both are overwritten
     ([design/40](40-importing-again-and-playlist-folders.md) §5; `pro7-again.ts`). A copy with the same UUID but other content gets a numbered suffix. An "Untitled"
     presentation name falls back to the `.pro` filename stem.
-  - A playlist's id is `pro7-playlist-<uuid>` in the same way, and its items' are `pro7-item-<uuid>` (open pages and
+  - A plan's id is `pro7-playlist-<uuid>` in the same way, and its items' are `pro7-item-<uuid>` (open pages and
     a running service merge by them). Importing it again merges: what changed in ProPresenter since
     the last import is taken over, and what was changed in ordo stays ([design/40](40-importing-again-and-playlist-folders.md) §5.6).
-    Its folders come with it (`pro7-folder-<uuid>`). A playlist without a UUID is a new one each time.
-  - A playlist whose own name (not its folder's) begins with a day, `YYYYMMDD` or `YYYY-MM-DD`, gets it as its
+    Its folders come with it (`pro7-folder-<uuid>`). A plan without a UUID is a new one each time.
+  - A plan whose own name (not its folder's) begins with a day, `YYYYMMDD` or `YYYY-MM-DD`, gets it as its
     service date ("20240329 Good Friday"); the name stays as it is. Other forms (1/7/24) are not guessed.
   - Slides of another size are scaled uniformly and centered on the 1920x1080 canvas.
   - Group names in German, Spanish, French and Portuguese (Strophe, Refrain, Coro,
@@ -187,7 +187,7 @@ min(w, h) × 0.5`) are carried on shapes and images, and a shape and a picture w
     A slide that clears it gets `clearBackground`, which clears the output's background layer when it is
     shown, whichever item left something running there. The `exportCompat` option isolates each cue's
     background for slide-for-slide export comparison without changing live background continuation.
-  - Between the items of a playlist the background runs on too: a slide with none of its own shows the one before it,
+  - Between the items of a plan the background runs on too: a slide with none of its own shows the one before it,
     behind a see-through or an empty slide. ordo does the same (ADR 0042), so the import marks nothing on its items.
   - A slide's own color (`drawsBackgroundColor`), else the presentation's background color or
     gradient (`Presentation.background`, as #20 intended), is part of the slide above the background
@@ -195,13 +195,13 @@ min(w, h) × 0.5`) are carried on shapes and images, and a shape and a picture w
     video is hidden behind it. It is marked as the slide's backdrop (`origin: { src: 'pro7', role: 'bg' }`,
     unlocked, as a PowerPoint slide's solid background is), so ordo's background changes replace it rather
     than sit behind it: the editor's Background button and Slide panel "Replace…" (`replaceBackground`)
-    remove it when they give the slide a picture, and a playlist item's Background override draws the slide
+    remove it when they give the slide a picture, and a plan item's Background override draws the slide
     without it (`Cue.backgroundOverride`, `withoutBackdrops`) on screens that show backgrounds and in the
     live slide grid. Before PR #23 the shape carried no mark and a replaced background or an override did
     not show on such songs.
 - 0.16.0 (`PRO7_KEEP_ON`, on in 0.16.0 by the owner's answer of 2026-12-21): slide labels (`Slide.label`), cue hotkeys (`Slide.hotKey`, a group's
   `Section.hotKey`; a key ordo cannot use is counted "hotkeys (unsupported key)", a clash kept and logged once), group
-  colors (`Section.color`) and a playlist's headers (header items) are kept. Off, they are not carried, as below.
+  colors (`Section.color`) and a plan's headers (header items) are kept. Off, they are not carried, as below.
 - Accepted differences from ProPresenter (the import is deliberately not a copy here):
   - Right-to-left text: ProPresenter lays an Arabic or Hebrew paragraph out left to right when its RTF states no
     direction, which puts the closing full stop on the wrong side and can swap the parts of a verse reference.
@@ -355,7 +355,7 @@ fields are one constant each in `@ordo/pptx-scene` (`version.ts`: `CONVERTER_VER
 **Where the deck is parsed.** The operator parses a deck it imports as editable slides in a Web Worker
 (`parsePptxScene`, design/27 §2 "Where the deck is parsed") and uploads the scene with the deck
 (`clientScene`); the hub checks it in its pool and builds version 1 from it with the same core, or parses
-the deck itself (any failure, timeout or refusal on either side; a playlist live; an old browser). The
+the deck itself (any failure, timeout or refusal on either side; a plan live; an old browser). The
 browser's zip reader (`zip-bounded.ts`) reads the central directory itself (never JSZip's private sizes),
 refuses overlapping entries and more than 200,000, and counts inflated bytes as they come: an entry that
 inflates past its declared size, an XML part over 32 MB or 64 MB of XML in all (summed from the directory before anything inflates; a bigger deck goes to the hub, which reads 1 GB, slide by slide) stop the parse; pictures and

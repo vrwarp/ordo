@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Cue, expandCues, type LiveState, type Playlist, type ResolvedPlaylist } from '@ordo/domain';
+import { type Cue, expandCues, type LiveState, type Plan, type ResolvedPlan } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import { initialState, reduceAll } from '@ordo/live-state';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -15,7 +15,7 @@ import { makePng } from './prerender-helpers.ts';
 
 /**
  * ProPresenter plays media on a layer of its own: a slide without a background leaves the running one on, as ordo
- * does. What an imported playlist shows behind each of its slides, from the file to the live state (design/20).
+ * does. What an imported plan shows behind each of its slides, from the file to the live state (design/20).
  */
 
 const SONG: Pro7Doc = {
@@ -71,16 +71,16 @@ async function bringFile(name: string, bytes: Uint8Array): Promise<void> {
 }
 const bring = async (...items: Pro7List['items']) =>
   bringFile('.proPlaylist', await proPlaylist([{ id: 'PL', name: 'Sunday', items }], FILES));
-const sunday = (): Playlist => hub.lib.playlists.list().find((p) => p.name === 'Sunday')!;
+const sunday = (): Plan => hub.lib.plans.list().find((p) => p.name === 'Sunday')!;
 
 /** The name of the background on the screens after a GO to each slide, in order (or to those given). */
 function backgrounds(only?: number[]): (string | undefined)[] {
   const media = Object.fromEntries(hub.lib.media.list().map((m) => [m.id, m]));
   const resolved = {
-    playlist: sunday(),
+    plan: sunday(),
     presentations: Object.fromEntries(hub.lib.presentations.list().map((p) => [p.id, p])),
     media,
-  } as unknown as ResolvedPlaylist;
+  } as unknown as ResolvedPlan;
   const cues: Cue[] = expandCues(resolved);
   let s: LiveState = reduceAll(initialState(), [{ k: 'goLive', resolved, at: 0 }]);
   return (only ?? cues.map((x) => x.index)).map((cueIndex, i) => {

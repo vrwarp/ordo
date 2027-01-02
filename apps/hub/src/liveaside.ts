@@ -24,7 +24,7 @@ export type Who = {
 export type Started = {
   /** The service's own id: its record's in the library (services.ts). */
   id: string;
-  playlistId: string;
+  planId: string;
   at?: number;
   who?: Omit<Who, 'viewer' | 'savedBy'>;
 };
@@ -32,7 +32,7 @@ export type FixJob = { fixes: LiveFixes; viewer: Viewer; savedBy: string; servic
 /** The versions the library made of what was changed: the next changes are made to these. */
 import type { LeftOutTexts } from '@ordo/protocol';
 export type SavedFixes = {
-  playlist?: number;
+  plan?: number;
   decks?: Record<string, number>;
   /** What was not taken, for Booth to show (`ServiceFixesRes`). */
   left?: LeftOutTexts[];

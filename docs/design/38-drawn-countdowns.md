@@ -10,7 +10,7 @@ Status: built (2026-12-27). Not yet seen on the booth computer or a projector (�
 - **They count for a length** ("5:00" from the moment they come up) **or to a time of day** ("until 10:00").
 - **The numerals do not move while they count.** Only their shapes change; each numeral has its place and keeps it.
 - **Each has an ending of its own** at 00:00, which plays once and leaves a last picture until the operator moves on.
-- **Added in two places:** Insert > Countdown… on a slide, and "Add countdown…" in a playlist, without a deck.
+- **Added in two places:** Insert > Countdown… on a slide, and "Add countdown…" in a plan, without a deck.
 
 ## 2. On a slide
 
@@ -28,7 +28,7 @@ be put on a layout.
 
 The preview runs as the screens would if it came up now: one to a time of day shows the time that is really left.
 
-## 3. In a playlist
+## 3. In a plan
 
 "Add countdown…" has the same gallery, and a button for the small one that lies over the slides. A drawn one can be made
 small, and a small one can be made to fill the screens, from the item's settings. A countdown from the Media tab becomes such an item too.
@@ -56,7 +56,7 @@ without numerals is what is left, and the slides go on. An output that draws on 
 
 - `packages/renderer/src/countdown/countdowns.browser.test.ts`: all twenty in Chromium. The numerals stay put, the still without them has none, the ending is another picture.
 - `packages/domain`, `packages/live-state`, `apps/output`, `apps/hub`, `apps/operator`: the count, coming back, going on, the upload, what the editor does.
-- `e2e/countdown-timers.spec.ts`: from Insert, and from a playlist, to the screen.
+- `e2e/countdown-timers.spec.ts`: from Insert, and from a plan, to the screen.
 
 ## 7. Open
 

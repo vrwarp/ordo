@@ -7,14 +7,14 @@ import { portOf } from './ports.ts';
 import {
   apiIn,
   box,
-  choosePlaylist,
+  choosePlan,
   computer,
   endService,
   goLive,
   launch,
   onAir,
   oneScreen,
-  playlist,
+  plan,
   roomsUp,
   shot,
   shows,
@@ -43,8 +43,8 @@ test('a Sunday: a second room is set up; two services and a practice run side by
     await oneScreen(a);
     const shared = await song(a, 'Amazing Grace', ['Amazing grace how sweet the sound', 'I once was lost']);
     const own = await song(a, 'Qi Yi En Dian', ['Qi yi en dian he deng gan tian', 'Zui ren meng en']);
-    const enList = await playlist(a, 'English 9:30', [shared]);
-    const zhList = await playlist(a, 'Chinese 11:15', [shared, own]);
+    const enList = await plan(a, 'English 9:30', [shared]);
+    const zhList = await plan(a, 'Chinese 11:15', [shared, own]);
 
     // ---- One room: nothing in the booth speaks of rooms. Settings has the page, which offers a second.
     const en = await computer(browser, port);
@@ -82,7 +82,7 @@ test('a Sunday: a second room is set up; two services and a practice run side by
     await shows(enScreen, 0);
     await shot(en.page, 'english-live');
 
-    // ---- S2: the Chinese team practises next door, with the Chinese playlist.
+    // ---- S2: the Chinese team practises next door, with the Chinese plan.
     const prac = await computer(browser, port, 'Chinese practice');
     await shot(prac.page, 'practice-room');
     await goLive(prac.page, zhList);
@@ -100,7 +100,7 @@ test('a Sunday: a second room is set up; two services and a practice run side by
     await prac.page.getByRole('button', { name: /^Mute/ }).click();
     await expect.poll(() => muted(pracApi)).toBe(true);
     expect(await muted(a)).toBe(false);
-    // Words changed live in practice, in a song only the Chinese playlist has.
+    // Words changed live in practice, in a song only the Chinese plan has.
     const fix = await box(pracApi, own, 'Zui ren');
     expect(
       (
@@ -178,7 +178,7 @@ test('a Sunday: a second room is set up; two services and a practice run side by
     await zh.page.getByRole('dialog').getByRole('button', { name: 'End service' }).click();
     await shows(zhScreen, null);
     await shows(pracScreen, 1);
-    await choosePlaylist(prac.page, zhList);
+    await choosePlan(prac.page, zhList);
     await prac.page.evaluate(() => {
       location.hash = '#/live';
     });
@@ -197,7 +197,7 @@ test('a retreat on its own computer runs without the hub, and the others see it'
     const a = await apiIn(port);
     await oneScreen(a);
     const id = await song(a, 'Camp Song', ['Around the fire we sing', 'Until the morning comes']);
-    const camp = await playlist(a, 'Retreat evening', [id]);
+    const camp = await plan(a, 'Retreat evening', [id]);
     await json(a.post('rooms', { data: { name: 'Retreat', first: 'Sanctuary', usual: 'computer' } }));
     await roomsUp(port, ['retreat']);
 
@@ -256,7 +256,7 @@ test('a retreat on its own computer runs without the hub, and the others see it'
       timeout: 20_000,
     });
     // Without the choice it is the hub's service again.
-    await choosePlaylist(away.page, camp);
+    await choosePlan(away.page, camp);
     await away.page.getByRole('button', { name: 'Go live', exact: true }).click();
     await ask.getByRole('button', { name: 'Go live shared instead' }).click();
     await onAir(away.page);
@@ -279,7 +279,7 @@ test('the hub goes in the middle: only the computer with the screens takes over;
     const a = await apiIn(port);
     await oneScreen(a);
     const id = await song(a, 'Song One', ['First line of it', 'Second line of it']);
-    const list = await playlist(a, 'Morning', [id]);
+    const list = await plan(a, 'Morning', [id]);
     await json(a.post('rooms', { data: { name: 'Hall', first: 'Sanctuary' } }));
     await roomsUp(port, ['hall']);
     const booth = await computer(browser, port, 'Sanctuary');

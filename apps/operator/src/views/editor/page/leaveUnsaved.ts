@@ -25,7 +25,7 @@ export async function leaveUnsaved(
     text: closed
       ? closedWords(closed, true, decks)
       : readOnly
-        ? `“${p.title}” is in the live playlist and can’t be saved until the service ends. Keep your draft or discard changes?`
+        ? `“${p.title}” is in the live plan and can’t be saved until the service ends. Keep your draft or discard changes?`
         : `Save changes to “${p.title}” before returning to ${backWords(to).page}?`,
     cancelValue: 'cancel',
     choices: closed

@@ -9,7 +9,7 @@ import type { DB } from './db.ts';
 /** Longer than any computer keeps a change it has sent, or stays away with one. */
 const KEEP_MS = 400 * 24 * 3600_000;
 
-export type TakenKind = 'presentation' | 'playlist' | 'media';
+export type TakenKind = 'presentation' | 'plan' | 'media';
 
 export class TakenChanges {
   private db: DB;

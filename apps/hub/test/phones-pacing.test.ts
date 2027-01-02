@@ -18,7 +18,7 @@ import {
 import { getPriority } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { budgetMs } from '@ordo/domain/timing.test-util.ts';
-import { newId, type Media, type Playlist, type Presentation } from '@ordo/domain';
+import { newId, type Media, type Plan, type Presentation } from '@ordo/domain';
 import type { Job } from '@ordo/protocol';
 import pino from 'pino';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -61,13 +61,13 @@ async function upload(c: Client, path: string, name = 'clip.mov'): Promise<Media
 }
 
 /** A live service of a song (the venue PC's operate session). */
-async function goLive(op: Client): Promise<Playlist> {
+async function goLive(op: Client): Promise<Plan> {
   const p = await op.json<Presentation>('/presentations', { method: 'POST', json: song() });
-  const pl = await op.json<Playlist>('/playlists', {
+  const pl = await op.json<Plan>('/plans', {
     method: 'POST',
     json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
   });
-  await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+  await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
   return pl;
 }
 const endService = (op: Client) =>

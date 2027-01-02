@@ -21,7 +21,7 @@ const quiet = pino({ level: 'silent' });
 function bundleOf(id: string, title = `Song of ${id}`) {
   const p = song(title);
   return {
-    playlist: {
+    plan: {
       id,
       rev: 1,
       name: id,
@@ -99,11 +99,8 @@ function linked(db: DB = openLiveDb(join(tempDir(), 'live.db'))) {
   return { db, link, live, ...lib };
 }
 
-const goLive = (live: LiveService, playlistId: string) =>
-  live.submitQueued(
-    { k: 'goLive', playlistId, replaces: live.state.resolved?.playlist.id },
-    { role: 'operate' },
-  );
+const goLive = (live: LiveService, planId: string) =>
+  live.submitQueued({ k: 'goLive', planId, replaces: live.state.resolved?.plan.id }, { role: 'operate' });
 
 describe('the goLive bundle fetch (design/29 M8)', () => {
   it('accepts a bundle whose body streams for 4 s with progress', async () => {
@@ -113,7 +110,7 @@ describe('the goLive bundle fetch (design/29 M8)', () => {
     await goLive(live, 'pl');
     expect(Date.now() - t0).toBeGreaterThanOrEqual(3900);
     expect(live.state.mode).toBe('live');
-    expect(live.state.resolved?.playlist.id).toBe('pl');
+    expect(live.state.resolved?.plan.id).toBe('pl');
     // The fresh copy, not a cached one: no degraded entry.
     expect(live.state.resolved?.degraded).toBeUndefined();
   });
@@ -163,7 +160,7 @@ describe('cached bundles in live.db (design/29 A18)', () => {
     const { db, live } = linked();
     const seen: { id: string; rows: string[] }[] = [];
     live.onDelta((d) => {
-      if (d.event.k === 'goLive') seen.push({ id: d.event.resolved.playlist.id, rows: bundleRows(db) });
+      if (d.event.k === 'goLive') seen.push({ id: d.event.resolved.plan.id, rows: bundleRows(db) });
     });
     await goLive(live, 'a');
     await goLive(live, 'b');
@@ -216,7 +213,7 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
       seen.push(s.pct);
       s = await live.prep.prepareWait('pl', { seen: s.pct, waitMs: 300 });
     }
-    expect(s).toMatchObject({ playlistId: 'pl', state: 'ready', pct: 100 });
+    expect(s).toMatchObject({ planId: 'pl', state: 'ready', pct: 100 });
     expect(s.bytes).toBeGreaterThan(0);
     // Progress moved through the body (0-90 %) before it was ready.
     expect(seen.length).toBeGreaterThanOrEqual(3);
@@ -227,7 +224,7 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
     await goLive(live, 'pl');
     expect(Date.now() - t0).toBeLessThan(500);
     expect(ctl.calls).toBe(calls);
-    expect(live.state.resolved?.playlist.id).toBe('pl');
+    expect(live.state.resolved?.plan.id).toBe('pl');
     expect(live.resolvedId).toMatch(/^[0-9a-f]{64}$/);
   });
 
@@ -261,7 +258,7 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
     expect(Date.now() - t0).toBeLessThan(500);
     const r = live.state.resolved!;
     expect(Object.values(r.presentations)[0]?.title).toBe('Saved on Thursday');
-    expect(r.degraded?.[0]?.reason).toMatch(/^Went live from the copy of this playlist saved/);
+    expect(r.degraded?.[0]?.reason).toMatch(/^Went live from the copy of this plan saved/);
   });
 
   it('a prepare that fails is the goLive refusal; a prepare after it starts afresh', async () => {
@@ -307,7 +304,7 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
     expect(shown).toEqual([...shown].sort((a, b) => a - b));
   });
 
-  it('holds at most two prepares in flight: a third playlist is refused with a reason, fetching nothing', async () => {
+  it('holds at most two prepares in flight: a third plan is refused with a reason, fetching nothing', async () => {
     const { live, ctl } = linked();
     ctl.mode = { k: 'stall' };
     expect(live.prep.prepare('a').state).toBe('preparing');
@@ -321,7 +318,7 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
     expect(ctl.calls).toBe(2);
     await expect(goLive(live, 'c')).rejects.toThrow(PREPARE_BUSY_REASON);
     expect(ctl.calls).toBe(2);
-    // Another prepare of a playlist already in flight joins it, as before.
+    // Another prepare of a plan already in flight joins it, as before.
     expect(live.prep.prepare('a').state).toBe('preparing');
     expect(ctl.calls).toBe(2);
     live.stop();
@@ -336,6 +333,6 @@ describe('POST /live/prepare beside the running service (design/29 M8, W41)', ()
     expect(ctl.calls).toBe(2);
     await goLive(live, 'a');
     expect(ctl.calls).toBe(3);
-    expect(live.state.resolved?.playlist.id).toBe('a');
+    expect(live.state.resolved?.plan.id).toBe('a');
   });
 });

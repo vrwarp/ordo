@@ -1,13 +1,13 @@
-import { type Playlist, type Presentation, showsDeck } from '@ordo/domain';
+import { type Plan, type Presentation, showsDeck } from '@ordo/domain';
 import type { ItemAccess, MoveEffect } from '@ordo/protocol';
 
 /*
  * What Booth says before a deck or folder leaves it or changes hands (design/34 §4.4).
  */
 
-/** The names of the playlists that use a deck. Booth has every playlist, so nobody has to be asked. */
-export function playlistsWith(playlists: readonly Playlist[], deck: string): string[] {
-  return playlists.filter((p) => showsDeck(p, deck)).map((p) => p.name || 'Untitled');
+/** The names of the plans that use a deck. Booth has every plan, so nobody has to be asked. */
+export function plansWith(plans: readonly Plan[], deck: string): string[] {
+  return plans.filter((p) => showsDeck(p, deck)).map((p) => p.name || 'Untitled');
 }
 
 const named = (names: readonly string[]): string => {
@@ -21,7 +21,7 @@ const named = (names: readonly string[]): string => {
 export function removeDeckText(
   p: Pick<Presentation, 'title'>,
   a: ItemAccess,
-  o: { playlists: readonly string[]; running: boolean; unsaved: boolean },
+  o: { plans: readonly string[]; running: boolean; unsaved: boolean },
 ): string {
   const stays = a.mine
     ? 'It stays in your decks in Decks, and you can share it with Booth again.'
@@ -30,9 +30,9 @@ export function removeDeckText(
       : 'It is not deleted: everyone in Decks still has it.';
   return [
     `Remove “${p.title}” from Booth? ${stays}`,
-    o.playlists.length
-      ? `${o.playlists.length === 1 ? 'The playlist' : `${o.playlists.length} playlists use it:`} ${named(o.playlists)}${
-          o.playlists.length === 1 ? ' uses it' : ''
+    o.plans.length
+      ? `${o.plans.length === 1 ? 'The plan' : `${o.plans.length} plans use it:`} ${named(o.plans)}${
+          o.plans.length === 1 ? ' uses it' : ''
         }. The next Go live leaves it out.`
       : '',
     o.running ? 'The service that is running now keeps its copy until End service.' : '',
@@ -45,13 +45,13 @@ export function removeDeckText(
 /** The question before Booth deletes a deck of its own: it can be restored for 30 days, and what goes without it till then. */
 export function trashText(
   p: Pick<Presentation, 'title'>,
-  playlists: readonly string[],
+  plans: readonly string[],
   unsaved: boolean,
 ): string {
   return [
     `Delete “${p.title}”? It goes to the trash for 30 days, and anyone in Booth can restore it.`,
-    playlists.length
-      ? `It is in ${named(playlists)}. The next Go live leaves it out, unless it is restored before.`
+    plans.length
+      ? `It is in ${named(plans)}. The next Go live leaves it out, unless it is restored before.`
       : '',
     unsaved ? 'Its unsaved changes on this computer are discarded.' : '',
   ]
@@ -78,7 +78,7 @@ export function moveText(e: MoveEffect): string | undefined {
   const out = [
     e.gains.length ? `Can open it from now on: ${list(e.gains)}.` : '',
     e.loses.length ? `Can no longer open or change it as before: ${list(e.loses)}.` : '',
-    e.loses.includes('Booth') ? 'It leaves Booth, and Go live leaves it out of playlists.' : '',
+    e.loses.includes('Booth') ? 'It leaves Booth, and Go live leaves it out of plans.' : '',
   ].filter(Boolean);
   return out.length ? out.join('\n') : undefined;
 }

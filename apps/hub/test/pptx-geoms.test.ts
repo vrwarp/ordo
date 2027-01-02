@@ -11,7 +11,7 @@ import {
   isGeomFileRef,
   localDigest,
   type Presentation,
-  resolvePlaylist,
+  resolvePlan,
   type ShapeObject,
   type Slide,
   slideBytes,
@@ -154,7 +154,7 @@ describe("the live process's copy of the library (librarylink.ts)", () => {
     const hash = 'a'.repeat(64);
     const file = { hash, bytes: 10, mime: 'application/json', path: `media/aa/${hash}.json` };
     const bundle = {
-      playlist: { id: 'pl', name: 'x', items: [] },
+      plan: { id: 'pl', name: 'x', items: [] },
       presentations: {},
       media: {},
       files: { [hash]: file },
@@ -230,13 +230,13 @@ describe('pptx-native: geometry files', () => {
       expect(GeomFile.parse(JSON.parse(bytes.toString('utf8'))).paths[0]!.d.length).toBeGreaterThan(30_000);
     }
     // goLive lists the files in the manifest, and the live process serves them.
-    const pl = hub.lib.playlists.insert({
+    const pl = hub.lib.plans.insert({
       id: 'pl-geoms',
       rev: 1,
       name: 'Template',
       items: [{ id: 'i1', kind: 'presentation', presentationId: p.id }],
     });
-    const r = resolvePlaylist(librarySource(hub.lib).goLiveInputs(pl.id), pl.id, { digest: localDigest });
+    const r = resolvePlan(librarySource(hub.lib).goLiveInputs(pl.id), pl.id, { digest: localDigest });
     const names = new Set([...r1, ...r2]);
     expect(new Set(r.geoms?.map((g) => g.hash))).toEqual(names);
     for (const n of names) expect(r.files.some((f) => f.hash === n)).toBe(true);

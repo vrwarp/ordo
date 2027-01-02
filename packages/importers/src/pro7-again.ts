@@ -3,10 +3,10 @@ import {
   type DeckUse,
   decksOf,
   mapDecks,
-  mergePlaylists,
+  mergePlans,
   newId,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   type Presentation,
   Presentation as PresentationSchema,
   same,
@@ -378,7 +378,7 @@ export function pro7DeckRef(
 }
 
 /** `pro7DeckRef` for each deck of an item. */
-export function pro7Item(it: PlaylistItem, deck: (d: DeckUse) => DeckUse): PlaylistItem {
+export function pro7Item(it: PlanItem, deck: (d: DeckUse) => DeckUse): PlanItem {
   return mapDecks(it, (d) => {
     const { arrangementId: _a, ...rest } = d;
     return { ...rest, ...deck(d) } as typeof d;
@@ -390,11 +390,7 @@ type Fields = Record<string, unknown>;
 const OF_DECK = ['presentationId', 'arrangementId', 'sections', 'hiddenSlides'];
 
 /** One item that both changed, field by field; `lost`: both changed the same field, and ordo's stays. */
-function mergedItem(
-  base: PlaylistItem,
-  ordo: PlaylistItem,
-  pro7: PlaylistItem,
-): { it: PlaylistItem; lost: boolean } {
+function mergedItem(base: PlanItem, ordo: PlanItem, pro7: PlanItem): { it: PlanItem; lost: boolean } {
   if (base.kind !== ordo.kind || base.kind !== pro7.kind) return { it: ordo, lost: !same(base, pro7) };
   const [b, o, p] = [base, ordo, pro7] as unknown as [Fields, Fields, Fields];
   const out: Fields = {};
@@ -407,7 +403,7 @@ function mergedItem(
     else if (!same(b[k], p[k]) && !same(o[k], p[k])) lost = true;
     if (v !== undefined) out[k] = v;
   }
-  return { it: out as unknown as PlaylistItem, lost };
+  return { it: out as unknown as PlanItem, lost };
 }
 
 /**
@@ -415,18 +411,18 @@ function mergedItem(
  * one side changed is as that side has it; what both changed is as ordo has it, and `lost` says so. Without a base, what is
  * there stays and new items are added.
  */
-export function updatedPro7Playlist(
-  stored: Playlist,
-  imported: Playlist,
-  base?: Playlist,
-): { playlist: Playlist; changed: boolean; lost: boolean } {
+export function updatedPro7Plan(
+  stored: Plan,
+  imported: Plan,
+  base?: Plan,
+): { plan: Plan; changed: boolean; lost: boolean } {
   const mine = new Map(stored.items.map((it) => [it.id, it]));
   const was =
     base ??
-    ({ ...imported, name: imported.name, items: imported.items.filter((it) => mine.has(it.id)) } as Playlist);
+    ({ ...imported, name: imported.name, items: imported.items.filter((it) => mine.has(it.id)) } as Plan);
   const before = new Map(was.items.map((it) => [it.id, it]));
   let lost = false;
-  const both = new Map<string, PlaylistItem>();
+  const both = new Map<string, PlanItem>();
   for (const it of imported.items) {
     const [b, o] = [before.get(it.id), mine.get(it.id)];
     if (!b || !o) continue;
@@ -434,21 +430,21 @@ export function updatedPro7Playlist(
     lost ||= m.lost;
     both.set(it.id, m.it);
   }
-  const over = (p: Playlist): Playlist => ({ ...p, items: p.items.map((it) => both.get(it.id) ?? it) });
-  const r = mergePlaylists(was, over({ ...stored, ...imported, rev: stored.rev }), over(stored));
+  const over = (p: Plan): Plan => ({ ...p, items: p.items.map((it) => both.get(it.id) ?? it) });
+  const r = mergePlans(was, over({ ...stored, ...imported, rev: stored.rev }), over(stored));
   // What was put in a loop here is there; one that changed in ProPresenter does not come a second time beside it.
   const looped = new Set(
     stored.items.flatMap((it) => (it.kind === 'loop' ? it.entries.map((e) => e.id) : [])),
   );
   const items = r.merged.items.filter((it) => !looped.has(it.id));
-  const playlist = { ...r.merged, items, id: stored.id, rev: stored.rev };
-  return { playlist, changed: !same(playlist, stored), lost: lost || r.lost };
+  const plan = { ...r.merged, items, id: stored.id, rev: stored.rev };
+  return { plan, changed: !same(plan, stored), lost: lost || r.lost };
 }
 
 /** The arrangements that the decks of these playlists name, by presentation. */
-export function arrangementsUsed(playlists: readonly Playlist[]): Map<string, Map<string, string[]>> {
+export function arrangementsUsed(plans: readonly Plan[]): Map<string, Map<string, string[]>> {
   const out = new Map<string, Map<string, string[]>>();
-  for (const p of playlists)
+  for (const p of plans)
     for (const it of p.items)
       for (const d of decksOf(it)) {
         if (!d.arrangementId) continue;

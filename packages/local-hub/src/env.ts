@@ -9,7 +9,7 @@ import type { Job, LibrarySnapshot } from '@ordo/protocol';
  * - **the demo** (apps/demo, GitHub Pages; design/26): the sample service and the visitor's changes to it, in a service
  *   worker. What needs the real hub's server tools answers with a clear "not in the demo";
  * - **Booth while its hub is away** (`env.away`, apps/operator `workers/away.worker.ts`): the copy of the hub's library with
- *   the changes made here on top. Only decks, playlists, pictures and videos can be changed; `save` keeps what changed for
+ *   the changes made here on top. Only decks, plans, pictures and videos can be changed; `save` keeps what changed for
  *   the hub.
  *
  * One implementation for both, so what is imported without the hub is what the demo's tests import.

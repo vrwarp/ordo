@@ -62,7 +62,7 @@ const paragraphs = (s: Slide): string[] =>
  */
 export function ViewPage({ id, planId, itemId }: { id: string; planId?: string; itemId?: string }) {
   const p = useLibrary((s) => s.data.presentations.find((x) => x.id === id));
-  const plan = useLibrary((s) => (planId ? s.data.playlists.find((x) => x.id === planId) : undefined));
+  const plan = useLibrary((s) => (planId ? s.data.plans.find((x) => x.id === planId) : undefined));
   const presentations = useLibrary((s) => s.data.presentations);
   const item = useMemo(
     () => (plan && itemId ? findDeck(plan.items, itemId)?.deck : undefined),

@@ -9,13 +9,13 @@ import type { Named } from './services.ts';
 
 /** How a prepare stands (POST /live/prepare, design/29 M8; LivePrepareRes in @ordo/protocol). */
 export type PrepareState = {
-  playlistId: string;
+  planId: string;
   state: 'preparing' | 'ready' | 'failed';
   /** 0-90 while the bundle arrives (by its announced length), 90 while it is checked, 100 when done. */
   pct: number;
   /** Why it failed: the goLive's refusal. */
   reason?: string;
-  /** When the hub's saved copy of the playlist was taken, if it has one. */
+  /** When the hub's saved copy of the plan was taken, if it has one. */
   savedAt?: number;
   /** The prepared copy's size (UTF-8 JSON bytes). */
   bytes?: number;
@@ -25,7 +25,7 @@ export type PrepareState = {
 export type PreparedCues = { id: string; json: Uint8Array; count: number; list?: Cue[] };
 
 /**
- * A goLive leaves the decks of its copy unread (domain unreadDecks.ts): the take-over parses the playlist, not the slides,
+ * A goLive leaves the decks of its copy unread (domain unreadDecks.ts): the take-over parses the plan, not the slides,
  * and a deck is read when its words are fixed or its slides hidden or arranged. Off, or with live-by-ref off (each
  * snapshot then writes every deck), the whole copy is parsed at the take-over. Same bytes and states either way.
  */
@@ -51,7 +51,7 @@ export type Prepared =
   | { ok: false; reason: string };
 
 type Prep = {
-  playlistId: string;
+  planId: string;
   saved: boolean;
   /** Refused before it fetched anything: PREPARES_IN_FLIGHT_MAX others were in flight. */
   busy: boolean;
@@ -97,7 +97,7 @@ export type GoLivePrepOpts = {
 export type PictureOptions = { prerenderOn?: boolean; pictures?: boolean; moving?: boolean };
 
 /**
- * Prepares goLives beside the running service (LiveService's part; design/29 §2.3 M8): a playlist's bundle is fetched,
+ * Prepares goLives beside the running service (LiveService's part; design/29 §2.3 M8): a plan's bundle is fetched,
  * checked and resolved in golive-worker.ts, and its copy kept ready for PREPARED_TTL_MS.
  */
 export class GoLivePrep {
@@ -126,37 +126,37 @@ export class GoLivePrep {
     void this.worker?.close();
   }
 
-  /** The prepares of these playlists still under way are abandoned: a goLive sent after this prepares afresh. */
-  cancel(playlistIds: Iterable<string>): void {
-    for (const playlistId of playlistIds) {
-      const p = this.preps.get(playlistId);
+  /** The prepares of these plans still under way are abandoned: a goLive sent after this prepares afresh. */
+  cancel(planIds: Iterable<string>): void {
+    for (const planId of planIds) {
+      const p = this.preps.get(planId);
       if (!p || p.result) continue;
       p.ctrl.abort();
-      this.preps.delete(playlistId);
+      this.preps.delete(planId);
     }
   }
 
   /**
-   * Start preparing a playlist's goLive (POST /live/prepare), or report the prepare under way. `saved`: go
+   * Start preparing a plan's goLive (POST /live/prepare), or report the prepare under way. `saved`: go
    * live from the hub's saved copy instead of waiting for the library (W41's button); a fresh copy already
    * prepared is kept. `seen` (a poll that continues a Go live) gets the fresh result of the prepare it
    * watched; only a first request starts afresh after one that finished (a failure is not repeated, and a
    * prepare that ended between two polls is not fetched again). Without a remote source there is nothing to
    * prepare: ready at once.
    */
-  prepare(playlistId: string, opts: { saved?: boolean; seen?: number } = {}): PrepareState {
-    if (!this.source.bundle) return { playlistId, state: 'ready', pct: 100 };
-    const cur = this.preps.get(playlistId);
+  prepare(planId: string, opts: { saved?: boolean; seen?: number } = {}): PrepareState {
+    if (!this.source.bundle) return { planId, state: 'ready', pct: 100 };
+    const cur = this.preps.get(planId);
     const fresh = cur?.result && this.now() - (cur.doneAt ?? 0) <= PREPARED_TTL_MS;
     if (opts.saved) {
       if (cur && fresh && cur.result?.ok) return cur.state;
       if (cur && !cur.result && cur.saved) return cur.state;
       if (cur && !cur.result) cur.ctrl.abort();
-      return this.startPrepare(playlistId, true).state;
+      return this.startPrepare(planId, true).state;
     }
     if (cur && !cur.result) return cur.state;
     if (cur && fresh && opts.seen !== undefined) return cur.state;
-    return this.startPrepare(playlistId, false).state;
+    return this.startPrepare(planId, false).state;
   }
 
   /**
@@ -164,14 +164,14 @@ export class GoLivePrep {
    * long-polls POST /live/prepare; without `seen` it waits for the prepare to end).
    */
   async prepareWait(
-    playlistId: string,
+    planId: string,
     opts: { saved?: boolean; seen?: number; waitMs: number },
   ): Promise<PrepareState> {
-    const first = this.prepare(playlistId, opts);
-    const prep = this.preps.get(playlistId);
+    const first = this.prepare(planId, opts);
+    const prep = this.preps.get(planId);
     if (!prep || first.state !== 'preparing') return first;
     const changed = () => {
-      const s = this.preps.get(playlistId)?.state;
+      const s = this.preps.get(planId)?.state;
       return s?.state !== 'preparing' || (opts.seen !== undefined && s.pct !== opts.seen);
     };
     if (!changed()) {
@@ -182,7 +182,7 @@ export class GoLivePrep {
           if (changed()) finish();
         };
         const watch = (p: Prep) => {
-          if (p.playlistId !== playlistId) return;
+          if (p.planId !== planId) return;
           p.waiters.add(check);
           watched.add(p);
           check();
@@ -198,15 +198,15 @@ export class GoLivePrep {
         watch(prep);
       });
     }
-    return this.preps.get(playlistId)?.state ?? first;
+    return this.preps.get(planId)?.state ?? first;
   }
 
-  private startPrepare(playlistId: string, saved: boolean): Prep {
-    const prev = this.preps.get(playlistId);
+  private startPrepare(planId: string, saved: boolean): Prep {
+    const prev = this.preps.get(planId);
     if (prev) clearTimeout(prev.expiry);
     let inFlight = 0;
     for (const [id, p] of this.preps) {
-      if (id === playlistId) continue;
+      if (id === planId) continue;
       if (!p.result) inFlight++;
       else {
         // Only the latest prepare's copy is kept ready; a goLive already waiting on an older one still has it.
@@ -215,16 +215,16 @@ export class GoLivePrep {
       }
     }
     const prep: Prep = {
-      playlistId,
+      planId,
       saved,
       busy: inFlight >= PREPARES_IN_FLIGHT_MAX,
       ctrl: new AbortController(),
-      state: { playlistId, state: 'preparing', pct: 0, ...this.savedAtOf(playlistId) },
+      state: { planId, state: 'preparing', pct: 0, ...this.savedAtOf(planId) },
       promise: Promise.resolve({ ok: false, reason: CANCELLED }),
       emittedAt: 0,
       waiters: new Set(),
     };
-    this.preps.set(playlistId, prep);
+    this.preps.set(planId, prep);
     for (const f of this.onReplace) f(prep);
     prep.promise = this.runPrepare(prep).then((result) => {
       prep.result = result;
@@ -233,9 +233,9 @@ export class GoLivePrep {
         ? { ...prep.state, state: 'ready', pct: 100, bytes: result.buffer.byteLength }
         : { ...prep.state, state: 'failed', pct: 100, reason: result.reason };
       this.changed(prep, true);
-      if (this.preps.get(playlistId) === prep) {
+      if (this.preps.get(planId) === prep) {
         prep.expiry = setTimeout(() => {
-          if (this.preps.get(playlistId) === prep) this.preps.delete(playlistId);
+          if (this.preps.get(planId) === prep) this.preps.delete(planId);
         }, PREPARED_TTL_MS);
         prep.expiry.unref();
       }
@@ -244,8 +244,8 @@ export class GoLivePrep {
     return prep;
   }
 
-  private savedAtOf(playlistId: string): { savedAt?: number } {
-    const at = this.source.savedAt?.(playlistId);
+  private savedAtOf(planId: string): { savedAt?: number } {
+    const at = this.source.savedAt?.(planId);
     return at !== undefined ? { savedAt: at } : {};
   }
 
@@ -257,17 +257,14 @@ export class GoLivePrep {
   }
 
   private async runPrepare(prep: Prep): Promise<Prepared> {
-    const { playlistId } = prep;
+    const { planId } = prep;
     if (prep.busy) {
-      this.log.warn(
-        { playlistId, inFlight: PREPARES_IN_FLIGHT_MAX },
-        'goLive prepare refused: others in flight',
-      );
+      this.log.warn({ planId, inFlight: PREPARES_IN_FLIGHT_MAX }, 'goLive prepare refused: others in flight');
       return { ok: false, reason: PREPARE_BUSY_REASON };
     }
     let bundle: RawBundle | undefined;
     try {
-      bundle = await this.source.bundle!(playlistId, {
+      bundle = await this.source.bundle!(planId, {
         saved: prep.saved,
         signal: prep.ctrl.signal,
         onProgress: (received, total) => {
@@ -281,14 +278,14 @@ export class GoLivePrep {
     } catch (e) {
       if (e instanceof LiveRejection) return { ok: false, reason: e.message };
       if (prep.ctrl.signal.aborted) return { ok: false, reason: CANCELLED };
-      this.log.error({ playlistId, err: (e as Error).message }, 'goLive prepare failed');
-      return { ok: false, reason: `Could not get the playlist ready: ${(e as Error).message}` };
+      this.log.error({ planId, err: (e as Error).message }, 'goLive prepare failed');
+      return { ok: false, reason: `Could not get the plan ready: ${(e as Error).message}` };
     }
     if (prep.ctrl.signal.aborted) return { ok: false, reason: CANCELLED };
-    if (!bundle) return { ok: false, reason: 'This playlist no longer exists. Reload the page.' };
-    prep.state = { ...prep.state, pct: 90, ...this.savedAtOf(playlistId) };
+    if (!bundle) return { ok: false, reason: 'This plan no longer exists. Reload the page.' };
+    prep.state = { ...prep.state, pct: 90, ...this.savedAtOf(planId) };
     this.changed(prep, true);
-    return this.asOfNow(playlistId, await this.check(playlistId, bundle, prep.saved));
+    return this.asOfNow(planId, await this.check(planId, bundle, prep.saved));
   }
 
   /** The worker's cue list read beside the running service, when the copy's decks are to stay unread. */
@@ -300,7 +297,7 @@ export class GoLivePrep {
 
   /** A bundle checked and resolved in the worker, without the decks in `leaveOut`. */
   async check(
-    playlistId: string,
+    planId: string,
     bundle: RawBundle,
     saved: boolean,
     leaveOut?: ReadonlyMap<string, WhyLeftOut>,
@@ -309,7 +306,7 @@ export class GoLivePrep {
     try {
       this.worker ??= new GoLiveWorker();
       out = await this.worker.run({
-        playlistId,
+        planId,
         bundle: bundle.bytes,
         takenAt: bundle.takenAt,
         ...(bundle.cachedCopy ? { cachedCopy: bundle.cachedCopy } : {}),
@@ -321,13 +318,13 @@ export class GoLivePrep {
       if (this.worker.inline)
         this.log.warn('goLive check ran on the live loop: no worker thread could start');
     } catch (e) {
-      this.log.error({ playlistId, err: (e as Error).message }, 'goLive check failed');
+      this.log.error({ planId, err: (e as Error).message }, 'goLive check failed');
       return { ok: false, reason: `Could not check the service: ${(e as Error).message}` };
     }
     for (const w of out.warnings) this.log.warn(w.detail ?? {}, w.message);
     if (!out.ok) return { ok: false, reason: out.reason };
     this.log.info(
-      { playlistId, bytes: out.buffer.byteLength, resolvedId: out.resolvedId.slice(0, 12), ...out.ms },
+      { planId, bytes: out.buffer.byteLength, resolvedId: out.resolvedId.slice(0, 12), ...out.ms },
       'goLive prepared',
     );
     return {
@@ -350,29 +347,29 @@ export class GoLivePrep {
    * (design/34 §4.4), also for a prepare that was ready before it and for a copy kept since another day. A copy that
    * holds one is checked again without it; that takes nothing from the running service.
    */
-  async asOfNow(playlistId: string, r: Prepared): Promise<Prepared> {
-    const left = r.ok ? this.source.leftSince?.(r.decks, playlistId) : undefined;
+  async asOfNow(planId: string, r: Prepared): Promise<Prepared> {
+    const left = r.ok ? this.source.leftSince?.(r.decks, planId) : undefined;
     if (!r.ok || !left?.size) return r;
-    this.log.info({ playlistId, decks: left.size }, 'goLive prepared again without decks Booth has no more');
+    this.log.info({ planId, decks: left.size }, 'goLive prepared again without decks Booth has no more');
     const leaveOut = new Map([...(r.leaveOut ?? []), ...left]);
-    return this.asOfNow(playlistId, await this.check(playlistId, r.bundle, r.saved, leaveOut));
+    return this.asOfNow(planId, await this.check(planId, r.bundle, r.saved, leaveOut));
   }
 
   /**
-   * What a goLive of `playlistId` applies: the prepare under way or a fresh one ready (used once), else a
+   * What a goLive of `planId` applies: the prepare under way or a fresh one ready (used once), else a
    * new prepare. A prepare replaced meanwhile (the saved copy chosen) is followed to its replacement.
    */
-  preparedFor(playlistId: string, saved = false): Promise<Prepared> {
-    const cur = this.preps.get(playlistId);
+  preparedFor(planId: string, saved = false): Promise<Prepared> {
+    const cur = this.preps.get(planId);
     const usable = cur && (!cur.result || this.now() - (cur.doneAt ?? 0) <= PREPARED_TTL_MS);
-    const prep = usable ? cur : this.startPrepare(playlistId, saved);
+    const prep = usable ? cur : this.startPrepare(planId, saved);
     const follow = (p: Prep): Promise<Prepared> =>
       p.promise.then((r) => {
-        const next = this.preps.get(playlistId);
+        const next = this.preps.get(planId);
         if (!r.ok && r.reason === CANCELLED && next && next !== p) return follow(next);
         if (next === p) {
           clearTimeout(p.expiry);
-          this.preps.delete(playlistId);
+          this.preps.delete(planId);
         }
         return r;
       });
@@ -383,9 +380,9 @@ export class GoLivePrep {
    * `r`, or a new prepare when a font match file it names has gone since: the library keeps the files of a removed match
    * for a minute after the removal, and a saved copy may be prepared at the end of that minute.
    */
-  async withMatchFiles(playlistId: string, r: Prepared): Promise<Prepared> {
+  async withMatchFiles(planId: string, r: Prepared): Promise<Prepared> {
     if (!r.ok || !r.matchFiles || r.matchFiles.every((path) => existsSync(path))) return r;
-    this.log.warn({ playlistId }, 'goLive prepared again: files of a removed font match are gone');
-    return this.withMatchFiles(playlistId, await this.preparedFor(playlistId, r.saved));
+    this.log.warn({ planId }, 'goLive prepared again: files of a removed font match are gone');
+    return this.withMatchFiles(planId, await this.preparedFor(planId, r.saved));
   }
 }

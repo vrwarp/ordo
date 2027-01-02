@@ -33,7 +33,7 @@ Cleo has it at once, and Maria reads who did it and for whom, on the page she ha
 ### S2. Get it into Sunday
 
 Ben prepares Sunday in Booth. Omar's deck, which Youth can edit, is not in Booth yet. He presses "Share with Booth and add".
-**Done when** it is in the playlist without a message to Omar, and Omar is told.
+**Done when** it is in the plan without a message to Omar, and Omar is told.
 
 ### S3. Fix who has it
 
@@ -48,7 +48,7 @@ copy it, and neither share nor move it. The window tells him whom to ask.
 ### S5. Tidy the team folder
 
 Omar's autumn deck is in the way in Youth slides. Ben picks "Take out of Youth slides". First he reads who loses it and
-whether a playlist uses it. **Done when** it is out of the folder and in Omar's My decks, and Omar is told. Nothing is deleted.
+whether a plan uses it. **Done when** it is out of the folder and in Omar's My decks, and Omar is told. Nothing is deleted.
 
 ### S6. Move it where it belongs
 

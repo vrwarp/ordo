@@ -77,7 +77,7 @@ export class EntityTable<T extends { id: string; rev?: number }> {
   }
   private gone(): Error {
     if (this.table === 'media') return gone('media item');
-    return gone(this.table === 'playlist_folders' ? 'folder' : this.table.replace(/s$/, ''));
+    return gone(this.table === 'plan_folders' ? 'folder' : this.table.replace(/s$/, ''));
   }
   /** Whether the row is there: one lookup, nothing parsed (a presentation's JSON is up to 8 MiB). `must` without the entity. */
   mustExist(id: string): void {

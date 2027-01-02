@@ -95,7 +95,7 @@ type Deck = {
 /**
  * The background a slide of a deck shows when the deck is looked at by itself (the editor, a card, a preview): its
  * own, else for a "same as next slide" slide what the next slide of the deck that is not hidden shows, else the
- * deck's, unless the slide clears it. The order is the deck's own; in a service it is the playlist's
+ * deck's, unless the slide clears it. The order is the deck's own; in a service it is the plan's
  * (`withNextBackgrounds`), where the last slide of a deck looks at the item after it.
  */
 export function shownBackground(p: Deck, slide: Shown): string | undefined {

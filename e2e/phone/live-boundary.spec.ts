@@ -13,7 +13,7 @@ import {
 /**
  * A phone on the live boundary (design/28 §8 "Live boundary", §10): signed in with the operate PIN while a
  * service is live, it can neither drive the service nor delete, change settings, fonts or themes, import, or
- * change what a trigger or a section of a playlist does; the Live now summary carries no slide text; and its sign-in leaves no device
+ * change what a trigger or a section of a plan does; the Live now summary carries no slide text; and its sign-in leaves no device
  * cookie and a one-hour session. The phone signs in on its keypad (e2e/phone/phonehelpers.ts signInPhone), so
  * the cap is the one its client asks for; the calls after that are crafted from the page's own origin with
  * `x-ordo`, so what is measured is the hub's cap, not the Origin or header checks. Runs in webkit-iphone and
@@ -33,7 +33,7 @@ async function json<T>(r: Promise<import('@playwright/test').APIResponse>): Prom
   return (await res.json()) as T;
 }
 
-/** The venue PC's side: a live service of song A; playlist B has a section and a trigger; song C is for the delete. */
+/** The venue PC's side: a live service of song A; plan B has a section and a trigger; song C is for the delete. */
 async function venue(
   port: number,
 ): Promise<{ api: APIRequestContext; a: Pres; b: Rec; c: Pres; themeId: string }> {
@@ -45,7 +45,7 @@ async function venue(
   const make = (t: string) => json<Pres>(api.post('import/songselect', { data: { text: SONG(t) } }));
   const a = await make('Live song');
   const b = await json<Rec>(
-    api.post('playlists', {
+    api.post('plans', {
       data: {
         name: 'Next Sunday',
         items: [
@@ -58,11 +58,11 @@ async function venue(
   );
   const c = await make('Old song');
   const pl = await json<Rec>(
-    api.post('playlists', {
+    api.post('plans', {
       data: { name: 'Sunday', items: [{ id: 'i1', kind: 'presentation', presentationId: a.id }] },
     }),
   );
-  await json(api.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: pl.id } } }));
+  await json(api.post('live/events', { data: { id: 'gl', event: { k: 'goLive', planId: pl.id } } }));
   await json(api.post('live/events', { data: { id: 'n1', event: { k: 'next', at: Date.now() } } }));
   const themes = await json<Rec[]>(api.get('themes'));
   return { api, a, b, c, themeId: themes[0]!.id };
@@ -169,7 +169,7 @@ test('a phone signed in with the operate PIN can neither drive the service nor c
     // What a trigger and a section do: refused, naming the field; a save that leaves them alone is accepted.
     type Row = { id: string; [k: string]: unknown };
     const plan = async () =>
-      (await call(page, 'GET', `/playlists/${b.id}`)).body as Rec & { name: string; items: Row[] };
+      (await call(page, 'GET', `/plans/${b.id}`)).body as Rec & { name: string; items: Row[] };
     const changed = async (id: string, by: object) => {
       const p = await plan();
       return { ...p, items: p.items.map((it) => (it.id === id ? { ...it, ...by } : it)) };
@@ -178,7 +178,7 @@ test('a phone signed in with the operate PIN can neither drive the service nor c
       ['t', { actions: [{ do: 'clear', what: 'all' }] }, 'item.trigger'],
       ['h', { part: { typeId: 'part-worship', minutes: 5 } }, 'item.header'],
     ] as const) {
-      const r = await call(page, 'PUT', `/playlists/${b.id}`, await changed(id, by));
+      const r = await call(page, 'PUT', `/plans/${b.id}`, await changed(id, by));
       expect({ status: r.status, code: r.code, field: r.field }, field).toEqual({
         status: 403,
         code: 'cap',
@@ -186,7 +186,7 @@ test('a phone signed in with the operate PIN can neither drive the service nor c
       });
     }
     const typo = { ...(await plan()), name: 'Next Sunday (fixed)' };
-    expect((await call(page, 'PUT', `/playlists/${b.id}`, typo)).status, 'a light change is saved').toBe(200);
+    expect((await call(page, 'PUT', `/plans/${b.id}`, typo)).status, 'a light change is saved').toBe(200);
 
     // The socket: a live command is refused for the cap; hello operate is refused.
     const asEdit = await socket(page, version, 'edit', {
@@ -211,7 +211,7 @@ test('a phone signed in with the operate PIN can neither drive the service nor c
     expect(sum, 'the summary has no slide text').not.toHaveProperty('liveLabel');
     expect(JSON.stringify(sum), 'no lyric in the summary').not.toContain('Amazing grace');
 
-    // The refusals as phonehelpers.watchRefusals lists them: the routes above and the two playlist saves, each 403
+    // The refusals as phonehelpers.watchRefusals lists them: the routes above and the two plan saves, each 403
     // cap, and nothing before them (the sign-in and the old session's sign-out are not refusals).
     const listed = await seen();
     expect(listed.filter((r) => r.status === 403 && r.code === 'cap')).toHaveLength(11);

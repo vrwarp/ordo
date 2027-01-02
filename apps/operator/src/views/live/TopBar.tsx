@@ -22,18 +22,18 @@ import { setUi } from '../../state/ui.ts';
 import { navigate } from '../../useRoute.ts';
 
 async function endService() {
-  const running = () => useLive.getState().state.resolved?.playlist;
-  const playlist = running();
+  const running = () => useLive.getState().state.resolved?.plan;
+  const plan = running();
   const started = useLive.getState().authority === 'hub' ? await whoseService() : undefined;
   const { title, text } = endServiceText(
-    playlist?.name,
+    plan?.name,
     started,
     useLibrary.getState().data.settings.general,
     thisRoom()?.name,
   );
   if (!(await confirmDialog(title, text, 'End service', true))) return;
   // While the question was open somebody ended it and went live with another: that one was not meant.
-  if (running() && running()?.id !== playlist?.id) {
+  if (running() && running()?.id !== plan?.id) {
     toast(`Not ended: “${running()?.name}” is live now.`, 'warn');
     return;
   }
@@ -264,9 +264,9 @@ export function TopBar({ inline = false }: { inline?: boolean }) {
           {room && <b data-live-room>{room}: </b>}
           {isLive ? (s.rehearsal ? 'REHEARSAL' : 'ON AIR') : 'Not live'}
         </span>
-        {s.resolved?.playlist.name && (
+        {s.resolved?.plan.name && (
           <b className="ellipsis" style={{ maxWidth: 200, fontSize: 12 }}>
-            {s.resolved.playlist.name}
+            {s.resolved.plan.name}
           </b>
         )}
       </div>

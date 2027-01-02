@@ -144,7 +144,7 @@ export type BakeStore = {
 // ---- the actions' types (the functions are in services/bakeBoot.ts) ----
 
 /** Which presentations to look at first or to make now. */
-export type BakeScope = { playlistId?: string; presentationId?: string };
+export type BakeScope = { planId?: string; presentationId?: string };
 export type BakeFocus = BakeScope | undefined;
 export type MakeNow = (
   scope?: BakeScope,

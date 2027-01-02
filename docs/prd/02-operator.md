@@ -8,7 +8,7 @@ operator's monitor; the outputs are separate windows on the other displays.
 | Region       | Content                                                                                                                                               |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Top bar      | Warnings, clock with ON AIR / Not live, End service, Launch, the Audience and Stage lamps (each lists its screens)                                    |
-| Left column  | The live playlist: presentations and media in order, the live item highlighted                                                                        |
+| Left column  | The live plan: presentations and media in order, the live item highlighted                                                                        |
 | Center       | Slides of the selected presentation, grouped by section, following the active arrangement; the live slide outlined, the armed slide with a NEXT badge |
 | Right column | Program view: a live picture of each screen; below it stage tools: message, timers, banner and notes                                                  |
 | Bottom bar   | Clear layer menu, play, restart, time and Stop audio, lighting presets, volume and Mute, Bible, Blank slide, Clear all                                |
@@ -17,21 +17,21 @@ The operator view never renders with WebGPU. Slide thumbnails are CSS renders of
 data at small sizes. Program thumbnails are video streamed from the outputs
 ([design/15](../design/15-operator-app.md)).
 
-## Playlists
+## Plans
 
-- A playlist is an ordered list of items: presentation (with a chosen arrangement),
+- A plan is an ordered list of items: presentation (with a chosen arrangement),
   media item (video, image, audio), timer item, or action item (clear, logo).
-- Playlists are built in the operator view or from home. Drag to reorder, insert from
+- Plans are built in the operator view or from home. Drag to reorder, insert from
   the library search, remove.
-- "Go live" on a playlist makes it the live playlist: the hub freezes its asset and font
+- "Go live" on a plan makes it the live plan: the hub freezes its asset and font
   manifest, builds the service cache manifest, and every connected output and the operator
   prefetch it. The foot of the page shows "Media ready N%" until every screen has every file. Adding new items,
   presentations, media, or fonts requires "End service" and "Go live" again; remote/edit
-  sessions see the live playlist as read-only. Inside the closed manifest, the booth operator
+  sessions see the live plan as read-only. Inside the closed manifest, the booth operator
   may skip/unskip items, adjust song section order (`sections`) and skipped slides
   (`hiddenSlides`) on off-air items, and hotfix native text on off-air slides (ADR 0015).
-- Only one playlist is live at a time. "End service" releases the lock and clears all layers
-  in a single confirmation click; live playlist adjustments are kept on that service's playlist.
+- Only one plan is live at a time. "End service" releases the lock and clears all layers
+  in a single confirmation click; live plan adjustments are kept on that service's plan.
 - A presentation item can play music on its slides (the pre-service loop's) and run a service countdown.
   Entering the item starts its countdown, whichever slide the item is entered on: past a
   hidden first slide with Next, with Next presentation, a go-to-item key or MIDI jump, a click on a later
@@ -43,7 +43,7 @@ data at small sizes. Program thumbnails are video streamed from the outputs
 
 | Action                | Default keys                                              | Behavior                                                                                                                                                                      |
 | --------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Next slide            | Space, Right, Down                                        | Arms and goes to the next slide in arrangement order; at the end of a presentation, moves to the next playlist item                                                           |
+| Next slide            | Space, Right, Down                                        | Arms and goes to the next slide in arrangement order; at the end of a presentation, moves to the next plan item                                                           |
 | Previous slide        | Left, Up                                                  | Previous slide in arrangement order                                                                                                                                           |
 | Go to slide           | Click, or 1 to 9 for the Nth slide of the current section | Jumps anywhere; if the target is not armed, holds the current slide until armed                                                                                               |
 | Next presentation     | Page Down                                                 | First slide of the next item                                                                                                                                                  |
@@ -113,7 +113,7 @@ with each layer is in [prd/04](04-outputs-and-looks.md).
 - Message: a text field and Send; the message appears on the stage screen until Dismiss
   or an optional timeout (30 s, 1 min, 5 min). The same words sent again replace the message that is up. Last five messages are reusable with one click.
 - Timers: a countdown to a time of day (service start), and an elapsed timer started by
-  the operator or automatically by a playlist timer item (for example when the sermon
+  the operator or automatically by a plan timer item (for example when the sermon
   presentation goes live). The countdown to service start is for the audience and lobby looks, when a
   countdown cue is live; the stage screen has a stage timer of its own, for the speaker and crew.
 - Clock: always on the stage screen.

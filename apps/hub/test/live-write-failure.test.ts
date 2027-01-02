@@ -54,7 +54,7 @@ function failJournal(db: ReturnType<typeof openLiveDb>): () => void {
 describe('an event whose write fails is applied in memory and saved later', () => {
   it('Next, Clear all, Logo and End service act with the disk full, and every screen is told', async () => {
     const { db, live } = setup(true);
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl1' }, OP);
+    await live.submitQueued({ k: 'goLive', planId: 'pl1' }, OP);
     await later();
     const before = live.state.seq;
     const deltas: string[] = [];
@@ -82,9 +82,9 @@ describe('an event whose write fails is applied in memory and saved later', () =
       const heal = failJournal(db);
       const told: boolean[] = [];
       live.onStorage((s) => told.push(s.ok));
-      await live.submitQueued({ k: 'goLive', playlistId: 'pl1' }, OP);
+      await live.submitQueued({ k: 'goLive', planId: 'pl1' }, OP);
       await later();
-      expect(live.state.resolved?.playlist.id).toBe('pl1');
+      expect(live.state.resolved?.plan.id).toBe('pl1');
       expect(live.rows.resolvedCopy()?.id).toMatch(/^[0-9a-f]{64}$/);
       live.submit({ k: 'next', at: Date.now() }, OP);
       expect(live.storage().ok).toBe(false);
@@ -102,14 +102,14 @@ describe('an event whose write fails is applied in memory and saved later', () =
       again.restore();
       expect(again.restoreWarnings).toEqual([]);
       expect(again.state.seq).toBe(seq);
-      expect(again.state.resolved?.playlist.id).toBe('pl1');
+      expect(again.state.resolved?.plan.id).toBe('pl1');
       expect(again.state.live).toBe(live.state.live);
     });
   }
 
   it('the snapshot tick saves the state without waiting for another key', async () => {
     const { db, live, make } = setup(true);
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl1' }, OP);
+    await live.submitQueued({ k: 'goLive', planId: 'pl1' }, OP);
     await later();
     const heal = failJournal(db);
     live.submit({ k: 'next', at: Date.now() }, OP);
@@ -125,7 +125,7 @@ describe('an event whose write fails is applied in memory and saved later', () =
 
   it('a restart while nothing could be saved comes back at the last saved cue, never at a state with a gap', async () => {
     const { db, live, make } = setup(true);
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl1' }, OP);
+    await live.submitQueued({ k: 'goLive', planId: 'pl1' }, OP);
     await later();
     live.submit({ k: 'next', at: Date.now() }, OP);
     const saved = live.state.seq;
@@ -148,7 +148,7 @@ describe('an event whose write fails is applied in memory and saved later', () =
 
   it("an operator state adopted with the disk full is the hub's state, unsaved", async () => {
     const { db, live } = setup(true);
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl1' }, OP);
+    await live.submitQueued({ k: 'goLive', planId: 'pl1' }, OP);
     await later();
     const before = live.state;
     const incoming = JSON.parse(JSON.stringify(before)) as typeof before;
@@ -168,7 +168,7 @@ describe('the loop whose advance cannot be written', () => {
 
   it('advances on time all the same, and raises nothing out of its timer', async () => {
     const { db, live } = setup(true);
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl1' }, OP);
+    await live.submitQueued({ k: 'goLive', planId: 'pl1' }, OP);
     await later();
     live.state = { ...live.state, cues: live.state.cues.map((c) => ({ ...c, autoAdvanceMs: 150 })) };
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -185,7 +185,7 @@ describe('the loop whose advance cannot be written', () => {
 describe('a start with the disk full', () => {
   it('restores the service and starts, though nothing can be written or collected', async () => {
     const { db, live, make } = setup(true);
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl1' }, OP);
+    await live.submitQueued({ k: 'goLive', planId: 'pl1' }, OP);
     await later();
     live.submit({ k: 'next', at: Date.now() }, OP);
     live.snapshot(true);
@@ -204,7 +204,7 @@ describe('a start with the disk full', () => {
     ).run('f'.repeat(64));
     const again = make();
     expect(() => again.start()).not.toThrow();
-    expect(again.state.resolved?.playlist.id).toBe('pl1');
+    expect(again.state.resolved?.plan.id).toBe('pl1');
     expect(again.state.live).toBe(0);
     expect(again.submit({ k: 'next', at: Date.now() }, OP)).toBe(live.state.seq + 1);
   });

@@ -1,4 +1,4 @@
-import { liveFixesOf, type ResolvedPlaylist } from '@ordo/domain';
+import { liveFixesOf, type ResolvedPlan } from '@ordo/domain';
 import { accessTo, mayEdit } from '../lib/access.ts';
 import { useLibrary } from '../state/library.ts';
 import { toast } from '../state/toasts.ts';
@@ -24,13 +24,13 @@ export function handOverOldFixes(give: (list: unknown) => void): void {
 }
 
 /** The service of `snap` ends: words fixed in a deck that Booth may only view go no further, which is said. */
-export function serviceEnded(snap: ResolvedPlaylist, rehearsal: boolean): void {
+export function serviceEnded(snap: ResolvedPlan, rehearsal: boolean): void {
   const lib = useLibrary.getState().data;
   const at = <T extends { id: string; rev: number }>(list: readonly T[], id: string, rev: number) =>
     list.find((x) => x.id === id && x.rev === rev);
-  const { playlist, presentations } = snap;
+  const { plan, presentations } = snap;
   const fixes = liveFixesOf(snap, {
-    playlist: at(lib.playlists, playlist.id, playlist.rev),
+    plan: at(lib.plans, plan.id, plan.rev),
     deck: (id) => at(lib.presentations, id, presentations[id]?.rev ?? -1),
     rehearsal,
   });

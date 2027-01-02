@@ -29,16 +29,16 @@ export const kindOf = (name: ChildName): ChildKind => (name === 'library' || nam
 export type LocksMsg = {
   t: 'locks';
   mode: 'idle' | 'live';
-  playlistId?: string;
-  /** Every playlist that is live, when there may be more than one (`mergeLocks`). */
-  playlists?: string[];
+  planId?: string;
+  /** Every plan that is live, when there may be more than one (`mergeLocks`). */
+  plans?: string[];
   presentations: string[];
   media: string[];
-  /** The playlist's name and when it went live, for the other rooms (`LivesMsg`). */
+  /** The plan's name and when it went live, for the other rooms (`LivesMsg`). */
   name?: string;
   at?: number;
   /** A service this room's computer runs by itself: only named, nothing is held for it. */
-  alone?: { playlistId?: string; name: string; at?: number };
+  alone?: { planId?: string; name: string; at?: number };
   /** The font ids the frozen live copy draws with (absent from an older live process: none locked). */
   fonts?: string[];
 };
@@ -54,8 +54,8 @@ export function parseLocks(json: string | undefined): LocksMsg | undefined {
     return {
       t: 'locks',
       mode: m.mode,
-      ...(typeof m.playlistId === 'string' ? { playlistId: m.playlistId } : {}),
-      ...(Array.isArray(m.playlists) ? { playlists: ids(m.playlists) } : {}),
+      ...(typeof m.planId === 'string' ? { planId: m.planId } : {}),
+      ...(Array.isArray(m.plans) ? { plans: ids(m.plans) } : {}),
       presentations: ids(m.presentations),
       media: ids(m.media),
       fonts: ids(m.fonts),
@@ -70,12 +70,12 @@ export function mergeLocks(all: readonly LocksMsg[]): LocksMsg {
   if (all.length === 1) return all[0]!;
   const live = all.filter((m) => m.mode === 'live');
   const every = (of: (m: LocksMsg) => string[] | undefined) => [...new Set(live.flatMap((m) => of(m) ?? []))];
-  const playlists = every((m) => (m.playlistId === undefined ? [] : [m.playlistId]));
+  const plans = every((m) => (m.planId === undefined ? [] : [m.planId]));
   return {
     t: 'locks',
     mode: live.length ? 'live' : 'idle',
-    ...(playlists.length ? { playlistId: playlists[0]! } : {}),
-    playlists,
+    ...(plans.length ? { planId: plans[0]! } : {}),
+    plans,
     presentations: every((m) => m.presentations),
     media: every((m) => m.media),
     fonts: every((m) => m.fonts),

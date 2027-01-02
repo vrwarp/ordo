@@ -2,14 +2,14 @@ import type { JsonStore } from '@ordo/cache';
 import {
   addFixes,
   fixedDeck,
-  fixedPlaylist,
+  fixedPlan,
   type Font,
   LiveFixes,
   type Media,
   newId,
-  type Playlist,
+  type Plan,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
 } from '@ordo/domain';
 import type { Clash } from './clash.ts';
 import type { HeldService, LeftOutTexts } from '@ordo/protocol';
@@ -33,7 +33,7 @@ type Common = {
   /** Theirs was kept where both changed the same: the summary says so. */
   let?: boolean;
 };
-/** One deck's fixed words, or one playlist's skipped items, order and hidden slides. */
+/** One deck's fixed words, or one plan's skipped items, order and hidden slides. */
 export type FixesChange = Common & {
   kind: 'fixes';
   fixes: LiveFixes;
@@ -53,12 +53,12 @@ export type EndedChange = Common & {
 export type RecordChange = Common & {
   kind: 'record';
   title: string;
-  record: Omit<HeldService, 'copy'> & { copy?: ResolvedPlaylist };
+  record: Omit<HeldService, 'copy'> & { copy?: ResolvedPlan };
   room?: string;
 };
-type Entities = { presentation: Presentation; playlist: Playlist; media: Media; font: Font };
+type Entities = { presentation: Presentation; plan: Plan; media: Media; font: Font };
 export type SavedWhat = keyof Entities;
-/** A deck, playlist, media item or font as it was saved here. */
+/** A deck, plan, media item or font as it was saved here. */
 export type SavedHere = { [K in SavedWhat]: { what: K; entity: Entities[K] } }[SavedWhat];
 /** The hub's copy it was made from; none: it was made here. */
 type WithBase = {
@@ -74,7 +74,7 @@ type WithBase = {
   };
 }[SavedWhat];
 /**
- * What a save made here (step 5): one for each deck, playlist and media item. What is in `entity` and `base` belongs to the
+ * What a save made here (step 5): one for each deck, plan and media item. What is in `entity` and `base` belongs to the
  * id: another content is another change.
  */
 export type SaveChange = Common & {
@@ -93,7 +93,7 @@ const givenOf = (w: SaveChange | undefined) =>
   w?.given ? { given: w.given } : w?.out ? { given: { id: w.id, entity: w.entity } } : {};
 export type Waiting = FixesChange | EndedChange | RecordChange | SaveChange;
 
-const LIST = { presentation: 'presentations', playlist: 'playlists', media: 'media', font: 'fonts' } as const;
+const LIST = { presentation: 'presentations', plan: 'plans', media: 'media', font: 'fonts' } as const;
 export const listOf = (what: SavedWhat) => LIST[what];
 const titleOfSaved = (s: SavedHere): string =>
   s.what === 'presentation' ? s.entity.title : s.what === 'font' ? s.entity.family : s.entity.name;
@@ -138,7 +138,7 @@ export const forPage = (list: readonly Waiting[]): WaitingItem[] =>
 
 /**
  * The list with something saved here. A newer save takes the place of the one before; the live fixes that waited for the
- * deck or playlist are in it, because the page showed them. `hubs`: the hub's copy.
+ * deck or plan are in it, because the page showed them. `hubs`: the hub's copy.
  */
 export function addedSave(
   list: readonly Waiting[],
@@ -155,7 +155,7 @@ export function addedSave(
       w.state === 'waiting' &&
       (s.what === 'presentation'
         ? w.fixes.decks[0]?.id === s.entity.id
-        : s.what === 'playlist' && w.fixes.playlist?.id === s.entity.id));
+        : s.what === 'plan' && w.fixes.plan?.id === s.entity.id));
   return [
     ...list.filter((w) => !inIt(w)),
     {
@@ -171,16 +171,16 @@ export function addedSave(
   ];
 }
 
-/** The fixes of a service, put into what waits here of the same deck or playlist; `rest`: those for the hub's own copy. */
+/** The fixes of a service, put into what waits here of the same deck or plan; `rest`: those for the hub's own copy. */
 function intoSaves(
   list: readonly Waiting[],
   fixes: LiveFixes,
   at: number,
   id: () => string,
 ): { list: readonly Waiting[]; rest: LiveFixes } {
-  const { playlist, ...rest } = fixes;
+  const { plan, ...rest } = fixes;
   let out = list;
-  const put = <T extends Presentation | Playlist>(what: SavedWhat, of: string, fn: (x: T) => T): boolean => {
+  const put = <T extends Presentation | Plan>(what: SavedWhat, of: string, fn: (x: T) => T): boolean => {
     const w = openSave(out, what, of);
     if (!w) return false;
     const was = w.entity as T;
@@ -203,21 +203,20 @@ function intoSaves(
   const decks = fixes.decks.filter(
     (d) => !put<Presentation>('presentation', d.id, (p) => fixedDeck(p, [{ decks: [d] }])),
   );
-  const taken =
-    playlist && put<Playlist>('playlist', playlist.id, (p) => fixedPlaylist(p, [{ decks: [], playlist }]));
-  return { list: out, rest: { ...rest, decks, ...(playlist && !taken ? { playlist } : {}) } };
+  const taken = plan && put<Plan>('plan', plan.id, (p) => fixedPlan(p, [{ decks: [], plan }]));
+  return { list: out, rest: { ...rest, decks, ...(plan && !taken ? { plan } : {}) } };
 }
 
-/** The list with the fixes of a service that ended (`addFixes`): one entry for each deck and each playlist. */
+/** The list with the fixes of a service that ended (`addFixes`): one entry for each deck and each plan. */
 export function addedFixes(
   before: readonly Waiting[],
   all: LiveFixes,
-  titleOf: (kind: 'deck' | 'playlist', id: string) => string,
+  titleOf: (kind: 'deck' | 'plan', id: string) => string,
   at: number,
   id: () => string = newId,
 ): Waiting[] {
   const { list, rest: fixes } = intoSaves(before, all, at, id);
-  if (!fixes.decks.length && !fixes.playlist) return [...list];
+  if (!fixes.decks.length && !fixes.plan) return [...list];
   const isFixes = (w: Waiting): w is FixesChange => w.kind === 'fixes';
   const open = list.filter((w): w is FixesChange => isFixes(w) && w.state === 'waiting');
   const sent = list.filter((w): w is FixesChange => isFixes(w) && w.state !== 'waiting');
@@ -233,7 +232,7 @@ export function addedFixes(
       const was = known.get(f);
       if (was) return was;
       const [deck] = f.decks;
-      const title = deck ? titleOf('deck', deck.id) : titleOf('playlist', f.playlist?.id ?? '');
+      const title = deck ? titleOf('deck', deck.id) : titleOf('plan', f.plan?.id ?? '');
       // Another change than what may be on its way to the hub, so another id.
       return { id: id(), at, state: 'waiting', kind: 'fixes', fixes: f, title };
     }),
@@ -280,7 +279,7 @@ function withSaves(d: LibraryData, list: readonly Waiting[]): LibraryData {
   return {
     ...d,
     presentations: on(d.presentations, 'presentation'),
-    playlists: on(d.playlists, 'playlist'),
+    plans: on(d.plans, 'plan'),
     media: on(d.media, 'media'),
     fonts: on(d.fonts, 'font'),
   };
@@ -290,14 +289,14 @@ function withSaves(d: LibraryData, list: readonly Waiting[]): LibraryData {
 export function withWaiting(hubs: LibraryData, list: readonly Waiting[]): LibraryData {
   const d = withSaves(hubs, list);
   const byDeck = new Map<string, LiveFixes[]>();
-  const byPlaylist = new Map<string, LiveFixes[]>();
+  const byPlan = new Map<string, LiveFixes[]>();
   const add = (m: Map<string, LiveFixes[]>, id: string, f: LiveFixes) => m.set(id, [...(m.get(id) ?? []), f]);
   for (const w of list) {
     if (w.kind !== 'fixes' || w.state === 'left-out') continue;
     for (const p of w.fixes.decks) add(byDeck, p.id, w.fixes);
-    if (w.fixes.playlist) add(byPlaylist, w.fixes.playlist.id, w.fixes);
+    if (w.fixes.plan) add(byPlan, w.fixes.plan.id, w.fixes);
   }
-  if (!byDeck.size && !byPlaylist.size) return d;
+  if (!byDeck.size && !byPlan.size) return d;
   // The hub has these: they count here until this copy has the version it made of them.
   const sent = new Set(list.flatMap((w) => (w.kind === 'fixes' && w.state === 'confirmed' ? [w.fixes] : [])));
   const open = (rev: number, all: readonly LiveFixes[], revOf: (f: LiveFixes) => number | undefined) =>
@@ -326,8 +325,8 @@ export function withWaiting(hubs: LibraryData, list: readonly Waiting[]): Librar
     (f, id) => f.decks.find((x) => x.id === id)?.rev,
     fixedDeck,
   );
-  const playlists = map<Playlist>(d.playlists, byPlaylist, (f) => f.playlist?.rev, fixedPlaylist);
-  return any ? { ...d, presentations, playlists } : d;
+  const plans = map<Plan>(d.plans, byPlan, (f) => f.plan?.rev, fixedPlan);
+  return any ? { ...d, presentations, plans } : d;
 }
 
 /** Runs one at a time over every tab of this browser; at once where that cannot be had. */
@@ -407,7 +406,7 @@ export class WaitingList {
     return this.queue;
   }
 
-  /** The decks, playlists and media of the saves, by change: each stored once, apart from the list. */
+  /** The decks, plans and media of the saves, by change: each stored once, apart from the list. */
   private bodies = new Map<string, WithBase>();
   private bodyKey = (id: string) => `${this.key}:${id}`;
 

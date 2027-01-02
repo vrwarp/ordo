@@ -7,8 +7,8 @@ import {
   type LiveState,
   localDigest,
   partOf,
-  type Playlist,
-  type ResolvedPlaylist,
+  type Plan,
+  type ResolvedPlan,
   type Take,
   withTaken,
   SIZE_BUDGETS,
@@ -29,7 +29,7 @@ import type { LiveAck, LiveDeltaMsg } from '@ordo/protocol';
  * sends `live.adopt` with its state, waits for the hub's full state, then hands authority back.
  *
  * Held service (design/17 "Going live without the hub"): with the hub unreachable the operator may go live
- * itself (`submit(goLive, id, { local: true })`), resolving the playlist from its cached library. It then
+ * itself (`submit(goLive, id, { local: true })`), resolving the plan from its cached library. It then
  * holds that service to its end: a hub that comes back is neither handed the service nor followed, and
  * the output windows are told to ignore it (`hold`). After End service the authority returns to the hub
  * as soon as it answers.
@@ -49,11 +49,11 @@ export type LiveNotice =
   | { kind: 'fallback-on' }
   | { kind: 'fallback-off' }
   | { kind: 'hub-newer' }
-  | { kind: 'conflict'; hubPlaylist?: string; localPlaylist?: string }
+  | { kind: 'conflict'; hubPlan?: string; localPlan?: string }
   /** A service that ended here goes on at the hub, where somebody has used it since. */
-  | { kind: 'ended-used'; service: string; playlist?: string }
+  | { kind: 'ended-used'; service: string; plan?: string }
   | { kind: 'unavailable'; reason: string; command: LiveCommand }
-  | { kind: 'local-live'; playlist: string; alone: boolean }
+  | { kind: 'local-live'; plan: string; alone: boolean }
   | { kind: 'hub-back-held' }
   | { kind: 'held-ended'; hubConnected: boolean; alone: boolean }
   /** Handing the service back was refused locally: its state is `bytes`, more than `max` (design/27 §3.4). */
@@ -100,7 +100,7 @@ export type Began = {
   at?: number;
 };
 /** A service that ended here: what it showed at the end, with every fix made. */
-export type EndedHere = { snap: ResolvedPlaylist; rehearsal?: boolean; began: Began; taken?: Taken };
+export type EndedHere = { snap: ResolvedPlan; rehearsal?: boolean; began: Began; taken?: Taken };
 
 export type LiveCoreDeps = {
   sendHub(m: HubOut): boolean;
@@ -111,8 +111,8 @@ export type LiveCoreDeps = {
   clearTimer(t: Timer): void;
   onChange(): void;
   onNotice(n: LiveNotice): void;
-  /** Resolve a playlist from the cached library for a goLive made without the hub (throws a reason). */
-  resolveLocal?(playlistId: string, given?: Playlist): ResolvedPlaylist;
+  /** Resolve a plan from the cached library for a goLive made without the hub (throws a reason). */
+  resolveLocal?(planId: string, given?: Plan): ResolvedPlan;
   /** A service this computer ran has ended here. Called before anything is sent. */
   onEnded?(e: EndedHere): void;
   /** The hub has ended its copy, or had already (or somebody decided to follow it): nothing waits for it any more. */
@@ -175,9 +175,9 @@ export class LiveCore {
   /** The hub is gone during a service and the screens are another computer's: that one runs it. */
   waiting = false;
   /**
-   * The playlist of a service held because handing it back was too large (design/27 §3.4): the hub has it
+   * The plan of a service held because handing it back was too large (design/27 §3.4): the hub has it
    * too, at an older position. After End service the hub's copy is ended by adopting this PC's idle state,
-   * unless the hub has gone on to another playlist meanwhile.
+   * unless the hub has gone on to another plan meanwhile.
    */
   staleOnHub?: string;
   /**
@@ -224,7 +224,7 @@ export class LiveCore {
   private pending: { id: string; event: LocalEvent; sent: boolean; at: number }[] = [];
   /**
    * The Go live the hub was sent and has not answered. It cannot be proposed as the others are (the hub resolves the
-   * playlist), so it is kept apart from them. `lost`: the connection went meanwhile, so nobody knows whether it arrived;
+   * plan), so it is kept apart from them. `lost`: the connection went meanwhile, so nobody knows whether it arrived;
    * sent again under its id, the hub applies it once.
    */
   private asked?: { id: string; command: LiveCommand; lost?: Timer };
@@ -273,7 +273,7 @@ export class LiveCore {
       return id;
     }
     if (command.k === 'goLive' && opts.local) {
-      this.goLiveLocal(command.playlistId, id, command, !!opts.alone);
+      this.goLiveLocal(command.planId, id, command, !!opts.alone);
       return id;
     }
     if (this.authority === 'fallback') {
@@ -297,7 +297,7 @@ export class LiveCore {
       return id;
     }
     if (command.k === 'goLive') {
-      // Cannot be applied optimistically: the hub resolves the playlist.
+      // Cannot be applied optimistically: the hub resolves the plan.
       this.forgetAsked();
       // Not sent while the connection counts as there: its loss is told next, and it is sent again after that.
       if (this.deps.sendHub({ t: 'live.event', id, event: command }) || this.hubConnected)
@@ -593,19 +593,19 @@ export class LiveCore {
 
   /**
    * Go live from this PC (the hub is unreachable). Refused while the hub is connected: then the hub
-   * resolves the playlist, as always. The resolved copy is built from the cached library. `alone`: this computer runs the
+   * resolves the plan, as always. The resolved copy is built from the cached library. `alone`: this computer runs the
    * service whether the hub is there or not ("This computer only", design/39 §4).
    */
-  private goLiveLocal(playlistId: string, id: string, command: LiveCommand, alone: boolean): void {
+  private goLiveLocal(planId: string, id: string, command: LiveCommand, alone: boolean): void {
     if (this.hubConnected && !alone) {
       // The socket came back between the dialog and its confirm: the hub resolves it, as always.
       this.submit(command, id);
       return;
     }
     if (this.takenIds.has(id)) return;
-    // As on the hub: one playlist never takes another's place by accident.
-    const running = this.view.mode === 'live' ? this.view.resolved?.playlist : undefined;
-    if (running && running.id !== playlistId) {
+    // As on the hub: one plan never takes another's place by accident.
+    const running = this.view.mode === 'live' ? this.view.resolved?.plan : undefined;
+    if (running && running.id !== planId) {
       this.deps.onNotice({
         kind: 'unavailable',
         reason: `“${running.name}” is live. End that service first.`,
@@ -617,9 +617,9 @@ export class LiveCore {
       this.deps.onNotice({ kind: 'unavailable', reason: 'The hub isn’t reachable.', command });
       return;
     }
-    let resolved: ResolvedPlaylist;
+    let resolved: ResolvedPlan;
     try {
-      resolved = this.deps.resolveLocal(playlistId);
+      resolved = this.deps.resolveLocal(planId);
     } catch (e) {
       this.deps.onNotice({ kind: 'rejected', id, reason: (e as Error).message, command });
       return;
@@ -636,7 +636,7 @@ export class LiveCore {
     this.deps.fallback.setUsed?.(false);
     this.applyLocal({ k: 'goLive', resolved }, id);
     this.beginHere();
-    this.deps.onNotice({ kind: 'local-live', playlist: resolved.playlist.name, alone });
+    this.deps.onNotice({ kind: 'local-live', plan: resolved.plan.name, alone });
   }
 
   /** Something new in the service this computer runs (design/42 step 7), as the hub does it in its own. */
@@ -644,10 +644,10 @@ export class LiveCore {
     const now = settleTextEdits(this.local, true);
     const running = now.mode === 'live' ? now.resolved : undefined;
     try {
-      if (running?.playlist.id !== command.playlistId || !this.deps.resolveLocal)
+      if (running?.plan.id !== command.planId || !this.deps.resolveLocal)
         throw new Error('This service is not running any more.');
       if (!this.takenIds.take(id)) return;
-      const part = this.deps.resolveLocal(running.playlist.id, partOf(running.playlist, take));
+      const part = this.deps.resolveLocal(running.plan.id, partOf(running.plan, take));
       const resolved = withTaken(running, part, take, {
         digest: localDigest,
         ...(now.fixedTexts ? { fixed: now.fixedTexts } : {}),
@@ -666,7 +666,7 @@ export class LiveCore {
    * Present a resolved deck from this computer (design/31), on `slideId` or its first shown slide. The hub may be
    * connected and may run a service: this core is an editor, which is sent no live state. False: a show is up.
    */
-  startShow(resolved: ResolvedPlaylist, at: number, slideId?: string): boolean {
+  startShow(resolved: ResolvedPlan, at: number, slideId?: string): boolean {
     if (this.view.mode === 'live' || this.authority === 'fallback') return false;
     this.activateFallback({ hold: true, quiet: true });
     this.held = true;
@@ -683,7 +683,7 @@ export class LiveCore {
    * The show takes a newer version of its deck (**Update show**, design/31 W7): what is on the screens and what plays
    * goes on, and the slides after it are the newer ones. False: no show is up.
    */
-  updateShow(resolved: ResolvedPlaylist, at: number): boolean {
+  updateShow(resolved: ResolvedPlan, at: number): boolean {
     if (!this.show || this.local.mode !== 'live') return false;
     this.applyLocal({ k: 'goLive', resolved, keep: true, at }, this.deps.newId());
     return true;
@@ -726,7 +726,7 @@ export class LiveCore {
   }
 
   private beginHere(): void {
-    const items = this.local.resolved?.playlist.items.map(itemStateOf);
+    const items = this.local.resolved?.plan.items.map(itemStateOf);
     this.began = { was: {}, ...(items ? { items } : {}), id: this.deps.newId(), at: this.now() };
   }
 
@@ -845,7 +845,7 @@ export class LiveCore {
       this.replay = [];
       const stale = this.staleOnHub;
       this.staleOnHub = undefined;
-      if (stale && hub.mode === 'live' && hub.resolved?.playlist.id === stale && local.mode !== 'live') {
+      if (stale && hub.mode === 'live' && hub.resolved?.plan.id === stale && local.mode !== 'live') {
         // The hub still shows the service this PC ran to its end: end it there too (a small, idle state).
         this.adopt(true);
         return;
@@ -862,10 +862,7 @@ export class LiveCore {
     if (this.reconcile === 'adopting') {
       // A local End service while the adopt was in flight is in the replay: the hub's adopted service
       // ends there, so nothing is left to choose between.
-      if (
-        local.mode !== 'live' ||
-        (this.samePlaylist(hub, local) && hub.seq >= local.seq - this.replay.length)
-      ) {
+      if (local.mode !== 'live' || (this.samePlan(hub, local) && hub.seq >= local.seq - this.replay.length)) {
         if (this.refusedAdopt) this.deps.onNotice({ kind: 'hub-newer' });
         this.leaveFallback(hub);
         return;
@@ -881,7 +878,7 @@ export class LiveCore {
     this.replay = [];
     if (hub.mode !== 'live') {
       this.adopt(false);
-    } else if (this.samePlaylist(hub, local)) {
+    } else if (this.samePlan(hub, local)) {
       const { taken } = this;
       if (hub.seq < local.seq || (taken?.used && taken.service === this.service)) this.adopt(false);
       else {
@@ -895,10 +892,10 @@ export class LiveCore {
     }
   }
 
-  private samePlaylist(a: LiveState, b: LiveState): boolean {
+  private samePlan(a: LiveState, b: LiveState): boolean {
     if (a.mode !== b.mode) return false;
     if (a.mode !== 'live') return true;
-    return a.resolved?.playlist.id === b.resolved?.playlist.id;
+    return a.resolved?.plan.id === b.resolved?.plan.id;
   }
 
   private enterConflict(hub: LiveState): void {
@@ -906,8 +903,8 @@ export class LiveCore {
     this.conflictHubState = hub;
     this.deps.onNotice({
       kind: 'conflict',
-      hubPlaylist: hub.resolved?.playlist.name,
-      localPlaylist: this.local.resolved?.playlist.name,
+      hubPlan: hub.resolved?.plan.name,
+      localPlan: this.local.resolved?.plan.name,
     });
     this.deps.onChange();
   }
@@ -957,7 +954,7 @@ export class LiveCore {
     this.afterHeld = false;
     this.heldNoticeGiven = true;
     // Known by its id, it ends there as any other that ended here (`taken`).
-    this.staleOnHub = this.taken ? undefined : this.local.resolved?.playlist.id;
+    this.staleOnHub = this.taken ? undefined : this.local.resolved?.plan.id;
     this.deps.fallback.setHold?.(true);
     this.deps.onNotice({ kind: 'adopt-too-large', bytes, max });
     this.deps.onChange();

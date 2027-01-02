@@ -1,11 +1,11 @@
-import { expandCues, type Playlist, Presentation } from '@ordo/domain';
+import { expandCues, type Plan, Presentation } from '@ordo/domain';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { requestScrollToPlaylistItem, useUi } from '../src/state/ui.ts';
+import { requestScrollToPlanItem, useUi } from '../src/state/ui.ts';
 import { SlideGrid } from '../src/views/live/SlideGrid.tsx';
 
-describe('SlideGrid continuous playlist scroll', () => {
+describe('SlideGrid continuous plan scroll', () => {
   const p1 = Presentation.parse({
     id: 'p1',
     title: 'Goodness Of God',
@@ -41,7 +41,7 @@ describe('SlideGrid continuous playlist scroll', () => {
     ],
   });
 
-  const playlist: Playlist = {
+  const plan: Plan = {
     id: 'pl-sunday',
     rev: 1,
     name: 'Sunday Morning Service',
@@ -52,11 +52,11 @@ describe('SlideGrid continuous playlist scroll', () => {
     ],
   };
 
-  it('renders all playlist items continuously in order with item headers', () => {
+  it('renders all plan items continuously in order with item headers', () => {
     const presentations = { [p1.id]: p1, [p2.id]: p2 };
-    const cues = expandCues({ playlist, presentations, media: {} });
+    const cues = expandCues({ plan, presentations, media: {} });
     const op = {
-      playlist,
+      plan,
       live: false,
       cues,
       presentation: (id: string) => presentations[id],
@@ -65,10 +65,10 @@ describe('SlideGrid continuous playlist scroll', () => {
 
     const out = renderToStaticMarkup(createElement(SlideGrid, { op, viewItem: 0 }));
 
-    // Verify all 3 playlist item sections are rendered
-    expect(out).toContain('data-playlist-item-index="0"');
-    expect(out).toContain('data-playlist-item-index="1"');
-    expect(out).toContain('data-playlist-item-index="2"');
+    // Verify all 3 plan item sections are rendered
+    expect(out).toContain('data-plan-item-index="0"');
+    expect(out).toContain('data-plan-item-index="1"');
+    expect(out).toContain('data-plan-item-index="2"');
 
     // Verify titles in headers
     expect(out).toContain('Goodness Of God');
@@ -89,13 +89,13 @@ describe('SlideGrid continuous playlist scroll', () => {
     const { initialState, reduceAll } = await import('@ordo/live-state');
     const { useLive } = await import('../src/state/live.ts');
     const presentations = { [p1.id]: p1, [p2.id]: p2 };
-    const resolved = { playlist, presentations, media: {}, fonts: [], looks: [], files: [], manifestId: 'm' };
+    const resolved = { plan, presentations, media: {}, fonts: [], looks: [], files: [], manifestId: 'm' };
     const prev = useLive.getInitialState().state;
     const pills = (events: Parameters<typeof reduceAll>[1]) => {
       const state = reduceAll(initialState(), [{ k: 'goLive', resolved }, ...events]);
       Object.assign(useLive.getInitialState(), { state });
       const op = {
-        playlist,
+        plan,
         live: true,
         cues: state.cues,
         presentation: (id: string) => presentations[id],
@@ -103,7 +103,7 @@ describe('SlideGrid continuous playlist scroll', () => {
       };
       const out = renderToStaticMarkup(createElement(SlideGrid, { op, viewItem: 0 }));
       return out
-        .split('data-playlist-item-index=')
+        .split('data-plan-item-index=')
         .slice(1)
         .map((item) => item.includes('live-pill-mini'));
     };
@@ -116,15 +116,15 @@ describe('SlideGrid continuous playlist scroll', () => {
     }
   });
 
-  it('renders empty playlist message when playlist has no items', () => {
-    const emptyPlaylist: Playlist = {
+  it('renders empty plan message when plan has no items', () => {
+    const emptyPlan: Plan = {
       id: 'pl-empty',
       rev: 1,
-      name: 'Empty Playlist',
+      name: 'Empty Plan',
       items: [],
     };
     const op = {
-      playlist: emptyPlaylist,
+      plan: emptyPlan,
       live: false,
       cues: [],
       presentation: () => undefined,
@@ -132,12 +132,12 @@ describe('SlideGrid continuous playlist scroll', () => {
     };
 
     const out = renderToStaticMarkup(createElement(SlideGrid, { op, viewItem: 0 }));
-    expect(out).toContain('This playlist is empty.');
+    expect(out).toContain('This plan is empty.');
   });
 
-  it('requestScrollToPlaylistItem updates scrollToItem with incrementing req and sets followLive to false', () => {
+  it('requestScrollToPlanItem updates scrollToItem with incrementing req and sets followLive to false', () => {
     useUi.setState({ followLive: true });
-    requestScrollToPlaylistItem(2);
+    requestScrollToPlanItem(2);
     const s1 = useUi.getState();
     expect(s1.viewItemIndex).toBe(2);
     expect(s1.followLive).toBe(false);
@@ -145,7 +145,7 @@ describe('SlideGrid continuous playlist scroll', () => {
     const req1 = s1.scrollToItem?.req;
     expect(req1).toBeDefined();
 
-    requestScrollToPlaylistItem(2);
+    requestScrollToPlanItem(2);
     const s2 = useUi.getState();
     expect(s2.scrollToItem?.index).toBe(2);
     expect(s2.scrollToItem?.req).toBeGreaterThan(req1!);
@@ -183,7 +183,7 @@ describe('SlideGrid continuous playlist scroll', () => {
         },
       ],
     });
-    const pl: Playlist = {
+    const pl: Plan = {
       id: 'pl-loop',
       rev: 1,
       name: 'Loop Test',
@@ -205,7 +205,7 @@ describe('SlideGrid continuous playlist scroll', () => {
     };
     const presentations = { [loopPres.id]: loopPres, [p1.id]: p1, [oneSlideLoop.id]: oneSlideLoop };
     const resolved = {
-      playlist: pl,
+      plan: pl,
       presentations,
       media: {},
       fonts: [],
@@ -223,7 +223,7 @@ describe('SlideGrid continuous playlist scroll', () => {
     useLive.setState({ state: liveState });
     try {
       const op = {
-        playlist: pl,
+        plan: pl,
         live: true,
         cues: liveState.cues,
         presentation: (id: string) => presentations[id],

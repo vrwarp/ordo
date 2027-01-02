@@ -19,10 +19,10 @@ import {
   type LiveState,
   localDigest,
   newId,
-  type Playlist,
+  type Plan,
   type Presentation,
-  type ResolvedPlaylist,
-  resolvePlaylist,
+  type ResolvedPlan,
+  resolvePlan,
   type Take,
   withCarried,
 } from '@ordo/domain';
@@ -51,7 +51,7 @@ import { DeckShows } from './deckShows.ts';
 import { GoingLive, savedCopyAgo } from './goingLive.ts';
 import { getFile, KeptDeckFiles } from './keptDecks.ts';
 import { LibraryStore } from './libraryStore.ts';
-import { fileNames, localPlaylist, localResolveCaps, ownCacheFiles, showFiles } from './localResolve.ts';
+import { fileNames, localPlan, localResolveCaps, ownCacheFiles, showFiles } from './localResolve.ts';
 import { Notices } from './notices.ts';
 import { OfflineFiles } from './offlineFiles.ts';
 import { OwnCache } from './ownCache.ts';
@@ -369,7 +369,7 @@ export class CoreEngine {
         clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
         onChange: () => this.onCoreChange(),
         onNotice: (n) => this.notices.notice(n),
-        resolveLocal: (playlistId, given) => this.resolveLocal(playlistId, given),
+        resolveLocal: (planId, given) => this.resolveLocal(planId, given),
         mayTakeOver: () => this.screensHere(),
         // A show in Decks plays in a window of its own, which is none of the church's screens.
         audioMaster: () =>
@@ -900,7 +900,7 @@ export class CoreEngine {
         this.core.activateFallback();
         return;
       case 'goLiveLocal':
-        this.core.submit({ k: 'goLive', playlistId: String(args[0]) }, aid, {
+        this.core.submit({ k: 'goLive', planId: String(args[0]) }, aid, {
           local: true,
           alone: args[1] === true,
         });
@@ -968,16 +968,16 @@ export class CoreEngine {
   }
 
   /** The cached library as goLive inputs (the same validation the hub applies). */
-  private resolveLocal(playlistId: string, given?: Playlist, shown?: Presentation): ResolvedPlaylist {
+  private resolveLocal(planId: string, given?: Plan, shown?: Presentation): ResolvedPlan {
     const d = this.data;
-    const playlist = given ?? d.playlists.find((p) => p.id === playlistId);
+    const plan = given ?? d.plans.find((p) => p.id === planId);
     const byId = <T extends { id: string }>(list: T[]) => new Map(list.map((x) => [x.id, x]));
     const pres = byId(d.presentations);
     const media = byId(d.media);
-    return resolvePlaylist(
-      playlist
+    return resolvePlan(
+      plan
         ? {
-            ...localPlaylist(withCarried(playlist, d.settings), d),
+            ...localPlan(withCarried(plan, d.settings), d),
             // A show's own deck may have changes that the library has not (design/43).
             presentation: (id) => (id === shown?.id ? shown : pres.get(id)),
             media: (id) => media.get(id),
@@ -988,7 +988,7 @@ export class CoreEngine {
             midiPresets: d.settings.surfaces.midiPresets,
           }
         : undefined,
-      playlistId,
+      planId,
       { digest: localDigest, ...localResolveCaps(), warn: (m) => this.log('warn', m) },
     );
   }
@@ -1021,7 +1021,7 @@ export class CoreEngine {
     this.readiness = new Readiness({
       store: this.store,
       key: inRoom(READY_KEY, this.room),
-      playlists: () => this.data.playlists,
+      plans: () => this.data.plans,
       files: (id) => ownCacheFiles(this.resolveLocal(id)),
       has: (hash) => this.files.has(hash),
       download: (id) => this.offlineFiles.offlineDownload(id),
@@ -1065,14 +1065,14 @@ export class CoreEngine {
   private tellAlone(again = false): void {
     if (!this.lib.settings.rooms || !this.hub.connected) return;
     const { held, show, view } = this.core;
-    const pl = held && !show && view.mode === 'live' ? view.resolved?.playlist : undefined;
+    const pl = held && !show && view.mode === 'live' ? view.resolved?.plan : undefined;
     const said = pl ? `${pl.id} ${pl.name}` : '';
     if (said === (this.told ?? '') && !(again && pl)) return;
     if (pl && !this.told) this.aloneSince = this.now();
     this.told = said;
     void api('/live/alone', {
       method: 'POST',
-      json: pl ? { playlistId: pl.id, name: pl.name, at: this.aloneSince } : {},
+      json: pl ? { planId: pl.id, name: pl.name, at: this.aloneSince } : {},
     }).catch(() => {
       this.told = undefined;
     });
@@ -1087,7 +1087,7 @@ export class CoreEngine {
   private keptForLive?: boolean;
   /**
    * Without "Keep me signed in" the library is not kept on this computer, except while a service runs from it: after a
-   * reload without the hub, the screens and the playlist are known from this copy alone. It goes when the service ends,
+   * reload without the hub, the screens and the plan are known from this copy alone. It goes when the service ends,
    * and at a start that finds none, once the hub has said so: not knowing never takes it away.
    */
   private keepWhileLive(): void {
@@ -1136,7 +1136,7 @@ export class CoreEngine {
   }
 
   /** The copy of the service that is live. */
-  private running(): ResolvedPlaylist | undefined {
+  private running(): ResolvedPlan | undefined {
     const view = this.core?.view;
     return view?.mode === 'live' ? view.resolved : undefined;
   }

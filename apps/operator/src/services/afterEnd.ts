@@ -26,8 +26,8 @@ export function watchEnd(): () => void {
       .left.filter((l) => l.plan === plan && !known.has(l.id) && Date.now() - l.at < NEWS_MS);
     if (!mine.length) return;
     ended = undefined;
-    const { presentations, playlists } = useLibrary.getState().data;
-    const differs = openCount(mine, playlists) > 0;
+    const { presentations, plans } = useLibrary.getState().data;
+    const differs = openCount(mine, plans) > 0;
     // A rehearsal keeps nothing of the plan by itself, so a church without charts hears of it too.
     if (rehearsal ? !differs : !bandUsed(presentations)) return;
     const open = () => useBand.setState({ after: plan });
@@ -43,7 +43,7 @@ export function watchEnd(): () => void {
       if (state.mode === 'live') ended = undefined;
       else if (was.mode === 'live' && was.resolved)
         ended = {
-          plan: was.resolved.playlist.id,
+          plan: was.resolved.plan.id,
           rehearsal: !!was.rehearsal,
           known: new Set(useBand.getState().left.map((l) => l.id)),
         };

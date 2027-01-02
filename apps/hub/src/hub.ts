@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { MAIN_ROOM, type ResolvedPlaylist } from '@ordo/domain';
+import { MAIN_ROOM, type ResolvedPlan } from '@ordo/domain';
 import type { FastifyInstance } from 'fastify';
 import type { Logger } from 'pino';
 import { Auth } from './auth.ts';
@@ -110,7 +110,7 @@ export function liveDiagOf(live: LiveService, sockets: SocketHub): LiveDiag {
     sockets: sockets.size,
     seq: live.state.seq,
     mode: live.state.mode,
-    playlist: live.state.resolved?.playlist.name,
+    plan: live.state.resolved?.plan.name,
     extra: {
       restoreWarnings: live.restoreWarnings,
       degraded: live.state.resolved?.degraded,
@@ -247,7 +247,7 @@ export async function createHub(overrides: Partial<HubConfig> = {}): Promise<Hub
   });
   keysJob = prerenderKeys;
   // One process: the service's state is always known.
-  let served: { of?: ResolvedPlaylist; files: ReadonlyMap<string, unknown> } = { files: new Map() };
+  let served: { of?: ResolvedPlan; files: ReadonlyMap<string, unknown> } = { files: new Map() };
   const liveView: LiveView = {
     locks: () => live.locks(),
     mode: () => live.state.mode,

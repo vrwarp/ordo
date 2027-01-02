@@ -2,7 +2,7 @@ import {
   DEFAULT_THEME,
   lyricSlide,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   revealGroups,
   type Slide,
   type TextObject,
@@ -28,7 +28,7 @@ const step = (id: string, k: number): Slide => ({
   lyricObjectId: 'lyr',
 });
 
-function fixture(): ResolvedPlaylist {
+function fixture(): ResolvedPlan {
   const song: Presentation = {
     id: 'song',
     rev: 1,
@@ -47,7 +47,7 @@ function fixture(): ResolvedPlaylist {
   };
   const key = (n: number) => n.toString(16).padStart(64, '0');
   return {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 1,
       name: 'Sunday',

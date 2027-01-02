@@ -37,7 +37,7 @@ const config = (audioMaster: boolean, name = 'Audience 1'): OutputConfigRes =>
     fonts: [],
   }) as unknown as OutputConfigRes;
 
-/** The video cue of the fixture playlist live and playing since `startedAt` (hub ms). */
+/** The video cue of the fixture plan live and playing since `startedAt` (hub ms). */
 function videoLive(startedAt: number, seq = 2): LiveState {
   const s = liveState();
   const i = s.cues.findIndex((c) => c.mediaId === 'vid');
@@ -275,7 +275,7 @@ describe('link worker core', () => {
         { id: 'e2', kind: 'media' as const, mediaId: 'vid' },
       ],
     };
-    const resolved = { ...was, playlist: { ...was.playlist, items: [loop, was.playlist.items[0]!] } };
+    const resolved = { ...was, plan: { ...was.plan, items: [loop, was.plan.items[0]!] } };
     let s = reduce(initialState(), { k: 'goLive', resolved });
     const now = Date.now();
     s = reduce(s, { k: 'go', cueIndex: 0, at: now - 100 });
@@ -2124,7 +2124,7 @@ describe('link worker core: a GO never waits for drawing (r2b units-live, design
     expect(t.core.buildHealth().framesOverCue).toBe(0);
     t.hub.emit('state', stateMsg(liveState({ mode: 'idle', seq: 4 })));
     await tick(30);
-    // The next service, the same playlist copy (same slide keys) and its cue 0 live again: no notice.
+    // The next service, the same plan copy (same slide keys) and its cue 0 live again: no notice.
     t.hub.emit('state', stateMsg({ ...slideLive(0, 9000), seq: 5 }));
     await tick(30);
     const h = t.core.buildHealth();
@@ -2133,7 +2133,7 @@ describe('link worker core: a GO never waits for drawing (r2b units-live, design
     t.close();
   });
 
-  it('warms the live playlist’s authored slides in cue order from the live cue, once per playlist', async () => {
+  it('warms the live plan’s authored slides in cue order from the live cue, once per plan', async () => {
     const t = setup();
     await t.core.start();
     t.hub.emit('state', stateMsg(slideLive(0)));
@@ -2144,7 +2144,7 @@ describe('link worker core: a GO never waits for drawing (r2b units-live, design
     // From the live cue (0): the cues after it, then the live one; the video cue (4) has no slide.
     expect(w!.slides.map((s) => s.cueIndex)).toEqual([1, 2, 3, 0]);
     expect(w!.slides.map((s) => s.slide.id)).toEqual(['s2', 't1', 't2', 's1']);
-    // A GO is not a playlist change.
+    // A GO is not a plan change.
     t.hub.emit('state', stateMsg({ ...slideLive(1, 3000), seq: 3 }));
     await tick(30);
     expect(t.toAsset.filter((m) => m.t === 'warmUnits')).toHaveLength(1);
@@ -3318,7 +3318,7 @@ describe('link worker core: B1 pictures (C1)', () => {
       file,
     });
     const prerenders = [row(picS2!, 's2'), row(picS1!, 's1')];
-    // no cue live yet: pictures by playlist order, all after the media
+    // no cue live yet: pictures by plan order, all after the media
     t.hub.emit('state', stateMsg(liveState({ seq: 3, resolved: { ...r, files, prerenders } })));
     await tick(40);
     expect(asked).toEqual([img, vid, picS1, picS2]);

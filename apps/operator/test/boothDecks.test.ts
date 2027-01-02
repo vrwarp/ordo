@@ -1,5 +1,5 @@
 /**
- * Booth's side of private decks (design/34 §4.4): why a playlist's deck is not in Booth, the refused save of a playlist,
+ * Booth's side of private decks (design/34 §4.4): why a plan's deck is not in Booth, the refused save of a plan,
  * Go live's question, the offline Go live, and what a hub without accounts must not notice.
  */
 import {
@@ -7,43 +7,43 @@ import {
   DEFAULT_LOOKS,
   LEFT_OUT_REASON,
   localDigest,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   type Presentation,
-  resolvePlaylist,
+  resolvePlan,
 } from '@ordo/domain';
 import { ACCOUNT_CODES, type AccessMap, API_PREFIX, type ItemAccess } from '@ordo/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyLibrary } from '../src/core/libraryStore.ts';
-import { localPlaylist, localResolveCaps } from '../src/core/localResolve.ts';
+import { localPlan, localResolveCaps } from '../src/core/localResolve.ts';
 import { accessTo, deckLink, isShared, mayLeaveBooth } from '../src/lib/access.ts';
-import { moveText, playlistsWith, removeDeckText, removeFolderText } from '../src/lib/boothDeck.ts';
+import { moveText, plansWith, removeDeckText, removeFolderText } from '../src/lib/boothDeck.ts';
 import { buildChecklist } from '../src/lib/checklist.ts';
 import { leftOutTitle, summarizeDegraded } from '../src/lib/degraded.ts';
 import { goLiveWithout, leftOutItems, leftOutLine, missingHint, placeOf } from '../src/lib/leftOut.ts';
-import { computePlaylistReadiness } from '../src/lib/playlists.ts';
-import { itemSubtitle, itemTitle } from '../src/lib/playlistItems.ts';
+import { computePlanReadiness } from '../src/lib/plans.ts';
+import { itemSubtitle, itemTitle } from '../src/lib/planItems.ts';
 import { serviceRelevantUnsaved, startService } from '../src/lib/startService.ts';
 import { setDraftJournalBackendForTests } from '../src/state/draftJournal.ts';
 import { upsertLocal, useLibrary } from '../src/state/library.ts';
 import { useLive } from '../src/state/live.ts';
 import { followOwnDecks, holdOwnDecks, loadOwnDecks, useOwnDecks } from '../src/state/ownDecks.ts';
 import {
-  askPlaylistCheck,
+  askPlanCheck,
   askWhileFailed,
   missingDeck,
   missingKey,
   shouldAsk,
-  usePlaylistChecks,
-} from '../src/state/playlistCheck.ts';
+  usePlanChecks,
+} from '../src/state/planCheck.ts';
 import {
-  flushPlaylist,
+  flushPlan,
   refusedItems,
   refusedText,
-  resetPlaylistOutboxForTests,
-  updatePlaylistDraft,
-  usePlaylistOutbox,
-} from '../src/state/playlistOutbox.ts';
+  resetPlanOutboxForTests,
+  updatePlanDraft,
+  usePlanOutbox,
+} from '../src/state/planOutbox.ts';
 import { useSession } from '../src/state/session.ts';
 import { useToasts } from '../src/state/toasts.ts';
 import { duplicateOf } from '../src/views/library/PresentationsTab.tsx';
@@ -59,10 +59,10 @@ const deck = (id: string, title = id): Presentation => ({
   arrangements: [],
   archived: false,
 });
-const pres = (id: string, presentationId: string, more: object = {}): PlaylistItem =>
-  ({ id, kind: 'presentation', presentationId, ...more }) as PlaylistItem;
-const header = (id: string, title: string): PlaylistItem => ({ id, kind: 'header', title }) as PlaylistItem;
-const playlist = (...items: PlaylistItem[]): Playlist => ({ id: 'pl', rev: 1, name: 'Sunday', items });
+const pres = (id: string, presentationId: string, more: object = {}): PlanItem =>
+  ({ id, kind: 'presentation', presentationId, ...more }) as PlanItem;
+const header = (id: string, title: string): PlanItem => ({ id, kind: 'header', title }) as PlanItem;
+const plan = (...items: PlanItem[]): Plan => ({ id: 'pl', rev: 1, name: 'Sunday', items });
 
 const SECRET = 'Pastoral visit notes';
 const CHURCH: ItemAccess = { can: 'own', booth: 'edit' };
@@ -77,15 +77,15 @@ type Call = { method: string; path: string; body?: Record<string, unknown> };
 let calls: Call[] = [];
 /** The hub: decks by id, whether Booth has them, and whose they are. */
 let hub: Record<string, { inBooth: boolean; mine?: boolean; there: boolean; owner?: string }> = {};
-/** How many more questions about the playlist the hub leaves without an answer (its library process is away). */
+/** How many more questions about the plan the hub leaves without an answer (its library process is away). */
 let down = 0;
-let stored: Playlist;
+let stored: Plan;
 
-function open(p: Playlist, accounts = true): void {
+function open(p: Plan, accounts = true): void {
   stored = structuredClone(p);
   const lib = emptyLibrary();
   lib.presentations = [deck('song', 'Amazing Grace')];
-  lib.playlists = [p];
+  lib.plans = [p];
   if (accounts) lib.access = accessMap();
   useLibrary.setState({ data: lib, loaded: true, attempted: true, source: 'hub', rev: 1 });
 }
@@ -126,9 +126,9 @@ beforeEach(() => {
   down = 0;
   hub = { song: { inBooth: true, there: true }, priv: { inBooth: false, there: true } };
   setDraftJournalBackendForTests({ get: async () => undefined, set: async () => {} }, new Map() as never);
-  resetPlaylistOutboxForTests();
+  resetPlanOutboxForTests();
   clearUnsavedRegistryForTests();
-  usePlaylistChecks.setState({}, true);
+  usePlanChecks.setState({}, true);
   useOwnDecks.setState({ list: undefined, sharing: {} });
   useToasts.setState({ list: [] });
   useLive.setState({ hubConnected: true, localGoLive: undefined });
@@ -140,11 +140,11 @@ beforeEach(() => {
     calls.push({ method, path, ...(body ? { body } : {}) });
     const json = (status: number, b: unknown) =>
       new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
-    if (path === '/playlists/pl/check' && down > 0) {
+    if (path === '/plans/pl/check' && down > 0) {
       down--;
       return json(503, { error: { code: 'library_unavailable', message: 'The library is starting.' } });
     }
-    if (path === '/playlists/pl/check')
+    if (path === '/plans/pl/check')
       return json(200, {
         missing: stored.items.flatMap((it) => {
           if (it.kind !== 'presentation') return [];
@@ -175,8 +175,8 @@ beforeEach(() => {
       arrive(share[1]!);
       return json(200, { shares: [] });
     }
-    if (path === '/playlists/pl' && method === 'PUT') {
-      const next = body as unknown as Playlist;
+    if (path === '/plans/pl' && method === 'PUT') {
+      const next = body as unknown as Plan;
       const had = new Set(
         stored.items.flatMap((it) => (it.kind === 'presentation' ? [it.presentationId] : [])),
       );
@@ -198,7 +198,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const puts = () => calls.filter((c) => c.method === 'PUT' && c.path === '/playlists/pl');
+const puts = () => calls.filter((c) => c.method === 'PUT' && c.path === '/plans/pl');
 const checks = () => calls.filter((c) => c.path.endsWith('/check'));
 
 /** Answers the next questions in turn, and keeps what they said. */
@@ -248,18 +248,18 @@ describe('where an item is, and why its deck is missing', () => {
   });
 
   it('readiness lists the places by reason, and is unchanged without accounts', () => {
-    const pl = playlist(header('h', 'Message'), pres('a', 'priv'), pres('b', 'gone'), pres('c', 'song'));
+    const pl = plan(header('h', 'Message'), pres('a', 'priv'), pres('b', 'gone'), pres('c', 'song'));
     const why = (d: string) => ({ why: d === 'gone' ? ('gone' as const) : ('not_shared' as const) });
-    const texts = computePlaylistReadiness(pl, [deck('song')], [], {}, why).map((i) => i.text);
+    const texts = computePlanReadiness(pl, [deck('song')], [], {}, why).map((i) => i.text);
     expect(texts).toEqual([
       'Not shared with Booth: item 1, under “Message”',
       'Deleted presentation: item 2, under “Message”',
     ]);
-    expect(computePlaylistReadiness(pl, [deck('song')], [], {})[0]?.text).toBe('2 missing presentations');
+    expect(computePlanReadiness(pl, [deck('song')], [], {})[0]?.text).toBe('2 missing presentations');
   });
 });
 
-describe('asking the hub why (GET /playlists/:id/check)', () => {
+describe('asking the hub why (GET /plans/:id/check)', () => {
   it('asks once for one set of missing decks, again when it changes, after a failure or after a minute', () => {
     const at = 1000;
     expect(shouldAsk('', undefined, at)).toBe(false);
@@ -273,34 +273,34 @@ describe('asking the hub why (GET /playlists/:id/check)', () => {
 
   it('keeps the reasons by deck, and drops them when nothing is missing any more', async () => {
     hub.priv!.mine = true;
-    open(playlist(pres('a', 'song'), pres('b', 'priv'), pres('c', 'never')));
-    await askPlaylistCheck('pl');
-    const e = usePlaylistChecks.getState().pl;
+    open(plan(pres('a', 'song'), pres('b', 'priv'), pres('c', 'never')));
+    await askPlanCheck('pl');
+    const e = usePlanChecks.getState().pl;
     expect(missingDeck('priv', e)).toEqual({ why: 'not_shared', yours: true });
     expect(missingDeck('never', e)).toEqual({ why: 'gone' });
     arrive('priv');
     arrive('never');
-    await askPlaylistCheck('pl');
-    expect(usePlaylistChecks.getState().pl).toBeUndefined();
+    await askPlanCheck('pl');
+    expect(usePlanChecks.getState().pl).toBeUndefined();
     expect(checks()).toHaveLength(1);
   });
 
   it('a failure leaves the item missing without a reason, and throws nothing', async () => {
-    open(playlist(pres('b', 'priv')));
+    open(plan(pres('b', 'priv')));
     vi.stubGlobal('fetch', async () => {
       throw new TypeError('offline');
     });
-    await askPlaylistCheck('pl');
-    expect(usePlaylistChecks.getState().pl?.failed).toBe(true);
-    expect(missingDeck('priv', usePlaylistChecks.getState().pl)).toEqual({});
+    await askPlanCheck('pl');
+    expect(usePlanChecks.getState().pl?.failed).toBe(true);
+    expect(missingDeck('priv', usePlanChecks.getState().pl)).toEqual({});
   });
 
   it('asks again after a failure, less and less often, until there is an answer or the page closes', async () => {
     vi.useFakeTimers();
-    open(playlist(pres('b', 'priv')));
+    open(plan(pres('b', 'priv')));
     down = 3;
-    await askPlaylistCheck('pl');
-    // Two parts of one page may show the same playlist: still one question at a time.
+    await askPlanCheck('pl');
+    // Two parts of one page may show the same plan: still one question at a time.
     const stops = [askWhileFailed('pl'), askWhileFailed('pl')];
     await vi.advanceTimersByTimeAsync(4_900);
     expect(checks()).toHaveLength(1);
@@ -310,12 +310,12 @@ describe('asking the hub why (GET /playlists/:id/check)', () => {
     expect(checks()).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1_100 + 20_000);
     expect(checks()).toHaveLength(4);
-    expect(missingDeck('priv', usePlaylistChecks.getState().pl)).toEqual({ why: 'not_shared' });
+    expect(missingDeck('priv', usePlanChecks.getState().pl)).toEqual({ why: 'not_shared' });
     await vi.advanceTimersByTimeAsync(600_000);
     expect(checks()).toHaveLength(4);
     // Closed while the hub does not answer.
     down = 100;
-    await askPlaylistCheck('pl');
+    await askPlanCheck('pl');
     for (const stop of stops) stop();
     await vi.advanceTimersByTimeAsync(600_000);
     expect(checks()).toHaveLength(5);
@@ -323,10 +323,10 @@ describe('asking the hub why (GET /playlists/:id/check)', () => {
 
   it('says who can share it, when the hub says so', async () => {
     hub.priv!.owner = 'Maria';
-    const p = playlist(pres('b', 'priv'));
+    const p = plan(pres('b', 'priv'));
     open(p);
-    await askPlaylistCheck('pl');
-    const missing = (d: string) => missingDeck(d, usePlaylistChecks.getState().pl);
+    await askPlanCheck('pl');
+    const missing = (d: string) => missingDeck(d, usePlanChecks.getState().pl);
     expect(missingHint(missing('priv'))).toBe('Ask Maria to share it with Booth');
     expect(leftOutItems(p, [], missing).map(leftOutLine)).toEqual([
       'Item 1: not shared with Booth. Ask Maria to share it',
@@ -341,15 +341,15 @@ describe('asking the hub why (GET /playlists/:id/check)', () => {
 
   it('what is missing is one string for one set, whatever the order', () => {
     expect(
-      missingKey(playlist(pres('a', 'x'), pres('b', 'song'), pres('c', 'a'), pres('d', 'x')), [deck('song')]),
+      missingKey(plan(pres('a', 'x'), pres('b', 'song'), pres('c', 'a'), pres('d', 'x')), [deck('song')]),
     ).toBe('a x');
     expect(missingKey(undefined, [])).toBe('');
   });
 });
 
-describe('a playlist the hub refuses to save (not_shared_with_booth)', () => {
-  const base = playlist(pres('a', 'song'));
-  const add = () => updatePlaylistDraft(base, (p) => ({ ...p, items: [...p.items, pres('b', 'priv')] }));
+describe('a plan the hub refuses to save (not_shared_with_booth)', () => {
+  const base = plan(pres('a', 'song'));
+  const add = () => updatePlanDraft(base, (p) => ({ ...p, items: [...p.items, pres('b', 'priv')] }));
 
   it('keeps the draft, says which item, and does not send it again until something changes', async () => {
     vi.useFakeTimers();
@@ -357,19 +357,17 @@ describe('a playlist the hub refuses to save (not_shared_with_booth)', () => {
     add();
     await vi.advanceTimersByTimeAsync(700);
     expect(puts()).toHaveLength(1);
-    const entry = usePlaylistOutbox.getState().entries.pl!;
+    const entry = usePlanOutbox.getState().entries.pl!;
     expect(entry.status).toBe('error');
     expect(entry.draft.items).toHaveLength(2);
-    expect(refusedText(refusedItems(entry))).toBe(
-      'The playlist is not saved: item 2 is not shared with Booth.',
-    );
+    expect(refusedText(refusedItems(entry))).toBe('The plan is not saved: item 2 is not shared with Booth.');
     // Typing on, leaving the page, asking to save: nothing is sent while the hub would refuse it again.
-    updatePlaylistDraft(base, (p) => ({ ...p, name: 'Sunday evening' }));
+    updatePlanDraft(base, (p) => ({ ...p, name: 'Sunday evening' }));
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(await flushPlaylist('pl')).toBe(false);
-    expect(await useUnsaved.getState().items['playlist:pl']!.save()).toBe(false);
+    expect(await flushPlan('pl')).toBe(false);
+    expect(await useUnsaved.getState().items['plan:pl']!.save()).toBe(false);
     expect(puts()).toHaveLength(1);
-    expect(usePlaylistOutbox.getState().entries.pl!.draft.name).toBe('Sunday evening');
+    expect(usePlanOutbox.getState().entries.pl!.draft.name).toBe('Sunday evening');
   });
 
   it('is saved once the item is taken out', async () => {
@@ -377,7 +375,7 @@ describe('a playlist the hub refuses to save (not_shared_with_booth)', () => {
     open(base);
     add();
     await vi.advanceTimersByTimeAsync(700);
-    updatePlaylistDraft(base, (p) => ({
+    updatePlanDraft(base, (p) => ({
       ...p,
       name: 'New name',
       items: p.items.filter((i) => i.id !== 'b'),
@@ -385,19 +383,19 @@ describe('a playlist the hub refuses to save (not_shared_with_booth)', () => {
     await vi.advanceTimersByTimeAsync(700);
     expect(puts()).toHaveLength(2);
     expect(stored.name).toBe('New name');
-    expect(usePlaylistOutbox.getState().entries.pl).toBeUndefined();
+    expect(usePlanOutbox.getState().entries.pl).toBeUndefined();
   });
 
   it('is saved by itself once the deck comes into Booth, and only then', async () => {
     open(base);
     add();
-    await flushPlaylist('pl');
+    await flushPlan('pl');
     arrive('unrelated');
     await Promise.resolve();
     expect(puts()).toHaveLength(1);
     hub.priv!.inBooth = true;
     arrive('priv');
-    await vi.waitFor(() => expect(usePlaylistOutbox.getState().entries.pl).toBeUndefined());
+    await vi.waitFor(() => expect(usePlanOutbox.getState().entries.pl).toBeUndefined());
     expect(puts()).toHaveLength(2);
     expect(stored.items).toHaveLength(2);
   });
@@ -409,15 +407,15 @@ describe('a playlist the hub refuses to save (not_shared_with_booth)', () => {
         ? Response.json({ error: { code: 'conflict', message: 'x' } }, { status: 409 })
         : Response.json({ ...base, rev: 5, name: 'Theirs' }),
     );
-    updatePlaylistDraft(base, (p) => ({ ...p, name: 'Mine' }));
-    expect(await flushPlaylist('pl')).toBe(false);
-    expect(usePlaylistOutbox.getState().entries.pl).toBeUndefined();
-    expect(useLibrary.getState().data.playlists[0]?.name).toBe('Theirs');
+    updatePlanDraft(base, (p) => ({ ...p, name: 'Mine' }));
+    expect(await flushPlan('pl')).toBe(false);
+    expect(usePlanOutbox.getState().entries.pl).toBeUndefined();
+    expect(useLibrary.getState().data.plans[0]?.name).toBe('Theirs');
   });
 });
 
 describe('Go live with items Booth does not have', () => {
-  const pl = playlist(
+  const pl = plan(
     pres('a', 'song'),
     header('h', 'Message'),
     pres('b', 'priv'),
@@ -479,19 +477,19 @@ describe('Go live with items Booth does not have', () => {
     expect(useLive.getState().localGoLive).toBe('pl');
   });
 
-  it('a playlist that is not saved because of such an item: take it out, or do not go live', async () => {
-    const base = playlist(pres('a', 'song'));
+  it('a plan that is not saved because of such an item: take it out, or do not go live', async () => {
+    const base = plan(pres('a', 'song'));
     open(base);
-    updatePlaylistDraft(base, (p) => ({ ...p, items: [...p.items, pres('b', 'priv')] }));
+    updatePlanDraft(base, (p) => ({ ...p, items: [...p.items, pres('b', 'priv')] }));
     let q = await answering('cancel');
     expect(await startService('pl')).toBe(false);
     q.done();
-    expect(q.asked[0]!.title).toBe('The playlist is not saved');
+    expect(q.asked[0]!.title).toBe('The plan is not saved');
     q = await answering('go');
     expect(await startService('pl')).toBe(true);
     q.done();
     expect(stored.items).toHaveLength(1);
-    expect(usePlaylistOutbox.getState().entries.pl).toBeUndefined();
+    expect(usePlanOutbox.getState().entries.pl).toBeUndefined();
   });
 
   it('does not show the title of a deck that left Booth while it had unsaved changes here', () => {
@@ -511,14 +509,14 @@ describe('Go live with items Booth does not have', () => {
   });
 
   it('several items: the words follow', () => {
-    const left = leftOutItems(playlist(pres('a', 'x'), pres('b', 'y')), []);
+    const left = leftOutItems(plan(pres('a', 'x'), pres('b', 'y')), []);
     expect(goLiveWithout(left).title).toBe('Go live without these 2 items?');
   });
 });
 
 describe('a hub without accounts', () => {
   it('asks nothing, checks nothing, and has no decks of anyone', async () => {
-    open(playlist(pres('a', 'song'), pres('b', 'priv')), false);
+    open(plan(pres('a', 'song'), pres('b', 'priv')), false);
     const q = await answering();
     expect(await startService('pl')).toBe(true);
     q.done();
@@ -534,21 +532,21 @@ describe('a hub without accounts', () => {
 });
 
 describe('Go live from this PC (the hub away)', () => {
-  const inputs = (d: Parameters<typeof localPlaylist>[1], p: Playlist) => ({
-    ...localPlaylist(p, d),
+  const inputs = (d: Parameters<typeof localPlan>[1], p: Plan) => ({
+    ...localPlan(p, d),
     presentation: (id: string) => d.presentations.find((x) => x.id === id),
     media: () => undefined,
     fonts: () => [],
     looks: DEFAULT_LOOKS,
     general: DEFAULT_GENERAL,
   });
-  const run = (d: Parameters<typeof localPlaylist>[1], p: Playlist) =>
-    resolvePlaylist(inputs(d, p), p.id, { digest: localDigest, ...localResolveCaps() });
+  const run = (d: Parameters<typeof localPlan>[1], p: Plan) =>
+    resolvePlan(inputs(d, p), p.id, { digest: localDigest, ...localResolveCaps() });
 
   it('leaves the row out like the hub, and names the row only', () => {
-    const p = playlist(pres('a', 'song'), pres('b', 'priv'));
+    const p = plan(pres('a', 'song'), pres('b', 'priv'));
     const resolved = run({ access: accessMap(), presentations: [deck('song')] }, p);
-    expect(resolved.playlist.items.map((i) => i.id)).toEqual(['a']);
+    expect(resolved.plan.items.map((i) => i.id)).toEqual(['a']);
     expect(resolved.degraded).toEqual([{ cueIndex: -1, reason: LEFT_OUT_REASON.not_here, itemId: 'b' }]);
     // The same words as in the question before it: this PC cannot tell whether the deck was deleted.
     expect(summarizeDegraded(resolved, [], 20, p).leftOut).toEqual([
@@ -557,18 +555,18 @@ describe('Go live from this PC (the hub away)', () => {
   });
 
   it('without accounts a missing presentation refuses the service, as before', () => {
-    const p = playlist(pres('a', 'song'), pres('b', 'priv'));
-    expect(localPlaylist(p, { presentations: [deck('song')] })).toEqual({ playlist: p });
+    const p = plan(pres('a', 'song'), pres('b', 'priv'));
+    expect(localPlan(p, { presentations: [deck('song')] })).toEqual({ plan: p });
     expect(() => run({ presentations: [deck('song')] }, p)).toThrow();
   });
 });
 
 describe('during the service', () => {
-  /** The running service: what it has of the playlist, and what it goes without. */
-  const running = (items: PlaylistItem[], degraded: object[]) =>
+  /** The running service: what it has of the plan, and what it goes without. */
+  const running = (items: PlanItem[], degraded: object[]) =>
     ({
       manifestId: 'm',
-      playlist: playlist(...items),
+      plan: plan(...items),
       presentations: { song: deck('song', 'Amazing Grace'), new: deck('new', 'Love your enemies (new)') },
       media: {},
       degraded,
@@ -582,18 +580,18 @@ describe('during the service', () => {
   it('says after which item, never a number: the live list counts without what is left out', () => {
     const items = [pres('w', 'new'), pres('a', 'song'), pres('b', 'priv'), pres('c', 'new')];
     const live = running([items[0]!, items[1]!, items[3]!], [without('b')]);
-    expect(summarizeDegraded(live, [], 20, playlist(...items)).leftOut).toEqual([
+    expect(summarizeDegraded(live, [], 20, plan(...items)).leftOut).toEqual([
       'After “Amazing Grace”: not shared with Booth',
     ]);
     // First of all, and first under its header.
-    const p = playlist(pres('b', 'priv'), header('h', 'Message'), pres('c', 'x'), pres('a', 'song'));
+    const p = plan(pres('b', 'priv'), header('h', 'Message'), pres('c', 'x'), pres('a', 'song'));
     expect(
       summarizeDegraded(running([p.items[1]!, p.items[3]!], [without('c'), without('b')]), [], 20, p).leftOut,
     ).toEqual(['At the start: not shared with Booth', 'At the start of “Message”: not shared with Booth']);
   });
 
   it('tells the reasons apart, and what the hub said before still counts', () => {
-    const p = playlist(pres('a', 'song'), pres('b', 'priv'), pres('c', 'x'));
+    const p = plan(pres('a', 'song'), pres('b', 'priv'), pres('c', 'x'));
     const live = running(
       [p.items[0]!],
       [without('b'), without('c', 'gone'), { cueIndex: -1, reason: 'cached copy' }],
@@ -617,15 +615,15 @@ describe('during the service', () => {
     expect(summarizeDegraded(alone, [], 20, p, known('gone')).leftOut).toEqual([
       'After “Amazing Grace”: no longer in the library',
     ]);
-    // The item was taken out of the playlist meanwhile.
-    expect(summarizeDegraded(running([], [without('b')]), [], 20, playlist()).leftOut).toEqual([
+    // The item was taken out of the plan meanwhile.
+    expect(summarizeDegraded(running([], [without('b')]), [], 20, plan()).leftOut).toEqual([
       'One item: not shared with Booth',
     ]);
   });
 
-  it('counts many left-out items by where they are, in the order of the playlist, and never says a title', () => {
+  it('counts many left-out items by where they are, in the order of the plan, and never says a title', () => {
     const many = Array.from({ length: 30 }, (_, i) => pres(`i${i}`, 'priv'));
-    const p = playlist(header('h', 'Message'), ...many, pres('a', 'song'), pres('z', 'priv'));
+    const p = plan(header('h', 'Message'), ...many, pres('a', 'song'), pres('z', 'priv'));
     const out = (...ids: string[]) =>
       running(
         [p.items[0]!, pres('a', 'song')],
@@ -637,13 +635,13 @@ describe('during the service', () => {
       'After “Amazing Grace”: not shared with Booth',
     ]);
     expect(leftOutTitle(sum.leftOutCount!)).toContain('31 items');
-    // Two that left the playlist since share a line, and are counted.
+    // Two that left the plan since share a line, and are counted.
     expect(summarizeDegraded(out('i0', 'x', 'y'), [], 20, p).leftOut).toEqual([
       'At the start of “Message”: not shared with Booth',
       '2 items: not shared with Booth',
     ]);
     // A long title does not fill the banner.
-    const long = playlist(header('h', 'M'.repeat(90)), pres('b', 'priv'));
+    const long = plan(header('h', 'M'.repeat(90)), pres('b', 'priv'));
     expect(
       summarizeDegraded(running([long.items[0]!], [without('b')]), [], 20, long).leftOut![0]!.length,
     ).toBeLessThan(90);
@@ -669,7 +667,7 @@ describe('“Your decks” while it is open', () => {
   it('is read again once when decks leave Booth, and not when one is edited', async () => {
     vi.useFakeTimers();
     signIn(true);
-    open(playlist());
+    open(plan());
     change([deck('song'), deck('x'), deck('y')]);
     const stop = followOwnDecks();
     change([deck('song', 'Another title'), deck('x'), deck('y')]);
@@ -716,21 +714,18 @@ describe('Remove from Booth', () => {
     expect(mayLeaveBooth({ can: 'own' })).toBe(false);
   });
 
-  it('says where the deck stays, which playlists use it, the running service and the unsaved changes', () => {
-    const lists = playlistsWith(
-      [{ ...playlist(pres('a', 'd')), name: 'Easter' }, playlist(pres('a', 'other'))],
-      'd',
-    );
+  it('says where the deck stays, which plans use it, the running service and the unsaved changes', () => {
+    const lists = plansWith([{ ...plan(pres('a', 'd')), name: 'Easter' }, plan(pres('a', 'other'))], 'd');
     expect(lists).toEqual(['Easter']);
-    const text = removeDeckText({ title: 'Sermon' }, ben, { playlists: lists, running: true, unsaved: true });
+    const text = removeDeckText({ title: 'Sermon' }, ben, { plans: lists, running: true, unsaved: true });
     expect(text).toContain('it stays with Ben Hart, who can share it with Booth again');
-    expect(text).toContain('The playlist “Easter” uses it. The next Go live leaves it out.');
+    expect(text).toContain('The plan “Easter” uses it. The next Go live leaves it out.');
     expect(text).toContain('keeps its copy until End service');
     expect(text).toContain('unsaved changes');
     const quiet = removeDeckText(
       { title: 'Sermon' },
       { ...ben, mine: true },
-      { playlists: [], running: false, unsaved: false },
+      { plans: [], running: false, unsaved: false },
     );
     expect(quiet).toBe(
       'Remove “Sermon” from Booth? It stays in your decks in Decks, and you can share it with Booth again.',

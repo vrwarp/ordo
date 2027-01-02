@@ -1,5 +1,5 @@
 /** design/41 §6: ProPresenter's music in ordo, and the loops an import offers. */
-import type { MusicPlaylist, Playlist, Presentation } from '@ordo/domain';
+import type { MusicPlaylist, Plan, Presentation } from '@ordo/domain';
 import type { Pro7Music } from '@ordo/importers';
 import { describe, expect, it } from 'vitest';
 import type { Library } from '../src/library.ts';
@@ -114,9 +114,9 @@ const sunday = (...ids: string[]) =>
           ? { id: `i${i}`, kind: 'media', mediaId: p }
           : { id: `i${i}`, kind: 'presentation', presentationId: p },
     ),
-  }) as unknown as Playlist;
+  }) as unknown as Plan;
 const music = { uuid: 'aa', name: 'Christmas' };
-const offers = (pl: Playlist, plays: string[], clears: string[] = [], countdowns: [string, string][] = []) =>
+const offers = (pl: Plan, plays: string[], clears: string[] = [], countdowns: [string, string][] = []) =>
   loopOffers(pl, (id) => library.find((p) => p.id === id), {
     plays: new Map(plays.map((p) => [p, music])),
     clears: new Set(clears),
@@ -184,18 +184,18 @@ describe('loops an import offers', () => {
     } as unknown as Library);
     const use = (p: string, uuid: string) => ({ presentationId: p, slideId: `${p}-0`, uuid, name: uuid });
     const log: string[] = [];
-    const link = (pl: Playlist) =>
+    const link = (pl: Plan) =>
       c.link(
         {
           presentations: library,
-          playlists: [pl],
+          plans: [pl],
           macroUses: [use('trigger', 'pre'), use('opening', 'set')],
         },
         true,
         (l) => log.push(l),
       ).loops;
     expect(link(sunday('trigger', 'rotating', 'opening', 'song'))).toMatchObject([
-      { playlistId: 'pl', part: 'before', music: { name: 'Christmas' }, countdownTo: '09:30' },
+      { planId: 'pl', part: 'before', music: { name: 'Christmas' }, countdownTo: '09:30' },
     ]);
     expect(log.join('\n')).not.toContain('Christmas');
     // Where no loop does it, it says so.

@@ -136,10 +136,10 @@ async function audienceColours(
   points: { centre: [number, number]; color: readonly [number, number, number] }[],
   whileLive?: () => Promise<void>,
 ): Promise<void> {
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: { name: 'Continents', items: [{ id: 'deck', kind: 'presentation', presentationId }] },
   });
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
   const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
   const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
   const w = await roleWindow(context, port, audience, { width: 1920, height: 1080 }, 'renderer=2d');
@@ -204,7 +204,7 @@ test('many-point shapes come in as one picture: stored, drawn on the screen, res
     const media = await apiJson<{ id: string; state: string; kind: string }[]>(a, 'media');
     expect(media.find((m) => m.id === picture!.mediaId)).toMatchObject({ kind: 'image', state: 'ready' });
 
-    // The same deck imported once more, before the service starts: a second presentation (not in the live playlist), whose picture is
+    // The same deck imported once more, before the service starts: a second presentation (not in the live plan), whose picture is
     // the first one's (the recipe's hash is the picture's source hash).
     const other = await importPptx(a, deck);
     const otherId = (other.result as { presentationId: string }).presentationId;
@@ -226,7 +226,7 @@ test('many-point shapes come in as one picture: stored, drawn on the screen, res
       'live',
       [CONTINENTS.outlineA, CONTINENTS.outlineB, ...CONTINENTS.squares, CONTINENTS.background],
       async () => {
-        // With imports held (ORDO_HOLD_IMPORTS) a Re-import of a presentation that is not in the live playlist is queued: its
+        // With imports held (ORDO_HOLD_IMPORTS) a Re-import of a presentation that is not in the live plan is queued: its
         // picture step never starts while the service is live. The job goes back to the queue before it does any work and says
         // why; it runs after End service (and its short grace) and finds the picture already made.
         const res = await a.post(`presentations/${otherId}/pptx-reimport`, { data: {} });

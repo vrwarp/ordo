@@ -1,5 +1,5 @@
 /** The band's page and the hub (design/44), in one process and in two. */
-import { type BandWord, DEFAULT_THEME, lyricSlide, newId, type Playlist } from '@ordo/domain';
+import { type BandWord, DEFAULT_THEME, lyricSlide, newId, type Plan } from '@ordo/domain';
 import type { BandBundle } from '@ordo/domain';
 import type { BandCodeMade, BandLeft, BandMsg } from '@ordo/protocol';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -44,7 +44,7 @@ for (const [mode, start] of [
     let vic: PersonClient;
     let well: ReturnType<typeof song>;
     let fount: ReturnType<typeof song>;
-    let plan: Playlist;
+    let plan: Plan;
     const base = () => ('base' in h ? h.base : h.url);
     const sync = (c: Pick<PersonClient, 'json'>, body: object = {}) =>
       c.json<BandBundle>('/band/sync', { method: 'POST', json: { songs: {}, ...body } });
@@ -103,7 +103,7 @@ for (const [mode, start] of [
       vic = addPerson(h, { name: 'Vic', booth: 'run', app: 'booth', admin: true });
       well = await grace.json('/presentations', { method: 'POST', json: song('It Is Well') });
       fount = await grace.json('/presentations', { method: 'POST', json: song('Come, Thou Fount') });
-      plan = await grace.json('/playlists', {
+      plan = await grace.json('/plans', {
         method: 'POST',
         json: {
           name: 'Sunday',
@@ -150,17 +150,17 @@ for (const [mode, start] of [
         method: 'POST',
         json: { plan: plan.id, changes: [{ item, key: 'B' }] },
       });
-      const now = await grace.json<Playlist>(`/playlists/${plan.id}`);
+      const now = await grace.json<Plan>(`/plans/${plan.id}`);
       expect(now.items[0]).toMatchObject({ band: { key: 'B' } });
       await leah.json('/band/plan', {
         method: 'POST',
         json: { plan: plan.id, changes: [{ item, key: null }] },
       });
-      expect((await grace.json<Playlist>(`/playlists/${plan.id}`)).items[0]).not.toHaveProperty('band');
+      expect((await grace.json<Plan>(`/plans/${plan.id}`)).items[0]).not.toHaveProperty('band');
     });
 
     it('lets a guest in with a code: that set, no changes, and out when it ends', async () => {
-      const only = await grace.json<Playlist>('/playlists', {
+      const only = await grace.json<Plan>('/plans', {
         method: 'POST',
         json: { name: 'Guests', items: [{ id: newId(), kind: 'presentation', presentationId: well.id }] },
       });
@@ -185,7 +185,7 @@ for (const [mode, start] of [
       expect(
         (await guest.fetch('/band/plan', { method: 'POST', json: { plan: only.id, changes: [] } })).status,
       ).toBe(403);
-      expect((await guest.fetch('/playlists')).status).toBe(401);
+      expect((await guest.fetch('/plans')).status).toBe(401);
       await grace.fetch(`/band/codes/${code.id}`, { method: 'DELETE' });
       expect((await guest.fetch('/band/sync', { method: 'POST', json: {} })).status).toBe(401);
     });
@@ -215,7 +215,7 @@ for (const [mode, start] of [
     it('makes a change by a musician part of the running service, and keeps what was played', async () => {
       const ipad = await listen(leah, 'ipad-leah');
       const go = (event: object) => vic.json('/live/events', { method: 'POST', json: { event } });
-      await go({ k: 'goLive', playlistId: plan.id });
+      await go({ k: 'goLive', planId: plan.id });
       await go({ k: 'next', at: Date.now() });
       // With the slide, and not with the next beat, which comes every two seconds (FOLL-4).
       const pressed = performance.now();
@@ -256,7 +256,7 @@ for (const [mode, start] of [
       const go = (event: object) => vic.json('/live/events', { method: 'POST', json: { event } });
       const [a, b] = plan.items.map((it) => it.id);
       const slide = fount.sections[0]!.slides[0]!.id;
-      await go({ k: 'goLive', playlistId: plan.id });
+      await go({ k: 'goLive', planId: plan.id });
       await go({ k: 'rehearse', on: true, at: Date.now() });
       await go({ k: 'item.skip', itemId: a, skipped: true });
       await go({ k: 'item.hideSlides', itemId: b, hiddenSlides: [slide] });
@@ -271,7 +271,7 @@ for (const [mode, start] of [
         { item: a, skipped: true },
         { item: b, slides },
       ]);
-      const now = await vic.json<Playlist>(`/playlists/${plan.id}`);
+      const now = await vic.json<Plan>(`/plans/${plan.id}`);
       expect(now.items.some((it) => it.skipped || 'hiddenSlides' in it)).toBe(false);
     });
 

@@ -3,12 +3,12 @@ import {
   DEFAULT_SERVICE_PARTS,
   type HeaderItem,
   type LiveState,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   type ServicePart,
 } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
-import { computePlaylistReadiness } from './playlists.ts';
+import { computePlanReadiness } from './plans.ts';
 import {
   actionWords,
   itemOntoRow,
@@ -18,7 +18,7 @@ import {
   newSection,
   partOf,
   partWords,
-  playlistSendsLights,
+  planSendsLights,
   ranWords,
   rowOntoItem,
   withSection,
@@ -32,22 +32,21 @@ const names = {
 const PARTS: ServicePart[] = DEFAULT_SERVICE_PARTS.map((p) =>
   p.kind === 'worship' ? { ...p, presetId: 'low', stageLookId: 'talk', minutes: 20 } : { ...p },
 );
-const deck = (id: string, more = {}): PlaylistItem =>
-  ({ id, kind: 'presentation', presentationId: `d-${id}`, ...more }) as PlaylistItem;
-const row = (id: string, actions: object[]): PlaylistItem =>
-  ({ id, kind: 'trigger', title: '', actions }) as PlaylistItem;
+const deck = (id: string, more = {}): PlanItem =>
+  ({ id, kind: 'presentation', presentationId: `d-${id}`, ...more }) as PlanItem;
+const row = (id: string, actions: object[]): PlanItem =>
+  ({ id, kind: 'trigger', title: '', actions }) as PlanItem;
 const heading = (id: string, typeId?: string, more = {}): HeaderItem => ({
   id,
   kind: 'header',
   title: id,
   ...(typeId ? { part: { typeId, ...more } } : {}),
 });
-const plan = (items: PlaylistItem[], more = {}): Playlist =>
-  ({ id: 'p', rev: 1, name: 'Sunday', items, ...more }) as Playlist;
+const plan = (items: PlanItem[], more = {}): Plan =>
+  ({ id: 'p', rev: 1, name: 'Sunday', items, ...more }) as Plan;
 
 describe('sections in words', () => {
-  const says = (p: Playlist, i = 0) =>
-    partWords(partOf(p, i, PARTS)?.actions ?? [], names).map((w) => w.text);
+  const says = (p: Plan, i = 0) => partWords(partOf(p, i, PARTS)?.actions ?? [], names).map((w) => w.text);
 
   it('a heading says what is set of it, and not what its kind does every time', () => {
     expect(says(plan([heading('a', 'part-worship'), deck('x')]))).toEqual([
@@ -124,11 +123,9 @@ describe('a trigger row and an item', () => {
 });
 
 describe('before a service', () => {
-  const timer = { id: 'x', kind: 'timer', timer: { kind: 'elapsed' } } as unknown as PlaylistItem;
-  const said = (items: PlaylistItem[], more = {}, parts = PARTS) =>
-    computePlaylistReadiness(plan(items, more), [], [], {}, undefined, [], { parts, names }).map(
-      (i) => i.text,
-    );
+  const timer = { id: 'x', kind: 'timer', timer: { kind: 'elapsed' } } as unknown as PlanItem;
+  const said = (items: PlanItem[], more = {}, parts = PARTS) =>
+    computePlanReadiness(plan(items, more), [], [], {}, undefined, [], { parts, names }).map((i) => i.text);
 
   it('says what a section or trigger cannot do', () => {
     expect(said([heading('Worship', 'part-worship'), timer])).toEqual([]);
@@ -145,13 +142,13 @@ describe('before a service', () => {
   });
 
   it('a pre-service without a time has no countdown, unless its loop has one', () => {
-    const none = ['Pre: no countdown, the playlist has no service time'];
+    const none = ['Pre: no countdown, the plan has no service time'];
     expect(said([heading('Pre', 'part-before'), timer])).toEqual(none);
     expect(said([heading('Pre', 'part-before'), timer], { serviceTime: '09:30' })).toEqual([]);
   });
 
-  it('knows whether a playlist sends lights at all', () => {
-    const sends = (items: PlaylistItem[]) => playlistSendsLights(plan(items), PARTS);
+  it('knows whether a plan sends lights at all', () => {
+    const sends = (items: PlanItem[]) => planSendsLights(plan(items), PARTS);
     expect(sends([heading('a', 'part-worship'), deck('x')])).toBe(true);
     expect(sends([heading('a', 'part-worship', { presetId: null }), deck('x')])).toBe(false);
     expect(sends([deck('x', { trigger: [{ do: 'lights', presetId: 'low' }] })])).toBe(true);
@@ -162,7 +159,7 @@ describe('before a service', () => {
 describe('what the lights were not sent for', () => {
   it('names the headings that move them a scene, and not one with a scene of its own', () => {
     const row = (id: string, presetId: string, more: object = {}) =>
-      ({ id, kind: 'trigger', title: id, actions: [{ do: 'lights', presetId }], ...more }) as PlaylistItem;
+      ({ id, kind: 'trigger', title: id, actions: [{ do: 'lights', presetId }], ...more }) as PlanItem;
     const items = [
       row('Ran', 'next'),
       row('Sermon', 'next'),
@@ -174,7 +171,7 @@ describe('what the lights were not sent for', () => {
       live: 0,
       cues: [{ itemIndex: 4 }],
       ran: { by: { Ran: {}, End: {} } },
-      resolved: { playlist: { items }, midiPresets: [{ id: 'next', step: 'next' }, { id: 'own' }] },
+      resolved: { plan: { items }, midiPresets: [{ id: 'next', step: 'next' }, { id: 'own' }] },
     } as unknown as LiveState;
     expect(scenesJumpedOver(s)).toEqual(['Sermon']);
     expect(scenesJumpedOver({ ...s, live: undefined })).toEqual([]);

@@ -2,7 +2,7 @@
  * Booth: view (design/28 §17.10, ADR 0031): a musician reads the plans, the words and the slides, on any device, and can
  * change nothing; the notes and comments of a deck that they see only because Booth has it are not for them.
  */
-import { newId, type Playlist, type Presentation } from '@ordo/domain';
+import { newId, type Plan, type Presentation } from '@ordo/domain';
 import type { AuthMeRes, LibrarySnapshot } from '@ordo/protocol';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { levelOf, onlyLooks, sharesBy, type Viewer, worksInBooth } from '../src/access.ts';
@@ -20,7 +20,7 @@ let sam: PersonClient;
 let samDecks: Client;
 let sermon: Presentation;
 let song: Presentation;
-let plan: Playlist;
+let plan: Plan;
 
 const text = async (c: Client, path: string) => (await c.fetch(path)).text();
 const make = (c: Client, kind: 'slides' | 'song', title: string, notes: string) => {
@@ -35,7 +35,7 @@ beforeAll(async () => {
   samDecks = signIn(hub, sam.id, 'decks');
   sermon = await make(tom, 'slides', 'Sermon', NOTE);
   song = await make(tom, 'song', 'Amazing Grace', TIP);
-  plan = await tom.json<Playlist>('/playlists', {
+  plan = await tom.json<Plan>('/plans', {
     method: 'POST',
     json: {
       name: 'Sunday',
@@ -102,7 +102,7 @@ describe('someone who only looks at Booth', () => {
       expect(await c.json(`/presentations/${sermon.id}/comments`)).toEqual([]);
     }
     const snap = await sam.json<LibrarySnapshot>('/library/snapshot');
-    expect(snap.playlists.map((p) => p.id)).toContain(plan.id);
+    expect(snap.plans.map((p) => p.id)).toContain(plan.id);
     expect(snap.access?.presentations[sermon.id]?.can).toBe('view');
     // What is beside a song is for who plays it.
     expect(JSON.stringify(snap)).toContain(TIP);
@@ -117,16 +117,16 @@ describe('someone who only looks at Booth', () => {
       ['PUT', `/presentations/${song.id}`, { ...song, title: 'Mine' }],
       ['PUT', `/presentations/${sermon.id}`, { ...sermon, title: 'Mine' }],
       ['DELETE', `/presentations/${song.id}`, undefined],
-      ['PUT', `/playlists/${plan.id}`, { ...plan, name: 'Mine' }],
-      ['POST', '/playlists', { name: 'Mine', items: [] }],
-      ['POST', `/playlists/${plan.id}/copy`, { name: 'Mine' }],
+      ['PUT', `/plans/${plan.id}`, { ...plan, name: 'Mine' }],
+      ['POST', '/plans', { name: 'Mine', items: [] }],
+      ['POST', `/plans/${plan.id}/copy`, { name: 'Mine' }],
       ['POST', '/presentations', { ...deckOf('Mine'), kind: 'song' }],
       [
         'POST',
         `/presentations/${sermon.id}/comments`,
         { slideId: sermon.sections[0]!.slides[0]!.id, text: 'Mine', name: 'Sam' },
       ],
-      ['POST', '/live/events', { event: { k: 'goLive', playlistId: plan.id } }],
+      ['POST', '/live/events', { event: { k: 'goLive', planId: plan.id } }],
     ];
     for (const c of [sam, samDecks])
       for (const [method, path, json] of asks) {

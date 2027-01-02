@@ -3,8 +3,8 @@ import { arrangementFor } from './cues.ts';
 import { isTitleSectionId, parseSectionLabel } from './lyrics.ts';
 import type {
   ItemBand,
-  Playlist,
-  PlaylistItem,
+  Plan,
+  PlanItem,
   Presentation,
   Section,
   SongLink,
@@ -161,7 +161,7 @@ export function oneLanguage(lines: readonly ShownLine[], keep: 'han' | 'other'):
 export const twoLanguages = (s: BandSong): boolean =>
   s.sections.some((x) => x.lines.some((l, i) => paired(l, x.lines[i + 1])));
 
-export type SongItem = Extract<PlaylistItem, { kind: 'presentation' }>;
+export type SongItem = Extract<PlanItem, { kind: 'presentation' }>;
 /** One place of the order of a song. */
 export type Step = {
   section: string;
@@ -264,7 +264,7 @@ export function planSong(item: SongItem, song: BandSong): PlannedSong {
 }
 
 /** The songs of a plan, in its order. */
-export const songsIn = (p: Pick<Playlist, 'items'>, songs: ReadonlyMap<string, BandSong>): PlannedSong[] =>
+export const songsIn = (p: Pick<Plan, 'items'>, songs: ReadonlyMap<string, BandSong>): PlannedSong[] =>
   p.items.flatMap((it) => {
     const s = it.kind === 'presentation' ? songs.get(it.presentationId) : undefined;
     return s ? [planSong(it as SongItem, s)] : [];
@@ -421,7 +421,7 @@ export const hasChords = (s: Pick<BandSong, 'sections'>): boolean =>
 
 /** What a plan still lacks for the band (PLAN-7, NEWS-1). `wrong`: how often somebody touched "Wrong here", by song. */
 export function lacksOf(
-  p: Pick<Playlist, 'items'>,
+  p: Pick<Plan, 'items'>,
   songs: ReadonlyMap<string, BandSong>,
   wrong: ReadonlyMap<string, number> = new Map(),
 ): Lack[] {
@@ -450,7 +450,7 @@ export function lacksOf(
 }
 
 /** What the band is told of a plan now, to be compared with later. */
-export const toldNow = (p: Pick<Playlist, 'items'>, songs: ReadonlyMap<string, BandSong>): ToldSong[] =>
+export const toldNow = (p: Pick<Plan, 'items'>, songs: ReadonlyMap<string, BandSong>): ToldSong[] =>
   songsIn(p, songs)
     .filter((s) => !s.skipped)
     .map((s) => ({

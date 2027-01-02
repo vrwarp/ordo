@@ -176,7 +176,7 @@ describe('Re-flow and the hidden slides of a service (deepen round 2, s-1)', () 
     useLibrary.setState({
       data: {
         ...emptyLibrary(),
-        playlists: [
+        plans: [
           {
             id: 'pl',
             rev: 1,
@@ -198,7 +198,7 @@ describe('Split reveal and the hidden slides of a service (safety-r2-splitreveal
     useLibrary.setState({
       data: {
         ...emptyLibrary(),
-        playlists: [
+        plans: [
           {
             id: 'pl',
             rev: 1,

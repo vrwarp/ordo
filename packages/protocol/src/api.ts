@@ -19,14 +19,14 @@ import {
   MUSIC_PLAYLISTS_MAX,
   MusicPlaylist,
   PhoneSettings,
-  type Playlist,
+  type Plan,
   Room,
   type Presentation,
   SERVICE_PARTS_MAX,
   ServicePart,
   SurfaceSettings,
   type Theme,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type LiveState,
   type GeneralSettings as General,
 } from '@ordo/domain';
@@ -40,7 +40,7 @@ export type ApiError = { error: { code: string; message: string } };
 
 /**
  * What a session may do beyond its role (design/28 §3.2): `full` is a session as before (the venue PC, an
- * iPad, a laptop); `light` (a phone) reads everything and writes presentations, playlists, uploads, media names
+ * iPad, a laptop); `light` (a phone) reads everything and writes presentations, plans, uploads, media names
  * and tags, and restores; `view` reads. A session that asked for no cap is `full`.
  */
 export const SessionCap = z.enum(['full', 'light', 'view']);
@@ -147,10 +147,10 @@ export type Pro7Again = {
   arrangements: string[];
   /** Presentations with an imported copy beside them. */
   copies: string[];
-  /** Arrangements in use that lost a section, with the playlist. */
+  /** Arrangements in use that lost a section, with the plan. */
   shortened: string[];
-  /** Playlists where something was changed on both sides, and stayed as it is in ordo. */
-  playlists: string[];
+  /** Plans where something was changed on both sides, and stayed as it is in ordo. */
+  plans: string[];
 };
 
 /** `Job.result.music` of a ProPresenter import (design/41 §6): the music playlists it made or changed. */
@@ -165,13 +165,13 @@ export type Pro7MusicResult = {
  * and can become the loop that does it here. An offer: nothing changes until somebody takes it.
  */
 export type Pro7LoopOffer = {
-  playlistId: string;
+  planId: string;
   part: 'before' | 'after';
   /** The items to put in the loop, in order. */
   take: string[];
   /** The trigger that starts the music: the loop does that, and what else it does before the first slide. */
   drop: string[];
-  /** ProPresenter's name for the music, and the id the playlist has when it was imported. */
+  /** ProPresenter's name for the music, and the id the plan has when it was imported. */
   music: { id?: string; name: string };
   /** HH:MM */
   countdownTo?: string;
@@ -179,20 +179,20 @@ export type Pro7LoopOffer = {
   carries?: true;
 };
 
-/** Folders of playlists are at most this deep, as the ProPresenter importer reads them. */
-export const PLAYLIST_FOLDER_DEPTH = 32;
+/** Folders of plans are at most this deep, as the ProPresenter importer reads them. */
+export const PLAN_FOLDER_DEPTH = 32;
 
 /** GET /library/snapshot */
 export type LibrarySnapshot = {
   seq: number;
   presentations: Presentation[];
-  playlists: Playlist[];
+  plans: Plan[];
   media: Media[];
   fonts: Font[];
   themes: Theme[];
   folders: Folder[];
-  /** The folders of playlists (design/40 §7): absent from an older hub, and for whoever does not have Booth. */
-  playlistFolders?: Folder[];
+  /** The folders of plans (design/40 §7): absent from an older hub, and for whoever does not have Booth. */
+  planFolders?: Folder[];
   settings: Settings;
   /** What each deck, folder and media item is to the caller (design/34); absent on a hub without accounts. */
   access?: AccessMap;
@@ -208,7 +208,7 @@ export type LibrarySnapshotDelta = {
   seq: number;
   since: number;
   changes: {
-    kind: 'presentation' | 'playlist' | 'media' | 'font' | 'theme' | 'settings' | 'folder' | 'playlistFolder';
+    kind: 'presentation' | 'plan' | 'media' | 'font' | 'theme' | 'settings' | 'folder' | 'planFolder';
     id: string;
     rev?: number;
     entity?: unknown;
@@ -266,15 +266,15 @@ export const SETTINGS_BODY: Record<SettingsKey, z.ZodType> = {
   newItems: NewItemSettings.strict(),
 };
 
-/** `POST /playlists/:id/restore/:rev`; `leftOut`: how many items are gone, because what they show is. */
-export type PlaylistRestoreRes = { playlist: Playlist; leftOut: number };
+/** `POST /plans/:id/restore/:rev`; `leftOut`: how many items are gone, because what they show is. */
+export type PlanRestoreRes = { plan: Plan; leftOut: number };
 /** What a version of a media item's settings has (`GET /media/:id/revisions/:rev`). */
 export type MediaSettings = Pick<Media, 'name' | 'tags' | 'loop' | 'isBackground' | 'audio' | 'trim'>;
 /** `GET /services`: a service that was run, or runs. `room`: where the church has rooms. `decks`: how many were in it. */
 export type PastService = {
   id: string;
   name: string;
-  playlistId: string;
+  planId: string;
   startedAt: number;
   endedAt?: number;
   startedBy?: string;
@@ -288,15 +288,15 @@ export type LiveRes = { seq: number; state: LiveState };
 
 /**
  * GET /live/summary (edit or operate session): what an edit-profile device (an iPad) needs to know about
- * the service running at the venue, without the full live state or any token: the live playlist, the
+ * the service running at the venue, without the full live state or any token: the live plan, the
  * label of the live cue and the presentations it shows a version of (they can be edited: design/39 §6).
  */
 export const LiveSummaryRes = z
   .object({
     seq: z.number().int(),
     mode: z.enum(['idle', 'live']),
-    playlistId: z.string().max(200).optional(),
-    playlistName: z.string().max(1000).optional(),
+    planId: z.string().max(200).optional(),
+    planName: z.string().max(1000).optional(),
     liveLabel: z.string().max(1000).optional(),
     lockedPresentationIds: z.array(z.string().max(200)).max(10_000),
     /**
@@ -338,7 +338,7 @@ export type RoomBody = z.infer<typeof RoomBody>;
 export type ManifestRes = {
   manifestId: string;
   files: { hash: string; bytes: number; mime: string }[];
-  resolved: ResolvedPlaylist;
+  resolved: ResolvedPlan;
 } | null;
 
 /** GET /fonts/google/search?q= */
@@ -582,7 +582,7 @@ export const ROUTES = {
   setup: '/auth/setup',
   snapshot: '/library/snapshot',
   presentations: '/presentations',
-  playlists: '/playlists',
+  plans: '/plans',
   media: '/media',
   fonts: '/fonts',
   fontMatches: '/fonts/matches',

@@ -1,10 +1,10 @@
-import type { KeyMap, Playlist, ServicePart, SurfaceSettings } from '@ordo/domain';
-import { playlistsUsing, usersText } from './mediaUse.ts';
+import type { KeyMap, Plan, ServicePart, SurfaceSettings } from '@ordo/domain';
+import { plansUsing, usersText } from './mediaUse.ts';
 
 /** What uses a lighting preset, for the question before it is deleted: '' when nothing does. */
 export function presetUsersText(
   preset: { id: string; name: string },
-  lib: { playlists: readonly Playlist[]; settings: { serviceParts?: readonly ServicePart[] } },
+  lib: { plans: readonly Plan[]; settings: { serviceParts?: readonly ServicePart[] } },
   keymap: KeyMap,
   surfaces: SurfaceSettings,
 ): string {
@@ -17,7 +17,7 @@ export function presetUsersText(
   ].filter((a) => a?.id === 'midiPreset' && names.includes(String(a.arg ?? '').toLowerCase()));
   const parts: [string, string[]][] = [
     ['section', (lib.settings.serviceParts ?? []).filter((p) => p.presetId === preset.id).map((p) => p.name)],
-    ['playlist', playlistsUsing(preset.id, lib.playlists).map((p) => p.name)],
+    ['plan', plansUsing(preset.id, lib.plans).map((p) => p.name)],
   ];
   const texts = parts.filter(([, users]) => users.length).map(([kind, users]) => usersText(kind, users));
   if (actions.length)

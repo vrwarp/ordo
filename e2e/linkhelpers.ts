@@ -20,7 +20,7 @@ export async function hubApi(port: number): Promise<APIRequestContext> {
   return ctx;
 }
 
-/** A song in a playlist that is live, with only the audience outputs up to `maxHost` enabled. */
+/** A song in a plan that is live, with only the audience outputs up to `maxHost` enabled. */
 export async function liveService(a: APIRequestContext, maxHost: number): Promise<string> {
   const song = await (await a.post('import/songselect', { data: { text: SONG } })).json();
   const outs = (await (await a.get('settings/outputs')).json()) as {
@@ -32,12 +32,12 @@ export async function liveService(a: APIRequestContext, maxHost: number): Promis
   const settings = outs.map((o) => ({ ...o, enabled: o.kind !== 'stage' && o.hostIndex <= maxHost }));
   expect((await a.put('settings/outputs', { data: settings })).ok()).toBe(true);
   const pl = await (
-    await a.post('playlists', {
+    await a.post('plans', {
       data: { name: 'Link', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
     })
   ).json();
   expect(
-    (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: pl.id } } })).ok(),
+    (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', planId: pl.id } } })).ok(),
   ).toBe(true);
   return pl.id as string;
 }

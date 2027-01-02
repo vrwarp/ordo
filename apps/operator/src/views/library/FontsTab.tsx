@@ -8,7 +8,7 @@ import { GoogleFontsDialog } from '../../components/FontPicker.tsx';
 import { fontWeightName } from '../../components/fontWeights.ts';
 import { Icon } from '../../components/Icons.tsx';
 import { SplitPane } from '../../components/SplitPane.tsx';
-import { useLivePlaylistId } from '../../hooks.ts';
+import { useLivePlanId } from '../../hooks.ts';
 import { drawnWithText, fontKey, isOwnCopy, matchedFamilies, mayBeOnGoogle } from '../../lib/fontMatches.ts';
 import { fileIsFamily, uploadedText } from '../../lib/fontFile.ts';
 import { missingLibraryFonts } from '../../lib/missingFonts.ts';
@@ -47,7 +47,7 @@ const styleText = (f: Font) =>
 /** The fonts the running service draws with: the hub refuses to delete them. An iPad does not know which they are. */
 function useLiveFonts(): (list: readonly Font[]) => boolean {
   const live = useLive((s) => (s.state.mode === 'live' ? s.state.resolved?.fonts : undefined));
-  const running = useLivePlaylistId() !== undefined;
+  const running = useLivePlanId() !== undefined;
   return (list) => running && (!live || list.some((f) => live.some((x) => x.id === f.id)));
 }
 
@@ -80,7 +80,7 @@ export function FontsTab() {
   }, [fonts]);
 
   const presentations = useLibrary((s) => s.data.presentations);
-  const live = useLivePlaylistId() !== undefined;
+  const live = useLivePlanId() !== undefined;
   const inService = useLiveFonts();
   const { entries, batch } = useFontMatches();
   const may = useMayMatch();

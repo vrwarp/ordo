@@ -2,7 +2,7 @@ import { api } from '@ordo/client';
 import {
   parseKey,
   planSong,
-  type PlaylistItem,
+  type PlanItem,
   type Presentation,
   type SongItem,
   type SongLine,
@@ -45,7 +45,7 @@ export function PlanChart({
   item: SongItem;
   p: Presentation;
   disabled: boolean;
-  onChange: (it: PlaylistItem) => void;
+  onChange: (it: PlanItem) => void;
 }) {
   const [open, setOpen] = useState(false);
   const own = item.band?.charts;
@@ -103,7 +103,7 @@ function PlanChartDialog({
 }: {
   item: SongItem;
   p: Presentation;
-  onChange: (it: PlaylistItem) => void;
+  onChange: (it: PlanItem) => void;
   onClose: () => void;
 }) {
   const song = planSong(item, songOf(p));

@@ -13,7 +13,7 @@ import { controller } from '../../services/controller.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
 import { setUi, useUi } from '../../state/ui.ts';
-import { itemTitle } from '../../lib/playlistItems.ts';
+import { itemTitle } from '../../lib/planItems.ts';
 import { WhenField } from '../countdown/when.tsx';
 
 /** The stage screens whose look leaves the timer out, when that is all of them: else somebody on the stage sees it. */
@@ -34,9 +34,9 @@ export function StageTimerCard({ now }: { now: number }) {
   const t = state.stageTimer;
   const view = t && stageTimerView(t, now, general.timeZone);
   const begun = !!t && (t.running || t.elapsedMs > 0);
-  // One that came with a playlist item has its length there.
+  // One that came with a plan item has its length there.
   const ofItem = t?.itemId !== undefined;
-  const from = ofItem ? state.resolved?.playlist.items.find((x) => x.id === t.itemId) : undefined;
+  const from = ofItem ? state.resolved?.plan.items.find((x) => x.id === t.itemId) : undefined;
   const warn = t ? t.warn : stageTimerWarn;
   const words = {
     presentation: (id: string) => state.resolved?.presentations[id],

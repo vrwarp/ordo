@@ -174,15 +174,15 @@ export class BandStore {
   record(service: string, at: number, r: BandRecord, of?: { id: string; name: string }): void {
     writeTx(this.db, () => {
       const s = of
-        ? { playlist_id: of.id, name: of.name }
-        : (this.db.prepare(`SELECT playlist_id, name FROM services WHERE id = ?`).get(service) as
-            | { playlist_id: string; name: string }
+        ? { plan_id: of.id, name: of.name }
+        : (this.db.prepare(`SELECT plan_id, name FROM services WHERE id = ?`).get(service) as
+            | { plan_id: string; name: string }
             | undefined);
       this.db
         .prepare(
-          `INSERT OR REPLACE INTO band_records (service_id, playlist_id, name, at, rehearsal, json) VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT OR REPLACE INTO band_records (service_id, plan_id, name, at, rehearsal, json) VALUES (?, ?, ?, ?, ?, ?)`,
         )
-        .run(service, s?.playlist_id ?? '', s?.name ?? '', at, r.rehearsal ? 1 : 0, JSON.stringify(r));
+        .run(service, s?.plan_id ?? '', s?.name ?? '', at, r.rehearsal ? 1 : 0, JSON.stringify(r));
       const add = this.db.prepare(
         `INSERT OR IGNORE INTO band_played (service_id, item, song, title, key, at, gone) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       );
@@ -216,7 +216,7 @@ export class BandStore {
       .prepare(`SELECT * FROM band_records WHERE at > ? ORDER BY at DESC LIMIT 200`)
       .all(now - RECORD_KEPT_MS) as {
       service_id: string;
-      playlist_id: string;
+      plan_id: string;
       name: string;
       at: number;
       rehearsal: number;
@@ -229,7 +229,7 @@ export class BandStore {
         const { played, tried, skips } = JSON.parse(r.json) as BandRecord;
         return {
           id: r.service_id,
-          plan: r.playlist_id,
+          plan: r.plan_id,
           name: r.name,
           at: r.at,
           rehearsal: !!r.rehearsal,
@@ -323,7 +323,7 @@ export class BandStore {
   /** A service of this plan has not ended; one that began a day ago was forgotten. */
   private runs(plan: string, now: number): boolean {
     return !!this.db
-      .prepare(`SELECT 1 FROM services WHERE playlist_id = ? AND ended_at IS NULL AND started_at > ?`)
+      .prepare(`SELECT 1 FROM services WHERE plan_id = ? AND ended_at IS NULL AND started_at > ?`)
       .get(plan, now - DAY);
   }
   mustCode(code: string | undefined): Code {

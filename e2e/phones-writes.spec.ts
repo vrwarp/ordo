@@ -86,17 +86,17 @@ test('with Phones on, every venue PC write path sends x-ordo (no 403 x_ordo_requ
     .toBeGreaterThan(song.rev);
 
   // A plan with the song.
-  await page.getByRole('link', { name: 'Playlists' }).click();
-  await page.getByPlaceholder('New playlist name').fill('Sunday');
-  await page.getByPlaceholder('New playlist name').press('Enter');
-  await page.locator('[data-add-to-playlist]').click();
+  await page.getByRole('link', { name: 'Plans' }).click();
+  await page.getByPlaceholder('New plan name').fill('Sunday');
+  await page.getByPlaceholder('New plan name').press('Enter');
+  await page.locator('[data-add-to-plan]').click();
   const songRow = page.locator('.add-items .vrow', { hasText: 'Amazing Test Song' }).first();
   await expect(songRow).toBeVisible({ timeout: 15_000 });
   await songRow.getByRole('button', { name: 'Add Amazing Test Song' }).click();
   await page.keyboard.press('Escape');
   await expect
     .poll(async () => {
-      const pls = (await (await api.get('playlists')).json()) as { name: string; items: unknown[] }[];
+      const pls = (await (await api.get('plans')).json()) as { name: string; items: unknown[] }[];
       return pls.find((p) => p.name === 'Sunday')?.items.length ?? 0;
     })
     .toBe(1);
@@ -105,10 +105,10 @@ test('with Phones on, every venue PC write path sends x-ordo (no 403 x_ordo_requ
   // service with its confirmation. Its writes go to the live process (POST /live/events or the socket).
   type Summary = { seq: number; mode: string };
   const summary = async () => (await (await api.get('live/summary')).json()) as Summary;
-  const plans = (await (await api.get('playlists')).json()) as { id: string; name: string }[];
+  const plans = (await (await api.get('plans')).json()) as { id: string; name: string }[];
   const plan = plans.find((p) => p.name === 'Sunday')!;
   await page.evaluate((id) => {
-    location.hash = `#/playlists/${encodeURIComponent(id)}`;
+    location.hash = `#/plans/${encodeURIComponent(id)}`;
   }, plan.id);
   await page.getByRole('button', { name: 'Go live', exact: true }).click();
   await expect(page.getByRole('button', { name: 'End service' })).toBeEnabled({ timeout: 15_000 });

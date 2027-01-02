@@ -191,17 +191,15 @@ describe('a second room (real processes)', () => {
   it('runs a service of its own; a song fixed live in one is fixed for the other’s Go live', async () => {
     const deck = await main.json<Presentation>('/presentations', { method: 'POST', json: song('Shared') });
     const list = (c: Client, name: string) =>
-      c.json<{ id: string }>('/playlists', {
+      c.json<{ id: string }>('/plans', {
         method: 'POST',
         json: { name, items: [{ id: newId(), kind: 'presentation', presentationId: deck.id }] },
       });
     const [en, cn] = [await list(main, 'Sunday 9:30'), await list(zh, 'Sunday 11:15')];
     const wb = await open(zh, 'chinese');
-    await say(main, { k: 'goLive', playlistId: en.id });
+    await say(main, { k: 'goLive', planId: en.id });
     const told = await wb.next((m) => m.t === 'rooms' && (m.live as unknown[]).length === 1);
-    expect(told.live).toEqual([
-      { room: 'main', playlistId: en.id, name: 'Sunday 9:30', at: expect.any(Number) },
-    ]);
+    expect(told.live).toEqual([{ room: 'main', planId: en.id, name: 'Sunday 9:30', at: expect.any(Number) }]);
     const slide = deck.sections[0]!.slides[0]!;
     const box = slide.objects.find((o) => o.type === 'text')!;
     const fix = (text: string) =>
@@ -216,7 +214,7 @@ describe('a second room (real processes)', () => {
     // The slide is on air: its screens get the fix once it has left, the other room at once.
     await say(main, { k: 'go', cueIndex: 0, at: Date.now() });
     await fix('Corrected once');
-    await say(zh, { k: 'goLive', playlistId: cn.id });
+    await say(zh, { k: 'goLive', planId: cn.id });
     expect(await shown(zh)).toBe('Corrected once');
     // Again in the first room, which goes on from there; the other shows what it went live with.
     await fix('Corrected twice');

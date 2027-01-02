@@ -59,7 +59,7 @@ export function libraryKit(hub: LibraryApiCtx) {
   const takenBefore = (req: FastifyRequest, kind: TakenKind): string | undefined => {
     const id = taken.entity(kind, changeOf(req));
     if (id === undefined) return undefined;
-    if (kind === 'playlist') lib.playlists.mustExist(id);
+    if (kind === 'plan') lib.plans.mustExist(id);
     else {
       (kind === 'media' ? lib.media : lib.presentations).mustExist(id);
       lib.access.need(req.viewer, kind, id, 'view');

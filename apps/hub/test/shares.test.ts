@@ -196,17 +196,17 @@ for (const mode of ['one process', 'two processes'] as const)
       await share(maria, d.id, EVERYONE, 'view');
       expect(await status(pin, d.id)).toBe(200);
       const boothBen = signIn(h, ben.id, 'booth');
-      await boothBen.json('/playlists', {
+      await boothBen.json('/plans', {
         method: 'POST',
         json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: d.id }] },
       });
-      expect((await sharesOf(maria, d.id)).playlists).toBe(1);
+      expect((await sharesOf(maria, d.id)).plans).toBe(1);
       expect(await sharesOf(pin, d.id)).toEqual({
         owner: { id: maria.id, name: 'Maria' },
         can: 'edit',
         may: 'unbooth',
         shares: [],
-        playlists: 1,
+        plans: 1,
       });
       for (const [c, code] of [
         [pin, 'needs_account'],
@@ -224,14 +224,14 @@ for (const mode of ['one process', 'two processes'] as const)
             },
           );
       const res = await share(pin, d.id, BOOTH, null);
-      expect(res.playlists).toBe(1);
+      expect(res.plans).toBe(1);
       expect(log()).toMatchObject({ who: 'PIN', what: 'unshare', about: 'a deck: Booth no longer has it' });
       expect((await sharesOf(maria, d.id)).shares).toEqual([{ with: EVERYONE, can: 'view' }]);
       expect((await snap(boothBen)).presentations.some((p) => p.id === d.id)).toBe(false);
       // the last way in went with it: the answer says nothing about the deck
       const only = await make(maria);
       await share(maria, only.id, BOOTH, 'edit');
-      expect(await share(pin, only.id, BOOTH, null)).toEqual({ shares: [], playlists: 0 });
+      expect(await share(pin, only.id, BOOTH, null)).toEqual({ shares: [], plans: 0 });
     });
 
     it('Booth’s decks: an admin or a person with Booth shares them, and they stay in Booth', async () => {
@@ -583,7 +583,7 @@ for (const mode of ['one process', 'two processes'] as const)
       expect(await ann.json<MoveEffect>(`/presentations/${d.id}/move?to=`)).toEqual({
         gains: [],
         loses: ['Booth', 'Youth', 'Ann'],
-        playlists: 0,
+        plans: 0,
       });
       expect((await put(ann, d.id, undefined)).status).toBe(200);
       expect(log()).toEqual({ who: 'Ann', what: 'move', about: 'a deck of Maria: out of its folder' });

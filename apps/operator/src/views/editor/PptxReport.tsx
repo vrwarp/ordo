@@ -135,7 +135,7 @@ export function PptxReportView(props: {
       )}
       {r.loops && (
         <span data-loops>
-          PowerPoint plays this deck as a loop. To do the same, add it to a playlist and choose{' '}
+          PowerPoint plays this deck as a loop. To do the same, add it to a plan and choose{' '}
           <b>Play as a loop</b>.
         </span>
       )}

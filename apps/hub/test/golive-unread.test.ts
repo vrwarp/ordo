@@ -15,7 +15,7 @@ import {
   type Media,
   newId,
   type Presentation,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   type Slide,
   type TextObject,
 } from '@ordo/domain';
@@ -57,7 +57,7 @@ function bundle(name = 'Sunday') {
     ...over,
   });
   return {
-    playlist: {
+    plan: {
       id: 'pl',
       rev: 3,
       name,
@@ -145,7 +145,7 @@ function random(seed: number) {
 /** Something an operator does, chosen by `r` from what `s` (read whole) has. */
 function command(s: LiveState, r: (n: number) => number): LiveCommand | LiveEvent {
   const at = clock;
-  const items = s.resolved!.playlist.items;
+  const items = s.resolved!.plan.items;
   const all = Object.values(s.resolved!.presentations);
   const p = all[r(all.length)]!;
   const slides = p.sections.flatMap((x) => x.slides);
@@ -215,7 +215,7 @@ describe('decks unread until something needs them', () => {
         );
         expect(out[0]).toEqual(out[1]);
       };
-      await both({ k: 'goLive', playlistId: 'pl' });
+      await both({ k: 'goLive', planId: 'pl' });
       expect(unread(a.live.state)).toHaveLength(6);
       expect(unread(b.live.state)).toHaveLength(0);
       for (let i = 0; i < 25; i++) {
@@ -247,7 +247,7 @@ describe('decks unread until something needs them', () => {
 
   it('reads only the deck something is done to, and none at a take-over or End service', async () => {
     const { live, db } = service(bundleBytes(bundle()), true);
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl' }, OP);
+    await live.submitQueued({ k: 'goLive', planId: 'pl' }, OP);
     const ids = Object.keys(decks(live.state));
     const cue = (item: string) => live.state.cues.find((c) => c.itemId === item)!;
     const readNow = () => ids.filter((id) => !unread(live.state).includes(id));
@@ -255,7 +255,7 @@ describe('decks unread until something needs them', () => {
     live.snapshot(true);
     live.locks();
     expect(readNow()).toEqual([]);
-    await live.submitQueued({ k: 'goLive', playlistId: 'pl' }, OP);
+    await live.submitQueued({ k: 'goLive', planId: 'pl' }, OP);
     expect(readNow()).toEqual([]);
 
     live.submit({ k: 'item.skip', itemId: 'i3', skipped: true }, OP);
@@ -278,7 +278,7 @@ describe('decks unread until something needs them', () => {
     expect(unread(before)).toHaveLength(4);
     const [job] = rows(db).aside as { fixes?: unknown }[];
     expect(job!.fixes).toMatchObject({
-      playlist: { id: 'pl' },
+      plan: { id: 'pl' },
       decks: [
         {
           id: cue === undefined ? '' : before.cues.find((c) => c.itemId === 'i0')!.presentationId,
@@ -296,7 +296,7 @@ describe('decks unread until something needs them', () => {
     const deck = (id: string) =>
       ({ id, title: 'é', sections: [{ id: 'x', slides: [slide] }] }) as unknown as Presentation;
     for (const ids of [[], ['a'], ['b', '10', '9', 'a"\\é', '__proto__']]) {
-      const presentations: ResolvedPlaylist['presentations'] = {};
+      const presentations: ResolvedPlan['presentations'] = {};
       for (const id of ids)
         Object.defineProperty(presentations, id, { value: deck(id), enumerable: true, configurable: true });
       const r = {
@@ -304,8 +304,8 @@ describe('decks unread until something needs them', () => {
         presentations,
         themes: undefined,
         media: { presentations: { a: 1 } },
-        playlist: { id: 'p', items: [] },
-      } as unknown as ResolvedPlaylist;
+        plan: { id: 'p', items: [] },
+      } as unknown as ResolvedPlan;
       const { buffer, deckSpans } = spannedCopy(r);
       const whole = JSON.stringify(r);
       expect(Buffer.from(buffer).toString()).toBe(whole);

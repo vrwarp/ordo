@@ -109,7 +109,7 @@ directly.
 | State                                                                                            | Owner                      | Persisted                     |
 | ------------------------------------------------------------------------------------------------ | -------------------------- | ----------------------------- |
 | Library                                                                                          | Hub (SQLite)               | Yes, with revisions           |
-| Live state (live playlist, live and armed cues, layer states, timers, messages, output registry) | Hub, by the shared reducer | Journal in SQLite; replayable |
+| Live state (live plan, live and armed cues, layer states, timers, messages, output registry) | Hub, by the shared reducer | Journal in SQLite; replayable |
 | Operator UI state (selection, panels)                                                            | Operator                   | IndexedDB                     |
 | Output local state (cached assets, device)                                                       | Output                     | OPFS                          |
 | Settings (looks, outputs, audio, key maps, PINs)                                                 | Hub                        | Yes                           |

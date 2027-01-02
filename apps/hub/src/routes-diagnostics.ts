@@ -36,7 +36,7 @@ export function registerDiagnosticsRoutes(app: FastifyInstance, hub: LibraryApiC
           domain: cfg.domain,
           seq: d?.seq,
           mode: d?.mode ?? live.mode(),
-          playlist: d?.playlist,
+          plan: d?.plan,
           sockets: d?.sockets,
           live: d?.extra,
           processes: hub.diagExtra?.(),

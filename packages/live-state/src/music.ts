@@ -17,7 +17,7 @@ import {
 export function listStarts(s: LiveState, id: string, index: number, at: number): LayerState<AudioContent> {
   const a = s.audio.content;
   if (a?.list === id && a.state !== 'ended') return s.audio;
-  const list = s.resolved?.playlist.music?.find((l) => l.id === id);
+  const list = s.resolved?.plan.music?.find((l) => l.id === id);
   const mediaId = list && songAt(list, 0, s.seq);
   if (!mediaId) return s.audio;
   const several = list.songs.length > 1;
@@ -39,14 +39,14 @@ export function listStarts(s: LiveState, id: string, index: number, at: number):
 
 /** The songs of the music that plays. */
 const songsOf = (s: LiveState, a: AudioContent) =>
-  a.list ? s.resolved?.playlist.music?.find((l) => l.id === a.list) : loopOfMusic(s, a)?.music;
+  a.list ? s.resolved?.plan.music?.find((l) => l.id === a.list) : loopOfMusic(s, a)?.music;
 
 export const isMusic = (a: AudioContent | null): a is AudioContent & { fromCue: number } =>
   a?.fromCue !== undefined;
 
 /** The loop whose music `a` is. */
 function loopOfMusic(s: LiveState, a: Pick<AudioContent, 'fromCue'>) {
-  const item = s.resolved?.playlist.items[s.cues[a.fromCue ?? -1]?.itemIndex ?? -1];
+  const item = s.resolved?.plan.items[s.cues[a.fromCue ?? -1]?.itemIndex ?? -1];
   return item?.kind === 'loop' ? item : undefined;
 }
 
@@ -55,7 +55,7 @@ export function placed(s: LiveState, cue: Cue, at: number): Partial<AudioContent
   const sound = cue.slideAudio;
   if (sound?.fromCue === undefined) return {};
   const place = s.music?.[cue.itemId];
-  const item = s.resolved?.playlist.items[cue.itemIndex];
+  const item = s.resolved?.plan.items[cue.itemIndex];
   const list = sound.list && item?.kind === 'loop' ? item.music : undefined;
   if (!list)
     return place && place.song === undefined && place.mediaId === sound.mediaId
@@ -94,7 +94,7 @@ export function musicLeft(prev: LiveState, next: LiveState): LiveState {
   if (prev.audio === next.audio || !isMusic(a) || next.mode !== 'live') return next;
   if (isMusic(next.audio.content) && next.audio.content.fromCue === a.fromCue) return next;
   const item = loopOfMusic(prev, a);
-  if (!item || !next.resolved?.playlist.items.some((x) => x.id === item.id)) return next;
+  if (!item || !next.resolved?.plan.items.some((x) => x.id === item.id)) return next;
   const place: MusicPlace = {
     mediaId: a.mediaId,
     positionMs: positionAt(a, next.audio.at),
@@ -165,7 +165,7 @@ export function musicNow(
   const faded = musicFaded(s);
   const item = isMusic(a)
     ? loopOfMusic(s, a)
-    : faded && s.resolved?.playlist.items[s.cues[s.live!]?.itemIndex ?? -1];
+    : faded && s.resolved?.plan.items[s.cues[s.live!]?.itemIndex ?? -1];
   if (item?.kind !== 'loop') return undefined;
   const at = isMusic(a) ? a : faded!;
   const list = item.music;

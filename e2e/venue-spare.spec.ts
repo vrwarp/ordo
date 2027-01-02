@@ -5,7 +5,7 @@ import { go } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { probeMedia, speakerDeck, TALK } from './pptxdecks.ts';
 import { shows } from './roomshelpers.ts';
-import { playlist, songs, Venue } from './venue.ts';
+import { plan, songs, Venue } from './venue.ts';
 
 /** The weekend in a file, and a spare laptop that goes on from it (design/42 step 6). */
 
@@ -15,7 +15,7 @@ test.setTimeout(300_000);
 async function twoLaptops(k: number) {
   const v = await new Venue(portOf('venue-spare', 2 * k), portOf('venue-spare', 2 * k + 1)).open();
   const s = await songs(v.api, { Grace: ['Amazing grace', 'How sweet'] });
-  const id = await playlist(v.api, 'Session 2', [s.Grace!]);
+  const id = await plan(v.api, 'Session 2', [s.Grace!]);
   const [first, spare] = [await v.laptop(), await v.laptop()];
   for (const l of [first, spare]) {
     await l.booth();
@@ -33,7 +33,7 @@ test('T6.1 the laptop dies: the spare opens the file and runs the session with S
   const { v, id, first, spare } = await twoLaptops(0);
   try {
     await first.importDeck(speakerDeck(info.outputDir, probeMedia(join(info.outputDir, 'media'))));
-    await first.addToPlaylist(id, TALK.title);
+    await first.addToPlan(id, TALK.title);
     await first.goLive('here');
     await first.fixWords(1, 'How sweet the sound');
     await first.endService();
@@ -44,14 +44,14 @@ test('T6.1 the laptop dies: the spare opens the file and runs the session with S
     const short = join(info.outputDir, 'short.ordo');
     writeFileSync(short, readFileSync(file).subarray(0, -1000));
     expect(await spare.openWeekend(short)).toContain('damaged');
-    await spare.openPlaylist(id);
+    await spare.openPlan(id);
     await expect(spare.page.getByText(TALK.title)).toHaveCount(0);
 
     expect(await spare.openWeekend(file)).toBe('This computer can go on with “Session 2”.');
-    await spare.openPlaylist(id);
+    await spare.openPlan(id);
     await expect(spare.page.getByText(TALK.title).first()).toBeVisible();
     const out = await spare.launch();
-    await spare.openPlaylist(id);
+    await spare.openPlan(id);
     await spare.goLive('here');
     expect(await spare.wordsOf(1)).toBe('How sweet the sound');
     for (const cue of [0, 1, 2, 3]) {
@@ -86,7 +86,7 @@ test('T6.2 both come home and both send: one of everything, with what each did l
   const { v, s, id, first, spare } = await twoLaptops(1);
   try {
     await first.newSong('New Song\n\nVerse 1\nWritten in the car\n\nVerse 2\nOn the way up');
-    await first.addToPlaylist(id, 'New Song');
+    await first.addToPlan(id, 'New Song');
     await first.editLyrics(s.Grace!, 'Amazing grace', 'Amazing love');
     const file = await first.saveWeekend(info.outputDir);
     expect(await spare.openWeekend(file)).toContain('Session 2');
@@ -99,7 +99,7 @@ test('T6.2 both come home and both send: one of everything, with what each did l
     const grace = JSON.stringify(all.find((d) => d.title === 'Grace'));
     expect(grace).toContain('Amazing love');
     expect(grace).toContain('How great');
-    const items = (await (await v.api.get(`playlists/${id}`)).json()).items as { presentationId: string }[];
+    const items = (await (await v.api.get(`plans/${id}`)).json()).items as { presentationId: string }[];
     expect(items.map((i) => i.presentationId)).toEqual([
       s.Grace,
       all.find((d) => d.title === 'New Song')!.id,

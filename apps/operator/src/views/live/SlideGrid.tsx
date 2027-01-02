@@ -4,8 +4,8 @@ import { hubNow } from '@ordo/client';
 import {
   type Cue,
   type LiveState,
-  type Playlist,
-  type PlaylistItem,
+  type Plan,
+  type PlanItem,
   type Slide,
   type TextObject,
   isHiddenCue,
@@ -23,7 +23,7 @@ import { autoAdvance } from '@ordo/live-state';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ContextMenuEntry, openContextMenu } from '../../components/ContextMenu.tsx';
 import { Kbd } from '../../components/fields.tsx';
-import { Icon, playlistItemIconName } from '../../components/Icons.tsx';
+import { Icon, planItemIconName } from '../../components/Icons.tsx';
 import { InlineArrangementStrip } from '../../components/InlineArrangementStrip.tsx';
 import { deckLink } from '../../lib/access.ts';
 import { type Followed, wentOn } from '../../lib/followLive.ts';
@@ -36,7 +36,7 @@ import {
   itemNumbers,
   itemSubtitle,
   itemTitle,
-} from '../../lib/playlistItems.ts';
+} from '../../lib/planItems.ts';
 import { sectionColorTone, sectionTone } from '../../lib/sectionColors.ts';
 import { type CueGroup, groupCues, sectionGoTarget } from '../../lib/sections.ts';
 import { slideMediaTags } from '../../lib/slideMedia.ts';
@@ -44,9 +44,9 @@ import { arrangeLive } from '../../services/band.ts';
 import { controller, dispatch } from '../../services/controller.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
-import { updatePlaylistDraft } from '../../state/playlistOutbox.ts';
+import { updatePlanDraft } from '../../state/planOutbox.ts';
 import { toast } from '../../state/toasts.ts';
-import { requestScrollToPlaylistItem, setUi, useUi } from '../../state/ui.ts';
+import { requestScrollToPlanItem, setUi, useUi } from '../../state/ui.ts';
 import { routeHash } from '../../lib/route.ts';
 import { navigate } from '../../useRoute.ts';
 import {
@@ -55,11 +55,11 @@ import {
   skippedHere,
   slideMenu,
   withSkippedSlides,
-} from '../playlists/itemActions.ts';
+} from '../plans/itemActions.ts';
 import { reordered } from '../band/SongForBand.tsx';
-import { ItemSettings } from '../playlists/ItemSettings.tsx';
+import { ItemSettings } from '../plans/ItemSettings.tsx';
 import { HiddenSlideTag, SlideThumb, type ThumbMarks } from './SlideThumb.tsx';
-import type { OperatorPlaylist } from './useOperatorPlaylist.ts';
+import type { OperatorPlan } from './useOperatorPlan.ts';
 
 const DURING_SERVICE = 'Only while a service is live';
 
@@ -200,7 +200,7 @@ function SlideTextHotfixCard({
   );
 }
 
-export function slideOfCue(op: Pick<OperatorPlaylist, 'presentation'>, c: Cue): Slide | undefined {
+export function slideOfCue(op: Pick<OperatorPlan, 'presentation'>, c: Cue): Slide | undefined {
   if (!c.presentationId || !c.slideId) return undefined;
   for (const s of op.presentation(c.presentationId)?.sections ?? [])
     for (const sl of s.slides) if (sl.id === c.slideId) return sl;
@@ -208,7 +208,7 @@ export function slideOfCue(op: Pick<OperatorPlaylist, 'presentation'>, c: Cue): 
 }
 
 /**
- * A single playlist item in the continuous playlist scroll view (ProPresenter-style).
+ * A single plan item in the continuous plan scroll view (ProPresenter-style).
  * Displays an item header bar with title, kind, subtitle, on-air badge and actions, optional song
  * arrangement strip, collapsible item settings popover, and its sections and slides.
  */
@@ -217,16 +217,16 @@ function SectionHead({
   index,
   op,
 }: {
-  item: Extract<PlaylistItem, { kind: 'header' }>;
+  item: Extract<PlanItem, { kind: 'header' }>;
   index: number;
-  op: OperatorPlaylist;
+  op: OperatorPlan;
 }) {
   const live = useLive((s) => s.state);
   const { serviceParts, general } = useLibrary((s) => s.data.settings);
   const mine = useTriggerNames();
   const does = op.live
     ? (item.actions ?? [])
-    : (op.playlist && partOf(op.playlist, index, serviceParts)?.actions) || [];
+    : (op.plan && partOf(op.plan, index, serviceParts)?.actions) || [];
   const names = op.live
     ? { ...mine, presets: live.resolved?.midiPresets ?? [], looks: live.resolved?.looks ?? [] }
     : mine;
@@ -265,7 +265,7 @@ function SectionHead({
   );
 }
 
-export function PlaylistItemSection({
+export function PlanItemSection({
   item,
   itemIndex,
   number,
@@ -288,13 +288,13 @@ export function PlaylistItemSection({
   onOpen,
   headerRef,
 }: {
-  item: PlaylistItem;
+  item: PlanItem;
   itemIndex: number;
   /** The shown number (0.16.0 SO-1: headers do not count); absent: itemIndex + 1. */
   number?: number;
-  op: OperatorPlaylist;
+  op: OperatorPlan;
   cues: Cue[];
-  /** The background media behind each cue of the playlist, by its index. */
+  /** The background media behind each cue of the plan, by its index. */
   behind: readonly (string | undefined)[];
   liveHere: boolean;
   clickToGo: boolean;
@@ -306,10 +306,10 @@ export function PlaylistItemSection({
   marksFor: (c: Cue) => ThumbMarks;
   onClick: (c: Cue) => void;
   onDouble: (c: Cue) => void;
-  onUpdatePreviewItem: (fn: (it: PlaylistItem) => PlaylistItem) => void;
+  onUpdatePreviewItem: (fn: (it: PlanItem) => PlanItem) => void;
   onArrangeOpenChange: (open: boolean) => void;
   onStartHotfix: (target: HotfixTarget) => void;
-  /** On Playlists: the item's name opens it. */
+  /** On Plans: the item's name opens it. */
   onOpen?: () => void;
   headerRef?: (el: HTMLElement | null) => void;
 }) {
@@ -378,21 +378,18 @@ export function PlaylistItemSection({
 
   return (
     <div
-      className="playlist-item-section"
-      data-playlist-item-index={itemIndex}
+      className="plan-item-section"
+      data-plan-item-index={itemIndex}
       ref={headerRef}
       style={skipped ? { opacity: 0.6 } : undefined}
     >
-      <div className={`playlist-item-head ${isLiveItem ? 'live-item' : ''}`}>
+      <div className={`plan-item-head ${isLiveItem ? 'live-item' : ''}`}>
         <div className="row" style={{ alignItems: 'center', gap: 7, flex: 1, minWidth: 0 }}>
           <span className="muted small" style={{ minWidth: 16, fontVariantNumeric: 'tabular-nums' }}>
             {number ?? itemIndex + 1}
           </span>
           <span className="kind-badge" title={itemKindLabel(item.kind, presentation)}>
-            <Icon
-              name={leftOut ? 'warning' : playlistItemIconName(item.kind, presentation?.kind)}
-              size={12}
-            />
+            <Icon name={leftOut ? 'warning' : planItemIconName(item.kind, presentation?.kind)} size={12} />
           </span>
           <span
             className="bold ellipsis"
@@ -508,7 +505,7 @@ export function PlaylistItemSection({
           )}
           <ItemSettings
             item={item}
-            playlist={op.playlist ?? { items: [item] }}
+            plan={op.plan ?? { items: [item] }}
             disabled={liveHere}
             onChange={(next) => onUpdatePreviewItem(() => next)}
             onSaveArrangement={saveArrangement}
@@ -746,7 +743,7 @@ export function PlaylistItemSection({
       {cues.length === 0 && (
         <div className="muted small" style={{ padding: '6px 4px 12px' }}>
           {item.kind === 'loop' && !item.entries.length
-            ? 'This loop is empty. Its decks, videos and pictures are put in on Playlists.'
+            ? 'This loop is empty. Its decks, videos and pictures are put in on Plans.'
             : 'Nothing to show for this item.'}
         </div>
       )}
@@ -760,7 +757,7 @@ const LoopsBack = () => (
   </span>
 );
 
-/** How large the slides are, here and under a header on Playlists. */
+/** How large the slides are, here and under a header on Plans. */
 export function ThumbSizeSlider() {
   const thumbSize = useUi((s) => s.thumbSize);
   return (
@@ -799,10 +796,10 @@ const HELD_BANNER: React.CSSProperties = {
 };
 
 /**
- * The main operator slide area: renders all items of the current playlist in a continuous vertical scroll,
- * allowing smooth scrolling between playlist items (like ProPresenter).
+ * The main operator slide area: renders all items of the current plan in a continuous vertical scroll,
+ * allowing smooth scrolling between plan items (like ProPresenter).
  */
-export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: number }) {
+export function SlideGrid({ op, viewItem }: { op: OperatorPlan; viewItem?: number }) {
   const state = useLive((s) => s.state);
   const health = useLive((s) => s.health);
   const lib = useLibrary((s) => s.data);
@@ -812,7 +809,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
   const audienceOutputs = outputs.filter((o) => o.enabled);
   const ctl = controller();
   const liveHere = op.live;
-  const items = op.playlist?.items ?? [];
+  const items = op.plan?.items ?? [];
   const numbers = useMemo(() => itemNumbers(items), [items]);
 
   const [arrangingOpenCount, setArrangingOpenCount] = useState(0);
@@ -877,7 +874,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
     }
   }, [viewItem]);
 
-  // When scrollToItem is requested externally (e.g. click in PlaylistPane), scroll that item into view
+  // When scrollToItem is requested externally (e.g. click in PlanPane), scroll that item into view
   useEffect(() => {
     if (!scrollToItem || scrollToItem.req === lastHandledReq.current) return;
     lastHandledReq.current = scrollToItem.req;
@@ -943,14 +940,14 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
     }
   }, [followLive, op.live, state.live, state.cues, arrangingOpenCount, hotfix]);
 
-  const storedBase: Playlist | undefined = op.playlist
-    ? (lib.playlists.find((p) => p.id === op.playlist!.id) ?? op.playlist)
+  const storedBase: Plan | undefined = op.plan
+    ? (lib.plans.find((p) => p.id === op.plan!.id) ?? op.plan)
     : undefined;
 
   const updatePreviewItem = useCallback(
-    (itemId: string, fn: (it: PlaylistItem) => PlaylistItem) => {
+    (itemId: string, fn: (it: PlanItem) => PlanItem) => {
       if (liveHere || !storedBase) return;
-      updatePlaylistDraft(storedBase, (p) => ({
+      updatePlanDraft(storedBase, (p) => ({
         ...p,
         items: p.items.map((it) => (it.id === itemId ? fn(it) : it)),
       }));
@@ -1081,9 +1078,9 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
         )}
         {items.length === 0 && (
           <div className="muted" style={{ padding: 8 }}>
-            {!op.playlist
-              ? 'Create a playlist on the left.'
-              : `This playlist is empty.${op.live ? '' : ' Use “Add song, media, timer…” on the left.'}`}
+            {!op.plan
+              ? 'Create a plan on the left.'
+              : `This plan is empty.${op.live ? '' : ' Use “Add song, media, timer…” on the left.'}`}
           </div>
         )}
         {items.map((it, itemIdx) =>
@@ -1091,9 +1088,9 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
             // A header is a divider in the grid: its title and colour, what its section does, and no slides.
             <div
               key={it.id}
-              className="playlist-item-section playlist-header-divider"
-              data-playlist-item-index={itemIdx}
-              data-playlist-header={it.id}
+              className="plan-item-section plan-header-divider"
+              data-plan-item-index={itemIdx}
+              data-plan-header={it.id}
               ref={(el) => {
                 itemRefs.current[itemIdx] = el;
               }}
@@ -1109,7 +1106,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
               <SectionHead item={it} index={itemIdx} op={op} />
             </div>
           ) : (
-            <PlaylistItemSection
+            <PlanItemSection
               key={it.id}
               item={it}
               itemIndex={itemIdx}
@@ -1170,7 +1167,7 @@ export function SlideGrid({ op, viewItem }: { op: OperatorPlaylist; viewItem?: n
             type="button"
             className="small btn-golive"
             onClick={() => {
-              requestScrollToPlaylistItem(liveItem);
+              requestScrollToPlanItem(liveItem);
               setUi({ followLive: true });
             }}
             data-back-to-on-air

@@ -88,7 +88,7 @@ describe('broadcastLibrary', () => {
         { kind: 'presentation', id: 'p', rev: 3, entity: song() },
         { kind: 'settings', id: 'outputs', entity: hub.lib.getSetting('outputs') },
         { kind: 'media', id: 'logo', rev: 4, entity: { id: 'logo' } },
-        { kind: 'playlist', id: newId(), deleted: true },
+        { kind: 'plan', id: newId(), deleted: true },
       ],
     ],
     ['fonts', () => [{ kind: 'font', id: 'f1', rev: 1, entity: { id: 'f1', family: 'Venue Sans' } }]],

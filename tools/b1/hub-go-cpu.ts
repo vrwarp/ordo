@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { screenFiles } from '../../packages/domain/src/goLive.ts';
-import type { ResolvedPlaylist } from '../../packages/domain/src/live.ts';
+import type { ResolvedPlan } from '../../packages/domain/src/live.ts';
 import { type SeedApi, type SeedResponse, seedBothSizes } from '../../e2e/prerender-seed.ts';
 import { slideFileOf } from '../../packages/domain/src/slidefile.ts';
 import { APP_VERSION } from '../../packages/protocol/src/index.ts';
@@ -185,7 +185,7 @@ async function doSeed(ed: Session): Promise<string> {
     ids.push(p.id);
   }
   const items = ids.map((presentationId, i) => ({ id: `it${i}`, kind: 'presentation', presentationId }));
-  const pl = await ed.json<{ id: string }>('playlists', { method: 'POST', json: { name: 'Measure', items } });
+  const pl = await ed.json<{ id: string }>('plans', { method: 'POST', json: { name: 'Measure', items } });
   return pl.id;
 }
 
@@ -215,9 +215,9 @@ async function main() {
     await ready();
     const ed = await Session.login(ED);
     const op = await Session.login(OP);
-    let playlistId: string;
-    if (seed) playlistId = await doSeed(ed);
-    else playlistId = (await ed.json<{ id: string }[]>('playlists')).find(() => true)!.id;
+    let planId: string;
+    if (seed) planId = await doSeed(ed);
+    else planId = (await ed.json<{ id: string }[]>('plans')).find(() => true)!.id;
     const opWs = await socket(op.cookie);
     const watch = await socket(op.cookie);
     let n = 0;
@@ -236,11 +236,11 @@ async function main() {
       throw new Error(`no ack for ${id}`);
     };
     const t0 = performance.now();
-    const g = send({ k: 'goLive', playlistId });
+    const g = send({ k: 'goLive', planId });
     const gAck = await ackOf(g.id);
     if (gAck.m.rejected) throw new Error(`goLive: ${gAck.m.rejected}`);
     // the goLive is prepared beside the running state (M8): the ack can come before the service is live
-    type Live = { state: { resolved?: ResolvedPlaylist; cues: unknown[]; mode: string } };
+    type Live = { state: { resolved?: ResolvedPlan; cues: unknown[]; mode: string } };
     let live = await op.json<Live>('live');
     for (let i = 0; i < 1500 && !(live.state.mode === 'live' && live.state.resolved); i++) {
       await new Promise((r) => setTimeout(r, 20));
@@ -248,11 +248,11 @@ async function main() {
     }
     if (!live.state.resolved)
       throw new Error(
-        `not live (${playlistId}): ${JSON.stringify(opWs.msgs.map((x) => x.m).filter((m) => m.t !== 'live.delta')).slice(0, 600)}`,
+        `not live (${planId}): ${JSON.stringify(opWs.msgs.map((x) => x.m).filter((m) => m.t !== 'live.delta')).slice(0, 600)}`,
       );
     const goLiveMs = performance.now() - t0;
     const resolved = live.state.resolved;
-    if (!resolved) throw new Error('no resolved playlist');
+    if (!resolved) throw new Error('no resolved plan');
     const cues = live.state.cues.length;
     const manifest = resolved.files;
     const wanted = fill === 'all' ? manifest : fill === 'screen' ? screenFiles(resolved, 1920) : [];

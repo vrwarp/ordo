@@ -71,7 +71,7 @@ test('W29 The connection goes; W15.h, W28.a, W30.g without the hub', async ({ br
   /** Her network keeps devices from each other, as a guest network does. */
   const tom = await w.ipad(browser, 'Tom', 'Bass', IPAD, false);
   await live(vic, 'Sunday');
-  await button(vic, 'Go live with this playlist').click();
+  await button(vic, 'Go live with this plan').click();
   await first(vic, 'It Is Well');
   for (const p of [grace, leah, tom]) await openSong(p, 'It Is Well');
   await linked(grace, 2);
@@ -180,7 +180,7 @@ test('A song of no set: the hub and the booth are gone, and it says so', async (
   const ida = await w.ipad(browser, 'Ida');
   const max = await w.ipad(browser, 'Max');
   await live(vic, 'Both gone');
-  await button(vic, 'Go live with this playlist').click();
+  await button(vic, 'Go live with this plan').click();
   await first(vic, 'It Is Well');
   await linked(ida, 2);
   await linked(max, 2);
@@ -222,12 +222,12 @@ test('W27.e The talk without the hub; W29.d Booth is loaded again; W29.i the spa
   });
   const p = await w.plan('With a talk', ['well', { title: 'Sermon' }, 'fount']);
   p.items[1] = { id: p.items[1]!.id, kind: 'presentation', presentationId: sermon.id };
-  await w.ask(vic, 'PUT', `playlists/${p.id}`, p);
+  await w.ask(vic, 'PUT', `plans/${p.id}`, p);
   const grace = await w.ipad(browser, 'Grace', 'Keys');
   const spare = await w.signedIn(browser, 'Ruth', BOOTH, 'run');
   await live(spare, 'With a talk');
   await live(vic, 'With a talk');
-  await button(vic, 'Go live with this playlist').click();
+  await button(vic, 'Go live with this plan').click();
   await first(vic, 'It Is Well');
   await openSet(grace, 'With a talk');
   await openSong(grace, 'It Is Well');
@@ -331,7 +331,7 @@ test('W31 The second service; W33 keep what we learned; W34 report the songs', a
   const late = await w.plan('Late service', ['well', 'grace'], { serviceTime: '11:00' });
   const grace = await w.ipad(browser, 'Grace', 'Keys');
   await live(vic, 'Early service');
-  await button(vic, 'Go live with this playlist').click();
+  await button(vic, 'Go live with this plan').click();
   await first(vic, 'It Is Well');
   await expect(pill(grace))
     .toBeAttached({ timeout: 1000 })
@@ -371,7 +371,7 @@ test('W31 The second service; W33 keep what we learned; W34 report the songs', a
     await expect
       .poll(
         async () =>
-          (await w.ask<{ items: { band?: { key?: string } }[] }>(vic, 'GET', `playlists/${late.id}`)).items[0]
+          (await w.ask<{ items: { band?: { key?: string } }[] }>(vic, 'GET', `plans/${late.id}`)).items[0]
             ?.band?.key,
       )
       .toBe('A');
@@ -392,7 +392,7 @@ test('W31 The second service; W33 keep what we learned; W34 report the songs', a
   const list = vic.getByRole('dialog', { name: 'What was different' });
   await step('W33.0 W24.i', 'one short list: what is probably for good stands first', async () => {
     await vic.evaluate(() => {
-      location.hash = '#/playlists';
+      location.hash = '#/plans';
     });
     await vic.locator('[data-to-settle]').click();
     await expect(list.locator('.after h3').first()).toHaveText('Marked as wrong');

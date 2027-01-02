@@ -1,0 +1,520 @@
+import { bandUsed } from '../../lib/bandPlan.ts';
+import { demoWithoutHub } from '@ordo/client';
+import { actionsOf, type Plan, type PlanItem, type Room } from '@ordo/domain';
+import { ranWords } from '../../lib/triggers.ts';
+import { useSurfaces } from '../../services/surfaces.ts';
+import { changeRow } from '../../lib/loops.ts';
+import { loopMenu } from '../plans/loopActions.ts';
+import { useMemo, useState } from 'react';
+import { promptDialog } from '../../components/Confirm.tsx';
+import { type ContextMenuEntry, openContextMenu } from '../../components/ContextMenu.tsx';
+import { Icon } from '../../components/Icons.tsx';
+import { PlanItemRowContent } from '../../components/PlanItemRow.tsx';
+import { PlanPicker } from '../../components/PlanPicker.tsx';
+import { PlanReadinessStrip } from '../../components/PlanReadinessStrip.tsx';
+import { useCoarsePointer } from '../../components/pointer.ts';
+import { DragHandle, useSortable } from '../../components/Sortable.tsx';
+import { VirtualList } from '../../components/VirtualList.tsx';
+import { deckLink } from '../../lib/access.ts';
+import { moveItem } from '../../lib/arrangement.ts';
+import { itemNumbers, itemTitle } from '../../lib/planItems.ts';
+import { newPlanName } from '../../lib/plans.ts';
+import { itemGoTarget } from '../../lib/sections.ts';
+import { startService } from '../../lib/startService.ts';
+import { controller } from '../../services/controller.ts';
+import { shownOnce } from '../../lib/shownOnce.ts';
+import { addToService, newerDecks, replaceInService, takeNewer } from '../../services/takeLive.ts';
+import { useLibrary } from '../../state/library.ts';
+import { waitingLines } from '../../lib/waitingDrafts.ts';
+import { useWaitingDrafts } from '../../state/planCheck.ts';
+import { useThisRoom } from '../../state/room.ts';
+import { useLive } from '../../state/live.ts';
+import { flushPlan, updatePlanDraft } from '../../state/planOutbox.ts';
+import { useUnsaved } from '../../state/unsaved.ts';
+import { requestScrollToPlanItem, setUi, useUi } from '../../state/ui.ts';
+import { navigate } from '../../useRoute.ts';
+import { AddItemsPanel } from '../plans/AddItemsPanel.tsx';
+import { RefusedItems } from '../plans/MissingDecks.tsx';
+import { withSkipped } from '../plans/itemActions.ts';
+import { OfflineControl } from '../plans/OfflineControl.tsx';
+import { useMakePlan } from '../plans/useMakePlan.ts';
+import type { OperatorPlan } from './useOperatorPlan.ts';
+
+export function PlanPane({ op, viewItem }: { op: OperatorPlan; viewItem: number }) {
+  const lib = useLibrary((s) => s.data);
+  const waiting = useWaitingDrafts(op.live ? undefined : op.plan);
+  const plans = lib.plans;
+  const band = bandUsed(lib.presentations);
+  const live = useLive((s) => s.state);
+  const selectedId = useUi((s) => s.selectedPlanId);
+  const unsavedItems = useUnsaved((s) => s.items);
+  const [showAdd, setShowAdd] = useState(false);
+  /** The item of the running service that gets another deck. */
+  const [replacing, setReplacing] = useState<PlanItem>();
+  const saved = useMemo(() => new Map(lib.presentations.map((p) => [p.id, p])), [lib.presentations]);
+  const coarse = useCoarsePointer();
+
+  const items = op.plan?.items ?? [];
+  const once = op.live ? shownOnce(live) : undefined;
+  const rowTitle = (id: string) => {
+    const it = items.find((x) => x.id === id);
+    return it ? `“${itemTitle(it, op)}”` : 'the service';
+  };
+  const numbers = itemNumbers(items);
+  const liveItem = live.live !== undefined ? live.cues[live.live]?.itemIndex : undefined;
+  const firstCueOf = (itemIndex: number) => (op.live ? itemGoTarget(op.cues, itemIndex) : undefined);
+
+  const names = op.live
+    ? {
+        presets: live.resolved?.midiPresets ?? [],
+        looks: live.resolved?.looks ?? [],
+        music: lib.settings.music ?? [],
+      }
+    : undefined;
+  const midiOff = useSurfaces((s) => !s.midiReady);
+  const storedBase: Plan | undefined = op.plan
+    ? (plans.find((p) => p.id === op.plan!.id) ?? op.plan)
+    : undefined;
+
+  const updatePreview = (fn: (p: Plan) => Plan) => {
+    if (op.live || !storedBase) return;
+    updatePlanDraft(storedBase, fn);
+  };
+
+  const sort = useSortable({
+    group: 'live-preview-items',
+    axis: 'y',
+    disabled: op.live || !storedBase,
+    onMove: (from, to) => updatePreview((p) => ({ ...p, items: moveItem(p.items, from, to) })),
+  });
+
+  const addPreviewItems = (newItems: PlanItem[]) => {
+    if (op.live && replacing) {
+      setReplacing(undefined);
+      setShowAdd(false);
+      void replaceInService(replacing, newItems[0]!);
+      return;
+    }
+    if (op.live) {
+      void addToService(newItems, items[viewItem]?.id);
+      return;
+    }
+    if (!storedBase) return;
+    const at = Math.min(items.length, Math.max(0, viewItem + 1));
+    updatePreview((p) => {
+      const list = [...p.items];
+      list.splice(items.length === 0 ? 0 : at, 0, ...newItems);
+      return { ...p, items: list };
+    });
+    requestScrollToPlanItem(items.length === 0 ? 0 : at);
+  };
+
+  // Pressed here or in Plans, and not up yet: another plan can still be picked and go live in its place.
+  const going = useLive((s) => !!op.plan && s.goingLive === op.plan.id);
+  const handleGoLive = async (by?: Room['usual'], rehearse = false) => {
+    if (!op.plan) return;
+    await flushPlan(op.plan.id);
+    await startService(op.plan.id, by, rehearse);
+  };
+  // In a church with rooms, who runs the service this time (design/39 §4); the click takes what is usual here.
+  const room = useThisRoom();
+  const goLiveMenu = (e: React.MouseEvent) => {
+    if (room && items.length && !going)
+      openContextMenu(
+        e,
+        [
+          { label: 'Go live, shared', onSelect: () => void handleGoLive('shared') },
+          { label: 'Go live on this computer only', onSelect: () => void handleGoLive('computer') },
+        ],
+        { ariaLabel: 'Go live' },
+      );
+  };
+
+  const isItemActive = (itemIndex: number) => {
+    if (!op.live) return false;
+    if (liveItem === itemIndex) return true;
+    if (live.layers.slide.content && live.cues[live.layers.slide.content.cueIndex]?.itemIndex === itemIndex)
+      return true;
+    if (live.layers.media.content && live.cues[live.layers.media.content.cueIndex]?.itemIndex === itemIndex)
+      return true;
+    if (live.audio.content && live.cues[live.audio.content.cueIndex]?.itemIndex === itemIndex) return true;
+    return false;
+  };
+
+  const remove = (it: PlanItem) =>
+    updatePreview((p) => ({ ...p, items: p.items.filter((x) => x.id !== it.id) }));
+
+  const toggleSkip = (it: PlanItem) => {
+    if (op.live) controller()?.skipItem(it.id, !it.skipped);
+    else
+      updatePreview((p) => ({
+        ...p,
+        items: p.items.map((x) => (x.id === it.id ? withSkipped(x, !it.skipped) : x)),
+      }));
+  };
+
+  const openRowMenu = (e: React.MouseEvent, it: PlanItem, i: number) => {
+    const first = firstCueOf(i);
+    const now: ContextMenuEntry[] =
+      first === undefined
+        ? []
+        : [
+            { label: 'Show now', onSelect: () => controller()?.go(first) },
+            { label: 'Arm', onSelect: () => controller()?.select(first) },
+            { kind: 'separator' },
+          ];
+    openContextMenu(
+      e,
+      [
+        ...now,
+        ...(op.live && actionsOf(it).length
+          ? [
+              {
+                label: live.ran?.by[it.id] ? 'Run again' : 'Run now',
+                onSelect: () => controller()?.runTrigger(it.id),
+              },
+            ]
+          : []),
+        // A header has nothing to show or skip (0.16.0 SO-1).
+        ...(it.kind === 'header'
+          ? []
+          : [
+              {
+                label: it.skipped ? 'Don’t skip' : 'Skip',
+                disabled: !it.skipped && isItemActive(i),
+                onSelect: () => toggleSkip(it),
+              },
+            ]),
+        ...(op.live && it.kind === 'presentation'
+          ? [
+              {
+                label: 'Replace with…',
+                onSelect: () => {
+                  setReplacing(it);
+                  setShowAdd(true);
+                },
+              },
+            ]
+          : []),
+        ...(op.live
+          ? []
+          : loopMenu(it, op, (x) =>
+              updatePreview((p) => ({ ...p, items: changeRow(p.items, it.id, () => x) })),
+            )),
+        ...(it.kind === 'presentation' && deckLink(lib, it.presentationId)
+          ? [
+              {
+                label:
+                  op.live || deckLink(lib, it.presentationId) !== 'edit'
+                    ? 'View presentation…'
+                    : 'Edit presentation…',
+                onSelect: () => navigate({ name: 'edit', id: it.presentationId, from: { name: 'live' } }),
+              },
+            ]
+          : []),
+        ...(op.live
+          ? []
+          : [
+              { kind: 'separator' as const },
+              { label: 'Remove from plan', danger: true, onSelect: () => remove(it) },
+            ]),
+      ],
+      { ariaLabel: `${itemTitle(it, op)} actions` },
+    );
+  };
+
+  const show = (id: string) => {
+    setUi({ selectedPlanId: id });
+    requestScrollToPlanItem(0);
+  };
+  const make = useMakePlan((p) => show(p.id));
+  const createPlan = async () => {
+    const name = await promptDialog({
+      title: 'New plan',
+      label: 'Name',
+      initial: newPlanName(),
+      ok: 'Create',
+    });
+    if (name) await make.create(name);
+  };
+
+  const row = (it: PlanItem, i: number) => {
+    const active = isItemActive(i);
+    const newer = op.live ? newerDecks(it, op.presentation, saved) : [];
+    return (
+      <PlanItemRowContent
+        item={it}
+        index={i}
+        number={numbers[i]}
+        lookup={op}
+        {...(op.plan ? { plan: op.plan } : {})}
+        {...(names ? { names } : {})}
+        ran={op.live ? ranWords(live, it.id, lib.settings.general) : ''}
+        running={op.live}
+        isLive={op.live && i === liveItem}
+        unsaved={it.kind === 'presentation' && Boolean(unsavedItems[`pres:${it.presentationId}`])}
+        leading={<DragHandle label="Drag to reorder" disabled={op.live} {...sort.handle(i)} />}
+        trailing={
+          // A double click on these is two clicks, never the row's own (which shows the item).
+          <span className="row pl-row-actions" onDoubleClick={(e) => e.stopPropagation()}>
+            {!op.live && (
+              <button
+                type="button"
+                className="ghost icon-btn row-hover-actions"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  remove(it);
+                }}
+                title="Remove from plan"
+                aria-label={`Remove ${itemTitle(it, op)}`}
+              >
+                <Icon name="close" size={12} />
+              </button>
+            )}
+            {newer.length > 0 && (
+              <button
+                type="button"
+                className="small primary"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  takeNewer(newer);
+                }}
+                title="It was changed since it went live. The slide on screen stays until the next GO; after that it is the new version."
+                data-take-newer={it.id}
+              >
+                Replace
+              </button>
+            )}
+            {it.kind !== 'header' && (
+              <button
+                type="button"
+                className={`ghost small pl-skip${it.skipped ? '' : ' row-hover-actions'}`}
+                disabled={!it.skipped && active}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleSkip(it);
+                }}
+                title={
+                  it.skipped
+                    ? 'Next skips this item. Click to include it again.'
+                    : active
+                      ? 'On the screens now: it cannot be skipped'
+                      : 'Next skips this item'
+                }
+                data-skip-item={it.id}
+              >
+                {it.skipped ? 'Don’t skip' : 'Skip'}
+              </button>
+            )}
+          </span>
+        }
+      />
+    );
+  };
+
+  return (
+    <div className="pane pl-pane pl-pane-alt" style={{ borderRight: 0 }}>
+      <div className="pane-head" style={{ alignItems: 'flex-start', padding: '10px 12px 8px' }}>
+        <PlanPicker
+          variant="compact"
+          plans={plans}
+          folders={lib.planFolders}
+          selectedId={op.plan?.id}
+          locked={op.live}
+          busy={make.busy}
+          onSelect={show}
+          onCreate={() => void createPlan()}
+          onDuplicate={(p) => void make.duplicate(p)}
+          trailing={
+            op.plan && (
+              <button
+                type="button"
+                className="small"
+                style={{ minWidth: 46 }}
+                onClick={() => navigate({ name: 'plans', id: op.plan!.id })}
+                title={op.live ? 'View in Plans' : 'Edit in Plans'}
+              >
+                {op.live ? 'View' : 'Edit'}
+              </button>
+            )
+          }
+        />
+      </div>
+      {op.plan && (
+        <div className="pl-golive">
+          {op.live ? (
+            <span className="row pl-golive-live">
+              <span className={`dot sm ${live.rehearsal ? 'amber' : 'red'}`} />
+              {live.rehearsal ? 'This plan is being rehearsed' : 'This plan is live'}
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="primary tactical-btn btn-golive"
+              disabled={going || items.length === 0}
+              aria-busy={going || undefined}
+              title={
+                going
+                  ? undefined
+                  : items.length === 0
+                    ? 'Add an item first'
+                    : room
+                      ? `Go live in ${room.name}. Right-click to choose who runs the service.`
+                      : undefined
+              }
+              onContextMenu={goLiveMenu}
+              onClick={() => void handleGoLive()}
+            >
+              <Icon name="live" size={13} />
+              {going
+                ? 'Getting ready to go live…'
+                : room
+                  ? `Go live in ${room.name}`
+                  : 'Go live with this plan'}
+            </button>
+          )}
+          {!op.live && band && (
+            <button
+              type="button"
+              className="tactical-btn"
+              disabled={going || items.length === 0}
+              title="The charts and the stage follow. The audience’s screens stay as they are, and it does not count as played."
+              onClick={() => void handleGoLive(undefined, true)}
+              data-rehearse
+            >
+              Rehearse
+            </button>
+          )}
+        </div>
+      )}
+
+      {op.live ? (
+        <VirtualList
+          items={items}
+          rowHeight={coarse ? 60 : 44}
+          style={{ flex: 1 }}
+          keyOf={(it) => it.id}
+          scrollToIndex={liveItem}
+          rowClass={(_it, i) => `pl-item ${i === viewItem ? 'sel' : ''} ${i === liveItem ? 'live' : ''}`}
+          onRowClick={(_it, i) => requestScrollToPlanItem(i)}
+          onRowDoubleClick={(_it, i) => {
+            const c = firstCueOf(i);
+            if (c !== undefined) controller()?.go(c);
+          }}
+          onRowContextMenu={(e, it, i) => openRowMenu(e, it, i)}
+          render={row}
+        />
+      ) : (
+        <div ref={sort.ref} className="col" style={{ flex: 1, minHeight: 0, overflow: 'auto', gap: 0 }}>
+          {items.map((it, i) => (
+            <div
+              key={it.id}
+              {...sort.item(i)}
+              {...sort.mouseArea(i)}
+              data-plan-item={it.id}
+              className={`pl-item ${i === viewItem ? 'sel' : ''} ${sort.cls(i)}`}
+              style={{ cursor: 'grab' }}
+              onClick={() => requestScrollToPlanItem(i)}
+              onContextMenu={(e) => openRowMenu(e, it, i)}
+            >
+              {row(it, i)}
+            </div>
+          ))}
+          {items.length === 0 && (
+            <div className="muted" style={{ padding: 12, fontSize: 11.5 }}>
+              This plan is empty.
+            </div>
+          )}
+        </div>
+      )}
+
+      {showAdd && op.plan && (
+        <div className="pl-add-drawer" data-live-add-popover>
+          <AddItemsPanel
+            key={replacing?.id ?? 'add'}
+            onAdd={addPreviewItems}
+            title={
+              op.live && replacing
+                ? `Replace “${itemTitle(replacing, op)}” with…`
+                : op.live
+                  ? `Add to this service, after “${items[viewItem] ? itemTitle(items[viewItem], op) : 'the start'}”`
+                  : `Add to ${op.plan.name}`
+            }
+            addLabel={op.live ? (replacing ? 'Replace with this' : 'Add to this service') : undefined}
+            only={op.live && replacing ? 'presentation' : undefined}
+            inService={op.live}
+          />
+        </div>
+      )}
+
+      {!op.live && storedBase && <RefusedItems plan={storedBase} />}
+      {!op.live && op.plan && (
+        <PlanReadinessStrip
+          plan={op.plan}
+          presentations={lib.presentations}
+          media={lib.media}
+          unsavedItems={unsavedItems}
+          missing={op.missing}
+          midiOff={midiOff}
+          waiting={waitingLines(op.plan, lib.presentations, waiting)}
+          note={
+            selectedId === undefined
+              ? op.plan.serviceDate
+                ? 'Chosen for you: the next service by date. Check it before going live.'
+                : 'Chosen for you. Check that it is the right plan before going live.'
+              : undefined
+          }
+          offlineSlot={
+            !demoWithoutHub() ? <OfflineControl planId={op.plan.id} rev={op.plan.rev} /> : undefined
+          }
+        />
+      )}
+
+      {once && (
+        <div className="pl-once" data-shown-once>
+          <span className="grow">
+            <b>{rowTitle(once.item)}</b> is shown this once.
+          </span>
+          <button
+            type="button"
+            className="small primary"
+            data-once-back
+            onClick={() => controller()?.go(once.back.index)}
+          >
+            Back to {rowTitle(once.back.itemId)}
+          </button>
+        </div>
+      )}
+
+      {op.plan && (
+        <div className="pl-foot">
+          {op.live && (
+            <button
+              type="button"
+              className="small"
+              title="A song that is not planned: on the screens at once, and then back"
+              onClick={() => setUi({ finding: true })}
+              data-live-find
+            >
+              <Icon name="search" size={12} />
+              Find a song…
+            </button>
+          )}
+          <button
+            type="button"
+            className="small"
+            title={op.live ? 'Add to this service. What is on the screens stays.' : undefined}
+            onClick={() => {
+              setReplacing(undefined);
+              setShowAdd((v) => !v);
+            }}
+            data-live-add-toggle
+          >
+            <Icon name={showAdd ? 'close' : 'plus'} size={12} />
+            {showAdd ? (replacing ? 'Cancel' : 'Done adding') : 'Add song, media, timer…'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

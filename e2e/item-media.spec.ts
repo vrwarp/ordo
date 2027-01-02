@@ -44,7 +44,7 @@ test('a lower-third output shows the media of an item that asks for it, and only
 
   const pic = await uploadMedia(api, fixtures().png, 'image/png');
   const pl = await json<{ id: string }>(
-    api.post('playlists', {
+    api.post('plans', {
       data: {
         name: `Item media ${Date.now()}`,
         items: [
@@ -56,7 +56,7 @@ test('a lower-third output shows the media of an item that asks for it, and only
   );
   const live = await json<{ state: { mode: string } }>(api.get('live'));
   if (live.state.mode === 'live') await liveEvent(api, { k: 'endService', at: Date.now() });
-  await liveEvent(api, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(api, { k: 'goLive', planId: pl.id });
 
   const lobbyRec = (await outputs(api)).find((o) => o.lookId === 'look-lower-third');
   expect(lobbyRec, 'a Lobby output').toBeDefined();

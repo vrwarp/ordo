@@ -165,13 +165,13 @@ test.beforeEach(({ browserName }) => {
   test.skip(browserName !== 'webkit', 'iPad touch spec runs in the webkit-ipad projects');
 });
 
-test('reorder a playlist and an arrangement by long-press drag and by the buttons', async ({ page }) => {
+test('reorder a plan and an arrangement by long-press drag and by the buttons', async ({ page }) => {
   const { hub, api, url } = await startHub(portFor(0));
   try {
     const a = await song(api, 'Alpha Song');
     const b = await song(api, 'Beta Song');
     const pl = await json<{ id: string }>(
-      api.post('playlists', {
+      api.post('plans', {
         data: {
           name: 'Touch Sunday',
           items: [
@@ -183,14 +183,14 @@ test('reorder a playlist and an arrangement by long-press drag and by the button
       }),
     );
     const order = async () =>
-      (await json<{ items: { id: string }[] }>(api.get(`playlists/${pl.id}`))).items.map((i) => i.id);
+      (await json<{ items: { id: string }[] }>(api.get(`plans/${pl.id}`))).items.map((i) => i.id);
     await signIn(page, url);
     await page.evaluate((id) => {
-      location.hash = `#/playlists/${id}`;
+      location.hash = `#/plans/${id}`;
     }, pl.id);
-    const rows = page.locator('[data-playlist-item]');
+    const rows = page.locator('[data-plan-item]');
     await expect(rows).toHaveCount(3);
-    await shot(page, 'playlist');
+    await shot(page, 'plan');
 
     // A quick swipe on the grip (no hold) is not a drag: nothing moves.
     const grip = (i: number) => rows.nth(i).locator('.sort-handle');
@@ -202,7 +202,7 @@ test('reorder a playlist and an arrangement by long-press drag and by the button
 
     // Long press (300 ms) then drag the first item below the last: B, timer, A.
     await fingerDrag(page, g0, { x: g0.x, y: last!.y + last!.height - 4 }, { holdMs: 400 });
-    await expect(rows.nth(2)).toHaveAttribute('data-playlist-item', 'it-a');
+    await expect(rows.nth(2)).toHaveAttribute('data-plan-item', 'it-a');
     await expect.poll(order, { timeout: 10_000 }).toEqual(['it-b', 'it-t', 'it-a']);
 
     // The same with the buttons: A up once: B, A, timer.
@@ -227,9 +227,7 @@ test('reorder a playlist and an arrangement by long-press drag and by the button
     await page.getByRole('button', { name: 'Save arrangement' }).tap();
     const shorts = async () => {
       const p = await json<Pres>(api.get(`presentations/${a.id}`));
-      const pl2 = await json<{ items: { id: string; arrangementId?: string }[] }>(
-        api.get(`playlists/${pl.id}`),
-      );
+      const pl2 = await json<{ items: { id: string; arrangementId?: string }[] }>(api.get(`plans/${pl.id}`));
       const arrId = pl2.items.find((i) => i.id === 'it-a')?.arrangementId;
       const arr = p.arrangements.find((x) => x.id === arrId) ?? p.arrangements[0];
       const byId = new Map(p.sections.map((s) => [s.id, s.short]));

@@ -14,7 +14,7 @@
  *   legacy form).
  * - **Stores** the files the kept slides name (`storeGeomFiles`) in the content store, `application/json`,
  *   once (a file the store has is not written again). Outputs read them as they read pictures (the goLive
- *   manifest lists them, `resolvePlaylist`); the store keeps a file while a stored presentation names it.
+ *   manifest lists them, `resolvePlan`); the store keeps a file while a stored presentation names it.
  */
 import { errorMessage } from '../errors.ts';
 import type { FileRows } from '../filerows.ts';

@@ -1572,9 +1572,7 @@ describe('the background sections', () => {
     );
     expect(choices(next).map(([, on]) => on)).toEqual([false, true, false]);
     expect(textOf(next)).toContain('Sea The next slide’s Replace…');
-    expect(textOf(next)).toContain(
-      'After the last slide of the deck, that is the next item of the playlist.',
-    );
+    expect(textOf(next)).toContain('After the last slide of the deck, that is the next item of the plan.');
     // A ProPresenter clear is the slide's own: it says that nothing shows.
     const clears = html(
       createElement(BackgroundReplaceView, { ...props, name: 'None', from: undefined, clears: true }),

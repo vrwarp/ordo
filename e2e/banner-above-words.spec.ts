@@ -58,7 +58,7 @@ test('the banner is above the words on the lobby and the stream, and back in its
       ],
     },
   });
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: {
       name: `Banner ${Date.now()}`,
       items: [{ id: 'words', kind: 'presentation', presentationId: p.id }],
@@ -66,7 +66,7 @@ test('the banner is above the words on the lobby and the stream, and back in its
   });
   const live = await apiJson<{ state: { mode: string } }>(a, 'live');
   if (live.state.mode === 'live') await liveEvent(a, { k: 'endService', at: Date.now() });
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
   await liveEvent(a, { k: 'lowerThird', text: 'Fake Person, Placeholder Title', at: Date.now() });
 
   const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');

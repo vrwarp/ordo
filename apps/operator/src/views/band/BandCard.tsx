@@ -5,7 +5,7 @@ import {
   dataOf,
   hasChords,
   newId,
-  type Playlist,
+  type Plan,
   type Presentation,
   songOf,
   toldNow,
@@ -44,10 +44,10 @@ export function BandCard({
   onChange,
   onPick,
 }: {
-  plan: Playlist;
+  plan: Plan;
   saved: boolean;
   deck: (id: string) => Presentation | undefined;
-  onChange: (fn: (p: Playlist) => Playlist) => void;
+  onChange: (fn: (p: Plan) => Plan) => void;
   onPick: (item: string) => void;
 }) {
   const used = useLibrary((s) => bandUsed(s.data.presentations));
@@ -177,7 +177,7 @@ export function BandCard({
           {maybe.map((id) => {
             const p = deck(id);
             const s = p?.kind === 'song' ? songOf(p) : undefined;
-            const without = (x: Playlist) => ({
+            const without = (x: Plan) => ({
               ...x,
               band: { ...x.band, maybe: (x.band?.maybe ?? []).filter((m) => m !== id) },
             });

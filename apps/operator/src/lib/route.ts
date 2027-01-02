@@ -6,7 +6,7 @@ export type Route =
   /** A presentation's words and slides on a phone; opened from a plan, in the order of that item. */
   | { name: 'view'; id: string; planId?: string; itemId?: string }
   /** `itemId`: the item (or the loop's entry) selected when it opens. */
-  | { name: 'playlists'; id?: string; itemId?: string }
+  | { name: 'plans'; id?: string; itemId?: string }
   | { name: 'settings'; page: string }
   | { name: 'setup' }
   | { name: 'checklist' }
@@ -45,7 +45,7 @@ export function decodePart(p: string): string {
 /** The page the editor was opened from: one part of its address, the other page's own address. */
 function editFrom(part: string | undefined): { from?: Route } {
   const from = part ? parseRoute(`#/${part}`) : null;
-  return from && ['live', 'library', 'playlists', 'previews'].includes(from.name) ? { from } : {};
+  return from && ['live', 'library', 'plans', 'previews'].includes(from.name) ? { from } : {};
 }
 
 /** Parse a location hash like `#/edit/01H...` into a route. Unknown hashes yield null. */
@@ -67,8 +67,10 @@ export function parseRoute(hash: string): Route | null {
       return a ? { name: 'edit', id: a, ...editFrom(parts[2]) } : null;
     case 'view':
       return a ? { name: 'view', id: a, ...(parts[3] ? { planId: parts[2], itemId: parts[3] } : {}) } : null;
+    case 'plans':
+    // Bookmarks and links from when a plan was called a playlist.
     case 'playlists':
-      return { name: 'playlists', id: a, ...(parts[2] ? { itemId: parts[2] } : {}) };
+      return { name: 'plans', id: a, ...(parts[2] ? { itemId: parts[2] } : {}) };
     case 'settings':
       if (a === 'themes') return { name: 'library', tab: 'themes' };
       return {
@@ -95,10 +97,10 @@ export function routeHash(r: Route): string {
       return `#/edit/${[r.id, ...(r.from ? [routeHash(r.from).slice(2)] : [])].map(encodeURIComponent).join('/')}`;
     case 'view':
       return `#/view/${[r.id, ...(r.planId && r.itemId ? [r.planId, r.itemId] : [])].map(encodeURIComponent).join('/')}`;
-    case 'playlists':
+    case 'plans':
       return r.id
-        ? `#/playlists/${[r.id, ...(r.itemId ? [r.itemId] : [])].map(encodeURIComponent).join('/')}`
-        : '#/playlists';
+        ? `#/plans/${[r.id, ...(r.itemId ? [r.itemId] : [])].map(encodeURIComponent).join('/')}`
+        : '#/plans';
     case 'settings':
       return `#/settings/${r.page}`;
     case 'setup':
@@ -133,7 +135,7 @@ export function allowedForRole(
   role: 'operate' | 'edit',
   profile: 'full' | 'edit' = 'full',
 ): boolean {
-  if (['library', 'edit', 'view', 'playlists', 'previews'].includes(r.name)) return true;
+  if (['library', 'edit', 'view', 'plans', 'previews'].includes(r.name)) return true;
   if (role !== 'operate') return false;
   if (profile === 'full') return true;
   return r.name === 'settings' && EDIT_PROFILE_SETTINGS.includes(r.page);
@@ -148,7 +150,7 @@ export type PageChoice =
   | { page: 'edit'; props: { id: string; from?: Route } }
   | { page: 'words'; props: { id: string } }
   | { page: 'view'; props: { id: string; planId?: string; itemId?: string } }
-  | { page: 'playlists'; props: { id?: string; itemId?: string } }
+  | { page: 'plans'; props: { id?: string; itemId?: string } }
   | { page: 'previews'; props: { id?: string; slideId?: string } }
   | { page: 'settings'; props: { page: string } }
   | { page: 'setup'; props: Record<string, never> };
@@ -187,7 +189,7 @@ export function compactRedirect(r: Route, layout: 'compact' | 'regular' = 'compa
     case 'edit':
     case 'view':
       return layout === 'compact' ? null : { name: 'previews', id: r.id };
-    case 'playlists':
+    case 'plans':
       return null;
   }
 }
@@ -196,7 +198,7 @@ export function compactRedirect(r: Route, layout: 'compact' | 'regular' = 'compa
  * The page for a route (App renders it; design/28 §3.1 "Routes"). On the compact layout, or when `restricted`
  * (a phone on either layout, Safari's "Request Desktop Website" included; the shell adds a capped session),
  * compactRedirect wins and its redirect replaces the history entry; what stays is the Library (Presentations
- * and Media), the playlists, a presentation's page and previews, and on the compact layout its words. Otherwise today's rules, unchanged: allowedForRole
+ * and Media), the plans, a presentation's page and previews, and on the compact layout its words. Otherwise today's rules, unchanged: allowedForRole
  * (a refused route renders nothing and is pushed to the Library), the settings for the operate role only,
  * the live view for the operate role on the full profile only.
  */
@@ -228,8 +230,8 @@ export function pageFor(
         : { page: 'edit', props: { id: r.id, from: r.from } };
     case 'view':
       return { page: 'view', props: { id: r.id, planId: r.planId, itemId: r.itemId } };
-    case 'playlists':
-      return { page: 'playlists', props: { id: r.id, itemId: r.itemId } };
+    case 'plans':
+      return { page: 'plans', props: { id: r.id, itemId: r.itemId } };
     case 'settings':
       return ctx.role === 'operate' ? { page: 'settings', props: { page: r.page } } : { page: null };
     case 'setup':

@@ -5,7 +5,7 @@ import {
   lyricSlide,
   newId,
   type Output,
-  type Playlist,
+  type Plan,
   type Presentation,
   type TextObject,
 } from '@ordo/domain';
@@ -60,7 +60,7 @@ async function booths() {
 async function twoServices(c: Client) {
   const p = await c.json<Presentation>('/presentations', { method: 'POST', json: song() });
   const make = (name: string) =>
-    c.json<Playlist>('/playlists', {
+    c.json<Plan>('/plans', {
       method: 'POST',
       json: {
         id: newId(),
@@ -85,38 +85,38 @@ const fix = (p: Presentation, text: string, live: LiveState): LiveEvent => {
 const words = (p: Presentation, i: number) =>
   (p.sections[0]!.slides[i]!.objects.find((o) => o.type === 'text') as TextObject).text;
 
-describe('Go live while another playlist is live', () => {
+describe('Go live while another plan is live', () => {
   it('is refused with the running one named, unless it says which one it replaces', async () => {
     const { hub, a, b, sunday, youth } = await booths();
-    expect(await code(live(a, { k: 'goLive', playlistId: sunday.id }))).toBe(200);
-    const no = await live(b, { k: 'goLive', playlistId: youth.id });
+    expect(await code(live(a, { k: 'goLive', planId: sunday.id }))).toBe(200);
+    const no = await live(b, { k: 'goLive', planId: youth.id });
     expect(no.ok).toBe(false);
     expect(await no.text()).toContain('“Sunday” is live');
-    expect(hub.live.state.resolved?.playlist.id).toBe(sunday.id);
+    expect(hub.live.state.resolved?.plan.id).toBe(sunday.id);
     // The wrong one named: what they saw is not what runs.
-    expect((await live(b, { k: 'goLive', playlistId: youth.id, replaces: youth.id + 'x' })).ok).toBe(false);
+    expect((await live(b, { k: 'goLive', planId: youth.id, replaces: youth.id + 'x' })).ok).toBe(false);
     // The same one again is the takeover of design/17, and naming it is a yes.
-    expect(await code(live(b, { k: 'goLive', playlistId: sunday.id }))).toBe(200);
-    expect(await code(live(b, { k: 'goLive', playlistId: youth.id, replaces: sunday.id }))).toBe(200);
-    expect(hub.live.state.resolved?.playlist.id).toBe(youth.id);
+    expect(await code(live(b, { k: 'goLive', planId: sunday.id }))).toBe(200);
+    expect(await code(live(b, { k: 'goLive', planId: youth.id, replaces: sunday.id }))).toBe(200);
+    expect(hub.live.state.resolved?.plan.id).toBe(youth.id);
   });
 
   it('lets one of two through when both press at the same moment', async () => {
     const { hub, a, b, sunday, youth } = await booths();
     const said = await Promise.all([
-      live(a, { k: 'goLive', playlistId: sunday.id }),
-      live(b, { k: 'goLive', playlistId: youth.id }),
+      live(a, { k: 'goLive', planId: sunday.id }),
+      live(b, { k: 'goLive', planId: youth.id }),
     ]);
     expect(said.filter((r) => r.ok)).toHaveLength(1);
-    expect(hub.live.state.resolved?.playlist.id).toBe(said[0]!.ok ? sunday.id : youth.id);
+    expect(hub.live.state.resolved?.plan.id).toBe(said[0]!.ok ? sunday.id : youth.id);
   });
 
   it('tells a window over its socket too', async () => {
     const { hub, a, b, sunday, youth } = await booths();
-    await live(a, { k: 'goLive', playlistId: sunday.id });
+    await live(a, { k: 'goLive', planId: sunday.id });
     const ws = await connectWs(hub.url, { cookie: b.cookie });
     await ws.next(byType('welcome'));
-    ws.send({ t: 'live.event', id: 'x1', event: { k: 'goLive', playlistId: youth.id } });
+    ws.send({ t: 'live.event', id: 'x1', event: { k: 'goLive', planId: youth.id } });
     const ack = await ws.next((m) => m.t === 'live.ack' && !!m.rejected);
     expect(ack.rejected).toContain('“Sunday” is live');
     ws.close();
@@ -127,7 +127,7 @@ describe('whose service it is', () => {
   it('says when it was started and whether it was here, and forgets it at End service', async () => {
     const { a, b, sunday } = await booths();
     const t0 = Date.now();
-    await live(a, { k: 'goLive', playlistId: sunday.id });
+    await live(a, { k: 'goLive', planId: sunday.id });
     const [atA, atB] = [
       await a.json<LiveSummaryRes>('/live/summary'),
       await b.json<LiveSummaryRes>('/live/summary'),
@@ -274,7 +274,7 @@ describe('the history of the settings', () => {
 describe('what was changed live', () => {
   it('is in the library after End service, whoever pressed it and with no page to save it', async () => {
     const { hub, a, b, p, sunday } = await booths();
-    await live(a, { k: 'goLive', playlistId: sunday.id });
+    await live(a, { k: 'goLive', planId: sunday.id });
     expect(await code(live(a, fix(p, 'how SWEET', hub.live.state)))).toBe(200);
     await live(b, { k: 'endService', at: Date.now() });
     await until(() => words(hub.lib.presentations.must(p.id), 1) === 'how SWEET');
@@ -285,7 +285,7 @@ describe('what was changed live', () => {
 
   it('leaves words that somebody else changed in the library since, and keeps their other changes', async () => {
     const { hub, a, p, sunday } = await booths();
-    await live(a, { k: 'goLive', playlistId: sunday.id });
+    await live(a, { k: 'goLive', planId: sunday.id });
     await live(a, fix(p, 'live words', hub.live.state));
     const theirs = structuredClone(hub.lib.presentations.must(p.id));
     (theirs.sections[0]!.slides[1]!.objects.find((o) => o.type === 'text') as TextObject).text =
@@ -299,11 +299,11 @@ describe('what was changed live', () => {
     expect(now.sections[0]!.slides).toHaveLength(3);
   });
 
-  it('is saved when another playlist takes its place', async () => {
+  it('is saved when another plan takes its place', async () => {
     const { hub, a, p, sunday, youth } = await booths();
-    await live(a, { k: 'goLive', playlistId: sunday.id });
+    await live(a, { k: 'goLive', planId: sunday.id });
     await live(a, fix(p, 'fixed', hub.live.state));
-    await live(a, { k: 'goLive', playlistId: youth.id, replaces: sunday.id });
+    await live(a, { k: 'goLive', planId: youth.id, replaces: sunday.id });
     await until(() => words(hub.lib.presentations.must(p.id), 1) === 'fixed');
   });
 
@@ -311,7 +311,7 @@ describe('what was changed live', () => {
     const { hub, a, p, sunday } = await booths();
     const sl = p.sections[0]!.slides[1]!;
     const json = {
-      playlist: {
+      plan: {
         id: sunday.id,
         rev: sunday.rev,
         items: sunday.items.map((it) => ({
@@ -333,7 +333,7 @@ describe('what was changed live', () => {
       expect(await code(a.fetch('/service-fixes', { method: 'POST', json }))).toBe(200);
     expect(words(hub.lib.presentations.must(p.id), 1)).toBe('offline');
     expect(hub.lib.presentations.must(p.id).rev).toBe(p.rev + 1);
-    expect(hub.lib.playlists.must(sunday.id)).toMatchObject({
+    expect(hub.lib.plans.must(sunday.id)).toMatchObject({
       rev: sunday.rev + 1,
       items: [{ skipped: true }],
     });
@@ -365,7 +365,7 @@ describe('what was changed live', () => {
     livep = await createLiveProcess(cfg, { secret, libraryUrl: libp.url });
     const a = await login(livep.url, OPERATE_PIN);
     const { p, sunday } = await twoServices(a);
-    await live(a, { k: 'goLive', playlistId: sunday.id });
+    await live(a, { k: 'goLive', planId: sunday.id });
     await live(a, fix(p, 'kept', livep.live.state));
     livep.setLibrary(undefined, 'down');
     expect(await code(live(a, { k: 'endService', at: Date.now() }))).toBe(200);

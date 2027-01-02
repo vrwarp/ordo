@@ -107,7 +107,7 @@ export type BackgroundReplaceViewProps = {
 /** What the switch's choice means for the slide, where its picture does not say it. */
 export function backgroundSays(choice: BackgroundFrom, hasDefault: boolean): string {
   if (choice === 'next')
-    return 'It shows the background of the slide after it. After the last slide of the deck, that is the next item of the playlist.';
+    return 'It shows the background of the slide after it. After the last slide of the deck, that is the next item of the plan.';
   if (choice === 'before' && !hasDefault)
     return 'It shows the background that is running when it comes up: that of the slide or the item before it.';
   return '';

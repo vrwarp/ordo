@@ -52,9 +52,9 @@ export function MusicTab() {
     const ms = l.songs.reduce((t, s) => t + (media.get(s.mediaId)?.durationMs ?? 0), 0);
     return `${songCount(l.songs.length)}${ms ? ` · ${formatDuration(ms)}` : ''}${l.shuffle ? ' · shuffled' : ''}`;
   };
-  /** The playlists with a loop, a section or a trigger that plays it. */
+  /** The plans with a loop, a section or a trigger that plays it. */
   const usedBy = (l: MusicPlaylist) =>
-    lib.playlists.filter(
+    lib.plans.filter(
       (p) =>
         p.items.some((it) => it.kind === 'loop' && it.musicId === l.id) ||
         musicStarts(withParts(p, lib.settings.serviceParts)).some(({ play }) => play === l.id),
@@ -64,7 +64,7 @@ export function MusicTab() {
     const users = usedBy(l);
     const ask = users.length
       ? `“${l.name}” is used by ${usersText(
-          'playlist',
+          'plan',
           users.map((p) => p.name || 'Untitled'),
         )}. They will play without music. Delete it anyway?`
       : `Delete “${l.name}”? The songs stay in Media.`;
@@ -275,7 +275,7 @@ function Songs(props: {
         <span className="muted small ellipsis" data-music-used>
           {props.used.length
             ? `Used by ${props.used.slice(0, 3).join(', ')}${props.used.length > 3 ? ` and ${props.used.length - 3} more` : ''}`
-            : 'Not used by a playlist yet'}
+            : 'Not used by a plan yet'}
         </span>
       </div>
       {props.live && (

@@ -1,16 +1,16 @@
 /**
- * 0.16.0 SO-1 deepen: a header is renamed in its row (double-click the title in the playlist editor), as well as in its
+ * 0.16.0 SO-1 deepen: a header is renamed in its row (double-click the title in the plan editor), as well as in its
  * settings panel. `renamedHeader` is the edit both share; the row offers the rename only where the editor passes it
- * (not while the playlist is locked, nor in the live pane).
+ * (not while the plan is locked, nor in the live pane).
  */
-import type { PlaylistItem } from '@ordo/domain';
+import type { PlanItem } from '@ordo/domain';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { PlaylistItemRowContent } from '../src/components/PlaylistItemRow.tsx';
-import { renamedHeader } from '../src/lib/playlistItems.ts';
+import { PlanItemRowContent } from '../src/components/PlanItemRow.tsx';
+import { renamedHeader } from '../src/lib/planItems.ts';
 
-const h = { id: 'h', kind: 'header', title: 'Worship' } as Extract<PlaylistItem, { kind: 'header' }>;
+const h = { id: 'h', kind: 'header', title: 'Worship' } as Extract<PlanItem, { kind: 'header' }>;
 const lookup = { presentation: () => undefined, media: () => undefined };
 
 describe('renaming a header in its row (SO-1)', () => {
@@ -26,7 +26,7 @@ describe('renaming a header in its row (SO-1)', () => {
   it('the row offers the rename only when given it', () => {
     const row = (onRenameHeader?: (t: string) => void) =>
       renderToStaticMarkup(
-        createElement(PlaylistItemRowContent, {
+        createElement(PlanItemRowContent, {
           item: h,
           index: 0,
           lookup,

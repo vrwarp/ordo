@@ -91,7 +91,7 @@ describe.skipIf(!existsSync(ELCA))('a GO while an import decodes large embedded 
     );
     const op = await login(base, '111111');
     const p = await op.json<{ id: string }>('/presentations', { method: 'POST', json: song('Live') });
-    const pl = await op.json<{ id: string }>('/playlists', {
+    const pl = await op.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
@@ -99,7 +99,7 @@ describe.skipIf(!existsSync(ELCA))('a GO while an import decodes large embedded 
       (
         await op.json<{ seq: number }>('/live/events', {
           method: 'POST',
-          json: { k: 'goLive', playlistId: pl.id },
+          json: { k: 'goLive', planId: pl.id },
         })
       ).seq,
     ).toBe(1);
@@ -125,7 +125,7 @@ describe.skipIf(!existsSync(ELCA))('a GO while an import decodes large embedded 
       await sleep(20);
     }
 
-    // An import is refused while a playlist is live (423): the one that runs during a service is one started just
+    // An import is refused while a plan is live (423): the one that runs during a service is one started just
     // before it. End this service, start the import, and go live again at once; then GOs all along until it is done.
     await op.json('/live/events', { method: 'POST', json: { k: 'endService', at: Date.now() } });
     const fd = new FormData();
@@ -136,7 +136,7 @@ describe.skipIf(!existsSync(ELCA))('a GO while an import decodes large embedded 
     seq = (
       await op.json<{ seq: number }>('/live/events', {
         method: 'POST',
-        json: { k: 'goLive', playlistId: pl.id },
+        json: { k: 'goLive', planId: pl.id },
       })
     ).seq;
     type Job = { state: string; log: string[] };

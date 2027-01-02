@@ -23,7 +23,7 @@ test('Desktop Booth: native Back closes modal dialogs and Command Palette before
       page.request.post(`${api}/import/songselect`, { data: { text: SONG } }),
     );
     const pl = await json<{ id: string }>(
-      page.request.post(`${api}/playlists`, {
+      page.request.post(`${api}/plans`, {
         data: {
           name: 'Sunday Evening',
           items: [{ id: 'it-1', kind: 'presentation', presentationId: song.id }],
@@ -31,14 +31,14 @@ test('Desktop Booth: native Back closes modal dialogs and Command Palette before
       }),
     );
 
-    await page.goto(`${op}/#/playlists`);
+    await page.goto(`${op}/#/plans`);
     await page.locator('input.pin').fill('246810');
     await page.getByRole('button', { name: 'OK' }).click();
     await expect(page.getByText('Sunday Evening')).toBeVisible();
 
-    // Open playlist -> open Command Palette -> native Back closes Command Palette
+    // Open plan -> open Command Palette -> native Back closes Command Palette
     await page.getByText('Sunday Evening').click();
-    await expect(page).toHaveURL(new RegExp(`#/playlists/${pl.id}`));
+    await expect(page).toHaveURL(new RegExp(`#/plans/${pl.id}`));
 
     await checkBackFidelity(
       page,
@@ -51,17 +51,17 @@ test('Desktop Booth: native Back closes modal dialogs and Command Palette before
       },
     );
 
-    // Unwind Command Palette -> Playlist -> Playlists
+    // Unwind Command Palette -> Plan -> Plans
     await unwindWithBack(page, [
-      { label: 'close Command Palette', expected: { commandPalette: false, hash: `#/playlists/${pl.id}` } },
-      { label: 'leave Playlist -> Playlists', expected: { commandPalette: false, hash: '#/playlists' } },
+      { label: 'close Command Palette', expected: { commandPalette: false, hash: `#/plans/${pl.id}` } },
+      { label: 'leave Plan -> Plans', expected: { commandPalette: false, hash: '#/plans' } },
     ]);
 
-    // In-app Back button on PlaylistEditor pops history instead of pushing a duplicate #/playlists
+    // In-app Back button on PlanEditor pops history instead of pushing a duplicate #/plans
     await page.getByText('Sunday Evening').click();
-    await expect(page).toHaveURL(new RegExp(`#/playlists/${pl.id}`));
-    await page.getByRole('button', { name: 'Back to Playlists' }).click();
-    await expect(page).toHaveURL(/#\/playlists$/);
+    await expect(page).toHaveURL(new RegExp(`#/plans/${pl.id}`));
+    await page.getByRole('button', { name: 'Back to Plans' }).click();
+    await expect(page).toHaveURL(/#\/plans$/);
   } finally {
     hub.kill();
   }

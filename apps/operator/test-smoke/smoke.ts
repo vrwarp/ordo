@@ -98,7 +98,7 @@ const news = Presentation.parse({
   ],
   arrangements: [{ id: 'news-a', name: 'Default', sectionIds: ['news-s'] }],
 });
-const playlist = {
+const plan = {
   id: 'pl1',
   rev: 1,
   name: 'Sunday',
@@ -140,7 +140,7 @@ const settings = {
 const snapshot = {
   seq: 1,
   presentations: [song, news],
-  playlists: [playlist],
+  plans: [plan],
   media,
   fonts: [],
   themes: [DEFAULT_THEME],
@@ -200,7 +200,7 @@ async function main() {
   });
   const routes = [
     '#/live',
-    '#/playlists/pl1',
+    '#/plans/pl1',
     '#/library',
     '#/library/media',
     '#/library/fonts',

@@ -64,7 +64,7 @@ function library(settings: Record<string, unknown>): LibraryData {
   return fromSnapshot({
     seq: 1,
     presentations: [],
-    playlists: [],
+    plans: [],
     media: [],
     fonts: [],
     themes: [],

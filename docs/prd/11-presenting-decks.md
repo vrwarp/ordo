@@ -3,7 +3,7 @@
 Status: proposed (2026-12-24). Nothing in this document is built. It records the journeys and what "done"
 means for each; the plan to close the gaps is [design/31](../design/31-decks-app.md).
 
-ordo was written for the booth: a volunteer runs a playlist that someone else prepared, on every screen of
+ordo was written for the booth: a volunteer runs a plan that someone else prepared, on every screen of
 the venue, and nothing may change under them. PowerPoint and Google Slides are used the other way around.
 One person owns a deck, opens it, presses Present and drives it themselves, changes it until the last
 minute, and sends it to other people afterward. This PRD lists the critical user journeys (CUJs) of that
@@ -17,9 +17,9 @@ it ("Whose deck it is" below). Both names are working names.
 
 |                          | A service (today, [prd/02](02-operator.md))       | A deck (this PRD)                                 |
 | ------------------------ | ------------------------------------------------- | ------------------------------------------------- |
-| Unit                     | A playlist of songs, media and decks              | One deck                                          |
+| Unit                     | A plan of songs, media and decks              | One deck                                          |
 | Who drives               | A booth volunteer, for other people               | The person who wrote it                           |
-| Start                    | Build the playlist, Go live, Launch outputs       | Present                                           |
+| Start                    | Build the plan, Go live, Launch outputs       | Present                                           |
 | What the driver looks at | The operator console: rundown, slide grid, layers | This slide, the next slide, my notes, the time    |
 | Control                  | Space and arrows, Stream Deck, MIDI               | A clicker, the arrows, a click                    |
 | Change                   | Locked while live                                 | Fix it and carry on                               |
@@ -52,7 +52,7 @@ With accounts (owner, 2026-12-25; [prd/09](09-security-and-remote-prep.md), [ADR
 - Whoever can view a deck can make a copy, which is their own.
 - A team is a list of people for sharing. Anyone with Decks makes one and manages it ([prd/12](12-teams.md)). Whoever joins gets the team's files, and whoever leaves loses them.
 - When someone leaves the church, an admin hands their files to another person.
-- What Booth makes is the church's. Songs, playlists, and shared media stay Booth's. Anyone with Decks can copy a song into a deck.
+- What Booth makes is the church's. Songs, plans, and shared media stay Booth's. Anyone with Decks can copy a song into a deck.
 - Whoever administers the hub can read its files. The Share dialog notes this.
 
 On a hub with PINs only, everyone sees every deck.
@@ -102,13 +102,13 @@ before they speak, or at their desk with a second monitor.
 3. The presenter view (J2) takes the place of the editor on the speaker's own monitor.
 4. End show returns to the editor on the slide shown last and closes the audience's window.
 
-**Done when.** One action takes a deck to its first slide on screen; no playlist is made by hand; a show
+**Done when.** One action takes a deck to its first slide on screen; no plan is made by hand; a show
 starts on any slide; ending it lands on the same slide in the editor.
 
-**Today.** A deck reaches a screen only as an item of a playlist: `goLive(playlistId)` is the one way to start
+**Today.** A deck reaches a screen only as an item of a plan: `goLive(planId)` is the one way to start
 (`apps/operator/src/lib/startService.ts`). The library's row menu has Edit, Preview slides, Duplicate, Move to
-folder, Add to playlist, Archive and Delete; the editor's top bar has no Present. The steps are: add the deck
-to a playlist, open Playlists or Live, Go live, Launch outputs, press Space. A service starts with nothing on
+folder, Add to plan, Archive and Delete; the editor's top bar has no Present. The steps are: add the deck
+to a plan, open Plans or Live, Go live, Launch outputs, press Space. A service starts with nothing on
 screen and its first slide armed (the reducer's `goLive`), so "from this slide" is a second action. Go live
 also locks the deck against editing until End service (ADR 0007).
 
@@ -125,7 +125,7 @@ also locks the deck against editing until End service (ADR 0007).
 4. Health is still there, small: the screen is connected, something is missing.
 
 **Done when.** A speaker who knows PowerPoint's Presenter View finds current, next, notes and clock
-without help; the notes read from one meter; nothing in the view is about playlists, layers or looks
+without help; the notes read from one meter; nothing in the view is about plans, layers or looks
 unless something is wrong.
 
 **Today.** The Live view is the operator console: the rundown, the slide grid, a 320x180 monitor per
@@ -155,7 +155,7 @@ and Escape on its start button) works in a show without any setting.
 **Today.** The default key map (`DEFAULT_KEYMAP`, `packages/domain/src/defaults.ts`) is the booth's:
 
 - Page Down and Page Up are Next item and Previous item. In a service the forward button leaves the deck
-  for the next playlist item.
+  for the next plan item.
 - F5 is Logo and Escape is Clear slide, so a remote's start button puts the logo up and then clears the
   slide.
 - A full stop and `B` are not mapped, and no action blanks the whole picture and puts it back: Clear all
@@ -206,7 +206,7 @@ and goes full screen on a click or a key.
 **Done when.** No black frame and no lost position; a change whose files are on the hub is usable within
 five seconds of Update; an update is applied whole or not at all.
 
-**Today.** A deck in the live playlist is locked: the hub refuses a save with 423
+**Today.** A deck in the live plan is locked: the hub refuses a save with 423
 (`apps/hub/src/routes.ts`, ADR 0007). ADR 0015 lets the booth fix the words of a slide that is not on
 screen, skip slides and items and reorder a song's sections; not a new slide, a picture or a layout. For
 anything else: End service (every screen clears), edit, Go live again. Pressing Go live again during a
@@ -251,9 +251,9 @@ the booth went live an hour ago for the rehearsal.
 **Done when.** A 40-slide deck without video is ready in the running service within two minutes of the
 drop; the outputs report zero missed frames meanwhile; nothing on a screen clears.
 
-**Today.** The hub refuses imports while a playlist is live (`assertNotLive` in `apps/hub/src/routes.ts`:
-"Imports are disabled while a playlist is live; end the service first"), and the browser does not parse a
-deck meanwhile either (design/15 "PowerPoint imports"). The live playlist takes no new item, presentation,
+**Today.** The hub refuses imports while a plan is live (`assertNotLive` in `apps/hub/src/routes.ts`:
+"Imports are disabled while a plan is live; end the service first"), and the browser does not parse a
+deck meanwhile either (design/15 "PowerPoint imports"). The live plan takes no new item, presentation,
 media or font until End service and Go live again (ADR 0015). Fonts cannot be added or matched during a
 service ([prd/05](05-library-media-import.md)).
 
@@ -305,7 +305,7 @@ sound in place with a click or an automatic start, and lists what it approximate
 ### J10. Practice without taking the screens
 
 In the app this is **Practice**. Booth's "Rehearse" ([prd/16](16-charts.md), REH-1) is something else: the band and the booth run a whole
-playlist in the room. Two features with one name would confuse anyone who uses both apps.
+plan in the room. Two features with one name would confuse anyone who uses both apps.
 
 **Who and when.** The speaker, alone, at home or in the office the day before, on a laptop or an iPad.
 
@@ -493,7 +493,7 @@ the network off ([design/43](../design/43-decks-without-the-internet.md)), and a
 
 **Today.** The hub is reachable from home (prd/09), but only the operate PIN can go live, and doing so takes
 the church's one live state. The edit PIN can prepare a deck and never show it. "Download for offline use"
-covers a playlist, with the operate PIN. A deck has no file form of its own: backups are snapshots of the
+covers a plan, with the operate PIN. A deck has no file form of its own: backups are snapshots of the
 whole library, and the importers read ProPresenter, SongSelect, PowerPoint and PDF.
 
 ## The weekly work

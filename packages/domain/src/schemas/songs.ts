@@ -129,7 +129,7 @@ export const ToldSong = z.object({
   rev: z.number().int().optional(),
 });
 export type ToldSong = z.infer<typeof ToldSong>;
-export const PlaylistBand = z.object({
+export const PlanBand = z.object({
   /** The leader said that it is ready; absent: it is being planned (NEWS-1). */
   ready: z
     .object({ at: z.string().max(100), by: z.string().max(200).optional() })
@@ -144,7 +144,7 @@ export const PlaylistBand = z.object({
   /** Songs somebody thinks of, which the band does not see (MAYBE-1). */
   maybe: z.array(Id).max(200).optional().catch(undefined),
 });
-export type PlaylistBand = z.infer<typeof PlaylistBand>;
+export type PlanBand = z.infer<typeof PlanBand>;
 
 export const Section = z.object({
   id: Id,

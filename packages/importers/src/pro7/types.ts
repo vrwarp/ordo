@@ -1,4 +1,4 @@
-import type { Playlist, Presentation } from '@ordo/domain';
+import type { Plan, Presentation } from '@ordo/domain';
 import type { ImportLogEntry } from '../pro7-context.ts';
 import type { Pro7FontUse } from '../font-usage.ts';
 import type { Pro7Config, Pro7MacroUse, Pro7MidiUse, Pro7TimerUse } from '../pro7-config.ts';
@@ -8,13 +8,13 @@ import type { Pro7Music, Pro7MusicUse } from '../pro7-music.ts';
  * What a ProPresenter import is asked for and gives back.
  */
 
-export type Pro7PlaylistFolder = { id: string; name: string; parentId?: string };
+export type Pro7PlanFolder = { id: string; name: string; parentId?: string };
 
 export type Pro7ImportResult = {
   presentations: Presentation[];
-  playlists: Playlist[];
-  /** The folders these playlists are in (`Playlist.folderId`), an outer one before what is in it. */
-  playlistFolders: Pro7PlaylistFolder[];
+  plans: Plan[];
+  /** The folders these playlists are in (`Plan.folderId`), an outer one before what is in it. */
+  planFolders: Pro7PlanFolder[];
   /** Media files referenced by the imported entities, keyed by the placeholder id used inside them. */
   media: { key: string; path: string; background?: boolean }[];
   log: ImportLogEntry[];
@@ -66,16 +66,16 @@ export type Pro7PresRef = {
 /**
  * A large library is decoded in batches of `.pro` documents, each a separate call (the hub runs each on a
  * worker with a bounded heap): `phase: 'documents'` decodes the `.pro` files in `files` against the
- * documents of earlier batches (`refs`), `phase: 'playlists'` reads only the playlist documents against
+ * documents of earlier batches (`refs`), `phase: 'plans'` reads only the playlist documents against
  * every document decoded before. The media placeholders of all batches are keyed by path, so their union
  * is the library's media list. Without options one call does everything.
  */
 export type Pro7ImportOptions = {
   refs?: Pro7PresRef[];
-  phase?: 'all' | 'documents' | 'playlists';
+  phase?: 'all' | 'documents' | 'plans';
   exportCompat?: boolean;
   /** 0.16.0 SO-3: keep slide labels, hot keys and group colours. Absent: `PRO7_KEEP_ON`. */
   keep?: boolean;
-  /** 0.16.0 SO-1/SO-3: a playlist header becomes a header item (with `keep`). Absent: `PLAYLIST_HEADERS_ON`. */
+  /** 0.16.0 SO-1/SO-3: a playlist header becomes a header item (with `keep`). Absent: `PLAN_HEADERS_ON`. */
   headers?: boolean;
 };

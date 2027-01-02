@@ -5,7 +5,7 @@
  * paced backfill and the scanner that finds a title in the first characters of a body.
  */
 import { join } from 'node:path';
-import { newId, type Playlist, type Presentation } from '@ordo/domain';
+import { newId, type Plan, type Presentation } from '@ordo/domain';
 import { budgetMs, cpuMs } from '@ordo/domain/timing.test-util.ts';
 import type { RevisionInfo } from '@ordo/protocol';
 import Database from 'better-sqlite3';
@@ -609,11 +609,11 @@ describe('GET /presentations/:id/revisions', () => {
 
 async function goLiveWith(op: Client): Promise<void> {
   const p = await op.json<Presentation>('/presentations', { method: 'POST', json: song() });
-  const pl = await op.json<Playlist>('/playlists', {
+  const pl = await op.json<Plan>('/plans', {
     method: 'POST',
     json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
   });
-  await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+  await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
 }
 const endServiceWith = (op: Client) =>
   op.json('/live/events', { method: 'POST', json: { k: 'endService', at: Date.now() } });

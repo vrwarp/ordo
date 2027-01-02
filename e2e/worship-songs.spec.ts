@@ -286,8 +286,8 @@ test('W3 A chart is corrected by touch', async ({ browser }) => {
 test('W3 A chart changed for one Sunday', async ({ browser }) => {
   const grace = await w.signedIn(browser, 'Grace', BOOTH, 'prepare');
   const plan = await w.plan('One Sunday', ['fount']);
-  await grace.goto(`${w.url}/#/playlists/${plan.id}`);
-  await grace.locator('[data-playlist-item]', { hasText: 'Come, Thou Fount' }).click();
+  await grace.goto(`${w.url}/#/plans/${plan.id}`);
+  await grace.locator('[data-plan-item]', { hasText: 'Come, Thou Fount' }).click();
   if (!(await grace.locator('[data-item-options-panel]').isVisible()))
     await grace.locator('[data-item-options-toggle]').click();
   const part = grace.locator('[data-for-band]');

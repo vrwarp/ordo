@@ -1,4 +1,4 @@
-import type { Playlist } from '@ordo/domain';
+import type { Plan } from '@ordo/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type DraftStoreBackend,
@@ -77,13 +77,13 @@ class MemoryJournal implements DraftStoreBackend {
 }
 
 describe('checkStartupDraftRecovery', () => {
-  const stored: Playlist = { id: 'pl', rev: 1, name: 'Sunday', items: [] };
+  const stored: Plan = { id: 'pl', rev: 1, name: 'Sunday', items: [] };
   beforeEach(async () => {
     setDraftJournalBackendForTests(new MemoryJournal());
     resetDraftRecoveryForTests();
-    useLibrary.setState({ data: { ...emptyLibrary(), playlists: [stored] }, loaded: true });
-    journalPut('playlist:pl', {
-      kind: 'playlist',
+    useLibrary.setState({ data: { ...emptyLibrary(), plans: [stored] }, loaded: true });
+    journalPut('plan:pl', {
+      kind: 'plan',
       id: 'pl',
       baseRev: stored.rev,
       draft: { ...stored, name: 'Sunday (edited)' },
@@ -107,9 +107,9 @@ describe('checkStartupDraftRecovery', () => {
 });
 
 describe('offerDraftRecovery (what the pages call: the recovery itself is loaded when there are drafts)', () => {
-  const draft: Playlist = { id: 'pl', rev: 1, name: 'Sunday (edited)', items: [] };
+  const draft: Plan = { id: 'pl', rev: 1, name: 'Sunday (edited)', items: [] };
   const typed = () =>
-    journalPut('playlist:pl', { kind: 'playlist', id: 'pl', baseRev: 1, draft, updatedAt: Date.now() });
+    journalPut('plan:pl', { kind: 'plan', id: 'pl', baseRev: 1, draft, updatedAt: Date.now() });
   /** A page load of its own: the modules anew, with the journal as it is on the computer. */
   const load = async (backend: MemoryJournal) => {
     vi.resetModules();
@@ -117,7 +117,7 @@ describe('offerDraftRecovery (what the pages call: the recovery itself is loaded
     journal.setDraftJournalBackendForTests(backend);
     const library = await import('../src/state/library.ts');
     library.useLibrary.setState({
-      data: { ...emptyLibrary(), playlists: [{ ...draft, name: 'Sunday' }] },
+      data: { ...emptyLibrary(), plans: [{ ...draft, name: 'Sunday' }] },
       loaded: true,
     });
     const confirmMod = await import('../src/components/Confirm.tsx');
@@ -146,8 +146,8 @@ describe('offerDraftRecovery (what the pages call: the recovery itself is loaded
   it('never offers what is typed on this page: there was nothing when it started', async () => {
     const page = await load(kept);
     await page.offerDraftRecovery('operate');
-    page.journal.journalPut('playlist:pl', {
-      kind: 'playlist',
+    page.journal.journalPut('plan:pl', {
+      kind: 'plan',
       id: 'pl',
       baseRev: 1,
       draft,

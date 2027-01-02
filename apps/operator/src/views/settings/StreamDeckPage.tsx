@@ -153,7 +153,7 @@ export function StreamDeckPage() {
       </div>
       {!!deck?.dials && (
         <span className="muted small">
-          The dials: volume (press to mute), playlist item (press to show it), slide (press for the next one),
+          The dials: volume (press to mute), plan item (press to show it), slide (press for the next one),
           page (press for the first one).
         </span>
       )}
@@ -345,7 +345,7 @@ function KeyOptions(props: {
           { value: 'none', label: 'Does nothing' },
           { value: 'action', label: 'Does an action' },
           { value: 'section', label: 'Goes to a section of the live item' },
-          { value: 'nextItem', label: 'Goes to an upcoming playlist item' },
+          { value: 'nextItem', label: 'Goes to an upcoming plan item' },
           { value: 'page', label: 'Switches the page' },
         ]}
         onChange={(m) => {

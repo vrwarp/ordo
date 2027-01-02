@@ -30,7 +30,7 @@ an ADR.
 | Doc                                                                      | Covers                                                                                             |
 | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
 | [prd/01-overview.md](prd/01-overview.md)                                 | Goals, venue, users, success criteria, scope                                                       |
-| [prd/02-operator.md](prd/02-operator.md)                                 | Operator view: playlists, going live, GO, clear, timers, messages, health                          |
+| [prd/02-operator.md](prd/02-operator.md)                                 | Operator view: plans, going live, GO, clear, timers, messages, health                          |
 | [prd/03-editor.md](prd/03-editor.md)                                     | Presentation editor: slides, text boxes, images, shapes, sections, arrangements                    |
 | [prd/04-outputs-and-looks.md](prd/04-outputs-and-looks.md)               | Audience screens, lobby and overflow, stream output, stage display, looks                          |
 | [prd/05-library-media-import.md](prd/05-library-media-import.md)         | Library, media, transcoding, fonts, ProPresenter 7, SongSelect, PPTX, and PDF import               |
@@ -89,17 +89,17 @@ an ADR.
 | [design/34-accounts-and-access.md](design/34-accounts-and-access.md)                                   | Built (0.21.0). Accounts with Google, access to Decks and Booth, private and shared files, teams, and the booth computer with its PIN                                                                                                                     |
 | [design/35-team-owned-decks.md](design/35-team-owned-decks.md)                                         | Decks that belong to a team, Booth as a built-in team, and a trash                                                                                                                                                                                        |
 | [design/36-transitions-and-animations.md](design/36-transitions-and-animations.md)                     | Slide transitions and animations: what exists, what real decks use, how ordo does it                                                                                                                                                                      |
-| [design/37-playlist-loops.md](design/37-playlist-loops.md)                                             | A loop is a playlist item that holds decks, videos and pictures; the announcement loops in the library become ordinary decks                                                                                                                              |
-| [design/38-drawn-countdowns.md](design/38-drawn-countdowns.md)                                         | Countdowns drawn by the screens: twenty of them, on a slide with Insert > Countdown or in a playlist, for a length or to a time of day                                                                                                                    |
+| [design/37-playlist-loops.md](design/37-playlist-loops.md)                                             | A loop is a plan item that holds decks, videos and pictures; the announcement loops in the library become ordinary decks                                                                                                                              |
+| [design/38-drawn-countdowns.md](design/38-drawn-countdowns.md)                                         | Countdowns drawn by the screens: twenty of them, on a slide with Insert > Countdown or in a plan, for a length or to a time of day                                                                                                                    |
 | [design/39-rooms-and-versions.md](design/39-rooms-and-versions.md)                                     | Step 0 built, the rest planned. Several services and people at once: pinned versions instead of the lock, rooms, and what is shared and versioned                                                                                                         |
-| [design/40-importing-again-and-playlist-folders.md](design/40-importing-again-and-playlist-folders.md) | Importing what is there already (keep both, or overwrite), a trash that never loses what it has, and playlist folders inside each other                                                                                                                   |
+| [design/40-importing-again-and-playlist-folders.md](design/40-importing-again-and-playlist-folders.md) | Importing what is there already (keep both, or overwrite), a trash that never loses what it has, and plan folders inside each other                                                                                                                   |
 | [design/41-music-playlists.md](design/41-music-playlists.md)                                           | Built. Songs in an order for the loops before and after a service: Library > Music, Pre-service and Post-service, Next song and Fade out music in Live                                                                                                    |
 | [design/42-running-without-the-hub.md](design/42-running-without-the-hub.md)                           | Built. Booth as a mini-hub for a weekend without the hub: one live core shared with the hub, changes that wait for it, PowerPoint with videos, a spare laptop, iPads that follow, and every journey as a test                                             |
 | [design/43-decks-without-the-internet.md](design/43-decks-without-the-internet.md)                     | Built. "Keep on this computer" for a deck in Decks: its files, the page that shows the slides, a start without the hub, and every journey as a test                                                                                                       |
 | [design/44-the-bands-page.md](design/44-the-bands-page.md)                                             | Built. The musicians' page: its address, who may do what, what it keeps, and how the band stays together with and without the hub                                                                                                                         |
 | [design/45-song-charts.md](design/45-song-charts.md)                                                   | Built. Songs with chords: where they are kept, how they follow the words, keys, PDFs, and the files ordo reads                                                                                                                                            |
 | [design/46-google-cast.md](design/46-google-cast.md)                                                   | Built; not for a service yet. A deck on a TV from Decks over Google Cast: the TV draws the slides within 96 MB, the videos as files, one pass for one show                                                                                                |
-| [design/47-sections-and-triggers.md](design/47-sections-and-triggers.md)                               | Built. A heading in the playlist is a section    that sets lights, stage layout, timer and music as it starts; the trigger underneath, and ProPresenter's trigger slides                                                                                  |
+| [design/47-sections-and-triggers.md](design/47-sections-and-triggers.md)                               | Built. A heading in the plan is a section    that sets lights, stage layout, timer and music as it starts; the trigger underneath, and ProPresenter's trigger slides                                                                                  |
 | [design/48-google-drive.md](design/48-google-drive.md)                                                 | Built; not yet tried with a real Google account. Files from Google Drive in Decks and Booth: Google’s own picker, one file at a time, and large Google Slides decks by way of the hub                                                                     |
 | [design/49-live-bible-passage.md](design/49-live-bible-passage.md)                                     | Built. A Bible passage over a running service from Booth's **Bible** button: looked up, in parts, and back to the slide                                                                                                                                   |
 | [design/50-deck-templates.md](design/50-deck-templates.md)                                             | Built. Deck templates: saving, editing and starting from one, who has them, the admin's default sharing, and files between churches                                                                                                                       |
@@ -107,7 +107,8 @@ an ADR.
 
 ## Glossary
 
-The volunteer-facing vocabulary follows ProPresenter so operators need no retraining.
+The volunteer-facing vocabulary follows ProPresenter so operators need no retraining, but for one word: its playlist
+is a plan here ([ADR 0044](adr/0044-a-playlist-is-a-plan.md)). A playlist is one of music.
 Internal code uses the same names.
 
 | Term            | Meaning                                                                                                             |
@@ -116,10 +117,10 @@ Internal code uses the same names.
 | Presentation    | A song, sermon deck, announcement deck, or other ordered set of slides                                              |
 | Slide           | One screen of content: text boxes, images, shapes, and an optional background                                       |
 | Section         | A labeled group of slides within a presentation (Verse 1, Chorus, Bridge)                                           |
-| Arrangement     | An ordering of a presentation's sections used in one playlist without editing the presentation                      |
-| Playlist        | The ordered list of presentations and media for one service                                                         |
-| Live playlist   | The playlist currently driving outputs; locked for editing                                                          |
-| Cue             | One playlist position the operator can go to: a slide, a media item, a timer, or an action                          |
+| Arrangement     | An ordering of a presentation's sections used in one plan without editing the presentation                      |
+| Plan        | The ordered list of presentations and media for one service                                                         |
+| Live plan   | The plan currently driving outputs; locked for editing                                                          |
+| Cue             | One plan position the operator can go to: a slide, a media item, a timer, or an action                          |
 | GO              | Make the armed cue live on every output at the same frame                                                           |
 | Arm             | Prepare a cue on every output ahead of GO so GO is instant                                                          |
 | Layer           | An independently clearable band of content on an output: background, slide, lower third, props, media               |
@@ -129,4 +130,4 @@ Internal code uses the same names.
 | Stage screen    | The confidence monitor for band and speakers                                                                        |
 | Props           | Persistent overlays such as a logo or a timer, cleared separately from slides                                       |
 | Hub             | The Node service on the venue NAS that holds the library and the live state                                         |
-| Service cache   | Every asset the live playlist needs, held on the booth computer so the service continues without the WAN or the hub |
+| Service cache   | Every asset the live plan needs, held on the booth computer so the service continues without the WAN or the hub |

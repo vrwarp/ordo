@@ -76,7 +76,7 @@ export const SlideSound = z.object({
   loop: z.boolean().optional(),
   gainDb: z.number().min(-100).max(100).optional(),
   muted: z.boolean().optional(),
-  /** PowerPoint's numSld: plays across this many shown slides of the same playlist item. */
+  /** PowerPoint's numSld: plays across this many shown slides of the same plan item. */
   slides: z.number().int().min(1).max(999).optional(),
 });
 export type SlideSound = z.infer<typeof SlideSound>;
@@ -1197,7 +1197,7 @@ export const ActionId = z.enum([
 ]);
 export type ActionId = z.infer<typeof ActionId>;
 
-export const PlaylistItem = z.discriminatedUnion('kind', [
+export const PlanItem = z.discriminatedUnion('kind', [
   z.object({
     id: Id,
     kind: z.literal('presentation'),
@@ -1220,18 +1220,18 @@ export const PlaylistItem = z.discriminatedUnion('kind', [
   z.object({ id: Id, kind: z.literal('timer'), timer: TimerSpec }),
   z.object({ id: Id, kind: z.literal('action'), action: ActionId }),
 ]);
-export type PlaylistItem = z.infer<typeof PlaylistItem>;
+export type PlanItem = z.infer<typeof PlanItem>;
 
-export const Playlist = z.object({
+export const Plan = z.object({
   id: Id,
   rev: z.number().int().min(0).default(1),
   name: name(),
   serviceDate: z.string().max(100).optional(),
-  items: z.array(PlaylistItem).max(5000).default([]),
+  items: z.array(PlanItem).max(5000).default([]),
   createdAt: z.string().max(100).optional(),
   updatedAt: z.string().max(100).optional(),
 });
-export type Playlist = z.infer<typeof Playlist>;
+export type Plan = z.infer<typeof Plan>;
 
 export const LayerName = z.enum(['background', 'slide', 'lowerThird', 'media', 'props']);
 export type LayerName = z.infer<typeof LayerName>;

@@ -33,7 +33,7 @@ export function nextLayout(prev: Layout, wanted: Layout, routeName: string, busy
 const TYPED_IN =
   'textarea, [contenteditable="true"], input:not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="radio"], [type="range"], [type="reset"], [type="submit"])';
 
-/** A field has the focus, or a window or panel is open ("New song", "Add to playlist"): the page stays as it is. */
+/** A field has the focus, or a window or panel is open ("New song", "Add to plan"): the page stays as it is. */
 export function inUse(
   doc: Pick<Document, 'activeElement' | 'querySelector'> | undefined = globalDocument(),
 ): boolean {

@@ -313,11 +313,11 @@ describe('failures, listing, sharing (PP6-PP8)', () => {
     const { ed, op, p, key } = await setup();
     await put(ed, p.id, key, makePng(1920, 1080), 1920);
     const held = picRows(p.id) as { hash: string }[];
-    const pl = await ed.json<{ id: string }>('/playlists', {
+    const pl = await ed.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     const r = await ed.fetch(`/presentations/${p.id}/prerenders/${key}`, { method: 'DELETE' });
     expect(r.status).toBe(204);
     expect(picRows(p.id)).toHaveLength(0);
@@ -427,11 +427,11 @@ describe('while a service is live (PP4)', () => {
       json: presentationOf([f2.standIn], 'Other 2'),
     });
     const keyQ = keysOf(q.id)[0]!;
-    const pl = await ed.json<{ id: string }>('/playlists', {
+    const pl = await ed.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     // the live presentation is locked, and a picture for its current key is still accepted: a cache, not an edit
     // (only the two sizes a goLive lists are announced: the 640 preview is not a goLive file)
     expect((await put(ed, p.id, key, small(), 640)).status).toBe(201);
@@ -459,11 +459,11 @@ describe('while a service is live (PP4)', () => {
     const g = hub!.lib.prerenderIndex.goLive(p.id, (h) => hub!.lib.files.getFile(h));
     expect(g.rows).toEqual([]);
     expect(g.keys).toEqual([key]);
-    const pl = await ed.json<{ id: string }>('/playlists', {
+    const pl = await ed.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     const live = await op.json<{ state: { resolved?: { prerenders?: { size: number }[] } } }>('/live');
     expect(live.state.resolved?.prerenders ?? []).toEqual([]);
     // the 1920 one is announced; the 3840 one never is
@@ -475,11 +475,11 @@ describe('while a service is live (PP4)', () => {
 describe('announcing a picture to the live loop (PA1, PA2, PA4)', () => {
   async function live() {
     const s = await setup();
-    const pl = await s.ed.json<{ id: string }>('/playlists', {
+    const pl = await s.ed.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: s.p.id }] },
     });
-    await s.op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await s.op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     return s;
   }
   const state = async (op: Client) =>
@@ -522,11 +522,11 @@ describe('announcing a picture to the live loop (PA1, PA2, PA4)', () => {
     const s = await setup();
     const r = await put(s.ed, s.p.id, s.key, makePng(1920, 1080), 1920);
     const file = ((await r.json()) as { hash: string }).hash;
-    const pl = await s.ed.json<{ id: string }>('/playlists', {
+    const pl = await s.ed.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: s.p.id }] },
     });
-    await s.op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await s.op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     const { applyHubEvent } = await import('../src/hubevents.ts');
     const before = await state(s.op);
     const ev = { k: 'prerender.add', presentationId: s.p.id, slideId: 'big', key: s.key, size: 1920, file };
@@ -831,14 +831,14 @@ describe('the budget (BU2-BU4)', () => {
 
 describe('a picture against Go live', () => {
   const goLiveWith = async (ed: Client, op: Client, ...ids: string[]) => {
-    const pl = await ed.json<{ id: string }>('/playlists', {
+    const pl = await ed.json<{ id: string }>('/plans', {
       method: 'POST',
       json: {
         name: 'S',
         items: ids.map((presentationId) => ({ id: newId(), kind: 'presentation', presentationId })),
       },
     });
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
   };
   /** A PUT through the store whose body ends only when `end()` is called. */
   const held = (id: string, key: string, body: Buffer, role: 'operate' | 'edit' = 'operate') => {
@@ -903,7 +903,7 @@ describe('a picture against Go live', () => {
     expect(hub!.lib.files.getFile(yHash)).toBeUndefined();
   });
 
-  it("refuses 503 when the service that started during the upload is another playlist's", async () => {
+  it("refuses 503 when the service that started during the upload is another plan's", async () => {
     const { ed, op, p } = await setup();
     const f2 = fullOf(bigSlide('o', 260, 'other'));
     await uploadSlideFile(ed, f2.pages);

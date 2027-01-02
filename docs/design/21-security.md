@@ -80,7 +80,7 @@ the event loop (`Auth.soon`), so a GO never waits for a sign-in.
 - Every route declares `role: 'operate' | 'edit' | 'output' | 'public'`; a startup check
   fails the process if a route lacks one.
 - Every route also declares the lowest session cap it accepts (design/28 §3.2): `view` (reads a phone shows,
-  sign-in and sign-out, files), `light` (presentation and playlist saves, restores and History reads, uploads,
+  sign-in and sign-out, files), `light` (presentation and plan saves, restores and History reads, uploads,
   media names and tags) or `full` (everything else: every `DELETE`, fonts but `GET /fonts`, themes and theme
   revisions, folder writes, imports, PowerPoint routes, jobs, capabilities, settings writes, PINs, outputs and
   tokens, diagnostics, backups, every live and operate route, `/internal/*`). The startup check fails a route
@@ -214,7 +214,7 @@ sandbox` and `X-Content-Type-Options: nosniff` instead: opened as a page, any of
   A part or slide that cannot be read keeps its text (M9's rescue), never fails the deck.
 - A deck the operator imports as editable slides is also parsed in the uploading browser (design/27 §2
   "Where the deck is parsed"), in a Web Worker with a deadline after which it is terminated, never on the
-  page's thread and never while a playlist is live; the browser's zip reader (`zip-bounded.ts`) reads the
+  page's thread and never while a plan is live; the browser's zip reader (`zip-bounded.ts`) reads the
   central directory itself, refuses overlapping entries and more than 200,000, and counts inflated bytes
   against the same caps as they come (an entry that inflates past its declared size stops the read), and
   pictures and clips are only read for their first bytes. Any failure uploads the deck without a scene.

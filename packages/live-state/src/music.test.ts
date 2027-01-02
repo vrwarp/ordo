@@ -1,5 +1,5 @@
 /** design/41: the music of a loop in the reducer. */
-import type { LiveEvent, LiveState, Media, PlaylistItem, ResolvedPlaylist } from '@ordo/domain';
+import type { LiveEvent, LiveState, Media, PlanItem, ResolvedPlan } from '@ordo/domain';
 import { songAt } from '@ordo/domain';
 import { describe, expect, it } from 'vitest';
 import { initialState, musicFaded, musicNow, reduce, SONG_GRACE_MS, songDue } from './index.ts';
@@ -28,11 +28,11 @@ const loop = (over: object = {}) =>
       { id: 'e3', kind: 'media', mediaId: 'pic' },
     ],
     ...over,
-  }) as PlaylistItem;
-const pic = (id: string, mediaId = 'pic') => ({ id, kind: 'media', mediaId }) as PlaylistItem;
-const resolved = (items: PlaylistItem[], manifestId = 'm') =>
+  }) as PlanItem;
+const pic = (id: string, mediaId = 'pic') => ({ id, kind: 'media', mediaId }) as PlanItem;
+const resolved = (items: PlanItem[], manifestId = 'm') =>
   ({
-    playlist: { id: 'P', rev: 1, name: 'P', items },
+    plan: { id: 'P', rev: 1, name: 'P', items },
     presentations: {},
     media: {
       pic: file('pic', 'image'),
@@ -41,7 +41,7 @@ const resolved = (items: PlaylistItem[], manifestId = 'm') =>
       ...Object.fromEntries(songs.map((s) => [s, file(s, 'audio', { durationMs: 60_000 })])),
     },
     manifestId,
-  }) as unknown as ResolvedPlaylist;
+  }) as unknown as ResolvedPlan;
 /** 0-2 the loop, 3 a, 4 b. */
 const live = (over: object = {}, after = [pic('a'), pic('b')]) =>
   reduce(initialState(), {
@@ -216,15 +216,15 @@ it('one song goes on by itself, and is found where it was too', () => {
 
 describe('music that a trigger starts', () => {
   const starts = (id: string, play = 'M', mediaId = 'pic') =>
-    ({ id, kind: 'media', mediaId, trigger: [{ do: 'music', play }] }) as PlaylistItem;
+    ({ id, kind: 'media', mediaId, trigger: [{ do: 'music', play }] }) as PlanItem;
   const fades = (id: string) =>
-    ({ id, kind: 'media', mediaId: 'pic', trigger: [{ do: 'music' }] }) as PlaylistItem;
+    ({ id, kind: 'media', mediaId: 'pic', trigger: [{ do: 'music' }] }) as PlanItem;
   const one = { ...list(), id: 'N', name: 'One song', songs: [{ id: 'x', mediaId: 'own' }] };
-  const service = (items: PlaylistItem[], manifestId = 'm', lists = [list(), one]) => {
+  const service = (items: PlanItem[], manifestId = 'm', lists = [list(), one]) => {
     const r = resolved(items, manifestId);
-    return { ...r, playlist: { ...r.playlist, music: lists } } as ResolvedPlaylist;
+    return { ...r, plan: { ...r.plan, music: lists } } as ResolvedPlan;
   };
-  const on = (...items: PlaylistItem[]) =>
+  const on = (...items: PlanItem[]) =>
     reduce(initialState(), { k: 'goLive', resolved: service(items), at: 1 } as LiveEvent);
 
   it('goes on under what follows, one song after the other, until something fades it', () => {
@@ -243,7 +243,7 @@ describe('music that a trigger starts', () => {
     expect(run(s, go(1, 9000)).audio).toEqual(s.audio);
     expect(run(s, go(1, 9000), go(0, 9500)).audio).toEqual(s.audio);
   });
-  it('another playlist takes its place, and one song alone goes round', () => {
+  it('another plan takes its place, and one song alone goes round', () => {
     const s = run(on(starts('a'), starts('b', 'N')), go(0, 1000), go(1, 9000));
     expect(s.audio.content).toMatchObject({ list: 'N', mediaId: 'own', loop: true, startedAt: 9000 });
     expect(s.audio.content).not.toHaveProperty('song');
@@ -274,7 +274,7 @@ describe('music that a trigger starts', () => {
   });
   it('an update of the show does not stop it, also when the item that started it is gone', () => {
     const s = run(on(starts('a'), pic('b'), pic('c')), go(0, 1000), go(2, 2000));
-    const at = (r: ResolvedPlaylist) =>
+    const at = (r: ResolvedPlan) =>
       run(s, { k: 'goLive', keep: true, resolved: r, at: 5000 } as unknown as LiveEvent);
     for (const items of [[pic('b'), pic('c')], [pic('n'), starts('a'), pic('c')], [pic('c')]])
       expect(at(service(items, 'm2')).audio.content).toMatchObject({ mediaId: 'one', startedAt: 1000 });

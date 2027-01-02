@@ -64,7 +64,7 @@ export async function guardedLogout(told = false): Promise<void> {
     runsService() &&
     !(await confirmDialog(
       'Sign out during the service?',
-      serviceText(state.resolved?.playlist.name),
+      serviceText(state.resolved?.plan.name),
       'Sign out',
       true,
     ))

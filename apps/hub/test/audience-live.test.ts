@@ -4,12 +4,12 @@
  * outputs and Booth and nobody else by way of the live process, and someone without Booth learns little of it. In one
  * process and in two, with the copy sent by name (ORDO_LIVE_BYREF) and whole.
  */
-import type { LiveState, Media, Playlist } from '@ordo/domain';
+import type { LiveState, Media, Plan } from '@ordo/domain';
 import { LEFT_OUT_REASON, newId } from '@ordo/domain';
 import type { LibrarySnapshot, LiveSummaryRes } from '@ordo/protocol';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Library } from '../src/library.ts';
-import { servicePlaylist } from '../src/liveview.ts';
+import { servicePlan } from '../src/liveview.ts';
 import { makerScope } from '../src/reqctx.ts';
 import { Store } from '../src/store.ts';
 import {
@@ -76,7 +76,7 @@ for (const mode of ['one process', 'two processes'] as const)
       let grace: { id: string; rev: number };
       let shownPicture: Media;
       let hiddenPicture: Media;
-      let playlist: Playlist;
+      let plan: Plan;
       const items = { shown: newId(), hidden: newId(), again: newId(), deleted: newId(), song: newId() };
 
       beforeAll(async () => {
@@ -99,7 +99,7 @@ for (const mode of ['one process', 'two processes'] as const)
         grace = await make(ben, 'Grace', { kind: 'song' });
         for (const d of [shown, hidden, deleted]) await share(maria, d.id, { kind: 'booth' }, 'view');
         const row = (id: string, presentationId: string) => ({ id, kind: 'presentation', presentationId });
-        playlist = await ben.json<Playlist>('/playlists', {
+        plan = await ben.json<Plan>('/plans', {
           method: 'POST',
           json: {
             name: 'Sunday',
@@ -113,7 +113,7 @@ for (const mode of ['one process', 'two processes'] as const)
             ],
           },
         });
-        // Their owner takes one back and deletes another; the playlist is not theirs to change.
+        // Their owner takes one back and deletes another; the plan is not theirs to change.
         await share(maria, hidden.id, { kind: 'booth' }, null);
         expect((await maria.fetch(`/presentations/${deleted.id}`, { method: 'DELETE' })).ok).toBe(true);
       });
@@ -125,7 +125,7 @@ for (const mode of ['one process', 'two processes'] as const)
           mode: 'idle',
           lockedPresentationIds: [],
         });
-        for (const p of ['/live', '/cache/manifest', `/playlists/${playlist.id}`])
+        for (const p of ['/live', '/cache/manifest', `/plans/${plan.id}`])
           expect((await maria.fetch(p)).status, p).toBe(403);
         expect(
           (await maria.fetch('/live/events', { method: 'POST', json: { k: 'message.clear' } })).status,
@@ -135,7 +135,7 @@ for (const mode of ['one process', 'two processes'] as const)
       it('Go live leaves out what is not shared with Booth, and says so without a title or a deck', async () => {
         // the check beforehand and Go live agree
         const check = await ben.json<{ missing: { itemId: string; why: string }[] }>(
-          `/playlists/${playlist.id}/check`,
+          `/plans/${plan.id}/check`,
         );
         const missing = [
           { itemId: items.hidden, why: 'not_shared', owner: 'Maria' },
@@ -145,12 +145,12 @@ for (const mode of ['one process', 'two processes'] as const)
         expect(check.missing).toEqual(missing);
         // prepared beside a running service, as the operator does it, then live
         const ws = await connectWs(url(), { cookie: ben.cookie, hello: { role: 'operate', app: 'booth' } });
-        await ben.fetch('/live/prepare', { method: 'POST', json: { playlistId: playlist.id } });
-        ws.send({ t: 'live.event', id: 'go', event: { k: 'goLive', playlistId: playlist.id } });
+        await ben.fetch('/live/prepare', { method: 'POST', json: { planId: plan.id } });
+        ws.send({ t: 'live.event', id: 'go', event: { k: 'goLive', planId: plan.id } });
         expect(await ws.next(byType('live.ack'), 20_000)).toMatchObject({ seq: expect.any(Number) });
         const s = await state();
         const r = s.resolved!;
-        expect(r.playlist.items.map((i) => i.id)).toEqual([playlist.items[0]!.id, items.shown, items.song]);
+        expect(r.plan.items.map((i) => i.id)).toEqual([plan.items[0]!.id, items.shown, items.song]);
         expect(Object.keys(r.presentations).sort()).toEqual([shown.id, grace.id].sort());
         expect(Object.keys(r.media)).toContain(shownPicture.id);
         expect(r.degraded).toEqual(
@@ -181,8 +181,8 @@ for (const mode of ['one process', 'two processes'] as const)
         for (const c of [ben, pin])
           expect(sorted(await c.json<LiveSummaryRes>('/live/summary'))).toMatchObject({
             mode: 'live',
-            playlistId: playlist.id,
-            playlistName: 'Sunday',
+            planId: plan.id,
+            planName: 'Sunday',
             lockedPresentationIds: both,
           });
         await say({ k: 'go', cueIndex: 0, at: Date.now() });
@@ -251,7 +251,7 @@ for (const mode of ['one process', 'two processes'] as const)
         expect(await file(ben, hiddenPicture.original.hash)).toBe(404);
         expect((await say({ k: 'next', at: Date.now() })).seq).toBeGreaterThan(after.seq);
         // and going live again now leaves it out, for it is not shared any more
-        expect(servicePlaylist(lib(), playlist.id)!.leftOut.map((x) => x.itemId)).toContain(items.shown);
+        expect(servicePlan(lib(), plan.id)!.leftOut.map((x) => x.itemId)).toContain(items.shown);
       });
 
       it('after the service the file is its deck’s again', async () => {
@@ -260,19 +260,19 @@ for (const mode of ['one process', 'two processes'] as const)
         expect(await file(maria, shownPicture.original.hash)).toBe(200);
       });
 
-      it('a playlist with nothing left to show still goes live', async () => {
-        const pl = await ben.json<{ id: string }>('/playlists', {
+      it('a plan with nothing left to show still goes live', async () => {
+        const pl = await ben.json<{ id: string }>('/plans', {
           method: 'POST',
           json: { name: 'Songs', items: [{ id: 'row', kind: 'presentation', presentationId: grace.id }] },
         });
-        // as an older copy of the playlist might hold it
-        const stored = lib().playlists.must(pl.id);
-        lib().playlists.update(
+        // as an older copy of the plan might hold it
+        const stored = lib().plans.must(pl.id);
+        lib().plans.update(
           pl.id,
           { ...stored, items: [{ id: 'row', kind: 'presentation', presentationId: hidden.id }] },
           stored.rev,
         );
-        await say({ k: 'goLive', playlistId: pl.id });
+        await say({ k: 'goLive', planId: pl.id });
         const s = await state();
         expect(s.resolved!.degraded).toEqual([
           { cueIndex: -1, itemId: 'row', reason: LEFT_OUT_REASON.not_shared },
@@ -295,12 +295,12 @@ describe('without the library, and after a restart', () => {
       method: 'PUT',
       json: { with: { kind: 'booth' }, can: 'view' },
     });
-    const pl = await ben.json<{ id: string }>('/playlists', {
+    const pl = await ben.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: 'row', kind: 'presentation', presentationId: d.id }] },
     });
     const say = (e: object) => ben.json<{ seq: number }>('/live/events', { method: 'POST', json: e });
-    await say({ k: 'goLive', playlistId: pl.id });
+    await say({ k: 'goLive', planId: pl.id });
     expect(await maria.json('/live/summary')).toMatchObject({ lockedPresentationIds: [d.id] });
     h.live.setLibrary(undefined, 'down');
     expect(await maria.json('/live/summary')).toEqual({
@@ -309,7 +309,7 @@ describe('without the library, and after a restart', () => {
       lockedPresentationIds: [],
     });
     expect(await ben.json('/live/summary')).toMatchObject({
-      playlistName: 'Sunday',
+      planName: 'Sunday',
       lockedPresentationIds: [d.id],
     });
     await say({ k: 'go', cueIndex: 1, at: Date.now() });
@@ -336,16 +336,16 @@ describe('without the library, and after a restart', () => {
     const share = (can: 'view' | null) =>
       maria.json(`/presentations/${d.id}/shares`, { method: 'PUT', json: { with: { kind: 'booth' }, can } });
     await share('view');
-    const pl = await ben.json<{ id: string }>('/playlists', {
+    const pl = await ben.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: 'row', kind: 'presentation', presentationId: d.id }] },
     });
     await share(null);
     const say = (e: object) => ben.json<{ seq: number }>('/live/events', { method: 'POST', json: e });
-    await say({ k: 'goLive', playlistId: pl.id });
+    await say({ k: 'goLive', planId: pl.id });
     await say({ k: 'endService', at: Date.now() });
     h.live.setLibrary(undefined, 'failed');
-    await say({ k: 'goLive', playlistId: pl.id });
+    await say({ k: 'goLive', planId: pl.id });
     const s = await ben.json<{ state: LiveState }>('/live');
     expect(s.state.resolved!.degraded).toEqual([
       { cueIndex: -1, reason: expect.stringContaining('the library is not running') },
@@ -368,11 +368,11 @@ describe('without the library, and after a restart', () => {
     const share = (can: 'view' | null) =>
       maria.json(`/presentations/${d.id}/shares`, { method: 'PUT', json: { with: { kind: 'booth' }, can } });
     await share('view');
-    const pl = await ben.json<{ id: string }>('/playlists', {
+    const pl = await ben.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: 'row', kind: 'presentation', presentationId: d.id }] },
     });
-    await ben.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await ben.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     await share(null);
     const before = h.live.state.resolved;
     await h.cleanup();
@@ -384,13 +384,13 @@ describe('without the library, and after a restart', () => {
   });
 });
 
-it('without accounts a playlist is taken as it is stored, and a deck that is gone refuses the service as ever', async () => {
+it('without accounts a plan is taken as it is stored, and a deck that is gone refuses the service as ever', async () => {
   const hub = await startHub();
   const items = [{ id: 'row', kind: 'presentation' as const, presentationId: 'never-was' }];
-  const pl = hub.lib.playlists.insert({ id: newId(), rev: 1, name: 'Sunday', items });
-  expect(servicePlaylist(hub.lib, pl.id)).toEqual({ playlist: hub.lib.playlists.must(pl.id), leftOut: [] });
+  const pl = hub.lib.plans.insert({ id: newId(), rev: 1, name: 'Sunday', items });
+  expect(servicePlan(hub.lib, pl.id)).toEqual({ plan: hub.lib.plans.must(pl.id), leftOut: [] });
   const ben = await pinIn(hub, 'booth');
-  const res = await ben.fetch('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+  const res = await ben.fetch('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
   expect(res.status).toBe(409);
   expect((await refusal(res)).message).toMatch(/was deleted from the library/);
   await hub.cleanup();

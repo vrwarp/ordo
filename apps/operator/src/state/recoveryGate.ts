@@ -46,7 +46,7 @@ export function resetDraftRecovery(): void {
 
 /**
  * Offers the drafts of an earlier session (`checkStartupDraftRecovery`). Most starts have none, so what restores them,
- * the drafts of playlists and settings included, is loaded only when there is something in the journal. If it cannot be
+ * the drafts of plans and settings included, is loaded only when there is something in the journal. If it cannot be
  * loaded, nothing is lost: the drafts stay in the journal and the next start offers them.
  */
 export async function offerDraftRecovery(

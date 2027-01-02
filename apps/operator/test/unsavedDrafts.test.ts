@@ -1,4 +1,4 @@
-import { DEFAULT_THEME, type Playlist, type Presentation, type TextObject, type Theme } from '@ordo/domain';
+import { DEFAULT_THEME, type Plan, type Presentation, type TextObject, type Theme } from '@ordo/domain';
 import { API_PREFIX } from '@ordo/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serviceRelevantUnsaved, startService } from '../src/lib/startService.ts';
@@ -16,11 +16,11 @@ import { emptyLibrary } from '../src/core/libraryStore.ts';
 import { useLibrary } from '../src/state/library.ts';
 import { useLive } from '../src/state/live.ts';
 import {
-  flushPlaylist,
-  resetPlaylistOutboxForTests,
-  updatePlaylistDraft,
-  usePlaylistOutbox,
-} from '../src/state/playlistOutbox.ts';
+  flushPlan,
+  resetPlanOutboxForTests,
+  updatePlanDraft,
+  usePlanOutbox,
+} from '../src/state/planOutbox.ts';
 import {
   dirtySettingsPagesSnapshot,
   resetSettingsDraftsForTests,
@@ -93,7 +93,7 @@ const makeTheme = (id: string, name: string): Theme => ({
   rev: 1,
 });
 
-const makePlaylist = (id: string, name: string, presentationIds: string[]): Playlist => ({
+const makePlan = (id: string, name: string, presentationIds: string[]): Plan => ({
   id,
   rev: 1,
   name,
@@ -141,8 +141,8 @@ describe('unsaved drafts across tabs, multiple presentations, themes, settings, 
   let marks: MemoryMarks;
   let storedPresentations: Map<string, Presentation>;
   let storedThemes: Map<string, Theme>;
-  let storedPlaylists: Map<string, Playlist>;
-  let failPlaylistPut = false;
+  let storedPlans: Map<string, Plan>;
+  let failPlanPut = false;
 
   beforeEach(() => {
     journal = new MemoryJournal();
@@ -152,27 +152,27 @@ describe('unsaved drafts across tabs, multiple presentations, themes, settings, 
     resetEditorSessionsForTests();
     resetThemeDraftsForTests();
     resetSettingsDraftsForTests();
-    resetPlaylistOutboxForTests();
+    resetPlanOutboxForTests();
     clearUnsavedRegistryForTests();
     useToasts.setState({ list: [] });
-    failPlaylistPut = false;
+    failPlanPut = false;
 
     const p1 = makeDeck('p1', 'Way Maker', 'Way maker line 1');
     const p2 = makeDeck('p2', 'Amazing Grace', 'Amazing grace how sweet');
     const t1 = makeTheme('theme-1', 'Sunday Sans');
-    const pl1 = makePlaylist('pl1', 'Sunday Morning', ['p1']);
+    const pl1 = makePlan('pl1', 'Sunday Morning', ['p1']);
 
     storedPresentations = new Map([
       ['p1', structuredClone(p1)],
       ['p2', structuredClone(p2)],
     ]);
     storedThemes = new Map([['theme-1', structuredClone(t1)]]);
-    storedPlaylists = new Map([['pl1', structuredClone(pl1)]]);
+    storedPlans = new Map([['pl1', structuredClone(pl1)]]);
 
     const lib = emptyLibrary();
     lib.presentations = [p1, p2];
     lib.themes = [t1];
-    lib.playlists = [pl1];
+    lib.plans = [pl1];
     useLibrary.setState({ data: lib, loaded: true, attempted: true, source: 'hub', rev: 1 });
     useLive.setState({ hubConnected: true });
 
@@ -210,13 +210,13 @@ describe('unsaved drafts across tabs, multiple presentations, themes, settings, 
         return json(200, saved);
       }
 
-      const plMatch = /^\/playlists\/([^/]+)$/.exec(path);
+      const plMatch = /^\/plans\/([^/]+)$/.exec(path);
       if (plMatch && init?.method === 'PUT') {
-        if (failPlaylistPut) return json(500, { error: { code: 'internal', message: 'Disk full' } });
+        if (failPlanPut) return json(500, { error: { code: 'internal', message: 'Disk full' } });
         const id = plMatch[1]!;
-        const body = JSON.parse(String(init.body)) as Playlist;
+        const body = JSON.parse(String(init.body)) as Plan;
         const saved = { ...body, rev: body.rev + 1 };
-        storedPlaylists.set(id, saved);
+        storedPlans.set(id, saved);
         return json(200, saved);
       }
 
@@ -334,26 +334,26 @@ describe('unsaved drafts across tabs, multiple presentations, themes, settings, 
     discardThemeDraft('theme-1');
   });
 
-  it('keeps debounced playlist edits out of the Nav pill unless a save fails, while still guarding unload', async () => {
-    const pl = useLibrary.getState().data.playlists[0]!;
-    updatePlaylistDraft(pl, (p) => ({ ...p, name: 'Easter Sunday' }));
+  it('keeps debounced plan edits out of the Nav pill unless a save fails, while still guarding unload', async () => {
+    const pl = useLibrary.getState().data.plans[0]!;
+    updatePlanDraft(pl, (p) => ({ ...p, name: 'Easter Sunday' }));
     // Protected by beforeunload immediately, but hidden from Nav pill during normal 600ms debounce.
     expect(hasAnyPendingWork()).toBe(true);
     expect(visibleUnsavedItems()).toEqual([]);
 
-    failPlaylistPut = true;
-    expect(await flushPlaylist('pl1')).toBe(false);
-    // Failed background save surfaces in Nav pill so user never loses playlist changes!
-    expect(usePlaylistOutbox.getState().entries['pl1']?.status).toBe('error');
-    expect(visibleUnsavedItems().map((i) => i.key)).toEqual(['playlist:pl1']);
+    failPlanPut = true;
+    expect(await flushPlan('pl1')).toBe(false);
+    // Failed background save surfaces in Nav pill so user never loses plan changes!
+    expect(usePlanOutbox.getState().entries['pl1']?.status).toBe('error');
+    expect(visibleUnsavedItems().map((i) => i.key)).toEqual(['plan:pl1']);
 
-    failPlaylistPut = false;
-    expect(await flushPlaylist('pl1')).toBe(true);
+    failPlanPut = false;
+    expect(await flushPlan('pl1')).toBe(true);
     expect(visibleUnsavedItems()).toEqual([]);
   });
 
   it('prompts on Go live only for service-relevant drafts, leaving unrelated drafts parked', async () => {
-    // p2 is NOT in playlist pl1; general settings do not affect live outputs.
+    // p2 is NOT in plan pl1; general settings do not affect live outputs.
     await enterPresentation('p2');
     change((p) =>
       updateObject(p, 'p2-s1', 'p2-t1', (o) => ({ ...(o as TextObject), text: 'Next week sermon' })),

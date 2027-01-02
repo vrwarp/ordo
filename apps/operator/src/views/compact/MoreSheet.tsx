@@ -10,7 +10,7 @@ import { KEPT_KEY } from '../../state/copies.ts';
 import { askDrafts, useDeckDrafts } from '../../state/deckDrafts.ts';
 import { useLibrary } from '../../state/library.ts';
 import { useLive } from '../../state/live.ts';
-import { usePlaylistOutbox } from '../../state/playlistOutbox.ts';
+import { usePlanOutbox } from '../../state/planOutbox.ts';
 import { useSession } from '../../state/session.ts';
 import { guardedLogout } from '../../state/signOut.ts';
 import { useUnsaved } from '../../state/unsaved.ts';
@@ -53,9 +53,9 @@ export function MoreSheet({ onClose }: { onClose: () => void }) {
   const offline = useSession((s) => s.status === 'offline') && !!person;
   const signingOut = useSession((s) => s.signingOut);
   const presentations = useLibrary((s) => s.data.presentations);
-  const playlists = useLibrary((s) => s.data.playlists);
+  const plans = useLibrary((s) => s.data.plans);
   const deckRows = useDeckDrafts((s) => s.rows);
-  const planEntries = usePlaylistOutbox((s) => s.entries);
+  const planEntries = usePlanOutbox((s) => s.entries);
   const unsaved = useUnsaved((s) => s.items);
   const left = useLeftHere();
   const connected = useLive((s) => s.hubConnected);
@@ -84,7 +84,7 @@ export function MoreSheet({ onClose }: { onClose: () => void }) {
   const pendingPlans = [
     ...Object.entries(planEntries).map(([id, entry]) => ({
       id,
-      title: playlists.find((p) => p.id === id)?.name ?? entry.draft.name,
+      title: plans.find((p) => p.id === id)?.name ?? entry.draft.name,
       error: entry.status === 'error' ? entry.error : undefined,
     })),
     ...Object.entries(left.plans)
@@ -151,7 +151,7 @@ export function MoreSheet({ onClose }: { onClose: () => void }) {
                       type="button"
                       onClick={() => {
                         onClose();
-                        navigate({ name: 'playlists', id: pl.id });
+                        navigate({ name: 'plans', id: pl.id });
                       }}
                     >
                       {t('more.review')}

@@ -393,12 +393,12 @@ describe('the jobs (PK6, PK7, PK9)', () => {
       method: 'POST',
       json: presentationOf([bigSlide('x', 3)], 'Other'),
     });
-    const pl = await ed.json<{ id: string }>('/playlists', {
+    const pl = await ed.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: other.id }] },
     });
     const op = await login(hub!.url, OPERATE_PIN);
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     const tasks = keyTasks();
     font('Inter', '1'.repeat(64));
     await sleep(600);
@@ -605,7 +605,7 @@ describe('key rows never lag a Go live (dirty, fillNow, the save race)', () => {
   it('a goLive lists no key and no picture of a dirty presentation (ON-dirty)', async () => {
     const { ed, p } = await pre();
     const op = await login(hub!.url, OPERATE_PIN);
-    const pl = await ed.json<{ id: string }>('/playlists', {
+    const pl = await ed.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
@@ -619,7 +619,7 @@ describe('key rows never lag a Go live (dirty, fillNow, the save race)', () => {
     expect(pic.status).toBe(201);
     vi.spyOn(cpuPool(), 'run').mockRejectedValue(new Error('pool down'));
     font('Inter', 'e'.repeat(64));
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     const st = await op.json<{ state: { resolved: { prerenderKeys?: string[]; prerenders?: unknown[] } } }>(
       '/live',
     );
@@ -631,12 +631,12 @@ describe('key rows never lag a Go live (dirty, fillNow, the save race)', () => {
     const { ed, p } = await pre();
     const old = hub!.lib.prerenderIndex.keySet(p.id)[0];
     const op = await login(hub!.url, OPERATE_PIN);
-    const pl = await ed.json<{ id: string }>('/playlists', {
+    const pl = await ed.json<{ id: string }>('/plans', {
       method: 'POST',
       json: { name: 'S', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
     font('Inter', 'e'.repeat(64));
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     const st = await op.json<{ state: { resolved: { prerenderKeys?: string[] } } }>('/live');
     expect(st.state.resolved.prerenderKeys).toHaveLength(1);
     expect(st.state.resolved.prerenderKeys![0]).not.toBe(old);

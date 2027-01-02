@@ -14,7 +14,7 @@ const pres = (id: string, name = id) => ({ id, name, slides: [] }) as unknown as
 const snapOf = (presentations: Presentation[]): LibrarySnapshot => ({
   seq: 1,
   presentations,
-  playlists: [],
+  plans: [],
   media: [],
   fonts: [],
   themes: [],

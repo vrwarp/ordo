@@ -9,7 +9,7 @@ import {
   nextShownCue,
   PRERENDERED_MAX,
   prevShownCue,
-  type ResolvedPlaylist,
+  type ResolvedPlan,
   sectionsOfItem,
 } from '@ordo/domain';
 import { fadeOut, musicLeft, musicReach, nextSong } from './music.ts';
@@ -58,7 +58,7 @@ export function reduce(prev: LiveState, e: LiveEvent): LiveState {
 }
 
 /** What a goLive of `resolved` makes of `prev`, its cue list (`expandCues`) already made: the hub's worker makes it. */
-export function startedWith(prev: LiveState, resolved: ResolvedPlaylist, cues: Cue[]): LiveState {
+export function startedWith(prev: LiveState, resolved: ResolvedPlan, cues: Cue[]): LiveState {
   return {
     ...initialState(),
     ...turnOf(prev),

@@ -32,7 +32,7 @@ export function flatSlides(
  * The slide to preview (the given one, else the first) and the one after it for the stage look. "Next"
  * follows the presentation's first arrangement (Verse 1, Chorus, Verse 2, Chorus…), as the stage display
  * does when the song is played through it, and skips hidden slides as Next does (design/27 §9); a slide
- * that repeats is taken at its first appearance. A playlist may name another arrangement, which the preview
+ * that repeats is taken at its first appearance. A plan may name another arrangement, which the preview
  * cannot know.
  */
 export function slideAndNext(
@@ -49,7 +49,7 @@ export function slideAndNext(
 
 /**
  * What the service runs behind a slide on air, which its presentation cannot tell: the background layer's media (a
- * playlist item's Background, one kept from the item before, none once cleared), and `Cue.backgroundOverride`.
+ * plan item's Background, one kept from the item before, none once cleared), and `Cue.backgroundOverride`.
  */
 export interface OnAirBackground {
   mediaId?: string;

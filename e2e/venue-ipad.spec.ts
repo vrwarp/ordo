@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { go } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { shows } from './roomshelpers.ts';
-import { cuesSeen, inOneRoom, looksAt, playlist, songs, Venue, watchScreen } from './venue.ts';
+import { cuesSeen, inOneRoom, looksAt, plan, songs, Venue, watchScreen } from './venue.ts';
 
 /** iPads that follow the booth without the hub (design/42 step 12), between browsers that share nothing but a network. */
 
@@ -15,7 +15,7 @@ const LONG = [...LINES, 'I once', 'Was lost', 'But now', 'Am found'];
 async function retreat(k: number, lines = LINES) {
   const v = await new Venue(portOf('venue-ipad', 2 * k), portOf('venue-ipad', 2 * k + 1)).open();
   const s = await songs(v.api, { Grace: lines });
-  const id = await playlist(v.api, 'Saturday evening', [s.Grace!]);
+  const id = await plan(v.api, 'Saturday evening', [s.Grace!]);
   const l = await v.laptop();
   await l.booth();
   return { v, l, id };
@@ -28,9 +28,9 @@ test('T12.1 an iPad that was paired through the hub follows every GO without it'
     const lectern = await v.ipad('lectern');
     await l.letIpadsFollow(2);
     await l.getReady();
-    await l.openPlaylist(id);
+    await l.openPlan(id);
     const out = await l.launch();
-    await l.openPlaylist(id);
+    await l.openPlan(id);
     await l.goLive('hub');
     await go(l.page);
     await shows(out, 0);
@@ -67,7 +67,7 @@ test('T12.2 an iPad that was off says that it is out of date, and is right again
     await v.internet.cut();
     await l.sees('away');
     const out = await l.launch();
-    await l.openPlaylist(id);
+    await l.openPlan(id);
     await l.goLive('here');
     await go(l.page);
     await shows(out, 0);
@@ -114,7 +114,7 @@ test('T12.5 an iPad that was reloaded is introduced by sound, at the second try'
     await v.internet.cut();
     await l.sees('away');
     const out = await l.launch();
-    await l.openPlaylist(id);
+    await l.openPlan(id);
     await l.goLive('here');
     await go(l.page);
     await shows(out, 0);
@@ -177,7 +177,7 @@ test('T12.6 an iPad that never met the booth is let in at the retreat, by sound,
     await v.internet.cut();
     await l.sees('away');
     const out = await l.launch();
-    await l.openPlaylist(id);
+    await l.openPlan(id);
     await l.goLive('here');
     await go(l.page);
     await shows(out, 0);
@@ -233,7 +233,7 @@ test('T12.3 an iPad that is not paired gets nothing, and what a paired one says 
     await v.internet.cut();
     await l.sees('away');
     const out = await l.launch();
-    await l.openPlaylist(id);
+    await l.openPlan(id);
     await l.goLive('here');
     await go(l.page);
     await shows(out, 0);
@@ -298,7 +298,7 @@ test('T12.4 the connection to the iPad dies during a GO, and the screen does not
     await v.internet.cut();
     await l.sees('away');
     const out = await l.launch();
-    await l.openPlaylist(id);
+    await l.openPlan(id);
     await l.goLive('here');
     await go(l.page);
     await shows(out, 0);

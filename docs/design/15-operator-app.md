@@ -27,7 +27,7 @@ core and thumbnail workers, the outbox            fallback file serving, Stream 
 - `src/core/protocol.ts` is the only contract between the two. The core posts a **view model in
   slices** and only the slices that changed: `live` (the live state without `resolved`, authority,
   reconcile, pending count, hub connection, own cache, clock), `resolved` (posted once per new
-  resolved playlist and referenced by revision), `health`, `budgets`, `stats` (main-thread stall,
+  resolved plan and referenced by revision), `health`, `budgets`, `stats` (main-thread stall,
   bus endpoints). The library is posted once in full, then as patches of changed entities (by
   reference identity in the worker). The main thread re-assembles `state.resolved` from its cached
   copy, so React memoization by identity keeps working.
@@ -232,7 +232,7 @@ reducer events. Keyboard, Stream Deck and MIDI dispatch the same actions.
 | Component      | Notes                                                                                                                                                                                                                                          |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TopBar`       | Warnings on the left, the clock with ON AIR / Not live, End service (off with no service), Launch; the Audience and Stage lamps are the nav's (`OutputLamps`), on every page                                                                   |
-| `PlaylistPane` | Virtualized list; drag to reorder when not live                                                                                                                                                                                                |
+| `PlanPane` | Virtualized list; drag to reorder when not live                                                                                                                                                                                                |
 | `SlideGrid`    | Sections as headed groups following the arrangement; thumbnails from the thumbnail worker; live and armed markers; click to select, double-click to GO; hidden PowerPoint slides dimmed with a `hidden` tag and still clickable (design/27 §9) |
 | `ProgramView`  | One `<video>` per output fed by WebRTC, one large and the others small; without a picture from a connected window, the slide it should show, drawn here with the clock, timers, message and logo on air                                        |
 | `StageTools`   | Tabs: message with recent and saved ones, timers (the stage timer first; its time is on the tab), banner and logo, notes of the live and the next slide                                                                                        |
@@ -256,7 +256,7 @@ GO again. The handler only maps the key and posts the action
 to the core worker (plus the clear-all hold timer); the core applies it optimistically and sends it.
 
 Dialogs: Escape closes the dialog opened last and does nothing else (it is also Blank slide on the live,
-playlists and library screens). Each open dialog marks Escape handled in the capture phase on `window`
+plans and library screens). Each open dialog marks Escape handled in the capture phase on `window`
 (`preventDefault`, so the live keys, which skip handled events, never see it whatever order the listeners
 were added in) and closes in the bubble phase (`components/dialogEscape.ts`). A popover inside the dialog
 (a menu, the color picker) that stops Escape to close itself keeps the dialog open.
@@ -347,27 +347,27 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
 
 ## Unsaved drafts across tabs and reloads
 
-- **Non-destructive tab switching (`src/state/unsaved.ts`, `editorStore.ts`, `themeDrafts.ts`, `settingsDrafts.ts`, `playlistOutbox.ts`).**
+- **Non-destructive tab switching (`src/state/unsaved.ts`, `editorStore.ts`, `themeDrafts.ts`, `settingsDrafts.ts`, `planOutbox.ts`).**
   Switching top-nav routes, Library sub-tabs, Settings sub-tabs, or opening a second presentation never unmounts or
   clobbers pending work: `editorStore.ts` keeps a `Map<string, PresentationSession>` of dirty presentations (each
   with its own 200-step `History<Presentation>` and workspace UI state `tab`, `drawerOpen`, `stageLens`, `songMode`,
   `deckMode`, `notesDockOpen`, `zoom`), `themeDrafts.ts` keeps dirty Lyric Theme drafts, `settingsDrafts.ts` keeps
   per-document Settings drafts (sharing `surfaces` across Stage messages, Stream Deck and MIDI), and
-  `playlistOutbox.ts` runs debounced playlist flushes outside component life cycles so an unmount or failed `PUT`
+  `planOutbox.ts` runs debounced plan flushes outside component life cycles so an unmount or failed `PUT`
   retains the draft. Undoing back to `base` clears `dirty` structurally (`lib/jsonEqual.ts`).
   A deck without unsaved changes is asked of the hub again when its editor opens. The one this page had open last
   (left for another page, such as Decks' Practice) goes on as it was left, with its undo steps, selection and open text box,
   when the hub still has the version it was made from (`loadPresentation`'s `held`); one that somebody else saved
   meanwhile is shown as saved.
-- **Ambient shell indicators and non-editor views.** Every non-editor view (`Library`, `Playlists`, `PreviewsView`,
+- **Ambient shell indicators and non-editor views.** Every non-editor view (`Library`, `Plans`, `PreviewsView`,
   `Live`) strictly reads the saved hub version and marks items that have a background editor draft with an `unsaved`
   tag (or a banner in `PreviewsView` linking to the editor). Whenever visible unsaved drafts exist, `Nav.tsx`
   renders a compact `N unsaved` pill opening a portaled popover (`usePopupOf`) with `Open`, `Save`, `Discard`
   and `Save all`.
 - **Explicit exit, Go live, Sign out, and crash/update recovery (`draftJournal.ts`, `draftRecovery.ts`).**
   Clicking `← Library` in `EditorView` or `← Back to Themes` in `ThemesTab` while dirty prompts `Save` / `Discard` /
-  `Keep draft`. `startService` flushes pending playlist edits and prompts `Save & Go live` / `Discard & Go live` /
-  `Cancel` only when drafts affecting that service (presentations in the playlist, their themes, or
+  `Keep draft`. `startService` flushes pending plan edits and prompts `Save & Go live` / `Discard & Go live` /
+  `Cancel` only when drafts affecting that service (presentations in the plan, their themes, or
   `outputs`/`looks`/`audio` settings) are dirty, leaving unrelated drafts parked. `Shell` installs a global `beforeunload` listener across all
   stores (and for a live service: "Leaving during a service" below), bypassed after flushing `JsonStore('ordo-drafts')` during automated `bye: version` hub updates and explicit
   `Discard & Sign out`. On startup (once the library has loaded and while no service runs live on this PC),
@@ -399,11 +399,11 @@ Receive-only `RTCPeerConnection` per output with host ICE only. Each `<video>` i
   close, or goes, cannot count on IndexedDB anymore: what is not written yet goes to `localStorage` (`ordo-drafts-last`, `journalLeaving`),
   and whoever reads the journal next takes it in.
 - **Whose save it was.** A save may be stored by the hub and its answer lost on the way. The next one then meets a newer version, which is the page's
-  own: the editor and the playlists remember what they sent without an answer, and take it for what it is instead of keeping
+  own: the editor and the plans remember what they sent without an answer, and take it for what it is instead of keeping
   "somebody else's" version beside it. A save that ends lands on whatever holds the deck by then, the open editor or a parked draft.
-- **A playlist changed on two computers** is put together item by item from what both started from (`packages/domain/src/playlistMerge.ts`): added, taken out,
+- **A plan changed on two computers** is put together item by item from what both started from (`packages/domain/src/planMerge.ts`): added, taken out,
   moved, renamed. Where both changed the same thing the hub's stays, and the page says so.
-- **Folders of playlists** ([design/40](40-importing-again-and-playlist-folders.md) §7, `lib/playlistFolders.ts`): services to come are above the
+- **Folders of plans** ([design/40](40-importing-again-and-playlist-folders.md) §7, `lib/planFolders.ts`): services to come are above the
   tree, each with its folder's name, and without a folder there is no tree.
 
 ## Leaving during a service
@@ -651,7 +651,7 @@ cells in place of the shape fields).
   'Notes' beside 'Canvas' on a deck as 'Script' beside 'Canvas' on a song, open the Speaker Notes view
   (`DeckNotesEditor.tsx`, lazy), every slide's notes in place of the canvas. All of them edit through
   one field (`NoteField.tsx`), which writes through `updateSlide` on the draft.
-- Disabled with a banner when the presentation is referenced by the live playlist.
+- Disabled with a banner when the presentation is referenced by the live plan.
 - The editor's shortcuts follow the focus (`views/editor/editorKeys.ts`): an open dialog keeps every key
   (Delete on its Close button never deletes the object behind it, Enter presses its buttons); a field keeps
   its own keys (Ctrl+S still saves); a focused button, link, radio or menu item keeps Enter, Space, the
@@ -791,7 +791,7 @@ cells in place of the shape fields).
   background image' leaves the other slides that show the next slide's as they are. It takes the place of
   'None' and 'Use the default'. Every picture of a slide in its
   deck alone (the slide list, the canvas, look previews, cards, print, exports, a link) asks `shownBackground`;
-  a playlist item has no "keep the previous background" any more, since every item does. The Presentation panel
+  a plan item has no "keep the previous background" any more, since every item does. The Presentation panel
   has 'Replace on all slides…' for the deck's background (its
   default, else the picture most slides show). A replace rewrites every use of the picture: slides' and the
   presentation's `backgroundMediaId` (drawn cover-fit) and `role: 'bg'` pictures, re-cropped by the picture
@@ -816,7 +816,7 @@ cells in place of the shape fields).
   with `play`: the panel of any other names the one that plays and offers 'Play this one instead', which
   removes `play` from the others. A picture whose media is a video offers 'Play the video in the slide'.
   The Slide panel's Sound section picks an audio file for `Slide.audio` (Start, Loop, Volume, Mute, 'Keep
-  playing for (slides)') and says that it stops playlist audio that is playing when it starts (as the slide goes live, or on F8 for an on-click sound). Both panels say when the clip is
+  playing for (slides)') and says that it stops plan audio that is playing when it starts (as the slide goes live, or on F8 for an on-click sound). Both panels say when the clip is
   missing, still processing or failed (the slide then shows its poster or stays silent). Picture pickers
   list, open and upload images only (a dropped file of another kind is not uploaded); the canvas marks an
   object with `play` with a ▶ badge; the slide grid tags slides with `video` / `audio` (amber when the clip
@@ -1048,17 +1048,17 @@ with every one off the editor is 0.15.0's. The operator ones are in `views/edito
 
 ### 0.16.0 switches (imp: service order and heavy decks)
 
-Each flip was decided at release close (owner 2026-12-21, the tracks' recommendations): `PLAYLIST_HEADERS_ON`,
+Each flip was decided at release close (owner 2026-12-21, the tracks' recommendations): `PLAN_HEADERS_ON`,
 `ITEM_MEDIA_ON`, `PRO7_KEEP_ON`, `LOOK_PROPS_ON` and `PPTX_SPLIT_ON` ship on in 0.16.0 (with `STAGE_RTL_ON`, design/16);
 `HOTKEYS_ON` and `FINISH_LATER_ON` stay off. Off, the operator is 0.15.0's (each reader tested with its switch
 injected off). The look rows (`e2e/item-media.spec.ts`, `e2e/look-props.spec.ts`) run on the plain build; the TEST-ONLY
 build override that turned these two on for them before the close (`ORDO_E2E_SWITCHES`) is gone.
 
-- `PLAYLIST_HEADERS_ON` (domain `serviceOrder.ts`): "Add header" in the playlist editor. A stored header always shows as a
-  divider row (no number, no Skip entry) in the playlist editor, the live playlist pane, the slide grid and the compact
-  plan. Its title is renamed in place (double-click the title in the playlist editor; Enter or leaving keeps it, Escape
-  does not; not while the playlist is locked) or in its settings (title, one of five colors, a note). Headers are not
-  items: the shown numbers, `goToItem`, the readiness check ("Playlist is empty" for a playlist of headers only) and the
+- `PLAN_HEADERS_ON` (domain `serviceOrder.ts`): "Add header" in the plan editor. A stored header always shows as a
+  divider row (no number, no Skip entry) in the plan editor, the live plan pane, the slide grid and the compact
+  plan. Its title is renamed in place (double-click the title in the plan editor; Enter or leaving keeps it, Escape
+  does not; not while the plan is locked) or in its settings (title, one of five colors, a note). Headers are not
+  items: the shown numbers, `goToItem`, the readiness check ("Plan is empty" for a plan of headers only) and the
   compact plan's item count leave them out.
 - `ITEM_MEDIA_ON`: an item's "Show media" checkbox and a look's "item media" sub-toggle (lower-third looks).
 - `PRO7_KEEP_ON` / `HOTKEYS_ON`: ProPresenter slide labels, hotkeys and group colors are kept; the slide grid shows the
@@ -1165,7 +1165,7 @@ the picture bar; the context menu's Change shape and Flip use the same writes. T
 
 `Insert > Sound…` (in Booth too: both edit the same decks) is no object: it picks an audio file for `Slide.audio`, as one
 undo step, and then opens the Slide panel at its Sound section. A slide that has a sound goes straight there. The entry is
-the last one, so on Booth's toolbar, where a playlist has its own music, it folds into `More…` first. It is not there
+the last one, so on Booth's toolbar, where a plan has its own music, it folds into `More…` first. It is not there
 while a layout is open. In the slide list and the grid a slide with a sound has a speaker, which names the file, is
 crossed out when the sound is muted, and opens the same section.
 
@@ -1443,7 +1443,7 @@ under a finger.
 
 Under a finger (iPad Safari) every gesture has a button and nothing depends on hover, `title` tooltips
 or HTML5 drag and drop; all of it is gated by `(pointer: coarse)`, so a mouse sees the desktop layout.
-Reordering (playlist items, arrangement chips, slides across sections, sections) uses one pointer-event
+Reordering (plan items, arrangement chips, slides across sections, sections) uses one pointer-event
 sortable (`components/Sortable.tsx`, math in `sortableMath.ts`): a visible grip with
 `touch-action: none` picks the item up after a 300 ms hold (a quicker swipe scrolls), the item follows the
 finger, a line marks the slot, the list auto-scrolls near its edges, Escape or a canceled touch puts it
@@ -1480,7 +1480,7 @@ the same exceptions, `TABLET_EXCEPTIONS`) in the three tablet projects. The audi
 `e2e/touchaudit.ts` (`auditTargets`); a phone's
 compact layout runs it on every compact route and sheet with links, `role="button"` and checkbox labels added
 and no exceptions (`layoutChecks` in `e2e/phone/phonehelpers.ts`, design/28 §8 "Layout"). In portrait the editor's property panel and the
-playlist's add panel move under the main pane. File pickers are a plain button to the native picker
+plan's add panel move under the main pane. File pickers are a plain button to the native picker
 (Files, Photos): photos arrive as JPEG because Safari transcodes HEIC when the accept list does not name
 it (the hub does not accept HEIC), videos as MOV or MP4.
 
@@ -1490,10 +1490,10 @@ The Media tab hides the pictures imports make for presentations (pages tagged `d
 pictures tagged `pptx`) unless 'Slide images' is ticked (design/27 §11 item 15). Every picker of Decks
 (`MediaPickerDialog`) does the same with the same switch and rule (`setAside`, lib/mediaUse.ts), except for the pictures the
 open deck shows, and a search says how many of them match and offers to show them; in Booth the picker lists all. Deleting
-media that stored presentations or playlists use (a playlist's media item, an item's background or its
+media that stored presentations or plans use (a plan's media item, an item's background or its
 music) names them in the confirmation first, since a missing picture or media item refuses goLive and
 missing music leaves the pre-service loop silent: the hub answers such a `DELETE /media/:id` with 409
-`media_in_use` (the titles and names in its message, `presentations` and `playlists` in its body) unless
+`media_in_use` (the titles and names in its message, `presentations` and `plans` in its body) unless
 it carries `?force=1`, which the tab sends once the user has confirmed.
 
 **SVG pictures** (design/14 "Pictures that are SVGs"). `uploadMedia` (`src/services/upload.ts`) draws an SVG
@@ -1555,9 +1555,9 @@ parsed"; `services/pptxParse.ts`): in the import worker (`workers/import.worker.
 the importer never weighs on the page), one worker per deck, terminated when it answers or after 90 s, with
 the library's faces for the families a deck with a table names (fetched from the hub). The upload then
 carries the scene (`clientScene`) for the hub to check and build from; the import's progress bar shows the
-parse as its first half. The browser does not parse while a playlist is live (its hands are for the screens; the hub parses), and any failure, timeout or a table in a face only the hub can measure (WOFF, WOFF2)
+parse as its first half. The browser does not parse while a plan is live (its hands are for the screens; the hub parses), and any failure, timeout or a table in a face only the hub can measure (WOFF, WOFF2)
 uploads the deck without a scene, so the hub parses it: the volunteer sees the same import either way.
-Settings › Diagnostics counts the decks parsed here and those left to the hub, by reason ('a playlist was
+Settings › Diagnostics counts the decks parsed here and those left to the hub, by reason ('a plan was
 live', 'the browser took too long', 'the browser could not read it', 'this browser cannot parse in the
 background'); each is in the operator log and its export too.
 
@@ -1613,7 +1613,7 @@ slides per class (`source.native`) or, for a legacy import, that its slides are 
 left; hidden and edited slides; slides waiting for LibreOffice or that it could not draw; the fonts to
 upload; the approximated slides (each a button that opens the slide); and the import log (`source.log`,
 the newest 200 lines, warnings tagged), all deck text shown as text. A deck that
-PowerPoint plays as a loop is a deck like any other, and the report says how to loop it: in a playlist, with 'Play as a loop'
+PowerPoint plays as a loop is a deck like any other, and the report says how to loop it: in a plan, with 'Play as a loop'
 (design/37). 'Re-import from PowerPoint…' opens a
 dialog with the hub's plan (`GET /presentations/:id/pptx-reimport`, nothing written): slides rebuilt,
 picture slides made editable, edited slides kept, other slides kept, and what is always kept; slides made
@@ -1702,7 +1702,7 @@ boxes to tick (`views/checklist/ChecklistView.tsx`). `/checklist` opens Setup.
 ## iPad editing
 
 The worship lead builds the service from home on an iPad in Safari (prd/03): library, search, the
-editor, playlists and arrangements, imports, media and fonts, and previews of every look. Running a
+editor, plans and arrangements, imports, media and fonts, and previews of every look. Running a
 service stays on the booth computer's Chrome. Everything below is gated by capability or input type, never by
 the user agent, so Chrome on the booth computer behaves exactly as before.
 
@@ -1748,7 +1748,7 @@ decision (`LoginView`'s `phone` is `thisIsPhone()`), so a tablet under the keybo
   own service-cache fill (no multi-GB downloads onto a tablet), no fallback-bus authority (no output
   windows exist), no core snapshot, and every dispatch is a no-op. No output windows, program views,
   keyboard driver, Stream Deck or MIDI are installed; `OutputWindows.launch` refuses on an editor core.
-- Navigation: Library, Playlists, Previews and (operate PIN only) Settings with Looks, Stage messages,
+- Navigation: Library, Plans, Previews and (operate PIN only) Settings with Looks, Stage messages,
   General, Themes and PINs. The live view, the checklist and the output, audio, key map, Stream Deck,
   MIDI, backups and diagnostics pages redirect to the library (`allowedForRole(route, role, profile)`).
   `pageFor(route, { role, profile, layout, restricted })` (`src/lib/route.ts`) decides each route's page
@@ -1762,20 +1762,20 @@ true })`), so the refused page's chunk is never requested (design/28 §2.1, §3.
 - **Page sets** (`src/pages.ts`, `src/pageSets.ts`): the entry holds the shell, the Library's Presentations
   and Media tabs and the sign-in; every other page is a registry module. A regular device preloads the
   pages its capability profile can open at startup (the full profile: the live view, the editor,
-  playlists, previews, settings, Setup, Themes, Fonts, Import and the operate services; the edit profile
+  plans, previews, settings, Setup, Themes, Fonts, Import and the operate services; the edit profile
   the same without the live view, Setup and the operate services), so the iPad opens them as before. A
   phone, on either layout, never loads or precaches the canvas editor (`SlideCanvas`, #24's floating bar,
   the side panel, `PaintPopover`, the docked panel), the live view, Setup, the settings pages, the output
   and control-surface services, the preset geometry or the import worker; its first load is the entry, the
   stylesheet and the core worker (262.5 KB gzip), and the thumbnail worker and the library's fonts wait for
   the first preview.
-- A playlist shows "Go live from the booth computer." instead of Go live; the nav says "This device edits;
+- A plan shows "Go live from the booth computer." instead of Go live; the nav says "This device edits;
   run services from the booth computer" (operate PIN, wide screens).
 - **Live now.** The hub sends live state only to operators and outputs, so an iPad (edit or operate PIN)
   polls `GET /live/summary` (8 s, and at once when the page becomes visible; `src/lib/venueLive.ts`):
-  `{ seq, mode, playlistId?, playlistName?, liveLabel?, lockedPresentationIds }`, no tokens and no full
-  state. It feeds the nav chip "Live now: <playlist>, <cue>" and `useLiveIds`/`useLivePlaylistId`: the
-  editor, the playlist and its lists say that the running service keeps an earlier version, and can be changed all the same
+  `{ seq, mode, planId?, planName?, liveLabel?, lockedPresentationIds }`, no tokens and no full
+  state. It feeds the nav chip "Live now: <plan>, <cue>" and `useLiveIds`/`useLivePlanId`: the
+  editor, the plan and its lists say that the running service keeps an earlier version, and can be changed all the same
   (ADR 0034). A hub without the summary answers 404: an operate session then falls back to `GET /live`.
   On the compact layout (a phone) the nav chip is replaced by the Live now strip (design/28 §2.2): "Live at
   the venue: <plan>" from the same poll's plan name, never the cue label; "Live
@@ -1834,7 +1834,7 @@ refusal (design/23 "Projects", `watchRefusals`).
 `LookPreviews` (`src/views/editor/LookPreviews.tsx`) draws the selected slide under every look in
 settings, main first, then the lobby lower third, the livestream key (on its key color) and the stage
 look with the next slide (following the presentation's first arrangement, as the stage display does
-when the song is played through it; a playlist naming another arrangement is not known here), in the
+when the song is played through it; a plan naming another arrangement is not known here), in the
 thumbnail worker with the shared rasterizer (480 px wide in the
 editor's compact form, 960 px on the Previews page), ~150 ms after the last edit. A preview job carries
 the look's clear color and the next slide (`ThumbJob.clear`, `ThumbJob.nextSlide`; both absent for
@@ -1908,7 +1908,7 @@ itself). The editor and the Go-live check read `state/bake.ts` (a store; its wor
   device class, decided once at startup (`src/sw/register.ts`): an iPad, an Android tablet and the
   booth computer register `./sw.js` at once and precache every built file, as before (an iPad starting in a
   narrow Split View too, so it keeps the editor offline); a phone registers `./sw.js?set=compact` after
-  load and idle and precaches only the compact set (`src/sw/sets.ts`: the entry, the playlists and
+  load and idle and precaches only the compact set (`src/sw/sets.ts`: the entry, the plans and
   previews, the core and thumbnail workers). A layout change never re-registers.
 - On the first sign-in an edit-profile device asks once for `navigator.storage.persist()` (Safari may
   grant it to an installed app; otherwise script-written storage goes after 7 days unused).

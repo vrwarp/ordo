@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { expandCues } from './cues.ts';
 import { DEFAULT_GENERAL, DEFAULT_LOOKS } from './defaults.ts';
-import { degradedKind, type GoLiveInputs, GoLiveRejection, localDigest, resolvePlaylist } from './goLive.ts';
+import { degradedKind, type GoLiveInputs, GoLiveRejection, localDigest, resolvePlan } from './goLive.ts';
 import { referencedMediaIds, slideOnlyMedia } from './resolve.ts';
-import type { Media, Playlist, Presentation, Slide, SlideObject } from './schemas.ts';
+import type { Media, Plan, Presentation, Slide, SlideObject } from './schemas.ts';
 
 /** A slide's own video and sound (design/27 §8 "Domain"): cue fields and goLive. */
 
@@ -56,7 +56,7 @@ function deck(id: string, sections: Slide[][], over: Partial<Presentation> = {})
     ...over,
   };
 }
-function playlist(...ids: string[]): Playlist {
+function plan(...ids: string[]): Plan {
   return {
     id: 'pl',
     rev: 1,
@@ -83,7 +83,7 @@ describe('expandCues: a slide cue carries its own video', () => {
       ],
     ]);
     const [c] = expandCues({
-      playlist: playlist('d'),
+      plan: plan('d'),
       presentations: byId(p),
       media: byId(clip, media('other', 'video')),
     });
@@ -110,7 +110,7 @@ describe('expandCues: a slide cue carries its own video', () => {
         ]),
       ],
     ]);
-    const [c] = expandCues({ playlist: playlist('d'), presentations: byId(p), media: byId(clip) });
+    const [c] = expandCues({ plan: plan('d'), presentations: byId(p), media: byId(clip) });
     expect(c).toMatchObject({
       mediaId: 'clip',
       loop: false,
@@ -127,7 +127,7 @@ describe('expandCues: a slide cue carries its own video', () => {
       [slide('b', [image('o', 'pic', { mediaId: 'still' })])],
     ]);
     const cues = expandCues({
-      playlist: playlist('d'),
+      plan: plan('d'),
       presentations: byId(p),
       media: byId(media('still', 'image')),
     });
@@ -151,7 +151,7 @@ describe('expandCues: a slide sound plays across shown slides', () => {
     ]);
     // A media cue before the deck shifts every index by one.
     const cues = expandCues({
-      playlist: playlist('m:song', 'd'),
+      plan: plan('m:song', 'd'),
       presentations: byId(p),
       media: byId(song),
     });
@@ -160,10 +160,10 @@ describe('expandCues: a slide sound plays across shown slides', () => {
     expect(cues[2]?.slideAudio?.untilCue).toBe(4);
   });
 
-  it('stops at the last cue of its playlist item, never in the next item', () => {
+  it('stops at the last cue of its plan item, never in the next item', () => {
     const p = deck('d', [[slide('a', [], withSound(999)), slide('b'), slide('c')]]);
     const q = deck('q', [[slide('x'), slide('y')]]);
-    const cues = expandCues({ playlist: playlist('d', 'q'), presentations: byId(p, q), media: byId(song) });
+    const cues = expandCues({ plan: plan('d', 'q'), presentations: byId(p, q), media: byId(song) });
     expect(cues[0]?.slideAudio?.untilCue).toBe(2);
     expect(cues[3]?.slideAudio).toBeUndefined();
   });
@@ -172,7 +172,7 @@ describe('expandCues: a slide sound plays across shown slides', () => {
     const p = deck('d', [[slide('a', [], withSound(2))], [slide('b')]], {
       arrangements: [{ id: 'arr', name: 'A', sectionIds: ['d-s0', 'd-s1', 'd-s0', 'd-s1'] }],
     });
-    const cues = expandCues({ playlist: playlist('d'), presentations: byId(p), media: byId(song) });
+    const cues = expandCues({ plan: plan('d'), presentations: byId(p), media: byId(song) });
     expect(cues.map((c) => c.slideAudio?.untilCue)).toEqual([1, undefined, 3, undefined]);
   });
 
@@ -181,7 +181,7 @@ describe('expandCues: a slide sound plays across shown slides', () => {
   it('does not count hidden slides (M3), which stay reachable inside the range', () => {
     const hidden: Partial<Slide> = { hidden: true };
     const p = deck('d', [[slide('a', [], withSound(2)), slide('h', [], hidden), slide('b'), slide('c')]]);
-    const cues = expandCues({ playlist: playlist('d'), presentations: byId(p), media: byId(song) });
+    const cues = expandCues({ plan: plan('d'), presentations: byId(p), media: byId(song) });
     expect(cues.map((c) => [c.slideId, c.hidden])).toEqual([
       ['a', undefined],
       ['h', true],
@@ -201,7 +201,7 @@ describe('expandCues: a slide sound plays across shown slides', () => {
         slide('h2', [], hidden),
       ],
     ]);
-    const cues = expandCues({ playlist: playlist('d'), presentations: byId(p), media: byId(song) });
+    const cues = expandCues({ plan: plan('d'), presentations: byId(p), media: byId(song) });
     expect(cues[0]).toMatchObject({ hidden: true, slideAudio: { untilCue: 1 } });
     expect(cues[2]?.slideAudio?.untilCue).toBe(3);
   });
@@ -217,7 +217,7 @@ describe('expandCues: a slide sound plays across shown slides', () => {
       ],
     ]);
     const cues = expandCues({
-      playlist: playlist('d'),
+      plan: plan('d'),
       presentations: byId(p),
       media: byId(song, media('clip', 'video'), media('still', 'image')),
     });
@@ -245,7 +245,7 @@ describe('expandCues: a slide sound plays across shown slides', () => {
         slide('c', [image('icon', 'pic', { mediaId: 'tune', muted: true })], withSound(1)),
       ],
     ]);
-    const cues = expandCues({ playlist: playlist('d'), presentations: byId(p), media: byId(song, tune) });
+    const cues = expandCues({ plan: plan('d'), presentations: byId(p), media: byId(song, tune) });
     // Its own cue only, never the video fields.
     expect(cues[0]?.slideAudio).toEqual({
       mediaId: 'tune',
@@ -269,8 +269,8 @@ describe('media slides play are referenced and optional at goLive', () => {
       slide('b', [], { audio: { mediaId: 'song', slides: 2 } }),
     ],
   ]);
-  const inputs = (lib: Media[], pl = playlist('d'), pres: Presentation = p): GoLiveInputs => ({
-    playlist: pl,
+  const inputs = (lib: Media[], pl = plan('d'), pres: Presentation = p): GoLiveInputs => ({
+    plan: pl,
     presentation: (id) => (id === pres.id ? pres : undefined),
     media: (id) => lib.find((m) => m.id === id),
     fonts: () => [],
@@ -279,13 +279,13 @@ describe('media slides play are referenced and optional at goLive', () => {
   });
 
   it('referencedMediaIds adds the playing clip and the slide sound, not an object that does not play', () => {
-    const ids = referencedMediaIds(playlist('d'), byId(p));
+    const ids = referencedMediaIds(plan('d'), byId(p));
     expect([...ids].sort()).toEqual(['clip', 'pic', 'song']);
-    expect([...slideOnlyMedia(playlist('d'), byId(p)).keys()].sort()).toEqual(['clip', 'song']);
+    expect([...slideOnlyMedia(plan('d'), byId(p)).keys()].sort()).toEqual(['clip', 'song']);
   });
 
   it('a ready clip and sound go live with their files in the manifest', () => {
-    const r = resolvePlaylist(inputs([clip, song, media('pic', 'image')]), 'pl', { digest: localDigest });
+    const r = resolvePlan(inputs([clip, song, media('pic', 'image')]), 'pl', { digest: localDigest });
     expect(Object.keys(r.media).sort()).toEqual(['clip', 'pic', 'song']);
     expect(r.files.map((f) => f.hash)).toContain(clip.delivery!.hash);
     expect(r.degraded).toBeUndefined();
@@ -300,7 +300,7 @@ describe('media slides play are referenced and optional at goLive', () => {
       { ...song, state: 'failed' as const },
       media('pic', 'image'),
     ];
-    const r = resolvePlaylist(inputs(lib), 'pl', { digest: localDigest });
+    const r = resolvePlan(inputs(lib), 'pl', { digest: localDigest });
     expect(Object.keys(r.media)).toEqual(['pic']);
     expect(r.degraded).toEqual([
       {
@@ -320,7 +320,7 @@ describe('media slides play are referenced and optional at goLive', () => {
     const cues = expandCues(r);
     expect(cues[0]?.mediaId).toBeUndefined();
     expect(cues[1]?.slideAudio).toBeUndefined();
-    const gone = resolvePlaylist(inputs([media('pic', 'image')]), 'pl', { digest: localDigest });
+    const gone = resolvePlan(inputs([media('pic', 'image')]), 'pl', { digest: localDigest });
     expect(gone.degraded?.map((d) => d.reason)).toEqual([
       'slide video clip is missing; showing its poster',
       'slide sound song is missing; the slide shows without it',
@@ -329,8 +329,8 @@ describe('media slides play are referenced and optional at goLive', () => {
 
   it("a poster that is the clip itself (the editor's 'Add video to slide') is optional too", () => {
     const own = deck('d', [[slide('a', [image('o', 'clip', { mediaId: 'clip' })])]]);
-    const r = resolvePlaylist(
-      inputs([{ ...clip, state: 'processing', delivery: undefined, poster: undefined }], playlist('d'), own),
+    const r = resolvePlan(
+      inputs([{ ...clip, state: 'processing', delivery: undefined, poster: undefined }], plan('d'), own),
       'pl',
       { digest: localDigest },
     );
@@ -357,7 +357,7 @@ describe('media slides play are referenced and optional at goLive', () => {
       media('pic', 'image'),
       media('wall', 'image'),
     ];
-    const r = resolvePlaylist(inputs(lib, playlist('d'), imported), 'pl', { digest: localDigest });
+    const r = resolvePlan(inputs(lib, plan('d'), imported), 'pl', { digest: localDigest });
     expect(Object.keys(r.media).sort()).toEqual(['pic', 'wall']);
     expect(r.degraded?.map((d) => d.reason)).toEqual([
       '"Media clip" (slide background) is still processing; the slide shows without it. Go live again once it is ready.',
@@ -365,12 +365,8 @@ describe('media slides play are referenced and optional at goLive', () => {
     const cues = expandCues(r);
     expect(cues.map((c) => c.backgroundMediaId)).toEqual(['wall', 'pic']);
     // Ready, it is the slide's background like any other.
-    const ready = resolvePlaylist(
-      inputs(
-        [{ ...clip, id: 'loop' }, media('pic', 'image'), media('wall', 'image')],
-        playlist('d'),
-        imported,
-      ),
+    const ready = resolvePlan(
+      inputs([{ ...clip, id: 'loop' }, media('pic', 'image'), media('wall', 'image')], plan('d'), imported),
       'pl',
       {
         digest: localDigest,
@@ -379,18 +375,18 @@ describe('media slides play are referenced and optional at goLive', () => {
     expect(expandCues(ready)[0]?.backgroundMediaId).toBe('loop');
     // A slide of ordo's own keeps its background required.
     const own = deck('d', [[slide('a', [], { backgroundMediaId: 'loop' })]]);
-    expect(() => resolvePlaylist(inputs(lib, playlist('d'), own), 'pl', { digest: localDigest })).toThrow(
+    expect(() => resolvePlan(inputs(lib, plan('d'), own), 'pl', { digest: localDigest })).toThrow(
       /still processing/,
     );
   });
 
   it('a clip that something else also draws or plays stays required', () => {
     const lib = [{ ...clip, state: 'processing' as const }, song, media('pic', 'image')];
-    expect(() =>
-      resolvePlaylist(inputs(lib, playlist('d', 'm:clip')), 'pl', { digest: localDigest }),
-    ).toThrow(GoLiveRejection);
+    expect(() => resolvePlan(inputs(lib, plan('d', 'm:clip')), 'pl', { digest: localDigest })).toThrow(
+      GoLiveRejection,
+    );
     const drawn = deck('d', [[slide('a', [image('o', 'pic', { mediaId: 'clip' }), image('x', 'clip')])]]);
-    expect(() => resolvePlaylist(inputs(lib, playlist('d'), drawn), 'pl', { digest: localDigest })).toThrow(
+    expect(() => resolvePlan(inputs(lib, plan('d'), drawn), 'pl', { digest: localDigest })).toThrow(
       /still processing/,
     );
   });
@@ -404,8 +400,8 @@ describe('media slides play are referenced and optional at goLive', () => {
       audioMediaId: 'music',
       countdownTimer: { kind: 'countdownTo' as const, timeOfDay: '10:00', label: 'Starts in' },
     };
-    const pl: Playlist = { id: 'pl', rev: 1, name: 'Service', items: [item] };
-    const go = (lib: Media[]) => resolvePlaylist(inputs(lib, pl, p1), 'pl', { digest: localDigest });
+    const pl: Plan = { id: 'pl', rev: 1, name: 'Service', items: [item] };
+    const go = (lib: Media[]) => resolvePlan(inputs(lib, pl, p1), 'pl', { digest: localDigest });
     // Deleted: the loop plays silent, its countdown still runs.
     const gone = go([]);
     expect(gone.media.music).toBeUndefined();
@@ -428,10 +424,10 @@ describe('media slides play are referenced and optional at goLive', () => {
     const ok = go([media('music', 'audio')]);
     expect(ok.degraded).toBeUndefined();
     expect(expandCues(ok)[0]?.slideAudio?.mediaId).toBe('music');
-    // The same media played as a playlist item of its own stays required.
-    const both: Playlist = { ...pl, items: [item, { id: 'i2', kind: 'media', mediaId: 'music' }] };
+    // The same media played as a plan item of its own stays required.
+    const both: Plan = { ...pl, items: [item, { id: 'i2', kind: 'media', mediaId: 'music' }] };
     expect(() =>
-      resolvePlaylist(inputs([media('music', 'audio', { state: 'processing' })], both, p1), 'pl', {
+      resolvePlan(inputs([media('music', 'audio', { state: 'processing' })], both, p1), 'pl', {
         digest: localDigest,
       }),
     ).toThrow(/still processing/);
@@ -450,7 +446,7 @@ describe('media slides play are referenced and optional at goLive', () => {
       ],
     };
     const resolved = {
-      playlist: pl,
+      plan: pl,
       presentations: { p1, p2 },
       media: { bg1: media('bg1', 'image') },
     };
@@ -488,9 +484,9 @@ describe('media slides play are referenced and optional at goLive', () => {
       ],
     };
     expect([...referencedMediaIds(pl, { p1, p2 })]).toEqual(['music']);
-    const resolved = resolvePlaylist(
+    const resolved = resolvePlan(
       {
-        playlist: pl,
+        plan: pl,
         presentation: (id) => ({ p1, p2 })[id],
         media: (id) => (id === 'music' ? music : undefined),
         fonts: () => [],

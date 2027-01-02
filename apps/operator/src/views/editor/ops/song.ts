@@ -2,7 +2,7 @@ import {
   hiddenParas,
   joinText,
   newId,
-  type Playlist,
+  type Plan,
   type Presentation,
   revealGroups,
   type Slide,
@@ -302,12 +302,12 @@ export function linePieces(text: string, n: number): TextPiece[] {
 }
 
 /**
- * The slide ids the services (`PlaylistItem.hiddenSlides`) of `playlists` hide in presentation `id`: Re-flow keeps
+ * The slide ids the services (`PlanItem.hiddenSlides`) of `plans` hide in presentation `id`: Re-flow keeps
  * their sections as they are (`reflowSong` `kept`).
  */
-export function serviceHiddenSlides(playlists: readonly Playlist[], id: string): Set<string> {
+export function serviceHiddenSlides(plans: readonly Plan[], id: string): Set<string> {
   const out = new Set<string>();
-  for (const pl of playlists)
+  for (const pl of plans)
     for (const it of pl.items)
       for (const d of decksOf(it))
         if (d.presentationId === id) for (const s of d.hiddenSlides ?? []) out.add(s);

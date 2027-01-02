@@ -45,7 +45,7 @@ function rate(s?: string): number | undefined {
 }
 
 /**
- * Inputs open local files only (design/27 §12 "External tools"): a playlist or SDP body among untrusted bytes
+ * Inputs open local files only (design/27 §12 "External tools"): a plan or SDP body among untrusted bytes
  * (an HLS or RTP demuxer picked by the content or the name) cannot make ffmpeg or ffprobe open a URL.
  */
 const IN_SAFE = ['-protocol_whitelist', 'file,pipe'];

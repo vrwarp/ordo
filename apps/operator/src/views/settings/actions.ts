@@ -1,7 +1,7 @@
 import {
   type ActionId,
   MANUAL_ELAPSED_TIMER_ID,
-  type Playlist,
+  type Plan,
   SERVICE_COUNTDOWN_TIMER_ID,
   STAGE_TIMER_ID,
   type SurfaceSettings,
@@ -51,9 +51,9 @@ export function withNumber(id: ActionId, n: number): Action {
 
 const timerName = (t: TimerSpec) => t.label ?? (t.kind === 'elapsed' ? 'Elapsed time' : timerTitle(t));
 
-/** The timers an action can name: the two of the stage tools, then those of the playlists. '' is the elapsed time. */
-export function timerOptions(playlists: readonly Playlist[]): { value: string; label: string }[] {
-  const items = playlists.flatMap((p) =>
+/** The timers an action can name: the two of the stage tools, then those of the plans. '' is the elapsed time. */
+export function timerOptions(plans: readonly Plan[]): { value: string; label: string }[] {
+  const items = plans.flatMap((p) =>
     p.items.flatMap((it) => {
       const label = (t: TimerSpec) => `${timerName(t)} (${p.name})`;
       if (it.kind === 'timer') return [{ value: it.id, label: label(it.timer) }];
@@ -83,7 +83,7 @@ export function presetOf(presets: SurfaceSettings['midiPresets'], arg: Action['a
 /** An action in words: “Go to section 3”, “Send saved message: Wrap up”. */
 export function actionText(a: Action | undefined): string {
   if (!a) return '—';
-  const { settings, playlists } = useLibrary.getState().data;
+  const { settings, plans } = useLibrary.getState().data;
   const label = ACTION_LABELS[a.id];
   const named = (what: string | undefined) => (what ? `${label}: ${what}` : label);
   switch (argKind(a.id)) {
@@ -92,7 +92,7 @@ export function actionText(a: Action | undefined): string {
     case 'message':
       return named(settings.surfaces.messagePresets[shownNumber(a) - 1]);
     case 'timer':
-      return named(timerOptions(playlists).find((t) => t.value === timerValue(a.arg))?.label);
+      return named(timerOptions(plans).find((t) => t.value === timerValue(a.arg))?.label);
     case 'lighting':
       return named(presetOf(settings.surfaces.midiPresets, a.arg)?.name);
     default:

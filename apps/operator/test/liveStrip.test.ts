@@ -11,7 +11,7 @@ const base = { status: 'ok' as const, online: true, sessionOffline: false };
 
 describe('liveStrip', () => {
   it('names the plan, and says that it can be changed for next time', () => {
-    const s = liveStrip({ ...base, live: { playlistName: 'Sunday Service' } });
+    const s = liveStrip({ ...base, live: { planName: 'Sunday Service' } });
     expect(s).toEqual({ kind: 'live', text: 'Live at the venue: Sunday Service', name: 'Sunday Service' });
     expect(liveSheetText(s)).toContain('Sunday Service can be changed all the same');
     expect(liveSheetText(s)).toContain('for next time');
@@ -21,8 +21,8 @@ describe('liveStrip', () => {
     const live = fromSummary({
       seq: 4,
       mode: 'live',
-      playlistId: 'p1',
-      playlistName: 'Sunday Service',
+      planId: 'p1',
+      planName: 'Sunday Service',
       liveLabel: 'Amazing grace how sweet the sound',
       lockedPresentationIds: ['s1'],
     });
@@ -34,11 +34,11 @@ describe('liveStrip', () => {
 
   it('is hidden while idle and before the first answer', () => {
     expect(liveStrip({ ...base, live: undefined }).kind).toBe('hidden');
-    expect(liveStrip({ ...base, status: 'unknown', live: { playlistName: 'X' } }).kind).toBe('hidden');
+    expect(liveStrip({ ...base, status: 'unknown', live: { planName: 'X' } }).kind).toBe('hidden');
   });
 
   it('is unknown when offline or when the source keeps failing', () => {
-    const live = { playlistName: 'Sunday Service' };
+    const live = { planName: 'Sunday Service' };
     expect(liveStrip({ ...base, online: false, live })).toMatchObject({
       kind: 'unknown',
       reason: 'offline',
@@ -58,7 +58,7 @@ describe('liveStrip', () => {
   });
 
   it('bounds a long plan name', () => {
-    const s = liveStrip({ ...base, live: { playlistName: 'x'.repeat(5000) } });
+    const s = liveStrip({ ...base, live: { planName: 'x'.repeat(5000) } });
     expect(s.kind === 'live' && s.name.length).toBe(200);
   });
 });

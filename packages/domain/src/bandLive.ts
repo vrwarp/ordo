@@ -3,8 +3,8 @@ import type { BandSong, PlannedSong, SongItem } from './band.ts';
 import { bandSong, orderIds, orderText, planSong } from './band.ts';
 import { isTitleSectionId } from './lyrics.ts';
 import type { LiveState } from './live.ts';
-import { decksOf, mapDecks } from './playlistDecks.ts';
-import type { Id, Playlist, PlaylistItem, Presentation } from './schemas.ts';
+import { decksOf, mapDecks } from './planDecks.ts';
+import type { Id, Plan, PlanItem, Presentation } from './schemas.ts';
 import { ItemBand } from './schemas.ts';
 import { isUnread } from './unreadDecks.ts';
 
@@ -70,7 +70,7 @@ export type BandLive = {
   next?: BandNext;
 };
 
-const itemOf = (it: PlaylistItem, decks: Readonly<Record<Id, Presentation>>, title: string): BandItem => {
+const itemOf = (it: PlanItem, decks: Readonly<Record<Id, Presentation>>, title: string): BandItem => {
   const d = it.kind === 'presentation' ? decks[it.presentationId] : undefined;
   const song = d?.kind === 'song' && it.kind === 'presentation';
   return {
@@ -94,15 +94,15 @@ export function songOf(p: Presentation): BandSong {
 export function bandLiveOf(s: LiveState): BandLive {
   const r = s.resolved;
   if (s.mode !== 'live' || !r) return { items: [] };
-  const items = r.playlist.items
+  const items = r.plan.items
     .filter((it) => it.kind !== 'header')
     .map((it) =>
       itemOf(it, r.presentations, r.media[(it as { mediaId?: string }).mediaId ?? '']?.name ?? ''),
     );
   return {
     from: 'service',
-    plan: r.playlist.id,
-    name: r.playlist.name,
+    plan: r.plan.id,
+    name: r.plan.name,
     ...(s.rehearsal ? { rehearsal: true as const } : {}),
     items,
     ...(s.live === undefined ? {} : { pos: posOf(s, items) }),
@@ -226,8 +226,8 @@ export type BandRecord = z.infer<typeof BandRecord>;
 
 /** What differs for the band between a plan as it was and as it is. */
 export function triedOf(
-  was: Pick<Playlist, 'items'> | undefined,
-  now: Pick<Playlist, 'items'>,
+  was: Pick<Plan, 'items'> | undefined,
+  now: Pick<Plan, 'items'>,
   songOfId: (id: Id) => BandSong | undefined,
 ): BandTried[] {
   const old = new Map((was?.items ?? []).map((it) => [it.id, it]));
@@ -261,7 +261,7 @@ export function triedOf(
 }
 
 /** The items, and the slides of their decks, that are skipped in `now` and not in `was`, or the other way around. */
-export function skipsOf(was: Pick<Playlist, 'items'> | undefined, now: Pick<Playlist, 'items'>): BandSkip[] {
+export function skipsOf(was: Pick<Plan, 'items'> | undefined, now: Pick<Plan, 'items'>): BandSkip[] {
   const old = new Map((was?.items ?? []).map((it) => [it.id, it]));
   return now.items.flatMap((it) => {
     const before = old.get(it.id);
@@ -282,14 +282,14 @@ export function skipsOf(was: Pick<Playlist, 'items'> | undefined, now: Pick<Play
     ];
   });
 }
-/** `p` with what a rehearsal skipped; the same playlist when it says so already, or has the item no more. */
-export function withSkip<T extends Pick<Playlist, 'items'>>(p: T, s: BandSkip): T {
+/** `p` with what a rehearsal skipped; the same plan when it says so already, or has the item no more. */
+export function withSkip<T extends Pick<Plan, 'items'>>(p: T, s: BandSkip): T {
   let changed = false;
   const items = p.items.map((it) => {
     if (it.id !== s.item) return it;
     let next = it;
     if (s.skipped !== undefined && !!it.skipped !== s.skipped) {
-      next = { ...it, skipped: true } as PlaylistItem;
+      next = { ...it, skipped: true } as PlanItem;
       if (!s.skipped) delete next.skipped;
     }
     next = mapDecks(next, (d) => {
@@ -323,12 +323,12 @@ export const playedSongs = (
   });
 
 /** The record of a service for the band. `was`: its plan as it went live. */
-export function bandRecordOf(s: LiveState, was: Pick<Playlist, 'items'> | undefined): BandRecord {
+export function bandRecordOf(s: LiveState, was: Pick<Plan, 'items'> | undefined): BandRecord {
   const r = s.resolved;
   if (!r) return { played: [], tried: [] };
-  const items = new Map(r.playlist.items.map((it) => [it.id, it]));
+  const items = new Map(r.plan.items.map((it) => [it.id, it]));
   const old = new Map((was?.items ?? []).map((it) => [it.id, it]));
-  const skips = s.rehearsal ? skipsOf(was, r.playlist) : [];
+  const skips = s.rehearsal ? skipsOf(was, r.plan) : [];
   return {
     ...(s.rehearsal ? { rehearsal: true as const } : {}),
     // Of a rehearsal as well: it counts if somebody says that it was the service after all (REH-4).
@@ -343,7 +343,7 @@ export function bandRecordOf(s: LiveState, was: Pick<Playlist, 'items'> | undefi
       const key = own || d.meta.key;
       return [{ item: p.item, song: p.song, title: d.title, ...(key ? { key } : {}), at: p.at }];
     }),
-    tried: triedOf(was, r.playlist, (id) => {
+    tried: triedOf(was, r.plan, (id) => {
       const d = r.presentations[id];
       return d?.kind === 'song' ? songOf(d) : undefined;
     }),

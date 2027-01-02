@@ -20,8 +20,8 @@ const r = (hash: string): Route => parseRoute(hash)!;
 
 describe('tabOf and isDetail', () => {
   it('maps the compact routes to their tabs', () => {
-    expect(tabOf(r('#/playlists'))).toBe('plans');
-    expect(tabOf(r('#/playlists/p1'))).toBe('plans');
+    expect(tabOf(r('#/plans'))).toBe('plans');
+    expect(tabOf(r('#/plans/p1'))).toBe('plans');
     expect(tabOf(r('#/library'))).toBe('library');
     expect(tabOf(r('#/previews/s1'))).toBe('library');
     expect(tabOf(r('#/previews/s1/sl2'))).toBe('library');
@@ -35,9 +35,9 @@ describe('tabOf and isDetail', () => {
   it('a plan, a presentation, its words and its previews are detail screens', () => {
     expect(isDetail(r('#/view/s1'))).toBe(true);
     expect(isDetail(r('#/edit/s1'))).toBe(true);
-    expect(isDetail(r('#/playlists/p1'))).toBe(true);
+    expect(isDetail(r('#/plans/p1'))).toBe(true);
     expect(isDetail(r('#/previews/s1'))).toBe(true);
-    expect(isDetail(r('#/playlists'))).toBe(false);
+    expect(isDetail(r('#/plans'))).toBe(false);
     expect(isDetail(r('#/library'))).toBe(false);
     expect(isDetail(r('#/library/media'))).toBe(false);
   });
@@ -45,19 +45,19 @@ describe('tabOf and isDetail', () => {
 
 describe('Back', () => {
   it('leads to the list of the tab, or to what the screen is of', () => {
-    expect(parentOf(r('#/playlists/p1'))).toEqual({ name: 'playlists' });
+    expect(parentOf(r('#/plans/p1'))).toEqual({ name: 'plans' });
     expect(parentOf(r('#/previews/s1/sl2'))).toEqual({ name: 'view', id: 's1' });
     expect(parentOf(r('#/edit/s1'))).toEqual({ name: 'view', id: 's1' });
     expect(parentOf(r('#/view/s1'))).toEqual({ name: 'library', tab: 'presentations' });
-    expect(parentOf(r('#/view/s1/p1/i1'))).toEqual({ name: 'playlists', id: 'p1' });
+    expect(parentOf(r('#/view/s1/p1/i1'))).toEqual({ name: 'plans', id: 'p1' });
   });
 
   it('is the browser’s back when the previous screen was the parent', () => {
     expect(backTarget(r('#/view/s1'), r('#/library'))).toBe('history');
     expect(backTarget(r('#/previews/s1/sl2'), r('#/view/s1/p1/i1'))).toBe('history');
     expect(backTarget(r('#/edit/s1'), r('#/view/s1'))).toBe('history');
-    expect(backTarget(r('#/playlists/p1'), r('#/playlists'))).toBe('history');
-    expect(backTarget(r('#/view/s1/p1/i1'), r('#/playlists/p1'))).toBe('history');
+    expect(backTarget(r('#/plans/p1'), r('#/plans'))).toBe('history');
+    expect(backTarget(r('#/view/s1/p1/i1'), r('#/plans/p1'))).toBe('history');
   });
 
   it('replaces with the parent after a deep link, a reload or another tab', () => {
@@ -66,7 +66,7 @@ describe('Back', () => {
       name: 'library',
       tab: 'presentations',
     });
-    expect(backTarget(r('#/playlists/p1'), r('#/library'))).toEqual({ name: 'playlists' });
+    expect(backTarget(r('#/plans/p1'), r('#/library'))).toEqual({ name: 'plans' });
   });
 
   it('the trail keeps the previous screen across slides of the same previews', () => {
@@ -86,7 +86,7 @@ describe('scroll position', () => {
     expect(isBackToParent(r('#/previews/s1/sl2'), r('#/view/s1/p1/i1'))).toBe(true);
     expect(isBackToParent(r('#/edit/s1'), r('#/view/s1'))).toBe(true);
     expect(isBackToParent(r('#/view/s1'), r('#/library'))).toBe(true);
-    expect(isBackToParent(r('#/view/s1/p1/i1'), r('#/playlists/p1'))).toBe(true);
+    expect(isBackToParent(r('#/view/s1/p1/i1'), r('#/plans/p1'))).toBe(true);
     expect(isBackToParent(r('#/previews/s1/sl1'), r('#/previews/s1/sl2'))).toBe(false);
     expect(isBackToParent(r('#/library'), r('#/view/s1'))).toBe(false);
     expect(isBackToParent(r('#/view/s1/p1/i1'), r('#/view/s2/p1/i2'))).toBe(false);

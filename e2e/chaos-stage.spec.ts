@@ -34,12 +34,12 @@ test('the stage survives a killed link worker and a malformed delta', async ({ c
     const a = await hubApi(HUB_PORT);
     const song = await (await a.post('import/songselect', { data: { text: SONG } })).json();
     const pl = await (
-      await a.post('playlists', {
+      await a.post('plans', {
         data: { name: 'Chaos', items: [{ id: 'i1', kind: 'presentation', presentationId: song.id }] },
       })
     ).json();
     expect(
-      (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', playlistId: pl.id } } })).ok(),
+      (await a.post('live/events', { data: { id: 'gl', event: { k: 'goLive', planId: pl.id } } })).ok(),
     ).toBe(true);
     const outs = (await (await a.get('settings/outputs')).json()) as {
       id: string;

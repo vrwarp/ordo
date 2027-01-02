@@ -11,7 +11,7 @@ import { type PreviewOverride, useEditor } from './editorStore.ts';
 
 const engageListeners = new Set<() => void>();
 
-/** Set by the editor from its lock source (EditorView: the presentation is in the live playlist). */
+/** Set by the editor from its lock source (EditorView: the presentation is in the live plan). */
 export function setLiveLocked(on: boolean): void {
   const s = useEditor.getState();
   if (s.liveLocked === on) return;

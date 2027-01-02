@@ -7,7 +7,7 @@
  * Sizes are UTF-8 bytes of `JSON.stringify`, what a socket message or an HTTP body carries. Pure; usable in
  * the hub, the operator and workers.
  */
-import type { ResolvedPlaylist } from './live.ts';
+import type { ResolvedPlan } from './live.ts';
 import type { MissingKind } from './missing.ts';
 import { formatPathData, PATH_DATA_LIMITS, parsePathData } from './pathdata.ts';
 import type {
@@ -122,8 +122,8 @@ export function presentationBytes(p: Presentation): number {
   return jsonBytes(p);
 }
 
-/** The size of a resolved playlist as goLive, `live.adopt` and the journal carry it. */
-export function resolvedBytes(r: ResolvedPlaylist): number {
+/** The size of a resolved plan as goLive, `live.adopt` and the journal carry it. */
+export function resolvedBytes(r: ResolvedPlan): number {
   return jsonBytes(r);
 }
 
@@ -749,14 +749,14 @@ export function previewSlice(
   return { ...head, sections: [{ ...own, slides: [slide] }] };
 }
 
-// ── Resolved playlists ──────────────────────────────────────────────────────────────────────────────────
+// ── Resolved plans ──────────────────────────────────────────────────────────────────────────────────
 
 /** D13's ceiling (W58) and GO-lead size (W59) as plain constants. */
 export const GOLIVE_MAX_BYTES = SIZE_BUDGETS.goLiveMax;
 export const GOLIVE_SLOW_BYTES = SIZE_BUDGETS.goLiveSlow;
 
 /**
- * Why a resolved playlist of `bytes` may not go live (W58, design/29 §3), or undefined: past
+ * Why a resolved plan of `bytes` may not go live (W58, design/29 §3), or undefined: past
  * GOLIVE_MAX_BYTES the live process's one parse and every screen's first save would hold the service.
  */
 export function resolvedSizeRefusal(bytes: number): string | undefined {
@@ -766,7 +766,7 @@ export function resolvedSizeRefusal(bytes: number): string | undefined {
 }
 
 /**
- * The `degraded` line of a resolved playlist past the size whose first save on a screen passes the GO lead
+ * The `degraded` line of a resolved plan past the size whose first save on a screen passes the GO lead
  * (W59, design/29 §3; critical), or undefined.
  */
 export function resolvedSizeWarning(bytes: number): string | undefined {

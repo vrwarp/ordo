@@ -8,13 +8,13 @@ import { LYRIC_LOOP, lyricLoopDeck } from './pptxdecks.ts';
 
 /**
  * A worship lyric deck saved as a looping PowerPoint show, every slide timed (design/27 §8, design/37): it comes in
- * as a deck with its times, the import report says that PowerPoint loops it and where to do the same, and one playlist
+ * as a deck with its times, the import report says that PowerPoint loops it and where to do the same, and one plan
  * plays it both ways: by hand, where the Stage shows its words, and as a loop, where the Stage shows standby.
  */
 
 const OUT = 'test-results/pptx-loop';
 
-test('a lyric deck that PowerPoint loops is a deck, and a playlist plays it by hand and as a loop', async ({
+test('a lyric deck that PowerPoint loops is a deck, and a plan plays it by hand and as a loop', async ({
   page,
   context,
 }) => {
@@ -38,23 +38,23 @@ test('a lyric deck that PowerPoint loops is a deck, and a playlist plays it by h
   const report = page.getByRole('region', { name: 'Import report' });
   await expect(report.locator('[data-loops]')).toContainText('choose Play as a loop');
 
-  const pl = await apiJson<{ id: string }>(a, 'playlists', {
+  const pl = await apiJson<{ id: string }>(a, 'plans', {
     post: {
       name: `Loop ${Date.now()}`,
       items: ['by-hand', 'looping'].map((i) => ({ id: i, kind: 'presentation', presentationId: id })),
     },
   });
   await page.evaluate((pid) => {
-    location.hash = `#/playlists/${pid}`;
+    location.hash = `#/plans/${pid}`;
   }, pl.id);
-  await page.locator('[data-playlist-item="looping"]').click({ button: 'right' });
+  await page.locator('[data-plan-item="looping"]').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Play as a loop' }).click();
   const items = async () =>
-    (await apiJson<{ items: { kind: string; defaultSlideMs?: number }[] }>(a, `playlists/${pl.id}`)).items;
+    (await apiJson<{ items: { kind: string; defaultSlideMs?: number }[] }>(a, `plans/${pl.id}`)).items;
   await expect.poll(async () => (await items()).map((it) => it.kind)).toEqual(['presentation', 'loop']);
 
   // Live: by hand the Stage shows the lyric and stays; in the loop it shows standby and goes on by itself.
-  await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+  await liveEvent(a, { k: 'goLive', planId: pl.id });
   const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
   const stage = await roleWindow(context, PORT, outs.find((o) => o.kind === 'stage')!, {
     width: 1280,

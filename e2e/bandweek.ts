@@ -166,7 +166,7 @@ export class BandWeek {
     items: (keyof BandWeek['songs'] | { title: string } | { song: keyof BandWeek['songs']; band: object })[],
     more: object = {},
   ): Promise<Plan> {
-    return this.ask(this.admin, 'POST', 'playlists', {
+    return this.ask(this.admin, 'POST', 'plans', {
       name,
       serviceDate: dayOf(),
       serviceTime: '10:00',
@@ -352,7 +352,7 @@ export async function live(page: Page, name: string) {
   await page.evaluate(() => {
     location.hash = '#/live';
   });
-  const pick = page.locator('.pl-pane').getByRole('combobox', { name: 'Select service playlist' });
+  const pick = page.locator('.pl-pane').getByRole('combobox', { name: 'Select service plan' });
   const option = pick.locator('option', { hasText: name });
   await expect(option).toHaveCount(1);
   await pick.selectOption((await option.getAttribute('value'))!);
@@ -371,8 +371,8 @@ export const end = async (page: Page) => {
 
 /** The first slide of an item goes on, by a double click; right after "Go live" the service may still be starting. */
 export async function first(page: Page, title: string): Promise<void> {
-  const item = page.locator('.playlist-item-section', {
-    has: page.locator('.playlist-item-head', { hasText: title }),
+  const item = page.locator('.plan-item-section', {
+    has: page.locator('.plan-item-head', { hasText: title }),
   });
   await expect(async () => {
     await item.locator('.slide-grid .thumb').first().dblclick();

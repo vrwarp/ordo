@@ -1,5 +1,5 @@
 import { JsonStore } from '@ordo/cache';
-import type { Playlist, Presentation, Theme } from '@ordo/domain';
+import { type Plan, type Presentation, type Theme, withPlanNames } from '@ordo/domain';
 import type { Settings, SettingsKey } from '@ordo/protocol';
 import { scoped } from '../core/storeKeys.ts';
 
@@ -50,13 +50,13 @@ export type JournalEntry =
       updatedAt: number;
     }
   | {
-      kind: 'playlist';
+      kind: 'plan';
       id: string;
       baseRev: number;
       /** What it was made from (absent: an older build): what another computer saved meanwhile is put together with it. */
-      base?: Playlist;
-      draft: Playlist;
-      sent?: Playlist[];
+      base?: Plan;
+      draft: Plan;
+      sent?: Plan[];
       updatedAt: number;
     };
 
@@ -187,7 +187,7 @@ export function forgetLastWords(s: string): void {
 function readMarks(key = marksKey()): Record<string, number> {
   try {
     const raw = marks?.getItem(key);
-    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    const parsed: unknown = withPlanNames(raw ? JSON.parse(raw) : {});
     return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
   } catch {
     return {};
@@ -342,7 +342,7 @@ function lastKeys(base: string): string[] {
 const ownLast = () => `${lastKey()}#${page}`;
 function readLast(key: string): Record<string, Op> {
   try {
-    const v: unknown = JSON.parse(marks?.getItem(key) ?? '{}');
+    const v: unknown = withPlanNames(JSON.parse(marks?.getItem(key) ?? '{}'));
     return v && typeof v === 'object' ? (v as Record<string, Op>) : {};
   } catch {
     return {};

@@ -1,7 +1,7 @@
 import {
   DEFAULT_THEME,
   lyricSlide,
-  type Playlist,
+  type Plan,
   Presentation,
   type Section,
   type Slide,
@@ -140,22 +140,22 @@ describe('a deck', () => {
   });
 });
 
-describe('a playlist', () => {
-  const row = (id: string, skipped = false): Playlist['items'][number] => ({
+describe('a plan', () => {
+  const row = (id: string, skipped = false): Plan['items'][number] => ({
     id,
     kind: 'presentation',
     presentationId: id,
     ...(skipped ? { skipped: true } : {}),
   });
-  const list = (name: string, ...items: Playlist['items']): Playlist => ({ id: 'l', rev: 1, name, items });
+  const list = (name: string, ...items: Plan['items']): Plan => ({ id: 'l', rev: 1, name, items });
   it('has theirs where both changed one item, and ours there once it is taken', () => {
     const was = list('Sunday', row('a'), row('b'));
     const ours = list('Ours', row('a'), row('b'), row('c'));
     const theirs = list('Theirs', row('a', true), row('b'));
-    const { merged, clashes } = mergeTheirs('playlist', was, ours, theirs, (it) => it.id);
+    const { merged, clashes } = mergeTheirs('plan', was, ours, theirs, (it) => it.id);
     expect(merged).toMatchObject({ name: 'Theirs', items: [row('a', true), row('b'), row('c')] });
     expect(clashes).toMatchObject([{ ours: { text: 'a\nb\nc' }, theirs: { text: 'a (skipped)\nb' } }]);
-    expect(withOurs('playlist', merged, ours, was, clashes[0]!)).toMatchObject({
+    expect(withOurs('plan', merged, ours, was, clashes[0]!)).toMatchObject({
       name: 'Ours',
       items: [row('a', true), row('b'), row('c')],
     });
@@ -180,7 +180,7 @@ describe('what is for the band', () => {
     expect(taken.sections[0]!.chart![0]!.chords[0]!.c).toBe('Em');
   });
   it('a key that both set is one line, and nothing else of the plan is lost', () => {
-    const plan = (key?: string, note?: string): Playlist => ({
+    const plan = (key?: string, note?: string): Plan => ({
       id: 'l',
       rev: 1,
       name: 'Sunday',
@@ -190,15 +190,15 @@ describe('what is for the band', () => {
           kind: 'presentation',
           presentationId: 'p',
           ...(key || note ? { band: { ...(key ? { key } : {}), ...(note ? { note } : {}) } } : {}),
-        } as Playlist['items'][number],
+        } as Plan['items'][number],
       ],
     });
     const ours = plan('A');
-    const { merged, clashes } = mergeTheirs('playlist', plan(), ours, plan('B', 'Soft'), () => 'Song');
+    const { merged, clashes } = mergeTheirs('plan', plan(), ours, plan('B', 'Soft'), () => 'Song');
     expect(clashes).toMatchObject([
       { what: 'Song: both set the key', ours: { text: 'A' }, theirs: { text: 'B' } },
     ]);
-    expect((withOurs('playlist', merged, ours, plan(), clashes[0]!) as Playlist).items[0]).toMatchObject({
+    expect((withOurs('plan', merged, ours, plan(), clashes[0]!) as Plan).items[0]).toMatchObject({
       band: { key: 'A', note: 'Soft' },
     });
   });

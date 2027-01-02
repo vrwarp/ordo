@@ -18,7 +18,7 @@ const beat = setInterval(() => {
   if (process.env.FIXTURE_STALL !== name) send({ t: 'beat' });
 }, 100);
 process.on('message', (m) => {
-  if (m.t === 'locks') send({ t: 'log', level: 'info', msg: `locks ${m.playlistId}` });
+  if (m.t === 'locks') send({ t: 'log', level: 'info', msg: `locks ${m.planId}` });
   if (m.t === 'library') send({ t: 'log', level: 'info', msg: `library ${m.state} ${m.url ?? ''}` });
   if (m.t === 'stats') send({ t: 'log', level: 'info', msg: `stats ${m.library.snapshotBytes}` });
   if (m.t === 'prerender.add') send({ t: 'log', level: 'info', msg: `prerender.add ${m.event.key}` });
@@ -28,7 +28,7 @@ process.on('disconnect', () => process.exit(0));
 setTimeout(() => {
   send({ t: 'ready', url: `http://127.0.0.1:1/${name}/${process.pid}` });
   if (process.env.FIXTURE_LOCKS === '1' && name === 'live')
-    send({ t: 'locks', mode: 'live', playlistId: 'pl-1', presentations: [], media: [] });
+    send({ t: 'locks', mode: 'live', planId: 'pl-1', presentations: [], media: [] });
   if (process.env.FIXTURE_STATS === '1' && name === 'library')
     send({ t: 'stats', library: { snapshotBytes: 4242, presentations: 1, seq: 1, at: Date.now() } });
   if (process.env.FIXTURE_PREADD && name === 'library' && !existsSync(process.env.FIXTURE_PREADD)) {

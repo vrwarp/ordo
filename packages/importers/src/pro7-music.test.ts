@@ -50,7 +50,7 @@ describe('ProPresenter audio playlists', () => {
       ]),
       'Music/Silent Night.mp3': new Uint8Array([1]),
     });
-    expect(r.playlists).toEqual([]);
+    expect(r.plans).toEqual([]);
     expect(r.music).toEqual([
       {
         uuid: 'aa',
@@ -77,7 +77,7 @@ describe('ProPresenter audio playlists', () => {
     });
     expect(r.music).toEqual([{ uuid: 'aa', name: 'Christmas', songs: [{ uuid: 's1', file: 'Noel' }] }]);
     expect(r.log.find((l) => l.level === 'warn')?.message).toContain('1 song(s) without a file or a name');
-    expect(r.playlists).toEqual([]);
+    expect(r.plans).toEqual([]);
   });
 
   it('has none without one, and still skips the media bin', () => {

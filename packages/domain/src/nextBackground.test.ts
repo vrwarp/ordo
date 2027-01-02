@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { expandCues } from './cues.ts';
 import type { Cue } from './live.ts';
 import { shownBackground, withNextBackgrounds } from './nextBackground.ts';
-import { type Media, Playlist, Presentation, Slide } from './schemas.ts';
+import { type Media, Plan, Presentation, Slide } from './schemas.ts';
 import { unreadDecks } from './unreadDecks.ts';
 
 /** "Same as next slide" (`Slide.backgroundFromNext`): what such a slide shows, in a service and in its deck alone. */
@@ -62,7 +62,7 @@ const loop = (...entries: object[]): object => ({
 });
 const cuesOf = (...items: object[]): Cue[] =>
   expandCues({
-    playlist: Playlist.parse({ id: 'p', name: 'P', items: items.map((it, i) => ({ id: `i${i}`, ...it })) }),
+    plan: Plan.parse({ id: 'p', name: 'P', items: items.map((it, i) => ({ id: `i${i}`, ...it })) }),
     presentations: decks,
     media,
   });
@@ -186,12 +186,12 @@ describe('a slide that shows the next slide’s background, in a service', () =>
         ['lead', bytes(decks.lead!)],
         ['after', bytes(after)],
       ]);
-    const playlist = Playlist.parse({
+    const plan = Plan.parse({
       id: 'p',
       name: 'P',
       items: [show('lead'), show('after')].map((it, i) => ({ id: `i${i}`, ...it })),
     });
-    const was = { playlist, presentations: pair(made('after', [{}], { backgroundMediaId: 'sea' })), media };
+    const was = { plan, presentations: pair(made('after', [{}], { backgroundMediaId: 'sea' })), media };
     const cues = expandCues(was);
     expect(cues.map((c) => c.backgroundMediaId)).toEqual(['sea', 'sea']);
     // The same lead-in, never read again by anything else, before another deck.
@@ -201,7 +201,7 @@ describe('a slide that shows the next slide’s background, in a service', () =>
       'after',
     )!;
     const presentations = Object.defineProperties({}, { lead, after }) as Record<string, Presentation>;
-    const now = expandCues({ playlist, presentations, media }, { resolved: was, cues });
+    const now = expandCues({ plan, presentations, media }, { resolved: was, cues });
     expect(now.map((c) => c.backgroundMediaId)).toEqual(['hills', 'hills']);
   });
 

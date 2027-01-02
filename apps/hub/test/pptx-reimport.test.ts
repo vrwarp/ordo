@@ -13,7 +13,7 @@ import {
   DEFAULT_THEME,
   type ImageObject,
   newId,
-  type Playlist,
+  type Plan,
   type Presentation,
   type ShapeObject,
   Slide,
@@ -1213,12 +1213,12 @@ describe("'Re-import from PowerPoint' through the hub", () => {
     }
 
     const op = await login(hub.url, OPERATE_PIN);
-    const pl = await ed.json<Playlist>('/playlists', {
+    const pl = await ed.json<Plan>('/plans', {
       method: 'POST',
       json: { name: 'Sunday', items: [{ id: newId(), kind: 'presentation', presentationId: p.id }] },
     });
     Object.assign(hub.jobs.pacing!, { holdImports: true });
-    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', playlistId: pl.id } });
+    await op.json('/live/events', { method: 'POST', json: { k: 'goLive', planId: pl.id } });
     try {
       // A job queued before the service began waits: it defers itself and writes nothing.
       const job = hub.imports.pptx.queueReimport(p.id, hash, {});

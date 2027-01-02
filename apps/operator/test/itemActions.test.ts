@@ -1,4 +1,4 @@
-import type { PlaylistItem, Slide } from '@ordo/domain';
+import type { PlanItem, Slide } from '@ordo/domain';
 import type { OutputHealthEntry } from '@ordo/protocol';
 import { describe, expect, it } from 'vitest';
 import { lampState } from '../src/views/OutputLamps.tsx';
@@ -8,14 +8,14 @@ import {
   withArrangement,
   withSections,
   withSkippedSlides,
-} from '../src/views/playlists/itemActions.ts';
+} from '../src/views/plans/itemActions.ts';
 
-const song = { id: 'i1', kind: 'presentation', presentationId: 'p1' } as unknown as PlaylistItem;
+const song = { id: 'i1', kind: 'presentation', presentationId: 'p1' } as unknown as PlanItem;
 const slide = (p: Partial<Slide> = {}) => ({ id: 's1', objects: [], ...p }) as unknown as Slide;
 
-describe('what a playlist item can do', () => {
+describe('what a plan item can do', () => {
   it('an arrangement of the song takes the place of an order of its own, and the reverse keeps the arrangement', () => {
-    const own = withSections({ ...song, arrangementId: 'a1' } as PlaylistItem, ['v1', 'c']);
+    const own = withSections({ ...song, arrangementId: 'a1' } as PlanItem, ['v1', 'c']);
     expect(own).toMatchObject({ arrangementId: 'a1', sections: ['v1', 'c'] });
     expect(withSections(own, null)).toEqual({ ...song, arrangementId: 'a1' });
     expect(withArrangement(own, 'a2')).toEqual({ ...song, arrangementId: 'a2' });

@@ -1,18 +1,18 @@
-import { newId, type PlaylistItem, withStageTimerLike } from '@ordo/domain';
+import { newId, type PlanItem, withStageTimerLike } from '@ordo/domain';
 import { useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { CountdownGallery } from './CountdownGallery.tsx';
 import { countdownItem, timerFor } from './item.ts';
 import { FIVE_MINUTES, type When } from './when.tsx';
 
-/** A countdown for the playlist: one that fills the screens, or the small one over what they show (design/38). */
+/** A countdown for the plan: one that fills the screens, or the small one over what they show (design/38). */
 export function AddCountdownDialog(props: {
   label?: string;
-  onAdd: (it: PlaylistItem) => void;
+  onAdd: (it: PlanItem) => void;
   onClose: () => void;
 }) {
   const [when, setWhen] = useState<When>(FIVE_MINUTES);
-  const add = (it: PlaylistItem) => {
+  const add = (it: PlanItem) => {
     props.onAdd(it);
     props.onClose();
   };

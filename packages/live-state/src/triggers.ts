@@ -6,7 +6,7 @@ import {
   type LiveState,
   lightSteps,
   type MusicPlaylist,
-  type PlaylistItem,
+  type PlanItem,
   type TriggerAction,
   type TriggersRan,
 } from '@ordo/domain';
@@ -23,7 +23,7 @@ import { startTriggerTimer } from './stageTimers.ts';
 
 export const nothingRan = (since: number): TriggersRan => ({ since, n: 0, steps: 0, by: {} });
 
-const itemsOf = (s: LiveState): readonly PlaylistItem[] => s.resolved?.playlist.items ?? [];
+const itemsOf = (s: LiveState): readonly PlanItem[] => s.resolved?.plan.items ?? [];
 const countdownId = (ownerId: string) => `${ownerId}-timer`;
 
 const playable = (s: LiveState, list: MusicPlaylist | undefined) =>
@@ -50,7 +50,7 @@ function act(
         again ||
         !playable(
           s,
-          s.resolved?.playlist.music?.find((l) => l.id === a.play),
+          s.resolved?.plan.music?.find((l) => l.id === a.play),
         )
       )
         return s;

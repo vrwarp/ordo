@@ -44,7 +44,7 @@ function SlideMiniThumb({
   );
 
   const text = firstText(slideWithNumber(p, slide));
-  // Large thumbnails (twice as big): 272x153 for library, 224x126 in playlist sidebar (exact 16:9)
+  // Large thumbnails (twice as big): 272x153 for library, 224x126 in plan sidebar (exact 16:9)
   const cardWidth = compact ? 224 : 272;
   const cardHeight = compact ? 126 : 153;
 

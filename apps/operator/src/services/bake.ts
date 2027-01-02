@@ -1,5 +1,5 @@
 import { ApiFailure, api, fileUrl } from '@ordo/client';
-import { type Font, type Playlist, visibleFonts } from '@ordo/domain';
+import { type Font, type Plan, visibleFonts } from '@ordo/domain';
 import { APP_VERSION } from '@ordo/protocol';
 import { standInFields } from '@ordo/renderer/text/metricFamilies.ts';
 import type { BakeVerdict } from '../lib/capabilities.ts';
@@ -203,7 +203,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
   let planned: SweepPlan | undefined;
   let plannedFonts: readonly Font[] = [];
   let focused: BakeFocus;
-  let playlists: readonly Playlist[] = [];
+  let plans: readonly Plan[] = [];
   let frontKey: string | undefined;
   let wake: unknown;
   const wakes = new Map<string, number>();
@@ -412,12 +412,12 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
   async function runPlan(): Promise<SweepPlan> {
     const lib = library().data;
     plannedFonts = lib.fonts;
-    playlists = lib.playlists ?? [];
+    plans = lib.plans ?? [];
     const input: PlanInput = {
       presentations: lib.access ? lib.presentations.filter((p) => mayMake(p.id)) : lib.presentations,
       library: { media: lib.media, fonts: lib.fonts },
       listings: Object.fromEntries([...listings].map(([id, v]) => [id, v.listing])),
-      playlists,
+      plans,
       focus: focused,
       openId: deps.openId(),
       cache,
@@ -1204,7 +1204,7 @@ export function createBakeService(deps: BakeServiceDeps): BakeService {
     pausedUntil = 0;
     hubUntil = 0;
     if (diskUntil > deps.now()) return { ok: false, why: 'hub' };
-    if (scope.playlistId || scope.presentationId) focused = scope;
+    if (scope.planId || scope.presentationId) focused = scope;
     await refreshPlan({ relist: true });
     const queued = queue.length;
     if (queued === 0) return { ok: false, why: 'nothing' };

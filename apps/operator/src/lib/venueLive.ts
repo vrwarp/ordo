@@ -15,8 +15,8 @@ import { currentLayout } from './layout.ts';
  */
 export type VenueLive = {
   /** Absent for someone who may not open Booth: that a service runs and holds their decks is all they learn (design/34 §6). */
-  playlistId?: string;
-  playlistName: string;
+  planId?: string;
+  planName: string;
   cueLabel?: string;
   presentationIds: string[];
 };
@@ -61,7 +61,7 @@ export function venueChip(
   staleOn: boolean = LIVE_STALE_MARK_ON,
 ): { text: string; stale?: string } {
   if (!s.live) return { text: '' };
-  const text = `Live now: ${s.live.playlistName}${s.live.cueLabel ? `, ${s.live.cueLabel}` : ''}`;
+  const text = `Live now: ${s.live.planName}${s.live.cueLabel ? `, ${s.live.cueLabel}` : ''}`;
   if (!staleOn || s.status !== 'failing' || s.okAt === undefined) return { text };
   const d = new Date(s.okAt);
   const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -86,8 +86,8 @@ export function pollVenueLiveNow(): void {
 export function fromSummary(r: LiveSummaryRes): VenueLive | undefined {
   if (r.mode !== 'live') return undefined;
   return {
-    ...(r.playlistId ? { playlistId: r.playlistId } : {}),
-    playlistName: r.playlistName ?? '',
+    ...(r.planId ? { planId: r.planId } : {}),
+    planName: r.planName ?? '',
     cueLabel: r.liveLabel,
     presentationIds: [...r.lockedPresentationIds].sort(),
   };
@@ -96,11 +96,11 @@ export function fromSummary(r: LiveSummaryRes): VenueLive | undefined {
 /** The summary of a hub live state (undefined when idle); the fallback for a hub without /live/summary. */
 export function summarize(state: LiveState): VenueLive | undefined {
   if (state.mode !== 'live' || !state.resolved) return undefined;
-  const pl = state.resolved.playlist;
+  const pl = state.resolved.plan;
   const cue = state.live !== undefined ? state.cues?.[state.live] : undefined;
   return {
-    playlistId: pl.id,
-    playlistName: pl.name,
+    planId: pl.id,
+    planName: pl.name,
     cueLabel: cue?.label,
     presentationIds: Object.keys(state.resolved.presentations).sort(),
   };

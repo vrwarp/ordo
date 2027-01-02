@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { go } from './linkhelpers.ts';
 import { portOf } from './ports.ts';
 import { shows } from './roomshelpers.ts';
-import { behind, corner, picture, playlist, songs, Venue } from './venue.ts';
+import { behind, corner, picture, plan, songs, Venue } from './venue.ts';
 
 /** "Get ready to run without the hub" (design/42 step 3): one button before leaving, and what it says is true. */
 
@@ -22,9 +22,9 @@ async function threeSessions(k: number) {
   await behind(v.api, s.Holy!, await picture(v.api, 'Blue', BLUE));
   const ids: string[] = [];
   for (const [i, song] of [s.Grace!, s.Holy!, s.Doxology!].entries()) {
-    const id = await playlist(v.api, `Session ${i + 1}`, [song]);
-    const p = await (await v.api.get(`playlists/${id}`)).json();
-    await v.api.put(`playlists/${id}`, { data: { ...p, serviceDate: `2099-01-0${i + 1}` } });
+    const id = await plan(v.api, `Session ${i + 1}`, [song]);
+    const p = await (await v.api.get(`plans/${id}`)).json();
+    await v.api.put(`plans/${id}`, { data: { ...p, serviceDate: `2099-01-0${i + 1}` } });
     ids.push(id);
   }
   return { v, s, ids };
@@ -44,7 +44,7 @@ test('T3.1 one button, and every session goes live from a cold start with its pi
     await l.booth();
     const out = await l.launch();
     for (const [i, id] of ids.entries()) {
-      await l.openPlaylist(id);
+      await l.openPlan(id);
       await l.goLive('here');
       await go(l.page);
       await shows(out, 0);

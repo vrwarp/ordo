@@ -156,7 +156,7 @@ export const INSERT_KINDS: readonly InsertKind[] = [
     ships: always,
   }),
   // No object: it is the slide's (`Slide.audio`), chosen here and set in the Slide panel. Last, so that it is the
-  // first to fold into More… on Booth's toolbar, where a playlist has music of its own.
+  // first to fold into More… on Booth's toolbar, where a plan has music of its own.
   kind({
     id: 'sound',
     tile: 'Sound',

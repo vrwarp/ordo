@@ -1,5 +1,5 @@
 /** design/41: the hub's part in the music of a loop. */
-import { type Media, type MusicPlaylist, newId, type PlaylistItem } from '@ordo/domain';
+import { type Media, type MusicPlaylist, newId, type PlanItem } from '@ordo/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 import { login, OPERATE_PIN, sleep, startHub, type TestHub } from './helpers.ts';
 
@@ -41,7 +41,7 @@ async function setup(ms = 100) {
       json: { base, value },
     });
   await save([], [music]);
-  const pl = h.lib.playlists.insert({
+  const pl = h.lib.plans.insert({
     id: newId(),
     rev: 1,
     name: 'Sunday',
@@ -57,7 +57,7 @@ async function setup(ms = 100) {
   });
   const send = (cmd: Parameters<typeof h.live.submit>[0]) => h.live.submit(cmd, { role: 'operate' });
   const start = () => {
-    send({ k: 'goLive', playlistId: pl.id });
+    send({ k: 'goLive', planId: pl.id });
     send({ k: 'go', cueIndex: 0, at: Date.now() });
   };
   return { h, songs, music, save, op, start, send };
@@ -99,13 +99,13 @@ describe('music playlists', () => {
     const { h, songs, music, start, send } = await setup(60_000);
     start();
     const was = h.live.state.audio.content!;
-    const loop = h.live.state.resolved!.playlist.items[0]! as Extract<PlaylistItem, { kind: 'loop' }>;
+    const loop = h.live.state.resolved!.plan.items[0]! as Extract<PlanItem, { kind: 'loop' }>;
     const { music: _songs, ...bare } = loop;
     const item = { ...bare, id: 'after', entries: [{ ...loop.entries[0]!, id: 'after-1' }] };
-    const playlistId = h.live.state.resolved!.playlist.id;
-    send({ k: 'goLive', playlistId, take: { items: [{ item, after: loop.id }] } });
+    const planId = h.live.state.resolved!.plan.id;
+    send({ k: 'goLive', planId, take: { items: [{ item, after: loop.id }] } });
     expect(h.live.state.audio.content).toMatchObject(was);
-    expect(h.live.state.resolved!.playlist.items[1]).toMatchObject({ id: 'after', music: { id: music.id } });
+    expect(h.live.state.resolved!.plan.items[1]).toMatchObject({ id: 'after', music: { id: music.id } });
     send({ k: 'go', cueIndex: 1, at: Date.now() + 5 });
     expect(h.live.state.audio.content).toMatchObject({ mediaId: songs[0]!.id, fromCue: 1 });
   });

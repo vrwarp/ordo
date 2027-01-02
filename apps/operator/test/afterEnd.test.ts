@@ -1,5 +1,5 @@
 /** What is told once a service or a rehearsal has ended, on whatever page (services/afterEnd.ts). */
-import type { BandSkip, LiveState, Playlist, Presentation } from '@ordo/domain';
+import type { BandSkip, LiveState, Plan, Presentation } from '@ordo/domain';
 import { initialState } from '@ordo/live-state';
 import type { BandLeft } from '@ordo/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +30,7 @@ const live = (rehearsal = false) =>
     state: {
       ...initialState(),
       mode: 'live',
-      resolved: { playlist: { id: 'plan', items: [] } },
+      resolved: { plan: { id: 'plan', items: [] } },
       ...(rehearsal ? { rehearsal: {} } : {}),
     } as unknown as LiveState,
   });
@@ -96,9 +96,9 @@ describe('once a service has ended', () => {
     expect(useBand.getState().after).toBeUndefined();
     expect(notice()).toMatchObject({ act: { label: 'What was different' } });
   });
-  it('tells a church without charts what a rehearsal changed, as the playlist has none of it', () => {
-    const playlist = { id: 'plan', items: [{ id: 'i1', kind: 'presentation', presentationId: 's1' }] };
-    useLibrary.setState({ data: { ...emptyLibrary(), playlists: [playlist] as never } });
+  it('tells a church without charts what a rehearsal changed, as the plan has none of it', () => {
+    const plan = { id: 'plan', items: [{ id: 'i1', kind: 'presentation', presentationId: 's1' }] };
+    useLibrary.setState({ data: { ...emptyLibrary(), plans: [plan] as never } });
     const skips = [{ item: 'i1', skipped: true }];
     live();
     end();
@@ -124,7 +124,7 @@ describe('what a rehearsal skipped', () => {
       { id: 'i1', kind: 'presentation', presentationId: 's1' },
       { id: 'i2', kind: 'presentation', presentationId: 's1', skipped: true },
     ],
-  } as unknown as Playlist;
+  } as unknown as Plan;
   const skips = [
     { item: 'i1', slides: [{ deck: 'i1', skipped: ['a', 'b'], shown: ['c'] }] },
     { item: 'i2', skipped: true },

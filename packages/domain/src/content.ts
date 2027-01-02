@@ -178,7 +178,7 @@ export function withoutBackdropObjects<T>(objects: T[]): T[] {
 const withoutBackdropsMemo = new WeakMap<object, object>();
 
 /**
- * `slide` without its backdrops (`withoutBackdropObjects`): what a slide shows over a playlist item's
+ * `slide` without its backdrops (`withoutBackdropObjects`): what a slide shows over a plan item's
  * Background override (`Cue.backgroundOverride`), so the item's picture is not hidden by the colour the
  * slide was imported on. The slide itself when it has none; memoised per slide object, so a drawer keyed
  * by the slide sees one object.

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { isBackdrop, withoutBackdropObjects, withoutBackdrops } from './content.ts';
 import { expandCues } from './cues.ts';
-import type { Playlist, Presentation, Slide, SlideObject } from './schemas.ts';
+import type { Plan, Presentation, Slide, SlideObject } from './schemas.ts';
 
 /**
- * A playlist item's Background override over slides imported on a colour (`Cue.backgroundOverride`,
+ * A plan item's Background override over slides imported on a colour (`Cue.backgroundOverride`,
  * `withoutBackdrops`): a ProPresenter song's presentation background or a slide's own colour, a PowerPoint
  * slide's solid fill, all drawn as the slide's bottom `role: 'bg'` shape, never hide the override.
  */
@@ -40,14 +40,14 @@ const song = (slides: Slide[], over: Partial<Presentation> = {}): Presentation =
   archived: false,
   ...over,
 });
-const playlist = (bg?: string): Playlist => ({
+const plan = (bg?: string): Plan => ({
   id: 'pl',
   rev: 1,
   name: 'Sunday',
   items: [{ id: 'i1', kind: 'presentation', presentationId: 'p', ...(bg ? { backgroundMediaId: bg } : {}) }],
 });
 const cuesOf = (p: Presentation, bg?: string) =>
-  expandCues({ playlist: playlist(bg), presentations: { p }, media: {} });
+  expandCues({ plan: plan(bg), presentations: { p }, media: {} });
 
 describe('backdrops under a Background override', () => {
   it('marks the cues whose background is the item override', () => {

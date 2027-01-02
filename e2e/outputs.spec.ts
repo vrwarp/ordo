@@ -66,8 +66,8 @@ test.describe('outputs follow the live state', () => {
     const fx = fixtures();
     const bg = await uploadMedia(api, fx.png, 'image/png', true);
     const vid = await uploadMedia(api, fx.mp4, 'video/mp4');
-    const { playlistId } = await makeService(api, { backgroundId: bg.id, videoId: vid.id });
-    await goLive(api, playlistId);
+    const { planId } = await makeService(api, { backgroundId: bg.id, videoId: vid.id });
+    await goLive(api, planId);
 
     const outs = await outputs(api);
     const a1 = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;

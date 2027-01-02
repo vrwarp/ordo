@@ -4,7 +4,7 @@
  * - The **context** (all settings including output tokens, fonts, the logo media) is fetched when the
  *   library comes up and again after a settings, font or media change. It answers output tokens, the
  *   output config, the audio master and message presets.
- * - A **goLive bundle** (the playlist, its stored presentations, the media they reference, fonts, looks) is
+ * - A **goLive bundle** (the plan, its stored presentations, the media they reference, fonts, looks) is
  *   fetched when the operator goes live, beside the running service (design/29 §2.3 M8): FETCH_TIMEOUT_MS to
  *   the response headers, then the body for as long as it keeps arriving (no bytes for PROGRESS_TIMEOUT_MS
  *   ends it) under BUNDLE_CEILING_MS. It is kept as the JSON bytes the library sent (never parsed on this
@@ -12,17 +12,17 @@
  *   its saved_at the time the copy was taken), written after the goLive applied.
  *
  * Both are persisted in live.db, so a live-process restart while the library process is down still has
- * them: a library outage does not block a reconnect, a GO, or a goLive of a playlist that was fetched
- * before. A goLive of a playlist never fetched is refused with a clear reason until the library is back.
+ * them: a library outage does not block a reconnect, a GO, or a goLive of a plan that was fetched
+ * before. A goLive of a plan never fetched is refused with a clear reason until the library is back.
  *
  * goLive and the library's health (design/25, review 2026-11-04 items 12 and 13):
  * - library merely restarting (`starting`/`down`): wait up to UP_WAIT_MS for it before falling back;
  * - library up but silent (stalled) past FETCH_TIMEOUT_MS or PROGRESS_TIMEOUT_MS, past the ceiling, or down:
  *   a cached copy is used and the goLive carries a `degraded` entry naming the copy's time, so the operator
- *   sees it is not the current playlist (the operator may also choose the saved copy after 5 s, W41);
+ *   sees it is not the current plan (the operator may also choose the saved copy after 5 s, W41);
  * - whichever copy it is, a deck that left Booth or was deleted since is left out as Go live is pressed (`leftSince`,
  *   design/34 §4.4), asked of ordo.db itself, so also while the library is away;
- * - no cached copy: refused with a reason that says to try again (never "playlist not found").
+ * - no cached copy: refused with a reason that says to try again (never "plan not found").
  */
 import {
   DEFAULT_SURFACES,
@@ -31,7 +31,7 @@ import {
   MAIN_ROOM,
   type Media,
   type Output,
-  type Playlist,
+  type Plan,
   resolvedSizeRefusal,
 } from '@ordo/domain';
 import { type OutputConfigRes, PARAM_ROOM, type Settings } from '@ordo/protocol';
@@ -93,7 +93,7 @@ const BUNDLE_KEY = 'bundle:';
 /** The single row of every cached bundle that versions before design/29 M8 wrote; read once and replaced. */
 const LEGACY_BUNDLES_KEY = 'bundles';
 
-/** Why the last prepare() of a playlist did not get a fresh copy. */
+/** Why the last prepare() of a plan did not get a fresh copy. */
 type Fallback = 'unanswered' | 'down';
 /** Why a goLive is from a saved copy: one of those, or the operator chose it (W41). */
 type FromCopy = Fallback | 'chosen';
@@ -105,7 +105,7 @@ type StoredBundle = { bytes: Uint8Array; takenAt: number; saved: boolean };
 export type FetchTiming = { headerMs: number; progressMs: number; ceilingMs: number };
 
 /** Which of these decks Booth may not have as ordo.db stands, and why (liveproc.ts). Throws while it cannot be read. */
-export type AskBooth = (decks: readonly string[], playlistId?: string) => ReadonlyMap<string, WhyLeftOut>;
+export type AskBooth = (decks: readonly string[], planId?: string) => ReadonlyMap<string, WhyLeftOut>;
 
 /** Bytes in a SharedArrayBuffer, so the check's worker reads them without a copy on the live loop. */
 function shared(bytes: Uint8Array): Uint8Array {
@@ -184,7 +184,7 @@ export function affectsContext(c: Change, mediaIds: ReadonlySet<string>): boolea
  * Settings keys the live process reads (its context copy) but outputs never do: their changes refresh the copy
  * and reach no output socket. `phones` (design/28): toggling the switch sent every output a library delta and a
  * mid-service /output/config refetch (review of P0); the live process needs it for the x-ordo check. `music`: a service has a
- * copy of its music playlists in its playlist, and of what its sections do (`serviceParts`).
+ * copy of its music playlists in its plan, and of what its sections do (`serviceParts`).
  */
 export const SETTINGS_NOT_FOR_OUTPUTS: ReadonlySet<string> = new Set([
   'phones',
@@ -215,9 +215,9 @@ function ago(ms: number): string {
 export function cachedCopyReason(takenAt: number, why: FromCopy, now = Date.now()): string {
   const when = new Date(takenAt).toISOString().slice(0, 16).replace('T', ' ');
   if (why === 'chosen')
-    return `Went live from the copy of this playlist saved ${ago(now - takenAt)} (${when} UTC), as the operator chose. Changes made since then are not included; go live again to include them.`;
+    return `Went live from the copy of this plan saved ${ago(now - takenAt)} (${when} UTC), as the operator chose. Changes made since then are not included; go live again to include them.`;
   const cause = why === 'down' ? 'the library is not running' : 'the library did not answer';
-  return `Went live from the copy of this playlist saved ${ago(now - takenAt)} (${when} UTC): ${cause}. Changes made since then are not included; go live again once the library is back.`;
+  return `Went live from the copy of this plan saved ${ago(now - takenAt)} (${when} UTC): ${cause}. Changes made since then are not included; go live again once the library is back.`;
 }
 
 export class LibraryLink implements LiveSource {
@@ -226,7 +226,7 @@ export class LibraryLink implements LiveSource {
   state: ChildState = 'starting';
   context?: LiveContext;
   private bundles = new Map<string, StoredBundle>();
-  /** Playlists whose last prepare() fell back (absent: the copy is fresh). */
+  /** Plans whose last prepare() fell back (absent: the copy is fresh). */
   private fallbacks = new Map<string, Fallback>();
   private upWaiters = new Set<() => void>();
   private contextListeners: ((prev: LiveContext | undefined, next: LiveContext) => void)[] = [];
@@ -407,16 +407,16 @@ export class LibraryLink implements LiveSource {
   /**
    * The goLive bundle's bytes, fetched by progress (design/29 M8): FETCH_TIMEOUT_MS to the headers, then the body
    * while bytes keep arriving (PROGRESS_TIMEOUT_MS) under BUNDLE_CEILING_MS. Throws on any failure (the reason
-   * as the message); undefined when the library does not know the playlist. Aborted by `signal`.
+   * as the message); undefined when the library does not know the plan. Aborted by `signal`.
    */
   private async fetchBundle(
-    playlistId: string,
+    planId: string,
     opts: BundleOptions,
-    part?: Playlist,
+    part?: Plan,
   ): Promise<Uint8Array | undefined> {
     const base = this.url;
     if (!base) throw new Error('the library is not running');
-    const path = `/internal/golive${part ? '' : `/${encodeURIComponent(playlistId)}`}${this.inRoom}`;
+    const path = `/internal/golive${part ? '' : `/${encodeURIComponent(planId)}`}${this.inRoom}`;
     const ctrl = new AbortController();
     let why = '';
     const abort = (reason: string) => {
@@ -491,53 +491,53 @@ export class LibraryLink implements LiveSource {
   }
 
   /**
-   * The playlist's goLive bundle (LiveSource.bundle, design/29 M8): a fresh copy from the library, or the
+   * The plan's goLive bundle (LiveSource.bundle, design/29 M8): a fresh copy from the library, or the
    * cached copy with the reason the goLive carries when the library is down or does not answer in time (or
-   * `saved`: the operator chose the saved copy). Undefined: the library does not know the playlist. Throws
+   * `saved`: the operator chose the saved copy). Undefined: the library does not know the plan. Throws
    * LiveRejection when there is no copy to go live from, or a bundle past BUNDLE_MAX_BYTES (W58).
    */
-  async bundle(playlistId: string, opts: BundleOptions = {}): Promise<RawBundle | undefined> {
-    if (opts.saved && this.bundles.has(playlistId)) return this.cached(playlistId, 'chosen');
-    this.fallbacks.delete(playlistId);
+  async bundle(planId: string, opts: BundleOptions = {}): Promise<RawBundle | undefined> {
+    if (opts.saved && this.bundles.has(planId)) return this.cached(planId, 'chosen');
+    this.fallbacks.delete(planId);
     // A library that is merely restarting is back within about a second: wait for it rather than go live
     // from an old copy (or refuse) needlessly.
     if (!this.up) await this.waitUp(UP_WAIT_MS);
     if (!this.up) {
-      this.fallbacks.set(playlistId, 'down');
-      if (this.bundles.has(playlistId))
-        this.log.warn({ playlistId }, 'library process is down; going live from the cached copy');
-      return this.cached(playlistId, 'down');
+      this.fallbacks.set(planId, 'down');
+      if (this.bundles.has(planId))
+        this.log.warn({ planId }, 'library process is down; going live from the cached copy');
+      return this.cached(planId, 'down');
     }
     let bytes: Uint8Array | undefined;
     try {
-      bytes = await this.fetchBundle(playlistId, opts);
+      bytes = await this.fetchBundle(planId, opts);
     } catch (e) {
       if (e instanceof BundleTooLarge) throw new LiveRejection(resolvedSizeRefusal(e.bytes) ?? e.message);
       if (opts.signal?.aborted) throw e;
-      this.fallbacks.set(playlistId, 'unanswered');
+      this.fallbacks.set(planId, 'unanswered');
       this.log.warn(
-        { playlistId, err: (e as Error).message, cached: this.bundles.has(playlistId) },
+        { planId, err: (e as Error).message, cached: this.bundles.has(planId) },
         'goLive fetch from the library failed; using the cached copy if there is one',
       );
-      return this.cached(playlistId, 'unanswered');
+      return this.cached(planId, 'unanswered');
     }
     if (!bytes) {
-      this.forget(playlistId);
+      this.forget(planId);
       return undefined;
     }
     const takenAt = Date.now();
-    this.bundles.delete(playlistId);
-    this.bundles.set(playlistId, { bytes, takenAt, saved: false });
+    this.bundles.delete(planId);
+    this.bundles.set(planId, { bytes, takenAt, saved: false });
     while (this.bundles.size > BUNDLES_KEEP) this.forget(this.bundles.keys().next().value!);
     return { bytes, takenAt };
   }
 
   /** A few rows for the service that runs (LiveSource.part): from the library or not at all. */
-  async part(playlist: Playlist): Promise<RawBundle> {
+  async part(plan: Plan): Promise<RawBundle> {
     if (!this.up) await this.waitUp(UP_WAIT_MS);
     if (!this.up) throw new LiveRejection('The library is restarting; try again in a moment.');
     try {
-      const bytes = await this.fetchBundle(playlist.id, {}, playlist);
+      const bytes = await this.fetchBundle(plan.id, {}, plan);
       if (bytes) return { bytes, takenAt: Date.now() };
     } catch (e) {
       this.log.warn({ err: (e as Error).message }, 'the library did not send what the service was to take');
@@ -545,15 +545,15 @@ export class LibraryLink implements LiveSource {
     throw new LiveRejection('The library did not respond; try again in a moment.');
   }
 
-  /** The cached copy of a playlist with the reason a goLive from it carries; LiveRejection without one. */
-  private cached(playlistId: string, why: FromCopy): RawBundle {
-    const b = this.bundles.get(playlistId);
+  /** The cached copy of a plan with the reason a goLive from it carries; LiveRejection without one. */
+  private cached(planId: string, why: FromCopy): RawBundle {
+    const b = this.bundles.get(planId);
     if (!b) {
       if (why === 'unanswered')
         throw new LiveRejection('The library did not respond; try Go live again in a moment.');
       throw new LiveRejection(
         this.state === 'failed'
-          ? 'The library has stopped and this playlist was never live before; restart the hub to go live with it.'
+          ? 'The library has stopped and this plan was never live before; restart the hub to go live with it.'
           : 'The library is restarting; try Go live again in a moment.',
       );
     }
@@ -569,10 +569,10 @@ export class LibraryLink implements LiveSource {
    * The decks a goLive must go without now (LiveSource). When ordo.db cannot be read the copy goes live as it is: the
    * service comes first, and Booth had what is in it when it was taken.
    */
-  leftSince(decks: readonly string[], playlistId?: string): ReadonlyMap<string, WhyLeftOut> {
+  leftSince(decks: readonly string[], planId?: string): ReadonlyMap<string, WhyLeftOut> {
     if (!this.askBooth || !decks.length) return new Map();
     try {
-      return this.askBooth(decks, playlistId);
+      return this.askBooth(decks, planId);
     } catch (e) {
       this.log.warn(
         { err: (e as Error).message },
@@ -582,61 +582,61 @@ export class LibraryLink implements LiveSource {
     }
   }
 
-  /** When the cached copy of a playlist was taken (the operator's "Go live from the copy saved ..."). */
-  savedAt(playlistId: string): number | undefined {
-    return this.bundles.get(playlistId)?.takenAt;
+  /** When the cached copy of a plan was taken (the operator's "Go live from the copy saved ..."). */
+  savedAt(planId: string): number | undefined {
+    return this.bundles.get(planId)?.takenAt;
   }
 
   /**
-   * A goLive of this playlist applied (design/29 A18): its fresh copy becomes its own live_kv row, written
+   * A goLive of this plan applied (design/29 A18): its fresh copy becomes its own live_kv row, written
    * after the goLive and its broadcast, never on the goLive's path.
    */
-  applied(playlistId: string): void {
-    const b = this.bundles.get(playlistId);
+  applied(planId: string): void {
+    const b = this.bundles.get(planId);
     if (!b || b.saved) return;
     b.saved = true;
     setImmediate(() => {
-      if (this.bundles.get(playlistId) !== b) return;
+      if (this.bundles.get(planId) !== b) return;
       try {
         this.db
           .prepare(`INSERT OR REPLACE INTO live_kv (key, json, saved_at) VALUES (?, ?, ?)`)
           .run(
-            `${BUNDLE_KEY}${playlistId}`,
+            `${BUNDLE_KEY}${planId}`,
             Buffer.from(b.bytes.buffer, b.bytes.byteOffset, b.bytes.byteLength),
             b.takenAt,
           );
       } catch (e) {
         b.saved = false;
-        this.log.warn({ playlistId, err: (e as Error).message }, 'could not persist the goLive copy');
+        this.log.warn({ planId, err: (e as Error).message }, 'could not persist the goLive copy');
       }
     });
   }
 
   /** Drop a cached bundle and its row. */
-  private forget(playlistId: string): void {
-    if (!this.bundles.delete(playlistId)) return;
+  private forget(planId: string): void {
+    if (!this.bundles.delete(planId)) return;
     try {
-      this.db.prepare(`DELETE FROM live_kv WHERE key = ?`).run(`${BUNDLE_KEY}${playlistId}`);
+      this.db.prepare(`DELETE FROM live_kv WHERE key = ?`).run(`${BUNDLE_KEY}${planId}`);
     } catch (e) {
-      this.log.warn({ playlistId, err: (e as Error).message }, 'could not remove a cached goLive copy');
+      this.log.warn({ planId, err: (e as Error).message }, 'could not remove a cached goLive copy');
     }
   }
 
-  /** Fetch the playlist's goLive bundle into the cache; on failure the cached copy (if any) stands. Never throws. */
-  async prepare(playlistId: string): Promise<void> {
-    await this.bundle(playlistId).catch(() => undefined);
+  /** Fetch the plan's goLive bundle into the cache; on failure the cached copy (if any) stands. Never throws. */
+  async prepare(planId: string): Promise<void> {
+    await this.bundle(planId).catch(() => undefined);
   }
 
   /**
    * The cached bundle as goLive inputs, parsed here (tests and diagnostics; a goLive goes through `bundle()`
    * and the check's worker).
    */
-  goLiveInputs(playlistId: string): GoLiveInputs | undefined {
-    const b = this.bundles.get(playlistId);
+  goLiveInputs(planId: string): GoLiveInputs | undefined {
+    const b = this.bundles.get(planId);
     // Without prepare() a library that is down still means a cached copy.
-    const fallback = this.fallbacks.get(playlistId) ?? (this.up ? undefined : 'down');
+    const fallback = this.fallbacks.get(planId) ?? (this.up ? undefined : 'down');
     if (!b) {
-      if (fallback) this.cached(playlistId, fallback);
+      if (fallback) this.cached(planId, fallback);
       return undefined;
     }
     const parsed = JSON.parse(new TextDecoder().decode(b.bytes)) as Omit<GoLiveBundle, 'takenAt'>;
@@ -745,7 +745,7 @@ export class LibraryLink implements LiveSource {
 class BundleTooLarge extends Error {
   readonly bytes: number;
   constructor(bytes: number) {
-    super(`the playlist is too large to go live (${bytes} bytes)`);
+    super(`the plan is too large to go live (${bytes} bytes)`);
     this.bytes = bytes;
   }
 }

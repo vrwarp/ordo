@@ -88,9 +88,9 @@ export type HubConnectionOptions = {
   clock?: HubClock;
   /** Override for tests. Default: ws(s)://<current host>/ws */
   url?: string;
-  /** Ping period while no playlist is live (default 10 s). */
+  /** Ping period while no plan is live (default 10 s). */
   pingIntervalMs?: number;
-  /** Ping period while a playlist is live (default 3 s). */
+  /** Ping period while a plan is live (default 3 s). */
   livePingIntervalMs?: number;
   /** Declare the connection lost after this long without a pong (default 9 s live, 3 × idle period idle). */
   lostAfterMs?: number;
@@ -132,7 +132,7 @@ export const ATTEMPT_GRACE_MS = 3000;
  *
  * Liveness is judged by the time since the last pong (or welcome), never by counting sent pings: the
  * clock-seeding burst after welcome does not count, and a slow pong only delays the estimate. While a
- * playlist is live the hub is pinged every 3 s and the connection is declared lost after 9 s without a
+ * plan is live the hub is pinged every 3 s and the connection is declared lost after 9 s without a
  * pong; idle, every 10 s and 30 s. On loss the socket is discarded at once (no close handshake, which
  * never completes on a dead peer), `status { connected: false }` fires and a reconnect is scheduled.
  *
@@ -235,7 +235,7 @@ export class HubConnection extends Emitter<HubEvents> {
   }
 
   /**
-   * Whether a playlist is live, which selects the ping period. Learned from the hub's own state
+   * Whether a plan is live, which selects the ping period. Learned from the hub's own state
    * messages; callers that know better (the operator in fallback) may set it too.
    */
   setLive(on: boolean): void {

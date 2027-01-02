@@ -252,13 +252,13 @@ test("a Background override for this service shows on the song's slides, its pic
     const a = await hubApi(PORT);
     const { id, series } = await importSong(a, hub);
     // The item's Background override: the series picture for this service.
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: {
         name: 'Sunday',
         items: [{ id: 'song', kind: 'presentation', presentationId: id, backgroundMediaId: series.id }],
       },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const outs = await apiJson<OutputRec[]>(a, 'settings/outputs');
     const audience = outs.find((o) => o.hostIndex === 1 && o.kind !== 'stage')!;
     const w = await roleWindow(context, PORT, audience, { width: 1920, height: 1080 }, 'renderer=2d');
@@ -465,10 +465,10 @@ test('the fonts an import lacks: a match used from its card, on the Fonts page, 
     await expect(missing.getByRole('button', { name: 'Use Jost for Futura' })).toBeFocused();
 
     // During a service nothing here can be changed, and the page says why; the hub refuses it too.
-    const pl = await apiJson<{ id: string }>(a, 'playlists', {
+    const pl = await apiJson<{ id: string }>(a, 'plans', {
       post: { name: 'Sunday', items: [{ id: 'song', kind: 'presentation', presentationId: id }] },
     });
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     const why = 'A service is running. Fonts can be changed after it ends.';
     await expect(matched).toContainText(why);
     await expect(missing).toContainText(why);
@@ -489,7 +489,7 @@ test('the fonts an import lacks: a match used from its card, on the Fonts page, 
     writeFileSync(hold, '');
     await missing.getByRole('button', { name: 'Use Jost for Futura' }).click();
     await expect(missing).toContainText('Adding Jost…');
-    await liveEvent(a, { k: 'goLive', playlistId: pl.id });
+    await liveEvent(a, { k: 'goLive', planId: pl.id });
     rmSync(hold);
     await expect(missing).toContainText('Jost is added after the service ends.', { timeout: 30_000 });
     await page.reload();

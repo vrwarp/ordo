@@ -8,7 +8,7 @@ import { portOf } from './ports.ts';
  * Unsaved drafts across tabs and reload recovery (design/15 "Unsaved drafts"):
  * - Switching top-nav tabs, Library sub-tabs, Settings sub-tabs, and multiple presentations keeps all pending
  *   edits, workspace modes, and 200-step undo stacks without blocking navigation;
- * - Non-editor views (`Library`, `Playlists`, `Previews`) keep showing the saved hub version with an `unsaved`
+ * - Non-editor views (`Library`, `Plans`, `Previews`) keep showing the saved hub version with an `unsaved`
  *   badge/banner;
  * - The top Nav `N unsaved` pill opens a popover with Open / Save / Discard and Save all;
  * - Clicking `Library` or `Back to Themes` while dirty prompts Save / Discard / Keep draft;
@@ -39,7 +39,7 @@ test('preserves multiple presentation, theme, and settings drafts across tabs, g
   const songA = await createSong(a, 'Amazing Grace', 'Amazing grace how sweet the sound');
   const songB = await createSong(a, 'Be Thou My Vision', 'Be Thou my vision O Lord of my heart');
 
-  const plRes = await a.post('playlists', {
+  const plRes = await a.post('plans', {
     data: {
       id: 'pl-unsaved-e2e',
       rev: 1,
@@ -161,8 +161,8 @@ test('preserves multiple presentation, theme, and settings drafts across tabs, g
   await expect(navPill).toContainText('4 unsaved');
 
   // 7. Go live on Sunday Service (contains Song A, NOT Song B): prompts only for Song A + Golden Worship theme!
-  await page.locator('.nav').getByRole('link', { name: 'Playlists' }).click();
-  await page.locator('[data-playlist-card]', { hasText: 'Sunday Service' }).click();
+  await page.locator('.nav').getByRole('link', { name: 'Plans' }).click();
+  await page.locator('[data-plan-card]', { hasText: 'Sunday Service' }).click();
   await page.getByRole('button', { name: 'Go live' }).click();
   const goLiveDialog = page.getByRole('dialog');
   await expect(goLiveDialog).toContainText('Amazing Grace (Edited)');
