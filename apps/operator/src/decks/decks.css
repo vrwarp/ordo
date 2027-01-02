@@ -2160,6 +2160,17 @@ footer:has(> .look-note) {
 .shared-notes {
   white-space: pre-wrap;
 }
+.shared-sound {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--fg2);
+  font-size: 14px;
+}
+.shared-sound svg {
+  flex: none;
+  margin-top: 2px;
+}
 /* The slide moves over for the comments instead of going under them. */
 @media (width >= 1000px) {
   .editor.canvas-first:has(> .comments-panel),

@@ -22,7 +22,8 @@ service.
 4. **What it shows is a copy built field by field** (`sharing.ts`, `sharedSlide`): a field added to a slide later stays
    private until someone lists it. Left out: hidden slides and kept second versions, with their files and comments; the
    speaker's notes, unless the person sharing checks that option; the imported PowerPoint file, which holds all of these.
-   A file is served only when that copy names it. A clip shows as its still image.
+   A file is served only when that copy names it. A clip shows as its still image. Of a slide's sound the page is told that there
+   is one (`sounds`), not which, and it says so under the slide; a muted one is not mentioned.
 5. **Comments are a table of their own.** A comment never saves the deck, so nothing a guest writes reaches a save, a
    revision or the live service. One link writes at most 30 in ten minutes; a deck holds 500, of which 200 by link, so
    guests never fill it for the team. A guest's comment is marked as such, and ending a link can delete them.
