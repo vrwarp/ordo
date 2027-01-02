@@ -486,6 +486,13 @@ export async function saveAndReload(page: Page, a: APIRequestContext, id: string
   return saved;
 }
 
+/** After a shape or a line was picked in its gallery: a click puts it at (x, y) of the slide at its usual size. */
+export async function placeDrawn(page: Page, x = 960, y = 540): Promise<void> {
+  await page.locator('[data-draw-layer]').waitFor();
+  const at = await canvasPoint(page, x, y);
+  await page.mouse.click(at.x, at.y);
+}
+
 /**
  * Insert a rectangle from the desktop insert island (track I): its Shape gallery, or, when the island has folded
  * Shape into More… on a narrow window, the Insert panel's Shape tile.
@@ -499,12 +506,13 @@ export async function insertRectangle(page: Page): Promise<void> {
       .getByRole('dialog', { name: 'Shape' })
       .getByRole('gridcell', { name: 'Rectangle', exact: true })
       .click();
-    return;
+    return placeDrawn(page);
   }
   await island.getByRole('button', { name: 'More…' }).click();
   const panel = page.getByRole('dialog', { name: 'Insert' });
   await panel.locator('[data-insert-tile="shape"]').click();
   await panel.getByRole('gridcell', { name: 'Rectangle', exact: true }).click();
+  await placeDrawn(page);
 }
 
 /**

@@ -1,0 +1,272 @@
+import { ShapeObject, type SlideObject } from '@ordo/domain';
+import { geomBounds, shapeGeometry } from '@ordo/renderer';
+import { describe, expect, it } from 'vitest';
+import {
+  addCurvePoint,
+  curvePoints,
+  hasOwnPoints,
+  lineEnds,
+  MAX_PIECES,
+  moveCurvePoint,
+  moveLineEnd,
+  pieceMiddles,
+  type Pt,
+  removeCurvePoint,
+  withCurve,
+} from '../src/views/editor/lineCurve.ts';
+import { dragLineHandle, type LineHandle, lineHandles } from '../src/views/editor/lineHandles.ts';
+import { drawn } from '../src/views/editor/drawTool.ts';
+import { newArrow, newPresetShape, tileOf, withPreset } from '../src/views/editor/ops/shapes.ts';
+import { anchorPoints, canvasHandles, handleSizes } from '../src/views/editor/shapeHandles.ts';
+
+/** The canvas handles of lines: width and arrowhead sizes (lineHandles.ts). */
+
+const AT = { cx: 960, cy: 540 };
+const INK = { r: 0, g: 0, b: 0, a: 1 };
+const FINE = handleSizes(false);
+const get = (hs: LineHandle[], kind: LineHandle['kind']) => hs.find((h) => h.kind === kind)!;
+/** Moved `out` px away from the line and `back` px from the tip. */
+const drag = (o: ShapeObject, h: LineHandle, out: number, back = 0, scale = 0.5) =>
+  ShapeObject.parse(
+    dragLineHandle(o, h, h.out.x * out + h.back.x * back, h.out.y * out + h.back.y * back, scale),
+  );
+
+describe('line handles', () => {
+  it('a new line has a width handle; each arrowhead adds one, flat box or tall', () => {
+    for (const h of [20, 300])
+      for (const coarse of [false, true]) {
+        const kinds = (k: 'line' | 'arrow' | 'double') => {
+          const o = newArrow(k, AT, INK);
+          return lineHandles({ ...o, box: { ...o.box, h } }, 0.5, handleSizes(coarse)).map((x) => x.kind);
+        };
+        expect(kinds('line')).toEqual(['width']);
+        expect(kinds('arrow')).toEqual(['tail', 'width']);
+        expect(kinds('double')).toEqual(['tail', 'head', 'width']);
+      }
+  });
+
+  it('connectors have them beside their bend handle; closed shapes and shapes with no outline have none', () => {
+    const end = { type: 'triangle' } as const;
+    for (const preset of ['curvedConnector3', 'bentConnector3']) {
+      const o = { ...newPresetShape(preset, AT, INK), ends: { head: end, tail: end } };
+      const bend = canvasHandles(o, 0.5, false);
+      expect(bend).toHaveLength(1);
+      const hs = lineHandles(o, 0.5, FINE, bend);
+      expect(hs.map((x) => x.kind)).toEqual(['tail', 'head', 'width']);
+      // Clear of the anchors and of each other.
+      const all = [...bend, ...hs];
+      for (const [i, a] of all.entries()) {
+        const dist = (b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+        for (const b of anchorPoints(o.box.w, o.box.h)) expect(dist(b)).toBeGreaterThanOrEqual(30 - 1e-6);
+        for (const b of all.slice(i + 1)) expect(dist(b)).toBeGreaterThanOrEqual(40 - 1e-6);
+      }
+    }
+    const star = newPresetShape('star5', AT, INK);
+    expect(lineHandles(star, 0.5, FINE)).toEqual([]);
+    expect(lineHandles({ ...star, stroke: { width: 6, color: INK } }, 0.5, FINE)).toEqual([]);
+    const { stroke: _s, ...bare } = newArrow('arrow', AT, INK);
+    expect(lineHandles(bare, 0.5, FINE)).toEqual([]);
+  });
+
+  it('the width follows the handle on both sides of the line, within 1 to 200', () => {
+    const o = newArrow('arrow', AT, INK);
+    const h = get(lineHandles(o, 0.5, FINE), 'width');
+    expect(drag(o, h, 10).stroke!.width).toBe(26);
+    expect(drag(o, h, 10, 50).stroke!.width).toBe(26);
+    expect(drag(o, h, -100).stroke!.width).toBe(1);
+    expect(drag(o, h, 5_000).stroke!.width).toBe(200);
+    expect(dragLineHandle(o, h, Number.NaN, 0, 0.5)).toBe(o);
+  });
+
+  it('an arrowhead steps through its sizes, wider away from the line and longer back from the tip, at its own end', () => {
+    const o = newArrow('double', AT, INK);
+    const hs = lineHandles(o, 0.5, FINE);
+    for (const side of ['head', 'tail'] as const) {
+      const h = get(hs, side);
+      const other = side === 'head' ? 'tail' : 'head';
+      expect(h.back.x).toBeCloseTo(side === 'head' ? 1 : -1);
+      expect(drag(o, h, 0, 0).ends).toEqual(o.ends);
+      expect(drag(o, h, 60).ends![side]).toEqual({ type: 'triangle', w: 'lg', len: 'med' });
+      expect(drag(o, h, 0, 60).ends![side]).toEqual({ type: 'triangle', w: 'med', len: 'lg' });
+      expect(drag(o, h, -40, -40).ends![side]).toMatchObject({ w: 'sm', len: 'sm' });
+      expect(drag(o, h, 60, 60).ends![other]).toEqual(o.ends![other]);
+    }
+  });
+});
+
+/** A box-local point on the slide. */
+const onSlide = (o: ShapeObject, p: Pt): Pt => {
+  const r = (o.box.rotation * Math.PI) / 180;
+  const x = (p.x - o.box.w / 2) * (o.flipH ? -1 : 1);
+  const y = (p.y - o.box.h / 2) * (o.flipV ? -1 : 1);
+  return {
+    x: o.box.x + o.box.w / 2 + x * Math.cos(r) - y * Math.sin(r),
+    y: o.box.y + o.box.h / 2 + x * Math.sin(r) + y * Math.cos(r),
+  };
+};
+const near = (a: Pt, b: Pt) => expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(0.05);
+describe('a curve by its points (lineCurve.ts)', () => {
+  const curve = (over: Partial<ShapeObject> = {}) => ({
+    ...newPresetShape('curvedConnector3', AT, INK),
+    ...over,
+  });
+  it('a curved connector has its ends, its middle and four controls; other shapes are no curve', () => {
+    const pts = curvePoints(curve())!;
+    expect(pts).toHaveLength(7);
+    expect([pts[0], pts[3], pts[6]]).toEqual([
+      { x: 0, y: 0 },
+      { x: 300, y: 150 },
+      { x: 600, y: 300 },
+    ]);
+    for (const p of ['bentConnector3', 'star5', 'line', 'arc'])
+      expect(curvePoints(newPresetShape(p, AT, INK)), p).toBeUndefined();
+  });
+
+  it('every point moves alone on the slide, turned and flipped curves too, and the box fits the curve', () => {
+    for (const over of [{}, { flipH: true }, { flipV: true, flipH: true }])
+      for (const rotation of [0, -11, 90]) {
+        const c = curve(over);
+        const o = { ...c, box: { ...c.box, rotation } };
+        const pts = curvePoints(o)!;
+        for (let i = 0; i < 7; i++) {
+          const want = moveCurvePoint(pts, i, { x: pts[i]!.x + 130, y: pts[i]!.y - 220 });
+          const next = ShapeObject.parse(withCurve(o, want));
+          const got = curvePoints(next)!;
+          expect(got).toHaveLength(7);
+          for (const [k, p] of got.entries()) near(onSlide(next, p), onSlide(o, want[k]!));
+          const b = geomBounds(shapeGeometry(next));
+          expect(b.x0).toBeGreaterThan(-1e3);
+        }
+      }
+  });
+
+  it('the line stays smooth where it was: a control turns the one across its point', () => {
+    const pts = curvePoints(curve())!;
+    const got = moveCurvePoint(pts, 2, { x: 200, y: 50 });
+    const a = { x: got[2]!.x - 300, y: got[2]!.y - 150 };
+    const b = { x: got[4]!.x - 300, y: got[4]!.y - 150 };
+    expect(a.x * b.y - a.y * b.x).toBeCloseTo(0);
+    expect(a.x * b.x + a.y * b.y).toBeLessThan(0);
+    expect(Math.hypot(b.x, b.y)).toBeCloseTo(75);
+  });
+
+  it('a point is added without changing the curve, and taken off again; the ends stay', () => {
+    const pts = curvePoints(curve())!;
+    const more = addCurvePoint(pts, 0);
+    expect(more).toHaveLength(10);
+    expect(more[3]).toEqual(pieceMiddles(pts)[0]);
+    expect(removeCurvePoint(more, 3)).toHaveLength(7);
+    expect(removeCurvePoint(pts, 0)).toEqual(pts);
+    expect(removeCurvePoint(pts, 6)).toEqual(pts);
+    let many = pts;
+    for (let i = 0; i < 20; i++) many = addCurvePoint(many, 0);
+    expect((many.length - 1) / 3).toBe(MAX_PIECES);
+    expect(curvePoints(ShapeObject.parse(withCurve(curve(), many)))).toHaveLength(many.length);
+  });
+
+  it('a straight run keeps a box that draws', () => {
+    const flat = [0, 100, 200, 300].map((x) => ({ x, y: 0 }));
+    const o = withCurve(curve(), flat);
+    expect(o.box.h).toBe(1);
+    expect(curvePoints(o)).toHaveLength(4);
+  });
+});
+
+describe('Change shape between lines', () => {
+  it('Line has no heads, Arrow one, Double arrow two, from any of them and back', () => {
+    const tiles = ['line', 'arrow', 'doubleArrow'] as const;
+    const heads = { line: [false, false], arrow: [false, true], doubleArrow: [true, true] };
+    for (const from of tiles)
+      for (const to of tiles)
+        for (const geom of [undefined, { preset: 'line' }]) {
+          const o = { ...newPresetShape(from, AT, INK), ...(geom ? { geom } : {}) };
+          const got = withPreset(o, to);
+          expect([!!got.ends?.head, !!got.ends?.tail], `${from} to ${to}`).toEqual(heads[to]);
+          expect(tileOf(got)).toBe(to);
+          expect(got.geom).toEqual(geom);
+        }
+  });
+});
+
+describe('a line by its two ends (lineCurve.ts)', () => {
+  it('lines, arrows and connectors have no resize box; shapes with an open outline keep theirs', () => {
+    for (const p of [
+      'line',
+      'arrow',
+      'doubleArrow',
+      'bentConnector3',
+      'straightConnector1',
+      'curvedConnector3',
+    ])
+      expect(hasOwnPoints(newPresetShape(p, AT, INK)), p).toBe(true);
+    for (const p of ['star5', 'arc', 'rect', 'leftBracket'])
+      expect(hasOwnPoints({ ...newPresetShape(p, AT, INK), stroke: { width: 6, color: INK } }), p).toBe(
+        false,
+      );
+  });
+
+  it('one end goes where it is dragged and the other stays, whatever the turn and the flips', () => {
+    for (const preset of ['arrow', 'bentConnector3', 'straightConnector1'])
+      for (const rotation of [0, 37, -90])
+        for (const flip of [{}, { flipH: true }, { flipV: true }])
+          for (const i of [0, 1] as const)
+            for (const by of [
+              { x: 90, y: 160 },
+              { x: -1500, y: -700 },
+            ]) {
+              const n = newPresetShape(preset, AT, INK);
+              const o = { ...n, ...flip, box: { ...n.box, rotation } };
+              const ends = lineEnds(o)!;
+              const to = { x: ends[i].x + by.x, y: ends[i].y + by.y };
+              const next = ShapeObject.parse(moveLineEnd(o, i, to, 1));
+              const got = lineEnds(next)!;
+              // (A plain line's angle is kept to a hundredth of a degree: under half a pixel at its end.)
+              const close = (a: Pt, b: Pt) => expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(0.5);
+              close(onSlide(next, got[i]), onSlide(o, to));
+              close(onSlide(next, got[1 - i]!), onSlide(o, ends[1 - i]!));
+            }
+  });
+
+  it('a nearly level or upright line becomes so; a line of no length still draws', () => {
+    const o = newPresetShape('arrow', AT, INK);
+    expect(moveLineEnd(o, 1, { x: 1300, y: 13 }, 0.5).box).toMatchObject({ w: 1300, rotation: 0 });
+    expect(moveLineEnd(o, 1, { x: 4, y: 500 }, 0.5).box.rotation).toBe(90);
+    expect(moveLineEnd(o, 1, { x: 0, y: 10 }, 0.5).box.w).toBe(1);
+    expect(moveLineEnd({ ...o, locked: true }, 1, { x: 9, y: 9 }, 1).box).toEqual(o.box);
+  });
+});
+
+describe('drawing a shape or a line (drawTool.ts)', () => {
+  const tool = (...objects: SlideObject[]) => ({ objects, edit: false });
+  const A = { x: 400, y: 300 };
+  it('a line runs from the press to the release, whichever way it is drawn', () => {
+    for (const p of ['line', 'arrow', 'bentConnector3', 'curvedConnector3'])
+      for (const to of [
+        { x: 900, y: 700 },
+        { x: 100, y: 120 },
+      ]) {
+        const [o] = drawn(tool(newPresetShape(p, AT, INK)), A, to) as [ShapeObject];
+        ShapeObject.parse(o);
+        const ends = lineEnds(o) ?? [curvePoints(o)![0]!, curvePoints(o)!.at(-1)!];
+        for (const [got, want] of [
+          [onSlide(o, ends[0]!), A],
+          [onSlide(o, ends[1]!), to],
+        ] as const)
+          expect(Math.hypot(got.x - want.x, got.y - want.y)).toBeLessThan(0.5);
+      }
+    const [flat] = drawn(tool(newPresetShape('line', AT, INK)), A, { x: 900, y: 340 }, true);
+    expect(flat!.box.rotation).toBe(0);
+  });
+  it('a shape fills the box between two corners; Shift makes it equal-sided; a callout takes its words along', () => {
+    const star = tool(newPresetShape('star5', AT, INK));
+    const box = (to: Pt, shift = false) => drawn(star, A, to, shift)[0]!.box;
+    expect(box({ x: 900, y: 500 })).toMatchObject({ x: 400, y: 300, w: 500, h: 200 });
+    expect(box({ x: 100, y: 200 })).toMatchObject({ x: 100, y: 200, w: 300, h: 100 });
+    expect(box({ x: 100, y: 200 }, true)).toMatchObject({ x: 100, y: 0, w: 300, h: 300 });
+    const shape = newPresetShape('wedgeRectCallout', AT, INK);
+    const words = { ...shape, id: 'words', box: { ...shape.box, x: shape.box.x + 60, w: shape.box.w / 2 } };
+    const [s, t] = drawn(tool(shape, words), A, { x: A.x + shape.box.w * 2, y: 500 });
+    expect(t!.box.x - s!.box.x).toBeCloseTo(120);
+    expect(t!.box.w).toBeCloseTo(shape.box.w);
+  });
+});

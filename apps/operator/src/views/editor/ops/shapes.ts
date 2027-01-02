@@ -15,6 +15,7 @@ import { CLOSED_TOLERANCE, geomPathOpen } from '@ordo/renderer/geom/draw.ts';
 import { presetGeometry } from '@ordo/renderer/geom/path.ts';
 import { PRESET_GEOMS } from '@ordo/renderer/geom/presets.gen.ts';
 import { hasOpenOutline } from '../ObjectShapeFields.tsx';
+import { isCurveGeom } from '../lineCurve.ts';
 import { contrastRatio } from '../pickDeckColour.ts';
 import { insertSize, isLinePreset, nearestLegacy } from '../shapeCatalog.ts';
 import { adjBounds, effectiveAdj, storeAdj } from '../shapeHandles.ts';
@@ -314,11 +315,24 @@ export function newProgressBar(
 const openTarget = (preset: string) =>
   preset === 'line' || preset === 'arrow' || preset === 'doubleArrow' || isLinePreset(preset);
 
+const isHeadTile = (preset: string): preset is 'line' | 'arrow' | 'doubleArrow' =>
+  preset === 'line' || preset === 'arrow' || preset === 'doubleArrow';
+
+/** `o` with the heads of a Line, Arrow or Double arrow tile, each as it was where it had one. */
+function withHeads(o: ShapeObject, tile: 'line' | 'arrow' | 'doubleArrow'): ShapeObject {
+  const { ends, ...rest } = o;
+  if (tile === 'line') return rest;
+  const fresh = { type: 'triangle', w: 'med', len: 'med' } as const;
+  const tail = ends?.tail ?? ends?.head ?? fresh;
+  return { ...rest, ends: tile === 'arrow' ? { tail } : { head: ends?.head ?? tail, tail } };
+}
+
 /**
  * Change shape (§3.2): `o` with geometry `preset`, keeping its box, fill, gradient, stroke, dash and effects.
  * A preset: `geom = { preset }` (its adjust values, wide values, paths and file dropped), `shape` the nearest
  * legacy kind, `radius` cleared (it rounds only a legacy rect), arrow heads dropped when the new outline is
- * closed. Rectangle, Oval and Line write the plain legacy object (no `geom`); Arrow and Double arrow a legacy
+ * closed. Line has no heads, Arrow one at its end and Double arrow two, whatever the line had before (a head it
+ * had keeps its look); a connector keeps the ones it has. Rectangle, Oval and Line write the plain legacy object (no `geom`); Arrow and Double arrow a legacy
  * line with heads. A line target without a stroke gets one in the fill's colour. Locked objects, tables,
  * charts and decorations, and unknown presets: unchanged.
  */
@@ -326,6 +340,8 @@ export function withPreset(o: ShapeObject, preset: string): ShapeObject {
   if (o.locked || o.table || o.chart || o.decor || typeof preset !== 'string') return o;
   // The shape it already is: nothing changes (no undo step; a preset keeps its adjust values).
   if (tileOf(o) === preset) return o;
+  // A line that is PowerPoint's `line` (it may run corner to corner) stays as it lies: only its heads change.
+  if (o.geom?.preset === 'line' && isHeadTile(preset)) return withHeads(o, preset);
   const legacy =
     preset === 'rect' ||
     preset === 'ellipse' ||
@@ -347,11 +363,7 @@ export function withPreset(o: ShapeObject, preset: string): ShapeObject {
     ...(legacy ? {} : { geom: { preset } }),
   };
   const open = openTarget(preset) || (!legacy && hasOpenOutline(out));
-  const head = { type: 'triangle', w: 'med', len: 'med' } as const;
-  if (preset === 'arrow')
-    out = { ...out, ends: { ...(ends?.head ? { head: ends.head } : {}), tail: ends?.tail ?? head } };
-  else if (preset === 'doubleArrow')
-    out = { ...out, ends: { head: ends?.head ?? head, tail: ends?.tail ?? head } };
+  if (isHeadTile(preset)) out = withHeads({ ...out, ...(ends ? { ends } : {}) }, preset);
   else if (open && ends && (ends.head || ends.tail)) out = { ...out, ends };
   if (openTarget(preset) && !out.stroke)
     out = { ...out, stroke: { width: LINE_WIDTH, color: o.fill ?? WHITE } };
@@ -382,7 +394,7 @@ export function isLineObject(o: ShapeObject): boolean {
   const p = o.geom?.preset;
   return p !== undefined
     ? PRESET_GEOMS.has(p) && isLinePreset(p)
-    : !o.geom?.paths?.length && o.shape === 'line';
+    : (!o.geom?.paths?.length || isCurveGeom(o.geom)) && o.shape === 'line';
 }
 
 /**
@@ -391,9 +403,9 @@ export function isLineObject(o: ShapeObject): boolean {
  * its heads (a head at the start only is none of them); none for stored paths or a geometry file.
  */
 export function tileOf(o: ShapeObject): string | undefined {
-  if (o.geom?.preset) return o.geom.preset;
+  if (o.geom?.preset && o.geom.preset !== 'line') return o.geom.preset;
   if (o.geom?.paths?.length || o.geom?.ref) return undefined;
-  if (o.shape === 'line') {
+  if (o.shape === 'line' || o.geom?.preset === 'line') {
     if (o.ends?.head && o.ends.tail) return 'doubleArrow';
     if (o.ends?.tail) return 'arrow';
     return o.ends?.head ? undefined : 'line';

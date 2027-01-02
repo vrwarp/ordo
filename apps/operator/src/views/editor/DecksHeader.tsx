@@ -12,7 +12,7 @@ import {
   useOpenMenu,
 } from '../../components/ContextMenu.tsx';
 import { HubSaidAround } from '../../components/HubSaid.tsx';
-import { Icon } from '../../components/Icons.tsx';
+import { Icon, type IconName } from '../../components/Icons.tsx';
 import { Menu, type MenuItem } from '../../components/Menu.tsx';
 import {
   alignSelection,
@@ -27,7 +27,7 @@ import {
 import { ungroupSelection } from './actions/groups.ts';
 import { CommentsButton } from './CommentsPanel.tsx';
 import type { Closed } from './deckAccess.ts';
-import { EDIT_LAYOUTS, layOutSlide, LayoutMenu, newSlideOf, PeopleHere } from './DeckTools.tsx';
+import { EDIT_LAYOUTS, LayoutMenu, newSlideOf, pickLayout, PeopleHere } from './DeckTools.tsx';
 import { change, type EditorUiState, redo, selectObjects, undo, useEditor } from './editorStore.ts';
 import { composing } from './editorKeys.ts';
 import { useEditorTools } from './editorTools.ts';
@@ -37,7 +37,7 @@ import { editLayouts } from './LayoutsPanel.tsx';
 import { hasGroup } from './ops/group.ts';
 import { isBackdrop } from './ops/deckLook.ts';
 import { stanzaSlides } from './ops/deckSongs.ts';
-import { deckLayouts, hasNumbers, layoutGroupOf, setNumbers } from './ops/layouts.ts';
+import { hasNumbers, setNumbers } from './ops/layouts.ts';
 import { lockRefusals, userLockOf } from './ops/userLock.ts';
 import { FORMATS } from './formatMenu.ts';
 import {
@@ -81,6 +81,15 @@ const ALIGN: readonly [AlignTo, string][] = [
   ['cy', 'Middle'],
   ['bottom', 'Bottom'],
 ];
+
+/** The Insert menu's groups: what is drawn or laid out on the slide, then what plays or opens something. */
+const INSERT_GROUPS: readonly (readonly InsertKindId[])[] = [
+  ['image', 'text', 'shape', 'line', 'table', 'chart', 'wordart'],
+  ['video', 'sound', 'countdown', 'qr'],
+];
+const INSERT_ICON: Partial<Record<InsertKindId, IconName>> = { text: 'textBox', table: 'table' };
+/** The pickers small enough to open beside the menu, and their widths (`InsertIsland`'s, with the padding). */
+const FLYOUT_W: Partial<Record<InsertKindId, number>> = { shape: 320, line: 260, table: 220, chart: 428 };
 
 /** Where a new guide goes: `at`, or beside the guides already there. */
 function free(taken: readonly number[], at: number): number {
@@ -206,6 +215,8 @@ export type DecksHeaderProps = {
   inserts: readonly InsertKind[];
   insertBlocked: string | undefined;
   onInsert: (id: InsertKindId) => void;
+  /** A gallery's picker, for the Insert menu (`close` closes the menu). */
+  picker: (id: InsertKindId, close: () => void) => ReactNode;
   /** The slide's countdown is chosen: Delete takes it off. */
   onDeleteCountdown?: () => void;
   /** The toolbar's insert buttons. */
@@ -228,6 +239,7 @@ export function DecksHeader(h: DecksHeaderProps) {
   const objectIds = useEditor((s) => s.objectIds);
   const picked = slide?.objects.filter((o) => objectIds.includes(o.id)) ?? [];
   const noObj = readOnly || !obj;
+  const options = obj ? 'object' : 'slide';
   // Follow-up 0.17.0 item 2 (OBJECT_LOCK_ON): what the selection's locks refuse is disabled, not refused with a toast
   // (`lockRefusals`); Link…, Description… and brightness act on one object, the first selected. Off: nothing.
   const tools = useEditorTools();
@@ -246,14 +258,21 @@ export function DecksHeader(h: DecksHeaderProps) {
       const { guides: _was, ...meta } = q.meta;
       return { ...q, meta: g ? { ...meta, guides: g } : meta };
     });
-  const group = layoutGroupOf(p, slide);
-  const layouts = deckLayouts(p, group);
-  const newSlides: Entry = {
-    kind: 'submenu',
-    label: 'New slide',
-    disabled: noSlides,
-    items: layouts.map((l) => ({ label: l.name, onSelect: () => newSlideOf(l.id, group) })),
-  };
+  const newSlides: Entry[] = [
+    {
+      label: 'New slide',
+      icon: 'plus',
+      shortcut: fmtShortcut('M'),
+      disabled: noSlides,
+      onSelect: () => newSlideOf(),
+    },
+    {
+      label: 'New slide with layout…',
+      icon: 'slides',
+      disabled: noSlides || h.allNotes,
+      onSelect: () => pickLayout('new'),
+    },
+  ];
   const slides = p.sections.flatMap((sec) => sec.slides.map((s) => ({ s, sec })));
   const canMoveUp = !!slide && canShiftSlide(p, slide.id, -1);
   const canMoveDown = !!slide && canShiftSlide(p, slide.id, 1);
@@ -270,6 +289,25 @@ export function DecksHeader(h: DecksHeaderProps) {
   const removes = mayManage(access);
   const accounts = useHasOwners();
 
+  /** Lines of the Insert menu: a gallery with a small picker opens it beside the menu. */
+  const insertLines = (ids: readonly InsertKindId[]): Entry[] =>
+    ids.flatMap((id): Entry[] => {
+      const k = h.inserts.find((x) => x.id === id);
+      if (!k) return [];
+      const disabled = !!h.insertBlocked || h.allNotes;
+      const icon = INSERT_ICON[id] ?? k.icon;
+      const width = FLYOUT_W[id];
+      return width
+        ? [{ kind: 'flyout', label: k.tile, icon, disabled, width, render: (close) => h.picker(id, close) }]
+        : [
+            {
+              label: id === 'text' ? 'Text box' : `${k.tile}…`,
+              icon,
+              disabled,
+              onSelect: () => h.onInsert(id),
+            },
+          ];
+    });
   const menus: { name: string; items: () => Entry[] }[] = [
     {
       name: 'File',
@@ -411,32 +449,36 @@ export function DecksHeader(h: DecksHeaderProps) {
     {
       name: 'Insert',
       items: () => [
-        ...h.inserts.map(
-          (k): Entry => ({
-            label: k.id === 'text' ? 'Text box' : `${k.tile}…`,
-            disabled: !!h.insertBlocked || h.allNotes,
-            onSelect: () => h.onInsert(k.id),
-          }),
-        ),
+        ...INSERT_GROUPS.flatMap((ids): Entry[] => [...insertLines(ids), LINE]),
+        ...insertLines(h.inserts.flatMap((k) => (INSERT_GROUPS.some((g) => g.includes(k.id)) ? [] : [k.id]))),
+        LINE,
+        { label: 'Bible passage…', icon: 'book', disabled: noSlides, onSelect: () => h.onTool('bible') },
+        { label: 'Song…', icon: 'music', disabled: noSlides, onSelect: () => h.onTool('song') },
+        {
+          label: 'Slides from a deck or file…',
+          icon: 'import',
+          disabled: noSlides,
+          onSelect: () => h.onTool('find'),
+        },
+        LINE,
         {
           label: 'Special characters and emoji…',
+          icon: 'omega',
           disabled: readOnly || !slide,
           onSelect: () => h.onTool('characters'),
         },
         {
           label: 'Link…',
+          icon: 'link',
           shortcut: fmtShortcut('K'),
           disabled: noObj || firstHeld,
           onSelect: () => h.onTool('link'),
         },
         LINE,
-        { label: 'Bible passage…', disabled: noSlides, onSelect: () => h.onTool('bible') },
-        { label: 'Song…', disabled: noSlides, onSelect: () => h.onTool('song') },
-        { label: 'Slides from a deck or file…', disabled: noSlides, onSelect: () => h.onTool('find') },
-        newSlides,
-        LINE,
+        ...newSlides,
         {
           label: 'Slide numbers',
+          icon: 'hash',
           checked: hasNumbers(p),
           disabled: deckLocked,
           onSelect: () => change((q) => setNumbers(q, !hasNumbers(q), slide)),
@@ -484,7 +526,7 @@ export function DecksHeader(h: DecksHeaderProps) {
     {
       name: 'Slide',
       items: () => [
-        newSlides,
+        ...newSlides.map((e): Entry => (e && 'icon' in e ? { ...e, icon: undefined } : e)),
         {
           label: `Duplicate ${slideWord}`,
           disabled: noSlides || !slide,
@@ -509,10 +551,9 @@ export function DecksHeader(h: DecksHeaderProps) {
         },
         LINE,
         {
-          kind: 'submenu',
-          label: 'Apply layout',
-          disabled: !!h.insertBlocked || h.layouts,
-          items: layouts.map((l) => ({ label: l.name, onSelect: () => layOutSlide(l.id, group) })),
+          label: 'Apply layout…',
+          disabled: !!h.insertBlocked || h.layouts || h.allNotes,
+          onSelect: () => pickLayout('apply'),
         },
         { label: EDIT_LAYOUTS, disabled: noSlides, onSelect: () => editLayouts() },
         { label: 'Change background…', disabled: readOnly || !slide, onSelect: h.onBackground },
@@ -770,6 +811,22 @@ export function DecksHeader(h: DecksHeaderProps) {
               </button>
             </>
           )}
+          {/* Always here: the panel of what is selected, or of the slide while nothing is. */}
+          <button
+            type="button"
+            className={`small ghost gs-format${h.drawer === options ? ' on' : ''}`}
+            aria-expanded={h.drawer === options}
+            disabled={!slide}
+            title={
+              obj
+                ? 'Every setting of what is selected, in the panel'
+                : 'Everything about this slide, in the panel'
+            }
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => h.onDrawer(options)}
+          >
+            Format options
+          </button>
         </div>
       )}
     </div>

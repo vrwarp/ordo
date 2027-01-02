@@ -15,6 +15,7 @@ import {
   slidesOf,
   ED1_CLOSE_OFF,
   ED1_OFF,
+  placeDrawn,
 } from './editorhelpers.ts';
 import { uploadMedia } from './helpers.ts';
 import type { HubProcess } from './hubproc.ts';
@@ -192,6 +193,7 @@ test('names and order, the palette galleries, one undo step per drag, and the lo
   await palette(page, 'insert shape');
   await expect(panel.locator('[data-gallery="shape"]')).toBeVisible();
   await panel.locator('[data-shape-tile="rect"]').first().click();
+  await placeDrawn(page);
   await expect(panel).toHaveCount(0);
   await expect.poll(async () => (await objects(page)).length).toBe(3);
   expect((await objects(page))[2]).toMatchObject({ type: 'shape' });

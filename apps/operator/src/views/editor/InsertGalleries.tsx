@@ -34,7 +34,7 @@ export interface GalleryProps {
    * Insert these objects (one `change()`, one undo step); the host then closes the gallery. `edit`: the last
    * one is a text box to type into at once (S's callouts).
    */
-  onInsert(objects: SlideObject[], opts?: { edit?: boolean }): void;
+  onInsert(objects: SlideObject[], opts?: { edit?: boolean; draw?: boolean }): void;
   /** A countdown was chosen: no object, it fills the slide behind them (design/38). */
   onCountdown?(media: Media): void;
 }

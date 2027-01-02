@@ -338,6 +338,12 @@
 .decks-look .gs-tools button.on {
   background: var(--on);
 }
+.decks-look .gs-tools button.ed-insert-caret {
+  padding: 0 2px;
+}
+.decks-look .gs-tools button.gs-format {
+  margin-left: auto;
+}
 .gs-tools .ed-insert-island {
   border: 0;
   background: none;

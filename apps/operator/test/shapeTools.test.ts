@@ -60,6 +60,7 @@ import {
   ADJ_LIMIT,
   dragHandle,
   effectiveAdj,
+  canvasHandles,
   shapeHandles,
   shownHandles,
   storeAdj,
@@ -279,13 +280,29 @@ describe('handle solver (shapeHandles.ts)', () => {
       1,
     );
   });
-  it('handles hide on small boxes (< 120 px on screen) and where they meet a resize anchor', () => {
+  it('handles hide on small boxes (< 120 px on screen) and move aside where they would meet a resize anchor', () => {
     const hs = shapeHandles('roundRect', 400, 400);
     expect(shownHandles(hs, 400, 400, 0.25, 20, 12)).toEqual([]);
     expect(shownHandles(hs, 400, 400, 1, 20, 12).length).toBe(1);
     // roundRect's handle sits on the top edge near the corner: under a finger (44 px) it meets the anchor.
     const tight = shapeHandles('roundRect', 400, 400, [['adj', 0]]);
-    expect(shownHandles(tight, 400, 400, 1, 44, 30)).toEqual([]);
+    const [aside] = shownHandles(tight, 400, 400, 1, 44, 30);
+    expect(Math.max(aside!.x, aside!.y)).toBeGreaterThanOrEqual(37);
+    expect([aside!.x - aside!.dx, aside!.y - aside!.dy]).toEqual([tight[0]!.x, tight[0]!.y]);
+  });
+  it('a curved connector keeps its handle wherever it is dragged, the resize anchors included', () => {
+    for (const coarse of [false, true])
+      for (let adj = -20_000; adj <= 120_000; adj += 1_000) {
+        const o = shape({
+          shape: 'line',
+          box: { x: 0, y: 0, w: 600, h: 300, rotation: 0 },
+          geom: { preset: 'curvedConnector3', adj: [['adj1', adj]] },
+        });
+        const [hd] = canvasHandles(o, 0.5, coarse);
+        expect(hd, `${adj}`).toBeDefined();
+        const reach = coarse ? 74 : 30;
+        for (const x of [0, 600]) expect(Math.abs(hd!.x - x)).toBeGreaterThanOrEqual(reach - 1e-6);
+      }
   });
 });
 

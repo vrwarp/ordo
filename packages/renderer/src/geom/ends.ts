@@ -334,3 +334,40 @@ export function withEnds(path: GeomPath, ends: GeomEnds, tolerance = 0): EndedPa
 export function arrowReach(a: GeomArrow | undefined): number {
   return a ? Math.hypot(a.width / 2, a.length) : 0;
 }
+
+/** An open sub-path measured along its length (the editor places its line handles by it). */
+export interface OpenRun {
+  readonly length: number;
+  /** The point at length `d` from the start, and the unit direction of the line there (start to end). */
+  at(d: number): { x: number; y: number; dx: number; dy: number };
+}
+
+/** The first open sub-path of `path` with a length (as `withEnds` tells open from closed), or undefined. */
+export function openRun(path: GeomPath, tolerance = 0): OpenRun | undefined {
+  for (const { segments: segs, closed } of subPaths(path)) {
+    const first = segs[0]!.p;
+    const last = segs[segs.length - 1]!.p;
+    if (
+      closed ||
+      (Math.abs(last[last.length - 2]! - first[0]!) <= tolerance &&
+        Math.abs(last[last.length - 1]! - first[1]!) <= tolerance)
+    )
+      continue;
+    const cums = segs.map(lengths);
+    const length = cums.reduce((n, c) => n + c[c.length - 1]!, 0);
+    if (!(length > 0)) continue;
+    const e = length / 200;
+    return {
+      length,
+      at(raw) {
+        const d = Math.min(length, Math.max(0, raw));
+        const [x, y] = pointAtLength(segs, cums, d);
+        const [ax, ay] = pointAtLength(segs, cums, Math.max(0, d - e));
+        const [bx, by] = pointAtLength(segs, cums, Math.min(length, d + e));
+        const n = Math.hypot(bx - ax, by - ay) || 1;
+        return { x, y, dx: (bx - ax) / n, dy: (by - ay) / n };
+      },
+    };
+  }
+  return undefined;
+}

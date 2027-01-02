@@ -146,19 +146,8 @@ export function FloatingContextBar({
     : grouped
       ? 'ungroup'
       : undefined;
-  const tailActions = docked ? (
-    <BarGroup>
-      <button
-        type="button"
-        className={`small ghost${drawerOpen ? ' on' : ''}`}
-        aria-expanded={drawerOpen}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={onToggleDrawer}
-      >
-        Format options
-      </button>
-    </BarGroup>
-  ) : (
+  // Docked in Decks' toolbar, which has Format options of its own.
+  const tailActions = docked ? null : (
     <>
       {groupCmd && !readOnly && (
         <BarGroup>

@@ -392,7 +392,7 @@ export interface ShapeInsertProps {
   readonly theme: Theme;
   readonly colours?: InsertColours;
   /** Insert these (one `change()`); `edit`: the last is a text box to type into (callouts). */
-  onInsert(objects: SlideObject[], opts?: { edit?: boolean }): void;
+  onInsert(objects: SlideObject[], opts?: { edit?: boolean; draw?: boolean }): void;
   /** Line's gallery: the lines and arrows alone. */
   readonly lines?: boolean;
 }
@@ -415,21 +415,33 @@ export function shapeInsert(
   return { objects: [newPresetShape(id, AT, isLinePreset(id) ? line : fill, shadow)], edit: false };
 }
 
-/** Shape v and Line v: the gallery; a tile inserts once and the host closes the gallery (P3). */
+/** Shape v and Line v: the gallery; a tile is drawn on the slide (or inserted) once and the host closes the gallery (P3). */
 export function ShapeInsertGallery({ theme, colours, onInsert, lines }: ShapeInsertProps) {
   const done = useRef(false);
+  // A tile picked with the keyboard goes in at once: drawing takes a pointer.
+  const keyed = useRef(false);
   return (
-    <ShapeGallery
-      mode="insert"
-      lines={lines}
-      onPick={(id) => {
-        if (!id || done.current) return;
-        done.current = true;
-        pushRecent(id);
-        const { objects, edit } = shapeInsert(theme, id, colours);
-        onInsert(objects, { edit });
+    <div
+      style={{ display: 'contents' }}
+      onKeyDownCapture={() => {
+        keyed.current = true;
       }}
-    />
+      onPointerDownCapture={() => {
+        keyed.current = false;
+      }}
+    >
+      <ShapeGallery
+        mode="insert"
+        lines={lines}
+        onPick={(id) => {
+          if (!id || done.current) return;
+          done.current = true;
+          pushRecent(id);
+          const { objects, edit } = shapeInsert(theme, id, colours);
+          onInsert(objects, { edit, draw: !keyed.current });
+        }}
+      />
+    </div>
   );
 }
 

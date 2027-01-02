@@ -57,8 +57,8 @@ export function BoothBar({
   ed: EditorState;
   finding: boolean;
   focusMode: boolean;
-  insertAction: (kind: InsertKindId) => void;
-  insertObjects: (objs: SlideObject[], opts?: { edit?: boolean }) => void;
+  insertAction: (kind: InsertKindId, draw?: boolean) => void;
+  insertObjects: (objs: SlideObject[], opts?: { edit?: boolean; draw?: boolean }) => void;
   insertWhy: string | undefined;
   modeSwitch: ReactNode;
   /** The library, or the page it was opened from. */

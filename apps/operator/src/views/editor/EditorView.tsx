@@ -1,5 +1,6 @@
 import { isLocalTransport } from '@ordo/client';
 import { goBackOr, previousAppHash } from '@ordo/client/historyLayers.ts';
+import { startDraw, stopDraw } from './drawTool.ts';
 import {
   arrangedSections,
   type Box,
@@ -176,7 +177,7 @@ function focusTextEditor(): void {
 }
 
 /** What Decks' toolbar inserts; the rest is in its Insert menu. */
-const DECKS_ISLAND: readonly InsertKindId[] = ['text', 'image', 'shape', 'line'];
+const DECKS_ISLAND: readonly InsertKindId[] = ['text', 'shape', 'line', 'image'];
 
 /** The touch bar's nudge buttons: the name, the way it moves, and the arrow's turn. */
 const NUDGES = [
@@ -694,13 +695,26 @@ export function EditorView({
           slide: currentSlide(),
           why: closed && closedToast(closed),
         });
-  const insertObjects = (objs: SlideObject[], opts?: { edit?: boolean }) => {
+  const insertObjects = (objs: SlideObject[], opts?: { edit?: boolean; draw?: boolean }) => {
     const sl = currentSlide();
     const first = objs[0];
     if (!sl || !first || insertWhyNow()) return;
     setStageLens('canvas');
-    const at = visibleInsertAt();
-    const placed0 = placeAtCentre(first, at, sl.objects);
+    // A shape or a line picked with a mouse is drawn on the slide (`drawTool.ts`); under a finger it goes in at once.
+    if (opts?.draw && !coarse) {
+      stopInlineEditing();
+      selectObject(undefined);
+      startDraw({ objects: objs, edit: !!opts.edit });
+      return;
+    }
+    putObjects(objs, opts, visibleInsertAt());
+  };
+  /** Objects put on the slide centred at `at`, or where their boxes say. */
+  const putObjects = (objs: SlideObject[], opts?: { edit?: boolean }, at?: { cx: number; cy: number }) => {
+    const sl = currentSlide();
+    const first = objs[0];
+    if (!sl || !first || insertWhyNow()) return;
+    const placed0 = at ? placeAtCentre(first, at, sl.objects) : first;
     const dx = placed0.box.x - first.box.x;
     const dy = placed0.box.y - first.box.y;
     const placed = objs.map((o, i) =>
@@ -742,9 +756,10 @@ export function EditorView({
     setDrawerOpen(true);
     focusSectionSoon('sound');
   };
-  const insertAction = (kind: InsertKindId) => {
+  const insertAction = (kind: InsertKindId, draw = false) => {
     if (insertWhyNow()) return;
-    if (kind === 'text') insertObjects([newText(theme, 'Your words', app.decks)]);
+    stopDraw();
+    if (kind === 'text') insertObjects([newText(theme, 'Your words', app.decks)], { draw });
     else if (kind === 'image' || kind === 'video') {
       setStageLens('canvas');
       if (kind === 'image') setImagePick(true);
@@ -1050,7 +1065,21 @@ export function EditorView({
               : undefined
           }
           insertBlocked={insertWhy}
-          onInsert={insertAction}
+          onInsert={(k) => insertAction(k, k === 'text')}
+          picker={(id, close) => (
+            <InsertPanel
+              tools={tools}
+              theme={theme}
+              initial={id}
+              named
+              colours={slide ? insertColours(deckColorCounts(p), insertBackground(p, slide)) : undefined}
+              onAction={insertAction}
+              onInsert={(objs, _kind, opts) => {
+                close();
+                insertObjects(objs, opts);
+              }}
+            />
+          )}
           island={
             <InsertIsland
               tools={tools}
@@ -1234,6 +1263,13 @@ export function EditorView({
                     avoidTopRight={finding ? { w: 344, h: 430 } : undefined}
                     onEditText={editText}
                     onTypeIn={typeIn}
+                    onDraw={(objs, edit, at) =>
+                      putObjects(
+                        objs,
+                        { edit },
+                        at === 'middle' ? visibleInsertAt() : at && { cx: at.x, cy: at.y },
+                      )
+                    }
                     {...(app.decks
                       ? {
                           verses: layout ? undefined : p,

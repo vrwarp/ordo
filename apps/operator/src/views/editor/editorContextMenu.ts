@@ -1127,9 +1127,7 @@ function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
         onSelect: () => ungroupSelection(),
       },
     ];
-    const deleteIdx = entries.findIndex(
-      (e) => e.kind !== 'separator' && e.kind !== 'label' && e.kind !== 'submenu' && e.danger,
-    );
+    const deleteIdx = entries.findIndex((e) => (e.kind === undefined || e.kind === 'item') && e.danger);
     if (deleteIdx > 0) {
       entries = normalizeContextMenuEntries([
         ...entries.slice(0, deleteIdx),

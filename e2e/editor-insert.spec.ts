@@ -11,6 +11,7 @@ import {
   save,
   slidesOf,
   openPanelGroup,
+  placeDrawn,
 } from './editorhelpers.ts';
 import { closeContextsAfterEach } from './contexts.ts';
 import type { HubProcess } from './hubproc.ts';
@@ -189,6 +190,7 @@ test('the island inserts from its galleries, the palette inserts text, and the l
   await expect(gallery).toBeVisible();
   await gallery.getByRole('gridcell', { name: 'Rectangle', exact: true }).click();
   await expect(gallery).toHaveCount(0);
+  await placeDrawn(page);
   await expect.poll(async () => (await objects(page)).length).toBe(2);
   const rect = (await objects(page))[1]!;
   expect(rect).toMatchObject({ type: 'shape', shape: 'rect' });
@@ -201,6 +203,7 @@ test('the island inserts from its galleries, the palette inserts text, and the l
     .getByRole('dialog', { name: 'Shape' })
     .getByRole('gridcell', { name: 'Rectangle', exact: true })
     .click();
+  await placeDrawn(page);
   await expect.poll(async () => (await objects(page)).length).toBe(3);
   const second = (await objects(page))[2]!;
   expect([second.box.x - rect.box.x, second.box.y - rect.box.y]).toEqual([24, 24]);
