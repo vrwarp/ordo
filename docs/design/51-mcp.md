@@ -15,7 +15,8 @@ Nothing was tried against a real assistant.
   confirmation either: the tools do not exist.
 - **What only you would notice is changed at once. What others rely on becomes a suggestion** that a person applies in ordo.
 - **Licensed words stay on the hub.** The ESV's terms forbid any processing by AI, so ordo places a verse without showing it to the assistant.
-  The same is proposed for lyrics until CCLI's terms have been read.
+  The same is proposed for lyrics until CCLI says otherwise: its US
+  terms do not mention AI, and keep back whatever they do not grant.
 - **Most useful:** Booth for planning, then Decks for a first draft and a check. **Least:** the band's page, which is already the right tool on
   stage. There it is worth four small things (§5.3).
 - **Build first:** reading plans and songs, with sign-in. It is useful alone, and can break nothing on a Sunday.
@@ -86,8 +87,17 @@ Canva's documents could not be opened.
 | ESV                  | [May not be "used, accessed, or processed by any artificial intelligence (AI) system"](https://api.esv.org/) [read]                                                                                                                                 | Never sent                                |
 | NIV, NLT, NIrV       | They come from API.Bible, whose [help page](https://care.api.bible/article/405-express-licensing-faqs) forbids sending copyrighted text to a model as context [read]. Biblica [is said](https://www.biblica.com/permissions/) to forbid it for the NIV too [second-hand] | Never sent                                |
 | WEB-P                | Public domain                                                                                                                                                                                                                                       | May be sent                               |
-| Lyrics, chord charts | **Not known.** CCLI's pages refused us                                                                                                                                                                                                              | Not sent, until somebody has read them (§9) |
+| Lyrics, chord charts | **Not settled.** CCLI's US terms, as given to us on 2027-01-02, say nothing of AI [read]. Below                                                                                                                                                                 | Not sent, unless CCLI agrees in writing (§9) |
 | PDFs of sheet music  | Bought, each under its own terms                                                                                                                                                                                                                    | Never sent; the name and key are          |
+
+**CCLI's terms, read by us and not by a lawyer.** They cover the Church Copyright License and SongSelect, for the US.
+
+- _For it:_ a church may copy songs into and out of storage and retrieval software (3.1.4), which is what ordo does. SongSelect's files may be used for the
+  church's own ministry (SongSelect 6.3).
+- _Against it:_ every right that is not granted is excluded (3.2), and none may be passed on to others (12). An assistant's maker is another company, which gets
+  a copy and may keep it. All copies must be destroyed when the license ends (10.4); nobody can promise that for a chat.
+- _Whatever the answer:_ an arrangement or a translation may be made only where none is published (3.1.2, 3.1.5). So no tool offers to translate or rewrite a song.
+- Title, author, CCLI number, key and dates of use are facts about a song and not its words. We see nothing in the terms that keeps them back.
 
 ## 3. Who it is for
 
@@ -267,8 +277,9 @@ Step 1 is the largest for what it shows, because of sign-in. Step 0 is there so 
 
 ## 9. For the owner to decide
 
-1. **Lyrics.** Somebody has to read CCLI's and SongSelect's terms, or ask them. Until then: no words. _What it costs:_ no "which song fits the sermon" from the words themselves. An
-   assistant knows many songs by title, and tags help.
+1. **Lyrics.** The terms do not settle it (§2.5). Proposed: no words, and ask CCLI in writing whether a licensed church may let an assistant read its songs' words
+   to plan and prepare its own services, with training turned off. If they agree, an admin's switch, off at first. _What it costs until then:_ no "which song fits the
+   sermon" from the words themselves. An assistant knows many songs by title, and tags help.
 2. **May a change to a plan that is being planned go in without a look?** Proposed: yes, with Undo. The careful answer is suggestions for everything, and then planning in a chat loses most of its point.
 3. **Which first, after reading:** plans (proposed) or decks? Plans need no pictures and no moving of code. If speakers ask for it more than Grace does, turn steps 2 and 3 around.
 4. **Is the church's hub open to the internet on port 443?** The deployment says so ([design/22](22-deployment.md)). Otherwise only step 0 works.
