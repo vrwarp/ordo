@@ -366,10 +366,15 @@ test('present on this screen in full-screen landscape from a phone', async ({ br
     const endBtn = frame.getByRole('button', { name: 'End show' });
     await expect(endBtn).toBeVisible();
     // Playwright's hit-test compares unrotated iframe coordinates against the portrait viewport; dispatch click directly.
-    await endBtn.evaluate((b: HTMLButtonElement) => b.click());
+    // A browser that gives the page no storage (WebKit here) has the slides' page load again up to three times as it starts
+    // (apps/output/src/reload.ts): a click that meets one of those is made again.
+    await expect(async () => {
+      if (await overlay.count())
+        await endBtn.evaluate((b: HTMLButtonElement) => b.click(), { timeout: 2000 });
+      await expect(overlay).toHaveCount(0, { timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
 
     // Returns to PhoneEditor on slide 2 (the slide shown last)
-    await expect(overlay).toHaveCount(0);
     await expect(p.locator('[data-phone-editor]')).toBeVisible();
     await expect(p.locator('[data-slide-position]')).toContainText('Slide 2 of 3');
   } finally {
