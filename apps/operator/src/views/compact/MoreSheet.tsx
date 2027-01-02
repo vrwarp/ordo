@@ -3,6 +3,7 @@ import { APP_VERSION } from '@ordo/protocol';
 import { useEffect, useState } from 'react';
 import { DemoHost } from '../../components/DemoHost.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
+import { InstallApp } from '../../components/InstallApp.tsx';
 import { t } from '../../i18n/index.ts';
 import { thisIsPhone } from '../../lib/layout.ts';
 import { KEPT_KEY } from '../../state/copies.ts';
@@ -236,6 +237,7 @@ export function MoreSheet({ onClose }: { onClose: () => void }) {
                 {t('more.account')}
               </button>
             )}
+            <InstallApp label={t('more.install')} className="compact-wide" />
             {DEMO && (
               <button type="button" className="compact-wide" onClick={() => setAbout(true)}>
                 {t('more.demoAbout')}

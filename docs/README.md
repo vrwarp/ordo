@@ -104,6 +104,7 @@ an ADR.
 | [design/49-live-bible-passage.md](design/49-live-bible-passage.md)                                     | Built. A Bible passage over a running service from Booth's **Bible** button: looked up, in parts, and back to the slide                                                                                                                                   |
 | [design/50-deck-templates.md](design/50-deck-templates.md)                                             | Built. Deck templates: saving, editing and starting from one, who has them, the admin's default sharing, and files between churches                                                                                                                       |
 | [design/51-mcp.md](design/51-mcp.md)                                                                   | Reading songs and plans is built, the rest a proposal. ordo for assistants such as Claude over MCP: one connector, off until an admin turns it on                                                                                           |
+| [design/51-installing-the-apps.md](design/51-installing-the-apps.md)                                   | Built; not yet tried on real devices. Booth, Decks and Band installed as three apps: a manifest each, the browser’s own question or a guide by hand, and where the button is                                                                              |
 
 ## Glossary
 

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
+import { InstallApp } from '../../components/InstallApp.tsx';
 import type { SessionReady } from '../../core/ready.ts';
 import { readyLine, unsavedScreens } from '../../lib/readyLine.ts';
 import { keepBible, useBibleHere } from '../../services/bibleHere.ts';
@@ -114,6 +115,7 @@ export function ReadyDialog({ onClose }: { onClose: () => void }) {
           name="Storage"
           yes={`Kept safe${ready?.free === undefined ? '' : `, ${size(ready.free)} free`}`}
           no="The browser may clear it when the disk is full. Install Booth as an app to keep it"
+          act={<InstallApp label="Install" className="small" />}
         />
         {ready?.full && (
           <Check
@@ -135,12 +137,13 @@ export function ReadyDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Check(p: { ok: boolean; name: string; yes: string; no: string }) {
+function Check(p: { ok: boolean; name: string; yes: string; no: string; act?: ReactNode }) {
   return (
     <li data-check={p.name} data-state={p.ok ? 'ready' : 'missing'}>
       <span className={`dot sm ${p.ok ? 'green' : 'amber'}`} />
       <b>{p.name}</b>
       <span className="muted">{p.ok ? p.yes : p.no}</span>
+      {!p.ok && p.act}
     </li>
   );
 }

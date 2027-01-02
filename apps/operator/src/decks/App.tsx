@@ -8,6 +8,7 @@ import { ContextMenuHost } from '../components/ContextMenu.tsx';
 import { DemoHost } from '../components/DemoHost.tsx';
 import { ErrorBoundary, PageError } from '../components/ErrorBoundary.tsx';
 import { Icon } from '../components/Icons.tsx';
+import { installThisApp, useCanInstall } from '../components/InstallApp.tsx';
 import { Menu } from '../components/Menu.tsx';
 import { Toasts } from '../components/Toasts.tsx';
 import { UpdateFailedScreen, UpdatingOverlay } from '../components/UpdatingScreen.tsx';
@@ -580,6 +581,7 @@ function TopBar({
   const [demo, setDemo] = useState(false);
   const person = useSession((s) => (guest ? undefined : (s.me?.person ?? s.offlinePerson)));
   const accounts = useSession((s) => !guest && !!s.me?.accounts);
+  const canInstall = useCanInstall();
   // Signed out on a hub with accounts: the card beside the page is the way in, and there is nobody to sign out.
   const nobody = useSession((s) => !guest && !!s.me?.accounts && !s.me.role);
   const askClearGuest = async () => {
@@ -678,6 +680,7 @@ function TopBar({
                   },
                 ]
               : []),
+            ...(canInstall ? [{ label: 'Install Decks on this device', onSelect: installThisApp }] : []),
             { label: 'Sign out', onSelect: () => void guardedLogout() },
             {
               label: 'Open ordo Booth',

@@ -1,0 +1,16 @@
+{
+  "name": "ordo Decks",
+  "short_name": "Decks",
+  "description": "Make slide decks and present them.",
+  "start_url": "./decks.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0b57d0",
+  "background_color": "#f8fafd",
+  "icons": [
+    { "src": "decks-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "decks-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "decks-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

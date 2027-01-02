@@ -1,6 +1,7 @@
 import type { MotionSettings } from '@ordo/domain';
 import { useState } from 'react';
 import { Check, Field, NumberField, Select, TextField } from '../../components/fields.tsx';
+import { InstallApp } from '../../components/InstallApp.tsx';
 import { canOptInBooth, setBoothOptIn, useCapabilities } from '../../lib/capabilities.ts';
 import { defaultTheme } from '../../lib/defaultTheme.ts';
 import { saveSettings, useLibrary } from '../../state/library.ts';
@@ -162,6 +163,9 @@ export function GeneralPage() {
       </div>
       <SaveBar of="general" dirty={dirty} saving={saving} onSave={() => void save()} onRevert={revert} />
       <BoothDeviceSection />
+      <div>
+        <InstallApp label="Install Booth on this device" />
+      </div>
       <MotionSection />
     </div>
   );

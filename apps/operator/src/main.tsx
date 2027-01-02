@@ -1,5 +1,6 @@
 import { DEMO, ensureDemoHub } from '@ordo/client';
 import { installHistoryTracker } from '@ordo/client/historyLayers.ts';
+import { watchInstall } from '@ordo/client/install.ts';
 import { createRoot } from 'react-dom/client';
 import './lib/toBand.ts';
 import { App } from './App.tsx';
@@ -20,6 +21,7 @@ import './compact.css';
 
 installGlobalErrorLog();
 installHistoryTracker();
+watchInstall();
 startApp('booth');
 // The layout class before the session (design/28 §3.1): the sign-in screen is compact from the first paint on
 // a phone; the venue PC's document gains nothing (regular removes the attribute).
