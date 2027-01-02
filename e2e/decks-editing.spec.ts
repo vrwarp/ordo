@@ -1971,6 +1971,37 @@ test('the toolbar draws: select, text box, shape from its menu, line', async ({ 
     await expect.poll(async () => (await objects()).length).toBe(before + 5);
     for (const o of (await objects()).slice(-2)) expect(o.ends?.tail).toBeTruthy();
 
+    // An end near a shape takes hold of it: the oval's left side.
+    await line.click();
+    await sweep([700, 560], [1007, 693]);
+    await expect.poll(async () => (await objects()).length).toBe(before + 6);
+    const end = async () => {
+      const b = (await objects()).at(-1)!.box;
+      const r = ((b.rotation ?? 0) * Math.PI) / 180;
+      return [b.x + b.w / 2 + (Math.cos(r) * b.w) / 2, b.y + b.h / 2 + (Math.sin(r) * b.w) / 2];
+    };
+    const side = (await objects()).find((o) => Math.abs(o.box.x - 1000) < 4 && o.type === 'shape')!.box;
+    const close = async () => {
+      const [x, y] = await end();
+      return Math.hypot(x! - side.x, y! - (side.y + side.h / 2));
+    };
+    expect(await close()).toBeLessThan(1);
+    // Dragged off it and back near.
+    const grab = async (b: [number, number]) => {
+      const [x, y] = await end();
+      const [p, q] = [await canvasPoint(page, x!, y!), await canvasPoint(page, ...b)];
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(q.x, q.y, { steps: 6 });
+      await page.mouse.up();
+    };
+    await grab([880, 640]);
+    await expect.poll(close).toBeGreaterThan(50);
+    await grab([994, 706]);
+    await expect.poll(close).toBeLessThan(1);
+    await page.keyboard.press('Delete');
+    await expect.poll(async () => (await objects()).length).toBe(before + 5);
+    await page.mouse.click((await canvasPoint(page, 550, 1000)).x, (await canvasPoint(page, 550, 1000)).y);
     // Its weight and its ends are in the bar; the panel opens at them.
     const pick = async (name: string, item: string) => {
       await page.locator('.gs-tools').getByRole('button', { name, exact: true }).click();
@@ -2048,6 +2079,13 @@ test('the menus reach what the toolbar does: right-click Insert and Change shape
     await page.locator('[data-ctx-flyout]').getByRole('gridcell', { name: 'Rectangle', exact: true }).click();
     await sweep([300, 300], [700, 500]);
     await expect.poll(async () => (await objects()).length).toBe(own + 1);
+    // The slide list's own menu reaches the layouts' pictures and the slide's options.
+    await cards(page).nth(1).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Apply layout…', exact: true }).click();
+    const layouts = page.getByRole('dialog', { name: 'Layout', exact: true });
+    await expect(layouts).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(layouts).toHaveCount(0);
     // Another shape, from its own right-click menu.
     await rightClick(500, 400, 'Change shape');
     await page.screenshot({ path: 'test-results/decks-context.png' });

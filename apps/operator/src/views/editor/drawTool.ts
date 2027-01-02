@@ -33,6 +33,9 @@ export const stopDraw = (): void => {
 /** A drag shorter than this on screen is a click. */
 export const DRAW_MIN_PX = 4;
 
+/** Whether the tool draws a line, whose ends take hold of what is there. */
+export const drawsLine = (tool: DrawTool): boolean => toolKind(tool) === 'line';
+
 /** The tool's objects drawn from `from` to `to` (slide px). */
 export function drawn(tool: DrawTool, from: Pt, to: Pt, shift = false): SlideObject[] {
   const first = tool.objects[0];

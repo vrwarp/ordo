@@ -280,9 +280,12 @@ describe('handle solver (shapeHandles.ts)', () => {
       1,
     );
   });
-  it('handles hide on small boxes (< 120 px on screen) and move aside where they would meet a resize anchor', () => {
+  it('handles hide on boxes too small to hold them and move aside where they would meet a resize anchor', () => {
     const hs = shapeHandles('roundRect', 400, 400);
-    expect(shownHandles(hs, 400, 400, 0.25, 20, 12)).toEqual([]);
+    expect(shownHandles(hs, 400, 400, 0.1, 20, 12)).toEqual([]);
+    // A small arrow (72 px) has its own with a mouse; under a finger there is no room.
+    expect(shownHandles(hs, 400, 400, 0.18, 20, 10)).toHaveLength(1);
+    expect(shownHandles(hs, 400, 400, 0.18, 44, 30)).toEqual([]);
     expect(shownHandles(hs, 400, 400, 1, 20, 12).length).toBe(1);
     // roundRect's handle sits on the top edge near the corner: under a finger (44 px) it meets the anchor.
     const tight = shapeHandles('roundRect', 400, 400, [['adj', 0]]);

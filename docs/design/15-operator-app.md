@@ -1145,13 +1145,14 @@ prefix and inserts a track, a fill as wide as the share and a label, three plain
 the shape bar's one `Change shape v` (replacing the legacy select and the name pill) and the Shape section's name,
 `Change shape` and Adjust sliders named by `shapeAdjLabels.ts` (only adjust values a handle moves; presets outside
 the table show none); yellow canvas adjust handles on one selected unlocked preset shape (`AdjustHandles.tsx`; 44 px
-hit area under a finger, hidden under 120 px boxes, moved aside where one would meet a resize anchor; solved by
+hit area under a finger, hidden on a box too small to hold one, moved aside where one would meet a resize anchor; solved by
 `shapeHandles.ts` from the renderer's guides). Lines, arrows and connectors have a handle for the line's width and one
 for each arrowhead's size (small, medium or large, width and length apart; `lineHandles.ts`).
 A curved connector, or a stored path that is one open curve, is edited by its points (`lineCurve.ts`): its ends, the
 points between, two controls a piece, a faint point in the middle of each piece that adds one when dragged, and a
 double click that removes one (12 pieces at most). The first edit stores the connector as `geom.paths`; the box is
-fitted to the curve. A straight line, an arrow or an elbow connector has its two ends. None of these has a resize box
+fitted to the curve. A straight line, an arrow or an elbow connector has its two ends. An end near the
+middle of a side or a corner of something takes hold there (`lineSnap.ts`; it is not tied to it), drawn or dragged. None of these has a resize box
 or a rotation marker (the panel's Position and size still has every number); several selected objects do. Change shape to Line, Arrow or Double arrow gives
 the line that tile's heads, whatever it had. Slider and handle drags are one undo step (`geom:<id>:adj`) and one write per frame, read
 against the live lock. Arrange (Position and size) gains Flip horizontal and vertical for shapes and pictures; a
