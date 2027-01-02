@@ -1,4 +1,4 @@
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import { type Browser, type BrowserContextOptions, expect, type Page, test } from '@playwright/test';
 import { startPretendGoogle } from '../../apps/hub/test/pretend-google.ts';
 import { DEFAULT_LYRIC_STYLE } from '../../packages/domain/src/defaults.ts';
 import { DEFAULT_LOOK, LOOK_PRESETS } from '../../apps/operator/src/views/editor/ops/deckLook.ts';
@@ -125,8 +125,8 @@ const caretLine = (page: Page) =>
     return { line, seen: top >= el.scrollTop - 1 && top + high <= el.scrollTop + el.clientHeight + 1 };
   });
 
-async function phone(browser: Browser): Promise<Page> {
-  const ctx = await browser.newContext(test.info().project.use);
+async function phone(browser: Browser, more: BrowserContextOptions = {}): Promise<Page> {
+  const ctx = await browser.newContext({ ...test.info().project.use, ...more });
   await ctx.addInitScript(() => localStorage.setItem('ordo.test', '1'));
   const page = await ctx.newPage();
   page.setDefaultTimeout(10_000);
@@ -139,11 +139,12 @@ async function opened(
   port: number,
   make: (page: Page) => Promise<Deck>,
   first?: (page: Page) => Promise<void>,
+  more?: BrowserContextOptions,
 ): Promise<{ p: Page; hub: HubProcess }> {
   const hub = HubProcess.fresh(port);
   await hub.start();
   try {
-    const p = await phone(browser);
+    const p = await phone(browser, more);
     await first?.(p);
     await p.goto(`http://decks.localhost:${port}`);
     await p.locator('input.pin').fill(EDIT_PIN);
@@ -588,6 +589,8 @@ test('text tools that cannot be loaded leave the page and its words alone', asyn
     async (page) => {
       await page.route(/\/assets\/PhoneTextTools-/, (r) => r.abort());
     },
+    // It would answer with the file all the same.
+    { serviceWorkers: 'block' },
   );
   try {
     await part(p, 'Sunday').tap();

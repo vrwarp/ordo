@@ -65,6 +65,9 @@ async function listen(ctx: BrowserContext): Promise<() => Heard> {
   return () => last;
 }
 
+// A trace looks into every page for its pictures of it, and Chromium takes such a look for a click: no sound would be blocked.
+test.use({ trace: 'off' });
+
 const menu = async (page: Page, name: string, item: string) => {
   await page.locator('.gs-menu', { hasText: name }).click();
   await page.getByRole('menuitem', { name: item, exact: true }).click();
