@@ -743,7 +743,7 @@ export function EditorView({
       theme={theme}
       initial={id}
       named
-      colours={slide ? insertColours(deckColorCounts(p), insertBackground(p, slide)) : undefined}
+      colours={slide ? insertColours(deckColorCounts(p), insertGround(p, slide)) : undefined}
       onAction={insertAction}
       onInsert={(objs, _kind, opts) => {
         close();
