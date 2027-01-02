@@ -1,30 +1,15 @@
 import { api } from '@ordo/client';
 import type { Presentation } from '@ordo/domain';
-import type { Job } from '@ordo/protocol';
 import type { FileSlides } from '../components/appMode.ts';
 import { confirmDialog } from '../components/Confirm.tsx';
 import { loadHubCaps } from '../lib/hubCaps.ts';
 import { documentFields, importCaps, readNativeFallback, readNativeResult } from '../lib/pptxImport.ts';
-import { jobGone, jobResultPresentationId } from '../services/jobs.ts';
+import { jobEnd, jobResultPresentationId } from '../services/jobs.ts';
 import { sendDocument } from '../services/sendDocument.ts';
 import { useLibrary } from '../state/library.ts';
 
-/** The job when it ended. A hub that does not answer for a while is asked again. */
-async function ended(id: string, onProgress: (frac: number) => void): Promise<Job> {
-  let misses = 0;
-  for (;;) {
-    try {
-      const j = await api<Job>(`/jobs/${id}`);
-      misses = 0;
-      onProgress(j.progress ?? 0);
-      if (j.state === 'done' || j.state === 'failed') return j;
-    } catch (e) {
-      if (jobGone(e)) throw new Error('Reading this file was interrupted. Choose it again.');
-      if (++misses > 20) throw e;
-    }
-    await new Promise((r) => setTimeout(r, 600));
-  }
-}
+const ended = (id: string, onProgress: (frac: number) => void) =>
+  jobEnd(id, (j) => onProgress(j.progress ?? 0));
 
 /**
  * The slides of a file, for another deck to take some of (Decks). The hub imports the file as a deck that is archived

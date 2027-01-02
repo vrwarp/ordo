@@ -149,6 +149,12 @@ export const PairDialog = dialog(
   () => import('./guest/PairDialog.tsx'),
   (m) => m.PairDialog,
 );
+export const PhoneImport = dialog(
+  'phone-import',
+  'Import a deck',
+  () => import('./phone/PhoneImport.tsx'),
+  (m) => m.PhoneImport,
+);
 /** The files that wait for it are in this page only. */
 export const ImportHost = dialog(
   'imports',

@@ -30,6 +30,10 @@ The picker's tabs: **Recent** (files that can be imported, without folders, the 
 **Shared with me**, **Starred** and **Shared drives**. Google calls the call that names a tab (`setLabel`) deprecated and has no other. Without it
 the tabs work and have the names that Google gives them.
 
+On a phone ([design/28](28-mobile.md) §17.11) the picker has the whole screen. Google makes its window as wide as a phone but at least 480 px
+high, which a phone on its side does not have; `decks.css` overrides the size by Google's class names, tried against its real window without a
+sign-in (2027-01-02). If Google renames them, the picker is as Google sizes it.
+
 While the picker is open no key of ordo's acts, and a dialog under it does not take the focus back (`registerModal`).
 
 **In Booth not during a service.** The button is off then and says so, and nothing of Google's is loaded into the page that runs the

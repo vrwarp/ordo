@@ -41,6 +41,28 @@ export function useJob(id: string | undefined): Job | undefined {
   return fromDelta.updatedAt >= polled.updatedAt ? fromDelta : polled;
 }
 
+/** The job when it ended. A hub that does not answer for a while is asked again. */
+export async function jobEnd(
+  id: string,
+  tell: (j: Job) => void,
+  get: (path: string) => Promise<Job> = (path) => api<Job>(path),
+  everyMs = 600,
+): Promise<Job> {
+  let misses = 0;
+  for (;;) {
+    try {
+      const j = await get(`/jobs/${id}`);
+      misses = 0;
+      tell(j);
+      if (j.state === 'done' || j.state === 'failed') return j;
+    } catch (e) {
+      if (jobGone(e)) throw new Error('Reading this file was interrupted. Choose it again.');
+      if (++misses > 20) throw e;
+    }
+    await new Promise((r) => setTimeout(r, everyMs));
+  }
+}
+
 export function jobResultPresentationId(j: Job | undefined): string | undefined {
   const r = j?.result as { presentationId?: string; presentationIds?: string[] } | undefined;
   return r?.presentationId ?? r?.presentationIds?.[0];

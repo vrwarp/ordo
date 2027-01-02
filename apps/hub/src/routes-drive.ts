@@ -21,7 +21,7 @@ const Body = z
 export function registerDriveRoutes(app: FastifyInstance, hub: LibraryApiCtx): void {
   const route = routeFn(app, { paced: true });
   const slides = new DriveSlides(hub.cfg.fetch);
-  route('POST', '/drive/slides', 'decks', 'full', 'none', async (req, reply) => {
+  route('POST', '/drive/slides', 'decks', 'light', 'none', async (req, reply) => {
     if (!hub.cfg.drive) throw notFound('Google Drive is not set up on this hub');
     return reply
       .header('cache-control', 'no-store')

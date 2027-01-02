@@ -45,6 +45,8 @@ export type ApiError = { error: { code: string; message: string } };
  */
 export const SessionCap = z.enum(['full', 'light', 'view']);
 export type SessionCap = z.infer<typeof SessionCap>;
+/** The largest document a capped session (a phone) may import. */
+export const PHONE_IMPORT_BYTES = 256 * 1024 ** 2;
 
 /**
  * POST /auth/pin. `cap`: the cap a device asks for (a phone sends 'light', and only to a hub whose

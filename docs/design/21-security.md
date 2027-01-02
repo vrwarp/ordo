@@ -82,7 +82,7 @@ the event loop (`Auth.soon`), so a GO never waits for a sign-in.
 - Every route also declares the lowest session cap it accepts (design/28 §3.2): `view` (reads a phone shows,
   sign-in and sign-out, files), `light` (presentation and plan saves, restores and History reads, uploads,
   media names and tags) or `full` (everything else: every `DELETE`, fonts but `GET /fonts`, themes and theme
-  revisions, folder writes, imports, PowerPoint routes, jobs, capabilities, settings writes, PINs, outputs and
+  revisions, folder writes, imports (but for a document as a new deck, design/28 §17.11), PowerPoint routes, the list of jobs, settings writes, PINs, outputs and
   tokens, diagnostics, backups, every live and operate route, `/internal/*`). The startup check fails a route
   without one; at run time a missing cap means `full`, so a new route is closed to phones until it says
   otherwise. The hub checks, in order: the internal secret (library process), the Host, the HTTPS upgrade, the

@@ -50,11 +50,19 @@ const PICKER = `window.google = window.google || {};
           window.pretendPicker = { ...set, features, views };
           const f = document.createElement('iframe');
           f.title = 'Google picker'; f.className = 'pretend-picker';
-          f.style.cssText = 'position:fixed;inset:15% 25%;width:50%;height:70%;z-index:1001;background:#fff;border:0';
+          // Around it what Google puts there, which the page's own styles fit to a phone.
+          const box = document.createElement('div'), inner = document.createElement('div');
+          box.className = 'picker picker-dialog'; inner.className = 'picker picker-dialog-content';
+          f.classList.add('picker-dialog-frame');
+          const w = Math.min(innerWidth, 1052), h = Math.max(480, Math.min(650, innerHeight * 0.7));
+          box.style.cssText = 'position:absolute;z-index:1001;background:#fff;left:' + (innerWidth - w) / 2 + 'px;top:' + Math.max(0, (innerHeight - h) / 2) + 'px';
+          inner.style.cssText = 'width:' + w + 'px;height:' + h + 'px';
+          f.style.cssText = 'display:block;min-width:100%;width:1px;height:100%;border:0';
+          inner.append(f); box.append(inner);
           f.src = 'https://docs.google.com/picker?key=' + set.key;
           const hear = (e) => { if (e.source === f.contentWindow) tell(e.data); };
           addEventListener('message', hear);
-          return { setVisible: (on) => on ? document.body.append(f) : f.remove(), dispose: () => removeEventListener('message', hear) };
+          return { setVisible: (on) => on ? document.body.append(box) : box.remove(), dispose: () => removeEventListener('message', hear) };
         },
       };
       return b;
