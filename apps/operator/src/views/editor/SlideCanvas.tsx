@@ -61,7 +61,7 @@ import { promptFor } from './prompts.ts';
 import { useOriginalOver } from './original.ts';
 import { isBackdrop as isDeckBackdrop } from './ops/deckLook.ts';
 import { edgeFrame, LINE, SeenRect } from './seenLines.tsx';
-import { type Guides, snapBox } from './snapping.ts';
+import { type Guides, snapBox, snapPoint } from './snapping.ts';
 import { picturesSettled, usePictureHold } from './canvasPictures.ts';
 import { spellingEntries } from './spellingMenu.ts';
 import { paintOn, usePaint } from './textCommands.ts';
@@ -767,6 +767,32 @@ export function SlideCanvas(props: {
       },
       scale,
     );
+  /** A resize handle goes to the edges and middles of what is around it, as a thing moved does; a turned one goes free. */
+  const snapAnchor = (_from: { x: number; y: number }, to: { x: number; y: number }, e: Event) => {
+    const t = tr.current;
+    const name = t?.getActiveAnchor();
+    if (!t || !name || name === 'rotater' || Math.abs(t.rotation() % 360) > 0.01) return to;
+    const m = e as MouseEvent;
+    const own = trBox(t);
+    const [left, right] = [name.includes('left'), name.includes('right')];
+    const [top, bottom] = [name.includes('top'), name.includes('bottom')];
+    const at = (x: boolean, y: boolean) => ({ x: own.x + (x ? own.w : 0), y: own.y + (y ? own.h : 0) });
+    const keeps = (left || right) && (top || bottom) && (aspect || m.shiftKey) && !m.altKey;
+    const ids = new Set(selected.map((o) => o.id));
+    const snapped = snapPoint(
+      { x: (to.x - around.x) / scale, y: (to.y - around.y) / scale },
+      [...drawn.objects.filter((o) => !ids.has(o.id)).map((o) => o.box), ...guideBoxes(props.deckGuides)],
+      {
+        x: left || right,
+        y: top || bottom,
+        // The corner across, and this one.
+        ...(keeps ? { from: at(left, top), to: at(right, bottom) } : {}),
+      },
+      10,
+    );
+    useEditor.setState({ guides: snapped.guides });
+    return { x: snapped.x * scale + around.x, y: snapped.y * scale + around.y };
+  };
   // From the box at rest: the handle never changes sides under the pointer that is dragging it.
   const rotateOffset = coarse ? TOUCH_ROTATE_OFFSET : ROTATE_OFFSET;
   // In the work area's own frame: the handle has the whole pane, not the slide alone.
@@ -1187,6 +1213,28 @@ export function SlideCanvas(props: {
           listening={false}
         />
       ))}
+      {guides.gaps?.map((g) => {
+        // A bar from thing to thing with a tick at each end, for each of the equal spaces.
+        const t = 6 / scale;
+        const way: [number, number][] = [
+          [g.from, g.at - t],
+          [g.from, g.at + t],
+          [g.from, g.at],
+          [g.to, g.at],
+          [g.to, g.at - t],
+          [g.to, g.at + t],
+        ];
+        return (
+          <Line
+            key={`gap${g.axis}${g.from}`}
+            name="equal-gap"
+            points={way.flatMap(([a, b]) => (g.axis === 'x' ? [a, b] : [b, a]))}
+            stroke="#f0f"
+            strokeWidth={2 / scale}
+            listening={false}
+          />
+        );
+      })}
       <CanvasGuides objects={drawn.objects} slideRect={props.slideRect} scale={scale} />
       <CropHandles objects={drawn.objects} scale={scale} around={around} readOnly={props.readOnly} />
       <Transformer
@@ -1202,8 +1250,10 @@ export function SlideCanvas(props: {
           const t = tr.current;
           transformFrom.current = t && t.nodes().length > 1 ? trBox(t) : undefined;
         }}
+        anchorDragBoundFunc={snapAnchor}
         onTransformEnd={() => {
           const t = tr.current;
+          useEditor.setState({ guides: { x: [], y: [] } });
           const from = transformFrom.current;
           transformFrom.current = undefined;
           if (!t || !from || t.nodes().length < 2) return;
@@ -1387,6 +1437,7 @@ export function SlideCanvas(props: {
             around={around}
             scale={scale}
             objects={drawn.objects}
+            guides={props.deckGuides}
             onDraw={props.onDraw}
           />
         )}

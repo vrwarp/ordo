@@ -1,3 +1,4 @@
+import { newSlideOf } from '../DeckTools.tsx';
 import { isTable } from '../canvas/tables.ts';
 import { SVG_HEAD_BYTES } from '@ordo/domain';
 import { type RefObject, useCallback, useEffect, useRef } from 'react';
@@ -373,6 +374,13 @@ export function useEditorKeys({
           if (del || all === 'd') {
             e.preventDefault();
             (del ? deleteSlides : duplicateSlides)(pickedSlides());
+            return;
+          }
+          // Another after the one picked in the list, as in Google Slides; on a button Enter is the button's.
+          const button = (e.target as Element | null)?.closest?.('button, a, input, select, textarea');
+          if (e.key === 'Enter' && !ctrl && !e.altKey && !e.shiftKey && !e.repeat && !mine.grid && !button) {
+            e.preventDefault();
+            newSlideOf();
             return;
           }
         }

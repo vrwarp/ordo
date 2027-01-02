@@ -37,7 +37,7 @@ export const shortcutList = (): { name: string; keys: readonly (readonly [string
     {
       name: 'Slides',
       keys: [
-        [k('M'), 'New slide'],
+        [`${k('M')}, or Enter in the slide list`, 'New slide'],
         ['↑ ↓', 'The slide before or after'],
         [`${k('')}click`, 'Add or remove slide from selection'],
         ['Shift+click', 'Select a range of slides'],

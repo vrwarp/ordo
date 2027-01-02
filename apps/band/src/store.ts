@@ -46,6 +46,8 @@ type PlanChange = { plan: string; id: string; change: BandSaid & { item: string 
 /** What was tried while somebody led on this iPad, or is being said now. */
 export type Notice = { id: string; text: string; undo?: { label: string; run: () => void }; tone?: 'bad' };
 
+/** The day this iPad's access ended, said until somebody signs in or the day is over. */
+const GONE = 'ordo.band.gone';
 /** The room that was chosen, for the day. */
 const ROOM = 'ordo.band.room';
 /** A copy that nobody renewed ends after so long (ACC-2). */
@@ -157,6 +159,7 @@ export class Band {
     }
     this.ready = true;
     try {
+      if (!this.me && localStorage.getItem(GONE) === today()) this.net = 'gone';
       const r = JSON.parse(localStorage.getItem(ROOM) ?? 'null') as { id: string; day: string } | null;
       if (r?.day === today()) {
         setApiRoom(r.id);
@@ -378,6 +381,7 @@ export class Band {
     this.net = 'ok';
     this.why = undefined;
     this.lost = undefined;
+    localStorage.removeItem(GONE);
     this.at = Date.now();
     this.me = b.me;
     const has = new Set(b.has);
@@ -427,7 +431,11 @@ export class Band {
       this.net = this.net === 'gone' || code === 'band_ended' || this.me ? 'gone' : 'denied';
     else this.net = navigator.onLine === false ? 'offline' : 'nohub';
     if (e instanceof ApiFailure && s) this.why = e.message;
-    if (this.net === 'gone') void this.leave();
+    if (this.net === 'gone') {
+      // With the copy goes who this was: a page opened after it would only ask for a sign-in.
+      void this.leave();
+      localStorage.setItem(GONE, today());
+    }
   }
   /** The access has ended: the copy goes, but no chart goes from under somebody who plays (ACC-2, ALL-1). */
   async leave(): Promise<void> {
@@ -442,6 +450,7 @@ export class Band {
     this.at = 0;
     try {
       localStorage.removeItem('ordo.band.copy');
+      localStorage.removeItem(GONE);
       await db.wipe();
     } catch {
       // Nothing was kept.

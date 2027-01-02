@@ -1,6 +1,6 @@
 import type { ShapeGeom, ShapeObject } from '@ordo/domain';
 import { shapeGeometry } from '@ordo/renderer/shape.ts';
-import { CMD_CUBIC, CMD_MOVE } from '@ordo/renderer/geom/ops.ts';
+import { CMD_CUBIC, CMD_LINE, CMD_MOVE } from '@ordo/renderer/geom/ops.ts';
 
 /*
  * A line worked by its own points, with no resize box round it. A straight line, an arrow or an elbow connector
@@ -317,4 +317,43 @@ function between(o: ShapeObject, a: Pt, b: Pt): ShapeObject {
     ...(dx < 0 ? { flipH: true } : {}),
     ...(dy < 0 ? { flipV: true } : {}),
   };
+}
+
+/** How wide a line is to the pointer on screen, a mouse's or a finger's, when it is drawn thinner. */
+const HIT_PX = 14;
+const HIT_COARSE_PX = 36;
+/** That width in slide px. */
+export const lineHit = (o: ShapeObject, scale: number, coarse: boolean): number =>
+  Math.max((o.stroke?.width ?? 0) + 4 / scale, (coarse ? HIT_COARSE_PX : HIT_PX) / scale);
+
+/** The way a line runs (box-local, flips and all), for the pointer: a press beside it is not on it. False: no line. */
+export function traceLine(
+  ctx: Pick<CanvasPath, 'moveTo' | 'lineTo' | 'bezierCurveTo'>,
+  o: ShapeObject,
+): boolean {
+  const { w, h } = o.box;
+  const at = (x: number, y: number): [number, number] => [o.flipH ? w - x : x, o.flipV ? h - y : y];
+  const curve = curvePoints(o);
+  if (curve) {
+    ctx.moveTo(...at(curve[0]!.x, curve[0]!.y));
+    for (let i = 1; i + 2 < curve.length; i += 3) {
+      const [a, b, c] = [curve[i]!, curve[i + 1]!, curve[i + 2]!];
+      ctx.bezierCurveTo(...at(a.x, a.y), ...at(b.x, b.y), ...at(c.x, c.y));
+    }
+    return true;
+  }
+  const ends = lineEnds(o);
+  if (!ends) return false;
+  const path = o.geom?.preset?.startsWith('bent') && w > 0 && h > 0 ? shapeGeometry(o).paths[0] : undefined;
+  if (path?.cmds.every((c) => c === CMD_MOVE || c === CMD_LINE)) {
+    for (const [i, c] of path.cmds.entries()) {
+      const p = at(path.pts[i * 2]!, path.pts[i * 2 + 1]!);
+      if (c === CMD_MOVE) ctx.moveTo(...p);
+      else ctx.lineTo(...p);
+    }
+    return true;
+  }
+  ctx.moveTo(...at(ends[0].x, ends[0].y));
+  ctx.lineTo(...at(ends[1].x, ends[1].y));
+  return true;
 }
