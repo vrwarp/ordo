@@ -17,7 +17,7 @@ import { isShapeTile, type ShapeTileId } from './shapeCatalog.ts';
  * recents, which read and write `localStorage` inside try/catch (a private window, blocked storage).
  */
 
-export { insertBackground } from './ops/insertBackground.ts';
+export { insertBackground, insertGround } from './ops/insertBackground.ts';
 
 const BLACK: Rgba = { r: 0, g: 0, b: 0, a: 1 };
 const WHITE: Rgba = { r: 255, g: 255, b: 255, a: 1 };

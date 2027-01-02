@@ -98,7 +98,8 @@ import { deckTheme } from './deckTheme.ts';
 import { themeColors } from './ops/deckLook.ts';
 import { ThemeDialog } from './ThemeDialog.tsx';
 import type { DeckTool } from './DecksHeader.tsx';
-import { editLayouts, layoutArtOf, LayoutsPanel } from './LayoutsPanel.tsx';
+import { editLayouts, LayoutsPanel } from './LayoutsPanel.tsx';
+import { insertGround, layoutArtOf } from './ops/insertBackground.ts';
 import { openLayout } from './ops/layouts.ts';
 import { TemplateBar } from './TemplateBar.tsx';
 import { useSlidePicks } from './slidePicks.ts';
@@ -127,7 +128,7 @@ import {
 } from './insertKinds.ts';
 import { ChartDataDockHost, ChartDataHost, openChartGrid } from './chartGrid.tsx';
 import { placeAtCentre } from './insertPlace.ts';
-import { insertBackground, insertColours } from './shapeInsert.ts';
+import { insertColours } from './shapeInsert.ts';
 import { setLiveLocked, setPreviewOverride } from './lockedWrite.ts';
 import { setEditorFontScope } from '../../services/fonts.ts';
 import './groupSelectionAction.tsx';
@@ -742,7 +743,7 @@ export function EditorView({
       theme={theme}
       initial={id}
       named
-      colours={slide ? insertColours(deckColorCounts(p), insertBackground(p, slide)) : undefined}
+      colours={slide ? insertColours(deckColorCounts(p), insertGround(p, slide)) : undefined}
       onAction={insertAction}
       onInsert={(objs, _kind, opts) => {
         close();
@@ -792,7 +793,7 @@ export function EditorView({
   const insertTextEffects = () => {
     if (insertWhyNow()) return;
     const bg = slide
-      ? insertBackground(p, slide)
+      ? insertGround(p, slide)
       : ({ kind: 'solid', color: { r: 0, g: 0, b: 0, a: 1 } } as const);
     const t = newWordArt(theme, DEFAULT_LOOK, { cx: 960, cy: 540 }, bg, deckColorCounts(p));
     insertObjects([t]);
@@ -978,7 +979,7 @@ export function EditorView({
             }}
             colours={
               (tools.shapes || tools.charts) && insertPanel && slide
-                ? insertColours(deckColorCounts(p), insertBackground(p, slide))
+                ? insertColours(deckColorCounts(p), insertGround(p, slide))
                 : undefined
             }
             onInsert={(objs, _kind, opts) => {
@@ -1092,7 +1093,7 @@ export function EditorView({
               onAction={insertAction}
               colours={() =>
                 (tools.shapes || tools.charts) && slide
-                  ? insertColours(deckColorCounts(p), insertBackground(p, slide))
+                  ? insertColours(deckColorCounts(p), insertGround(p, slide))
                   : undefined
               }
               onInsert={(objs, _kind, opts) => insertObjects(objs, opts)}

@@ -182,8 +182,9 @@ export function SpellingMarks(props: {
             listening={false}
             perfectDrawEnabled={false}
             sceneFunc={(context) => {
-              // While it is dragged the marks wait where the words will be.
-              if (props.nodes.get(o.id)?.isDragging()) return;
+              // While it is dragged or resized the marks wait where the words will be.
+              const n = props.nodes.get(o.id);
+              if (n && (n.isDragging() || n.scaleX() !== 1 || n.scaleY() !== 1)) return;
               const ctx = context._context as CanvasRenderingContext2D;
               const b = o.box;
               ctx.save();

@@ -792,6 +792,10 @@ the network or loads the page again in the middle of a talk. None of that ends t
   could not be read, and the theme's again where it can (`ops/readableText.ts`, `readably` around the background's changes in
   `actions/slides.ts`). The two are colors that no palette offers (`lib/autoInk.ts`), and their last digits say which theme color they stand
   for: a white that a person chose is never taken for one, and nothing new is stored.
+- **A new object** (text, WordArt, a shape, a line, a layout's placeholder) takes its color from what the design has in the middle of the
+  slide (`insertGround`): a light panel that a layout draws over a dark background counts, what someone put on the slide does not. New words
+  have the theme's body color; where that could not be read, the theme's own dark or light text color that can; else the near white or near
+  black (`newInk`). Words in such a theme text color are turned by a later background only where they could not be read on it.
 - **Never touched**: a color someone chose, words of an imported slide, with a box of their own, or on a shape or picture.
 - **Behind a picture, a video or a countdown** no color is guessed. Where the words are hard to read on what lies under them (the samples of the
   "Hard to read" hint) a message offers "Make it readable": dark or light where one of them reads on nearly all of it, else light with the

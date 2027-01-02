@@ -110,3 +110,32 @@ export function textCanvas(o: TextObject, tick: number, screen: number, editing 
   textCache.set(o, out);
   return out;
 }
+
+/** The last `resizedText` of each object: one layout per size, and one canvas for the whole resize. */
+const resized = new WeakMap<TextObject, TextObject>();
+
+/**
+ * `o` as letting go of its handles now would leave it, its node scaled by `sx` and `sy`: the same words in a box
+ * that much wider and higher, to be laid out again rather than stretched (`unstretch`). Itself while it is not
+ * being resized.
+ */
+export function resizedText(o: TextObject, sx: number, sy: number): TextObject {
+  const same = (k: number) => Math.abs(k - 1) < 1e-6;
+  // The Transformer keeps a box from turning inside out (`boundBoxFunc`): no such scale to lay out for.
+  if ((same(sx) && same(sy)) || !(sx > 0 && sy > 0)) return o;
+  // Whole px, as `transformEnd` stores them: the lines break where they will.
+  const w = Math.max(8, Math.round(o.box.w * sx));
+  const h = Math.max(8, Math.round(o.box.h * sy));
+  const last = resized.get(o);
+  if (last && last.box.w === w && last.box.h === h) return last;
+  const next = { ...o, box: { ...o.box, w, h } };
+  const raster = last && textCache.get(last);
+  if (raster) textCache.set(next, { ...raster, key: '' });
+  resized.set(o, next);
+  return next;
+}
+
+/** Takes the scale of a node being resized off `ctx`, drawn in the node's frame, for what `resizedText` lays out. */
+export function unstretch(ctx: { scale(x: number, y: number): void }, sx: number, sy: number): void {
+  if (sx > 0 && sy > 0) ctx.scale(1 / sx, 1 / sy);
+}

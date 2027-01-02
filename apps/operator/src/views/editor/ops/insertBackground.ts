@@ -1,4 +1,7 @@
 import {
+  type DeckLayout,
+  dressing,
+  EVERY_LAYOUT,
   LOGICAL_HEIGHT,
   LOGICAL_WIDTH,
   type Presentation,
@@ -30,4 +33,33 @@ export function insertBackground(p: Presentation, s: Slide): InsertBackground {
     if (bg.fill) return { kind: 'solid', color: bg.fill };
   }
   return { kind: 'solid', color: BLACK };
+}
+
+/** A layout as its slides show it: with what is on every slide. */
+export function layoutArtOf(p: Pick<Presentation, 'meta'>, l: DeckLayout): ReturnType<typeof dressing> {
+  const every = p.meta.layouts?.find((x) => x.id === EVERY_LAYOUT);
+  if (!every || l.id === EVERY_LAYOUT || l.plain) return { art: [], at: 0 };
+  const { layout: _own, ...bare } = l.slide;
+  return dressing({ meta: { ...p.meta, layouts: [every] } }, bare, 1);
+}
+
+/**
+ * What a new object lands on, in the middle of slide `s`: the topmost fill the design has there (a panel its layout
+ * draws over the background; on an open layout, what is drawn on it), else the slide's background. What someone put on
+ * the slide itself is left out: the new object is moved off it as often as not.
+ */
+export function insertGround(p: Presentation, s: Slide): InsertBackground {
+  const layout = p.meta?.layouts?.find((l) => l.slide.id === s.id);
+  const { art, at } = layout ? layoutArtOf(p, layout) : dressing(p, s);
+  const over = s.objects.slice(at).filter((o) => layout || covers(o));
+  const [x, y] = [LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2];
+  for (const o of [...art, ...over].reverse()) {
+    const b = o.box;
+    if (x < b.x || y < b.y || x > b.x + b.w || y > b.y + b.h) continue;
+    if (o.type === 'image' && covers(o)) return { kind: 'media' };
+    if (o.type !== 'shape' || o.table || o.chart || o.opacity < 0.9) continue;
+    if (o.gradient?.stops.length) return { kind: 'gradient', stops: o.gradient.stops.map((g) => g.color) };
+    if ((o.fill?.a ?? 0) >= 0.9) return { kind: 'solid', color: o.fill! };
+  }
+  return insertBackground(p, s);
 }

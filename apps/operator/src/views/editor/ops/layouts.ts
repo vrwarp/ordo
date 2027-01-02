@@ -36,7 +36,7 @@ import {
   plainBackdrop,
   withItsBackground,
 } from './deckLook.ts';
-import { readableSlide } from './readableText.ts';
+import { newInk, readableSlide } from './readableText.ts';
 import { canAdd } from './slides.ts';
 import { editText } from './text.ts';
 import { userLockOf } from './userLock.ts';
@@ -791,7 +791,7 @@ export function addPlaceholder(p: Presentation, id: string): { p: Presentation; 
     at.y += 40;
   }
   const ph = ownPh('body', new Set(objects.map((o) => o.origin?.ph)));
-  const o = text(lookIn(p, l.theme), ph, at, '', { fontSizePx: 54 });
+  const o = text(lookIn(p, l.theme), ph, at, '', { fontSizePx: 54, color: newInk(p, l.slide) });
   if (canAdd(l.slide, [o])) return { p };
   return {
     p: updateLayout(p, id, (x) => ({ ...x, slide: { ...x.slide, objects: [...objects, o] } })),

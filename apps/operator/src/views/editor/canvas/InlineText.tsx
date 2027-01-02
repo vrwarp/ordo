@@ -35,7 +35,13 @@ import { paintOn } from '../textCommands.ts';
 import { listKey, startedList } from '../autoList.ts';
 import { useAppMode } from '../../../components/appMode.ts';
 import { editTargetOf, isTable, moveToCell, tableLayoutOf } from './tables.ts';
-import { caretOnSlide, hitTestObjectOffset, moveObjectCaretVertically } from './text.ts';
+import {
+  caretOnSlide,
+  hitTestObjectOffset,
+  moveObjectCaretVertically,
+  resizedText,
+  unstretch,
+} from './text.ts';
 import { local, unrotatedFor } from './turn.ts';
 
 /** The inline editor's caret blink (ms per phase). */
@@ -146,10 +152,15 @@ export function TextEditingOverlay(props: {
                 return;
               }
             }
-            if (isRichText(o)) {
+            // A text box being resized: where its words are in it now.
+            const [sx, sy] = n && target.target.cell === undefined ? [n.scaleX(), n.scaleY()] : [1, 1];
+            const shown = resizedText(o, sx, sy);
+            unstretch(ctx, sx, sy);
+            if (isRichText(shown)) {
               ctx.translate(-b.x, -b.y);
-              drawTextEditingOverlay(ctx, unrotatedFor(o), overlay);
-            } else drawTextEditingOverlay(ctx, { ...o, box: local(b) }, overlay);
+              drawTextEditingOverlay(ctx, unrotatedFor(shown), overlay);
+            } else
+              drawTextEditingOverlay(ctx, { ...shown, box: local(shown === o ? b : shown.box) }, overlay);
             ctx.restore();
           }}
         />

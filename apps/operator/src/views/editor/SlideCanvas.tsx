@@ -393,6 +393,7 @@ export function SlideCanvas(props: {
         marqueeFrom={hitOf(o) === 'backdrop' && !objectIds.includes(o.id)}
         fixed={hitOf(o) === 'empty'}
         held={held.has(o.id)}
+        scalesText={wholeGroup}
         still={decks && isDeckBackdrop(props.slide, o)}
         onStartInlineEdit={(id, range, cell) => {
           // Where the click fell in the words shown; what is typed in is the stored text.
