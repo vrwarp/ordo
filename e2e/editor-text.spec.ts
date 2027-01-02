@@ -4,7 +4,10 @@ import { join, relative } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import pptxgen from 'pptxgenjs';
 import {
+  canvasPoint,
   editorHub,
+  editorState,
+  frames,
   importDeck,
   type Obj,
   openEditor,
@@ -27,7 +30,8 @@ import { VERSE_TEXT, VERSES, zipParts } from './pptxdecks.ts';
  *   "Who clears it": an edit of its text), so the engine fits it as an edited box: the stored scale while it fits;
  * - a theme applied to a scripture deck keeps its verse superscripts (the runs' structural formatting),
  *   while the deck's own faces and colours give way to the theme's.
- * Each ends in `saveAndReload`: after Save and a reload the presentation JSON is identical.
+ * - a text box wraps its words again while a side handle is dragged, as it will once let go.
+ * The first two end in `saveAndReload`: after Save and a reload the presentation JSON is identical.
  */
 const PORT = portOf('editor-text');
 const OUT = 'test-results/editor-text';
@@ -251,6 +255,74 @@ test('a theme applied to a scripture deck keeps its verse superscripts', async (
     expect(themed.style!.color).not.toEqual(lyric.style!.color);
     expect(slidesOf(saved).map((s) => s.notes)).toEqual(slidesOf(p).map((s) => s.notes));
     expect(slidesOf(saved)[0]!.notes).toBe(SCRIPTURE_NOTES);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('a text box wraps its words again while it is resized, not only once it is let go', async ({ page }) => {
+  test.setTimeout(240_000);
+  const out = join(OUT, 'resize');
+  rmSync(out, { recursive: true, force: true });
+  const deck = await scriptureDeck(join(out, 'deck'));
+  const hub = await editorHub(PORT);
+  try {
+    const a = await hubApi(PORT);
+    const p = await importDeck(a, deck);
+    const box = slidesOf(p)[0]!.objects.find((o) => o.type === 'text')!;
+    await openEditor(page, PORT, p.id);
+    await openSlide(page, 1);
+    await selectText(page, box);
+    const now = async () =>
+      slidesOf((await editorState(page)).draft!)[0]!.objects.find((o) => o.id === box.id)!.box;
+
+    const { x, y, w, h } = box.box;
+    const from = await canvasPoint(page, x + w, y + h / 2);
+    const to = await canvasPoint(page, x + w * 0.6, y + h / 2);
+    /** The objects layer's pixels inside the narrowed box, clear of its frame and handles. */
+    const words = async () => {
+      await frames(page);
+      return page.evaluate(
+        ([bx, by, bw, bh]) => {
+          const stage = document.querySelector('.canvasbox [data-stage-box]')!.getBoundingClientRect();
+          const c = document.querySelectorAll<HTMLCanvasElement>('.canvasbox .konvajs-content canvas')[1]!;
+          const at = c.getBoundingClientRect();
+          const k = c.width / at.width;
+          const s = (stage.width / 1920) * k;
+          const px = (v: number) => Math.round(v);
+          const d = c
+            .getContext('2d')!
+            .getImageData(
+              px((stage.left - at.left) * k + bx! * s),
+              px((stage.top - at.top) * k + by! * s),
+              px(bw! * s),
+              px(bh! * s),
+            ).data;
+          // How dark each pixel is: the words, on the light slide.
+          return Array.from({ length: d.length / 4 }, (_, i) => 255 - d[i * 4 + 1]!);
+        },
+        [x + 20, y + 20, w * 0.6 - 60, h - 40],
+      );
+    };
+    const apart = (p: number[], q: number[]) =>
+      p.filter((v, i) => Math.abs(v - q[i]!) > 64).length / Math.max(1, p.filter((v) => v > 64).length);
+
+    const before = await words();
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 12 });
+    const during = await words();
+    expect(await now(), 'not let go yet').toEqual(box.box);
+    await page.mouse.up();
+    await expect.poll(async () => (await now()).w).toBeLessThan(w * 0.7);
+    const after = await words();
+
+    expect(
+      after.some((v) => v > 64),
+      'there are words',
+    ).toBe(true);
+    expect(apart(before, after), 'the words wrapped otherwise').toBeGreaterThan(0.3);
+    expect(apart(during, after), 'the words while dragged are the words let go').toBeLessThan(0.1);
   } finally {
     hub.kill();
   }

@@ -17,7 +17,7 @@ import { noteWholeDraw } from '../wholeState.ts';
 import { drawLockBadge, drawPlayBadge } from './badges.tsx';
 import { imageFor, loadDrawerOf, readGeomOf } from './images.ts';
 import { canvasPresses, cellAt, editTargetOf, isTable } from './tables.ts';
-import { getMeasureCtx, hitTestObjectOffset, textCanvas } from './text.ts';
+import { getMeasureCtx, hitTestObjectOffset, resizedText, textCanvas, unstretch } from './text.ts';
 import { local, turnedContext } from './turn.ts';
 
 /**
@@ -214,6 +214,8 @@ export function ObjectNode(props: {
    * selectable, but not dragged.
    */
   held?: boolean;
+  /** A resize scales its words with its box (a whole group's), instead of wrapping them again in it. */
+  scalesText?: boolean;
   registerNode: (id: string, n: Konva.Shape | null) => void;
   /**
    * close-016 ed2-rebuild (`EDIT_LAYER_ON` only): told after a commit that changed what the node draws (its object,
@@ -301,7 +303,7 @@ export function ObjectNode(props: {
       }
       listening={!props.fixed && !props.still}
       perfectDrawEnabled={false}
-      sceneFunc={(context) => {
+      sceneFunc={(context, shape) => {
         const ctx = context._context as CanvasRenderingContext2D;
         readGeomOf(o);
         loadDrawerOf(o);
@@ -313,12 +315,11 @@ export function ObjectNode(props: {
         const d = (cached ? fd : props.drawAs) ?? so;
         if (o.type === 'text') {
           // B3 WordArt: a warped text is drawn flat while its words are edited (the caret follows the flat layout).
-          const t = textCanvas(
-            flatWhileEditing(o, !!props.isEditingInline),
-            tick,
-            props.density,
-            !!props.isEditingInline,
-          );
+          const flat = flatWhileEditing(o, !!props.isEditingInline);
+          const [sx, sy] = props.scalesText ? [1, 1] : [shape.scaleX(), shape.scaleY()];
+          const t = textCanvas(resizedText(flat, sx, sy), tick, props.density, !!props.isEditingInline);
+          ctx.save();
+          unstretch(ctx, sx, sy);
           ctx.drawImage(
             t.canvas,
             -t.margins.l,
@@ -326,6 +327,7 @@ export function ObjectNode(props: {
             t.canvas.width / t.density,
             t.canvas.height / t.density,
           );
+          ctx.restore();
         } else if (o.type === 'image') {
           const img = imageFor(stillHash(props.media(o.mediaId)));
           // Flips and the mask as every drawer applies them (design/27 §3.1); what the slide's drawing budget
