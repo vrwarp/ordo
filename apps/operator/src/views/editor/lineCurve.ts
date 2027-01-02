@@ -195,6 +195,13 @@ export function hasOwnPoints(o: ShapeObject): boolean {
   return !!(lineEnds(o) ?? curvePoints(o));
 }
 
+/** `to`, held to the nearest 45 degrees from `from` at the same distance. */
+export function held(from: Pt, to: Pt): Pt {
+  const n = Math.hypot(to.x - from.x, to.y - from.y);
+  const a = Math.round(Math.atan2(to.y - from.y, to.x - from.x) / (Math.PI / 4)) * (Math.PI / 4);
+  return { x: from.x + n * Math.cos(a), y: from.y + n * Math.sin(a) };
+}
+
 /** A box-local point of `o` on the slide. */
 function toSlide(o: ShapeObject, p: Pt): Pt {
   const r = ((o.box.rotation ?? 0) * Math.PI) / 180;
@@ -211,12 +218,20 @@ function toSlide(o: ShapeObject, p: Pt): Pt {
  * made as long as it has to be; one that runs corner to corner has its box stretched, and flipped when an end
  * passes the other, so an elbow keeps its corners square. A straight line nearly level or upright becomes so.
  */
-export function moveLineEnd(o: ShapeObject, i: 0 | 1, to: Pt, scale: number): ShapeObject {
+export function moveLineEnd(
+  o: ShapeObject,
+  i: 0 | 1,
+  to: Pt,
+  scale: number,
+  /** Shift: the line stays at a multiple of 45 degrees. */
+  steps = false,
+): ShapeObject {
   const ends = lineEnds(o);
   if (!ends || o.locked || !Number.isFinite(to.x + to.y)) return o;
   const fixed = toSlide(o, ends[1 - i]!);
   let moved = toSlide(o, to);
-  if (!o.geom?.preset?.startsWith('bent')) {
+  if (steps) moved = held(fixed, moved);
+  else if (!o.geom?.preset?.startsWith('bent')) {
     if (Math.abs(moved.y - fixed.y) * scale < LEVEL_PX) moved = { x: moved.x, y: fixed.y };
     else if (Math.abs(moved.x - fixed.x) * scale < LEVEL_PX) moved = { x: fixed.x, y: moved.y };
   }

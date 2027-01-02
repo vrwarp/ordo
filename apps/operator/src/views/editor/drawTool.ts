@@ -1,6 +1,6 @@
 import type { ShapeObject, SlideObject } from '@ordo/domain';
 import { create } from 'zustand';
-import { drawnLine, hasOwnPoints, type Pt } from './lineCurve.ts';
+import { drawnLine, hasOwnPoints, held, type Pt } from './lineCurve.ts';
 
 /*
  * Drawing a text box, a shape or a line onto the slide, as Google Slides does: the Text or Line button, or a tile of
@@ -32,13 +32,6 @@ export const stopDraw = (): void => {
 
 /** A drag shorter than this on screen is a click. */
 export const DRAW_MIN_PX = 4;
-
-/** `to`, held to the nearest 45 degrees from `from` at the same distance. */
-function held(from: Pt, to: Pt): Pt {
-  const n = Math.hypot(to.x - from.x, to.y - from.y);
-  const a = Math.round(Math.atan2(to.y - from.y, to.x - from.x) / (Math.PI / 4)) * (Math.PI / 4);
-  return { x: from.x + n * Math.cos(a), y: from.y + n * Math.sin(a) };
-}
 
 /** The tool's objects drawn from `from` to `to` (slide px). */
 export function drawn(tool: DrawTool, from: Pt, to: Pt, shift = false): SlideObject[] {

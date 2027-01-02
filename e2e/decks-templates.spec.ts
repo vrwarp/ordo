@@ -183,7 +183,8 @@ test('deck templates: made, used, changed, kept for some, deleted, and given to 
       await strip(maria).locator('[data-all-templates]').click();
       await expect(maria.locator('[data-no-templates]')).toBeVisible();
       await expect(maria.locator('[data-template-group="ordo"] .template-card')).toHaveCount(10);
-      await expect(maria.locator('.template-card .slide-pic img')).toHaveCount(10);
+      // (Ordo's own only: the page has the simple starts under them, their pictures coming in too.)
+      await expect(maria.locator('[data-template-group="ordo"] .slide-pic img')).toHaveCount(10);
       await shot(maria, 'p15-a');
       await card(maria, 'evergreen')
         .getByRole('button', { name: /^Look at/ })

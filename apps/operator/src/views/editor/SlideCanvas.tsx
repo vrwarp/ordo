@@ -133,6 +133,12 @@ import { useEditLayer } from './canvas/useEditLayer.ts';
 // B3 WordArt: the editor draws warped text bent (flat while edited), its painter loaded with the drawers.
 registerWordArtLoader();
 
+/** Shift held while something is dragged: it goes straight across or straight up and down, whichever it has gone further. */
+function alongOne(e: { shiftKey?: boolean }, dx: number, dy: number): { dx: number; dy: number } {
+  if (!e.shiftKey) return { dx, dy };
+  return Math.abs(dx) >= Math.abs(dy) ? { dx, dy: 0 } : { dx: 0, dy };
+}
+
 /** The 1920x1080 slide canvas, scaled to fit, with selection, transforms and snapping guides. */
 export function SlideCanvas(props: {
   slide: Slide;
@@ -632,8 +638,7 @@ export function SlideCanvas(props: {
           ...guideBoxes(props.deckGuides),
         ];
         const snapped = snapBox(moved, rest, 10);
-        const dx = snapped.x - d.box.x;
-        const dy = snapped.y - d.box.y;
+        const { dx, dy } = alongOne(e.evt, snapped.x - d.box.x, snapped.y - d.box.y);
         for (const [id, q] of d.from) {
           const m = nodes.current.get(id);
           // The others follow once they drag (the Transformer starts them on the first move, by this delta).
@@ -651,7 +656,8 @@ export function SlideCanvas(props: {
         [...others, ...guideBoxes(props.deckGuides)],
         10,
       );
-      n.position({ x: snapped.x + b.w / 2, y: snapped.y + b.h / 2 });
+      const { dx, dy } = alongOne(e.evt, snapped.x - b.x, snapped.y - b.y);
+      n.position({ x: b.x + dx + b.w / 2, y: b.y + dy + b.h / 2 });
       useEditor.setState({ guides: snapped.guides });
       overlayFollow();
     },
