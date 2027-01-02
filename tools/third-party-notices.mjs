@@ -72,6 +72,8 @@ const source = (p) => {
 };
 /** MIT's own text for a package that says MIT and ships no license file: its terms ask for the text. */
 const MIT = read('packages/importers/proto/LICENSE').replace(/^[\s\S]*?(?=Permission is hereby)/, '');
+/** A package that ships no license file, and the one of the same repository whose file is its license. */
+const SAME_LICENCE = { '@lit-labs/ssr-dom-shim': 'lit' };
 const bare = (p) => {
   if (licenceOf(p) !== 'MIT')
     throw new Error(`${p.name} (${licenceOf(p)}) has no license file: say here what to print`);
@@ -138,7 +140,8 @@ function render() {
   // Packages with the same text share it.
   const groups = new Map();
   for (const p of list) {
-    const text = p.texts.length ? p.texts.join('\n\n----\n\n') : bare(p);
+    const texts = p.texts.length ? p.texts : (list.find((q) => q.name === SAME_LICENCE[p.name])?.texts ?? []);
+    const text = texts.length ? texts.join('\n\n----\n\n') : bare(p);
     const g = groups.get(text) ?? [];
     g.push(p);
     groups.set(text, g);

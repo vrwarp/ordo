@@ -108,6 +108,7 @@ export const enAccounts = {
   'acc.signedInAs': 'You are signed in as {name}.',
   'acc.openApp': 'Open {app}',
   'acc.signOut': 'Sign out',
+  'acc.install': 'Install {app} on this device',
   // ---- said before something of a person's is lost ----
   'acc.pinIsOther': 'Signing in with a PIN replaces your current sign-in.',
   'acc.pinCloses': 'Signing in with a PIN replaces your current sign-in, so this page will close.',

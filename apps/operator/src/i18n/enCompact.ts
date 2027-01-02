@@ -20,6 +20,7 @@ export const enCompact = {
   'more.signedInPhone': 'Signed in on this phone',
   'more.signedInDevice': 'Signed in on this device',
   'more.version': 'ordo {version}',
+  'more.install': 'Install Booth on this device',
   'more.demoAbout': 'About the demo',
   'more.signOut': 'Sign out',
   'more.signingOut': 'Signing out…',

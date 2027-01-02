@@ -16,7 +16,7 @@ function page(): Plugin {
         name: BAND_NAME,
         short_name: BAND_NAME,
         description: 'The charts of the band.',
-        id: './',
+        // No `id`: one is read against the host, so './' here would be Booth's too. Without it, it is the start_url.
         start_url: './',
         scope: './',
         display: 'standalone',

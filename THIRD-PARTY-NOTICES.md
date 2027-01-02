@@ -411,6 +411,70 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
+- **@khmyznikov/pwa-install 0.7.0** (MIT): <https://github.com/khmyznikov/pwa-install>
+
+````text
+MIT License
+
+Copyright (c) 2023 Gleb Khmyznikov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
+- **@lit-labs/ssr-dom-shim 1.6.0** (BSD-3-Clause): <https://github.com/lit/lit>
+- **@lit/react 1.0.8** (BSD-3-Clause): <https://github.com/lit/lit>
+- **@lit/reactive-element 2.1.2** (BSD-3-Clause): <https://github.com/lit/lit>
+- **lit 3.3.3** (BSD-3-Clause): <https://github.com/lit/lit>
+- **lit-element 4.2.2** (BSD-3-Clause): <https://github.com/lit/lit>
+- **lit-html 3.3.3** (BSD-3-Clause): <https://github.com/lit/lit>
+
+````text
+BSD 3-Clause License
+
+Copyright (c) 2017 Google LLC. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+````
+
 - **@lukeed/ms 2.0.2** (MIT): <https://github.com/lukeed/ms>
 
 ````text
@@ -589,12 +653,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
+- **@types/dom-chromium-installation-events 101.0.4** (MIT): <https://github.com/DefinitelyTyped/DefinitelyTyped>
 - **@types/dom-mediacapture-transform 0.1.12** (MIT): <https://github.com/DefinitelyTyped/DefinitelyTyped>
 - **@types/dom-webcodecs 0.1.13** (MIT): <https://github.com/DefinitelyTyped/DefinitelyTyped>
 - **@types/react 19.3.0** (MIT): <https://github.com/DefinitelyTyped/DefinitelyTyped>
 - **@types/react-reconciler 0.28.9** (MIT): <https://github.com/DefinitelyTyped/DefinitelyTyped>
 - **@types/react-reconciler 0.34.0** (MIT): <https://github.com/DefinitelyTyped/DefinitelyTyped>
+- **@types/trusted-types 2.0.7** (MIT): <https://github.com/DefinitelyTyped/DefinitelyTyped>
 - **@types/w3c-web-hid 1.0.7** (MIT): <https://github.com/DefinitelyTyped/DefinitelyTyped>
+- **@types/web-app-manifest 1.0.9** (MIT): <https://github.com/DefinitelyTyped/DefinitelyTyped>
 
 ````text
 MIT License
@@ -3009,6 +3076,32 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+````
+
+- **inapp-spy 5.0.10** (MIT): <https://github.com/shalanah/inapp-spy>
+
+````text
+MIT License
+
+Copyright (c) 2024 Shalanah Dawson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ````
 
 - **inherits 2.0.4** (ISC): <https://github.com/isaacs/inherits>

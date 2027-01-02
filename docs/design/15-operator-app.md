@@ -1869,7 +1869,8 @@ itself). The editor and the Go-live check read `state/bake.ts` (a store; its wor
 
 ### Installable web app and lifecycle
 
-- `public/manifest.webmanifest` (name and short name ordo, standalone, `start_url` and `scope` `./`,
+- Installing it, and Decks beside it, from a button: [design/51](51-installing-the-apps.md).
+- `public/manifest.webmanifest` (short name Booth, standalone, `start_url` and `scope` `./`,
   the operator's background and bar colors, 192/512 and maskable icons), an `apple-touch-icon`
   (180), the `apple-mobile-web-app-*` metas and `viewport-fit=cover` without disabling zoom.
   `src/ipad.css` defines `--safe-top/right/bottom/left` (from `env(safe-area-inset-*)`, 0 on the venue

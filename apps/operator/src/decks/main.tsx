@@ -1,5 +1,6 @@
 import { DEMO, ensureDemoHub } from '@ordo/client';
 import { installHistoryTracker } from '@ordo/client/historyLayers.ts';
+import { watchInstall } from '@ordo/client/install.ts';
 import { createRoot } from 'react-dom/client';
 import { applyLayout } from '../lib/layout.ts';
 import { DECKS_WORKER } from '../services/showPage.ts';
@@ -20,6 +21,7 @@ import { SharedDeck } from './SharedDeck.tsx';
 /** Decks' entry (design/31 W1): the second front door of this source tree, beside src/main.tsx (Booth). */
 installGlobalErrorLog();
 installHistoryTracker();
+watchInstall();
 startApp('decks');
 // Decks is light or dark as the computer is set; Booth stays dark (look.css).
 document.documentElement.classList.add('decks-look');
@@ -29,6 +31,9 @@ const link = sharedLink(location.hash);
 const dropoff = dropoffLink(location.hash);
 const pair = isPairHash(location.hash);
 const standalone = !!(link || dropoff || pair);
+// Somebody with a link to one deck has no use for Decks as an app, and a page with a manifest put on a Home Screen opens
+// Decks' start instead of the link.
+if (standalone) document.querySelector('link[rel="manifest"]')?.remove();
 const mount = async () => {
   // Someone signed out here and the page closed before their copies were gone: they go before anything opens them.
   if (!standalone) await finishForgetting();
