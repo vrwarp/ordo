@@ -39,15 +39,15 @@ Create `/volume1/docker/ordo/data`. The container runs as UID 1000 (`node`), so 
 access (File Station → Properties → Permission, or `sudo chown -R 1000:1000 /volume1/docker/ordo/data`
 over SSH). Inside it the hub creates:
 
-| Path               | What                                                                                                                                                       |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Path               | What                                                                                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ordo.db`          | The library: presentations, plans, media records, settings, PINs, and sessions (with `-wal` and `-shm` beside it)                                      |
 | `live.db`          | The live process's own database: the live journal and snapshots, and its copies of the library's settings and recently live plans (with `-wal`/`-shm`) |
-| `supervisor.json`  | PIDs, states, and restart counts of the two hub processes, rewritten on every change (informational only)                                                  |
-| `media/`, `fonts/` | Content-addressed files                                                                                                                                    |
-| `uploads/`         | Uploads in progress (resumable uploads keep theirs for 7 days; temp files of interrupted ones are removed at start)                                        |
-| `tmp/`             | Scratch files of running jobs (emptied at start)                                                                                                           |
-| `backups/`         | Nightly and on-demand database backups with their media manifests                                                                                          |
+| `supervisor.json`  | PIDs, states, and restart counts of the two hub processes, rewritten on every change (informational only)                                              |
+| `media/`, `fonts/` | Content-addressed files                                                                                                                                |
+| `uploads/`         | Uploads in progress (resumable uploads keep theirs for 7 days; temp files of interrupted ones are removed at start)                                    |
+| `tmp/`             | Scratch files of running jobs (emptied at start)                                                                                                       |
+| `backups/`         | Nightly and on-demand database backups with their media manifests                                                                                      |
 
 Include `/volume1/docker/ordo/data` in the venue's Hyper Backup task. The nightly backups in
 `backups/` plus the content-addressed `media/` and `fonts/` folders make up a complete backup. `live.db` is

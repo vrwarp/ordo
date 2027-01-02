@@ -17,7 +17,7 @@ path and the zero-dropped-frame target still need verification on the booth comp
 | Path                  | What                                                                           |
 | --------------------- | ------------------------------------------------------------------------------ |
 | `apps/hub`            | Node hub: API, WebSocket live service, SQLite library, media pipeline, backups |
-| `apps/operator`       | Operator app: live view, editor, library, plans, settings (React)          |
+| `apps/operator`       | Operator app: live view, editor, library, plans, settings (React)              |
 | `apps/band`           | The band's page: charts, PDFs and the set on musicians' iPads (React)          |
 | `apps/output`         | Output window: WebGPU compositor with render and asset workers                 |
 | `apps/stage`          | Stage display (DOM)                                                            |

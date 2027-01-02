@@ -37,15 +37,15 @@ new: a speaker writes a presentation and presents it. Both names are working nam
               the venue's screens    this computer's screens
 ```
 
-|                                        | Booth                                                    | Decks                                                   |
-| -------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------- |
-| Unit                                   | A plan                                               | A deck                                                  |
-| Puts on screen                         | A **service**: Go live                                   | A **show**: Present                                     |
-| Runs on                                | The hub                                                  | The computer that presents                              |
+|                                    | Booth                                                    | Decks                                                   |
+| ---------------------------------- | -------------------------------------------------------- | ------------------------------------------------------- |
+| Unit                               | A plan                                                   | A deck                                                  |
+| Puts on screen                     | A **service**: Go live                                   | A **show**: Present                                     |
+| Runs on                            | The hub                                                  | The computer that presents                              |
 | Songs, plans, looks, outputs, MIDI | Yes                                                      | Not shown (a song can be copied into a deck, §4.8)      |
-| Editing a deck                         | The editor                                               | The same editor, fewer panels                           |
-| Page Down                              | Next item                                                | Next slide                                              |
-| Sign-in                                | The booth's PIN, or a personal account with Booth access | A personal account; on a hub without accounts, the PINs |
+| Editing a deck                     | The editor                                               | The same editor, fewer panels                           |
+| Page Down                          | Next item                                                | Next slide                                              |
+| Sign-in                            | The booth's PIN, or a personal account with Booth access | A personal account; on a hub without accounts, the PINs |
 
 ### 1.1 Decided by the owner (2026-12-24)
 

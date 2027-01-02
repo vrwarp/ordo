@@ -144,9 +144,9 @@ Set for each person on the People page. The two are independent.
 
 | Access             | Gives                                                                                                           |
 | ------------------ | --------------------------------------------------------------------------------------------------------------- |
-| **Decks**          | Decks, own files, what is shared with them, and songs to copy. No plans or booth settings                   |
+| **Decks**          | Decks, own files, what is shared with them, and songs to copy. No plans or booth settings                       |
 | **Booth: view**    | Plans, words and slides to read, for musicians; no slide notes or comments of decks. Changes nothing (ADR 0031) |
-| **Booth: prepare** | Today's edit PIN: songs, media, plans. Cannot go live                                                       |
+| **Booth: prepare** | Today's edit PIN: songs, media, plans. Cannot go live                                                           |
 | **Booth: run**     | Today's operate PIN: also Go live, outputs and settings                                                         |
 | **Admin**          | People, teams, invitations, booth computers and backups. Does not include seeing private decks                  |
 
@@ -250,7 +250,7 @@ library, and many answers name decks. **No deck may be called private until ever
 | Saving a deck                                                                    | May name any media item or file                            | Only what the person may already see, or naming a file would be a way to open it      |
 | Media                                                                            | One list for all; an import adds its pictures              | A deck's pictures stay with the deck until someone adds them to the shared media      |
 | Folder names, "in use by …" messages, `/jobs`, slide locks                       | Name decks and folders                                     | Leave out, or count without naming, what the person may not see                       |
-| Plans and Go live                                                            | Resolve any deck                                           | §4.4                                                                                  |
+| Plans and Go live                                                                | Resolve any deck                                           | §4.4                                                                                  |
 | Links to a deck                                                                  | End when the edit PIN changes                              | End when their maker loses the deck or is suspended                                   |
 | The library copy in the browser (`LIB_KEY`, `core/engine.ts`) and unsaved drafts | One for each hostname, kept after signing out              | One for each person, deleted at sign-out; never opened for someone else               |
 | Diagnostics export                                                               | Names decks                                                | Leaves out private titles                                                             |
@@ -336,7 +336,7 @@ and app, gets only what is shared with Booth or with everyone.
 | Phase | Outcome                             | Contents                                                                                                                                             | Gate                                                                                                                                        |
 | ----- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1     | People sign in with Google          | §3; People page, invitations, admins; Booth none, prepare or run; real names in history and slide locks; the version mark of §7. Nothing private yet | Two people sign in on a PC, an Android phone and an iPhone, installed and not; a refused person knows what to do; a service with Google off |
-| 2     | The booth opens with its PIN        | §5; the Decks-only account is no longer sent songs, plans and booth settings (in phase 1 Decks only hides them)                                  | A service with the internet unplugged, starting from a locked booth; the PIN tried from mobile data                                         |
+| 2     | The booth opens with its PIN        | §5; the Decks-only account is no longer sent songs, plans and booth settings (in phase 1 Decks only hides them)                                      | A service with the internet unplugged, starting from a locked booth; the PIN tried from mobile data                                         |
 | 3     | Private decks, and Share with Booth | §4.2, §4.4, all of §6                                                                                                                                | The stranger test, an outside review of it, and a Sunday with a deck shared, corrected and unshared                                         |
 | 4     | Teams and shared folders            | §4.3, folder shares, handing over a person's files                                                                                                   | Two teams share a folder; someone moves from one team to the other                                                                          |
 | 5     | The edit PIN is retired             | The edit PIN's hash replaced (§7); one PIN left, for booth computers                                                                                 | Four weeks in which nobody used the edit PIN (`access_log`)                                                                                 |
@@ -416,7 +416,7 @@ Each has a default the plan assumes. None blocks phase 1.
 | Risk                                                  | What limits it                                                                                 |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | A private deck shows up somewhere it was not expected | §6: one rule, closed unless opened, the stranger test, and nothing called private before       |
-| A sermon deck was not shared, and it is Sunday        | "Not shared with Booth" in the plan and the readiness check; the service goes on           |
+| A sermon deck was not shared, and it is Sunday        | "Not shared with Booth" in the plan and the readiness check; the service goes on               |
 | The booth cannot be opened                            | PIN without the internet; the church network switch; no timed lock during a service            |
 | Google closes or loses the client                     | People signed in stay in; the booth does not use Google; 90-day sessions keep the client used  |
 | The only admin leaves or cannot sign in               | `ORDO_ADMIN_EMAILS`; the last admin cannot be removed; `node main.js signin` on the NAS (§8.1) |

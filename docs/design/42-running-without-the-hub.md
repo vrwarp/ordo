@@ -32,12 +32,12 @@ the code.
 | GO, Clear, timers, messages, loops            | Yes                     | Yes, partly with code of its own  | Yes, with the hub's code                                         | 0, 7 |
 | Screens and stage display on its own computer | Yes                     | Yes                               | Yes                                                              |      |
 | Add to a running service, replace a deck      | No                      | No                                | Yes, and the hub too                                             | 7    |
-| A song or verse that is not in the plan   | No                      | No                                | Yes, and the hub too                                             | 8    |
+| A song or verse that is not in the plan       | No                      | No                                | Yes, and the hub too                                             | 8    |
 | iPads follow                                  | Yes                     | No                                | Yes, those that opened the stage page before                     | 12   |
-| Another computer takes the service over       | Yes                     | No                                | From a file, starting the plan again at the right slide      | 6    |
+| Another computer takes the service over       | Yes                     | No                                | From a file, starting the plan again at the right slide          | 6    |
 | **Content**                                   |                         |                                   |                                                                  |      |
 | Live fixes reach the library                  | Yes                     | Later, with F1 and F2             | Yes, and count here at once                                      | 1    |
-| Edit decks, songs, plans                  | Yes                     | Drafts that Go live does not use  | Yes                                                              | 5    |
+| Edit decks, songs, plans                      | Yes                     | Drafts that Go live does not use  | Yes                                                              | 5    |
 | Import PowerPoint                             | Yes                     | No; the demo does, without videos | Yes, with videos. LibreOffice's pictures come later from the hub | 4, 5 |
 | Import ProPresenter and SongSelect files      | Yes                     | No; the demo does                 | Yes, the same importers                                          | 5    |
 | Convert video                                 | Everything ffmpeg reads | Only for uploads to the hub       | What the browser can decode; not WMV, AVI or MPG                 | 10   |
@@ -126,7 +126,7 @@ devices join at the retreat, more than two iPads, or decks that only LibreOffice
 | J5  | **The set changes.** A song is added, or its words are typed in                      | It can go live at once                                                    | 5    |
 | J6  | **The laptop dies.** A spare takes over                                              | Lyrics are back within 3 minutes, at most one session's changes lost      | 6    |
 | J7  | **Late slides**, or a rewritten talk, while worship runs                             | They join the running service and the lyrics never flicker                | 7    |
-| J8  | **"Let's sing that other one."** A song or verse that is not in the plan         | On screen within 20 seconds                                               | 8    |
+| J8  | **"Let's sing that other one."** A song or verse that is not in the plan             | On screen within 20 seconds                                               | 8    |
 | J9  | **The internet drops** in the middle of a session                                    | The same slide stays, control returns within 10 seconds                   | 2    |
 | J10 | **It comes and goes** all day                                                        | The screens never change by themselves                                    | 1, 2 |
 | J11 | **It returns on Monday** in the middle of the last session                           | Nothing changes until End service, and what ended on Sunday stays ended   | 1    |
@@ -287,7 +287,7 @@ service: GO works before it is answered.
 
 | Test | Level   | What it proves                                                                                             |
 | ---- | ------- | ---------------------------------------------------------------------------------------------------------- |
-| T3.1 | **e2e** | Three plans, one button, cut, power off, cold start: each of them goes live with its pictures          |
+| T3.1 | **e2e** | Three plans, one button, cut, power off, cold start: each of them goes live with its pictures              |
 | T3.2 | **e2e** | Cut in the middle of the download: it says which session is not ready, and goes on by itself when restored |
 | T3.3 | **e2e** | `church` adds a picture to a song afterwards: "ready" becomes "changed", and names the session             |
 | T3.4 | unit    | Shared files count once; too little space is said before the download starts                               |
@@ -327,7 +327,7 @@ runs. Nothing is removed here before the hub has confirmed it.
 
 | Test | Level   | What it proves                                                                                                                                                  |
 | ---- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T5.1 | **e2e** | **Saturday morning:** cold, cut; import a deck with a video, a missing font and a picture ordo cannot draw; read the three problems; into the plan; go live |
+| T5.1 | **e2e** | **Saturday morning:** cold, cut; import a deck with a video, a missing font and a picture ordo cannot draw; read the three problems; into the plan; go live     |
 | T5.2 | **e2e** | The same after a power off between import and Go live                                                                                                           |
 | T5.3 | **e2e** | A song typed in, one changed, one moved: all in the next service                                                                                                |
 | T5.4 | **e2e** | An upload that is cut at 60 %: the import is made here from the same file, and the hub has one deck at the end                                                  |

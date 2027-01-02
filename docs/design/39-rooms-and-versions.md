@@ -34,10 +34,10 @@ Weighed by how often it happens, how bad it is when it fails, and how far today 
 | J1  | **Sanctuary and Chapel run different services at once**                                    | **Impossible.** One live state for the hub                                                                                     |
 | J2  | **Nobody in one room can disturb another**: stop it, advance it, take its screens, mute it | **Broken in all four ways** (§3)                                                                                               |
 | J3  | **Someone improves a song or deck for next week while a service with it runs**             | **Refused** (423) until End service, for everyone, also from home                                                              |
-| J4  | **The 11:00 team prepares while the 9:00 runs**, with many of the same songs               | Partly. Their plan can be edited; shared songs are locked and imports refused                                              |
+| J4  | **The 11:00 team prepares while the 9:00 runs**, with many of the same songs               | Partly. Their plan can be edited; shared songs are locked and imports refused                                                  |
 | J5  | **The booth computer dies and a spare takes over the same room**                           | Partly. The service carries on, but the spare inherits the other's monitors and MIDI ports, and its own Launch overwrites them |
 | J6  | **Two people edit one deck**                                                               | Works: slide locks, merge, both versions kept                                                                                  |
-| J7  | **Someone breaks something on Saturday night and it has to be undone on Sunday morning**   | Works for decks, songs, themes and plans. Not for looks, screens, audio, MIDI, media or anything deleted without accounts  |
+| J7  | **Someone breaks something on Saturday night and it has to be undone on Sunday morning**   | Works for decks, songs, themes and plans. Not for looks, screens, audio, MIDI, media or anything deleted without accounts      |
 
 J5 is why the unit is a room and not a browser. Were a service tied to one browser, a spare could not take it over.
 
@@ -132,16 +132,16 @@ one on This computer only, a spare starts the plan again.
 
 ### Should work
 
-| #   | Journey                                                             | Today                                                                                                                                                                                   |
-| --- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| J8  | See or rerun exactly what was shown on a past Sunday                | No. A plan version names decks, not their versions                                                                                                                                  |
-| J9  | Import a PowerPoint at home while church is on                      | Refused while anything is live (PowerPoint and ProPresenter files)                                                                                                                      |
-| J10 | One deck or song is live in two rooms, and both fix a typo          | Cannot happen yet. Rooms alone would make it lose a fix (§6)                                                                                                                            |
+| #   | Journey                                                         | Today                                                                                                                                                                               |
+| --- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| J8  | See or rerun exactly what was shown on a past Sunday            | No. A plan version names decks, not their versions                                                                                                                                  |
+| J9  | Import a PowerPoint at home while church is on                  | Refused while anything is live (PowerPoint and ProPresenter files)                                                                                                                  |
+| J10 | One deck or song is live in two rooms, and both fix a typo      | Cannot happen yet. Rooms alone would make it lose a fix (§6)                                                                                                                        |
 | J11 | Someone deletes a deck or clip that another person's plan needs | Media in use is refused until confirmed. A deck: with accounts the page names the plans and it is in the trash for 30 days; without accounts neither, and all its versions are gone |
-| J12 | Two people change settings                                          | The last save wins, silently                                                                                                                                                            |
-| J13 | Two people prepare one plan                                     | Works: merged item by item, and says when something had to give                                                                                                                         |
-| J14 | Several people present their own decks from Decks                   | Works: a show is local and touches nothing ([ADR 0021](../adr/0021-shows-on-the-presenting-pc.md))                                                                                      |
-| J15 | A leader at home sees what each room is doing                       | One "Live now" line, for the one service                                                                                                                                                |
+| J12 | Two people change settings                                      | The last save wins, silently                                                                                                                                                        |
+| J13 | Two people prepare one plan                                     | Works: merged item by item, and says when something had to give                                                                                                                     |
+| J14 | Several people present their own decks from Decks               | Works: a show is local and touches nothing ([ADR 0021](../adr/0021-shows-on-the-presenting-pc.md))                                                                                  |
+| J15 | A leader at home sees what each room is doing                   | One "Live now" line, for the one service                                                                                                                                            |
 
 ### Later, or not at all
 
@@ -155,9 +155,9 @@ Booth A is live with plan A. Booth B is another computer on the same hub.
 
 | B does this                                  | What happens                                                                                                                          | Checked    |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| Opens Live                                   | Sees A's service; B's own plan is deselected (`controller.ts`, `afterState`)                                                      | read       |
+| Opens Live                                   | Sees A's service; B's own plan is deselected (`controller.ts`, `afterState`)                                                          | read       |
 | Presses Next                                 | **A's service moves on**                                                                                                              | ran        |
-| Presses Go live for plan B               | The page disables the button. **The hub itself accepts it and replaces A's service**, also on A's screens                             | ran        |
+| Presses Go live for plan B                   | The page disables the button. **The hub itself accepts it and replaces A's service**, also on A's screens                             | ran        |
 | Presses Go live in the same moment as A      | Both are told it worked; the later one wins                                                                                           | ran        |
 | Launches screens                             | **A's windows are told to close** (`superseded`), and B's monitor positions are saved over A's                                        | ran / read |
 | Mutes                                        | **A is muted**: the volume is one setting for the church                                                                              | ran        |
@@ -175,7 +175,7 @@ After B replaces A's service, A's decks are also unlocked while A still believes
 
 | Level        | What it is                                                   | Examples                                             |
 | ------------ | ------------------------------------------------------------ | ---------------------------------------------------- |
-| **Church**   | What everybody shares                                        | Library, plans, looks, themes, media, people     |
+| **Church**   | What everybody shares                                        | Library, plans, looks, themes, media, people         |
 | **Room**     | A set-up with its own service. At most one service at a time | English, Chinese, Retreat: screens, speakers, volume |
 | **Computer** | One browser in one computer account, set to a room           | Monitors, MIDI ports, Stream Deck, preview speakers  |
 | **Person**   | Whoever is signed in                                         | Name, access, drafts                                 |
@@ -199,7 +199,7 @@ After B replaces A's service, A's decks are also unlocked while A still believes
 |                                           | **Shared**                            | **This computer only**                                  |
 | ----------------------------------------- | ------------------------------------- | ------------------------------------------------------- |
 | Who holds the current slide               | The hub                               | The computer. The hub gets a copy when it can           |
-| A spare takes over, a second person helps | Yes                                   | No. A spare starts the plan again                   |
+| A spare takes over, a second person helps | Yes                                   | No. A spare starts the plan again                       |
 | The internet goes away                    | The computer takes over, as today     | Nothing changes                                         |
 | iPads follow (later)                      | Yes                                   | Yes, while there is a connection                        |
 | iPads change slides (later)               | Can be added, with permission by room | No: a late press would move the slide at the wrong time |
@@ -213,27 +213,27 @@ Only one of the two is ever in charge of a service.
 "Now" is where it lives today. All rows marked "church" are one value for every booth, saved whole, with no check for a
 newer version (`PUT /settings/:key`; `Library.putSetting`).
 
-| Setting                                                       | Now      | Should be                               | Why                                                                  |
-| ------------------------------------------------------------- | -------- | --------------------------------------- | -------------------------------------------------------------------- |
-| Looks                                                         | church   | **church**                              | One style, reused. Which look a screen has is the screen's           |
-| Themes, default theme, lines per slide, title slide           | church   | **church**                              | They shape the library                                               |
-| Church name, time zone, clock, CCLI number                    | church   | **church**                              |                                                                      |
-| Logo                                                          | church   | **church**, a room may have its own     | A youth room often has one. Later                                    |
-| Stage message presets                                         | church   | **church**                              | Harmless to share                                                    |
-| Keyboard map                                                  | church   | **church**                              | Volunteers move between rooms; the same key must do the same thing   |
-| Phones used in services                                       | church   | **church**                              |                                                                      |
-| Generated backgrounds: offered / moving                       | church   | **church** / **room**                   | "Moving" is the emergency brake for one slow computer                |
-| Screens: name, look, on or off, which one plays sound, link   | church   | **room**                                | Chapel's Launch must not open Sanctuary's screens                    |
-| Volume and mute                                               | church   | **room**                                | The worst collision there is                                         |
-| Main speakers, channels of each stereo pair                   | church   | **room**                                | Different mixers. The _names_ of pairs stay shared (below)           |
-| Lighting presets: the MIDI they send                          | church   | **room**                                | Different desks. The _names_ stay shared (below)                     |
-| Monitor each screen opens on                                  | church   | **computer**                            | Launch rewrites it by itself; two computers undo each other for ever |
-| MIDI on or off, default MIDI port, pedal and controller map   | church   | **computer**                            | Hardware                                                             |
-| Preview speakers                                              | church   | **computer**                            | Its own hint says "on this computer"                                 |
-| Stream Deck pages                                             | church   | **church**, a computer may have its own | Decks have 6 to 32 keys                                              |
-| Making videos smaller before upload                           | church   | **church**                              | Later per computer, if one is too slow                               |
-| Name, PIN on or off, lock after a time (booth computer)       | computer | **computer**                            | Right already                                                        |
-| Chosen plan, thumbnail size, click to go, panes, spelling | browser  | **browser**                             | Right already (`localStorage`)                                       |
+| Setting                                                     | Now      | Should be                               | Why                                                                  |
+| ----------------------------------------------------------- | -------- | --------------------------------------- | -------------------------------------------------------------------- |
+| Looks                                                       | church   | **church**                              | One style, reused. Which look a screen has is the screen's           |
+| Themes, default theme, lines per slide, title slide         | church   | **church**                              | They shape the library                                               |
+| Church name, time zone, clock, CCLI number                  | church   | **church**                              |                                                                      |
+| Logo                                                        | church   | **church**, a room may have its own     | A youth room often has one. Later                                    |
+| Stage message presets                                       | church   | **church**                              | Harmless to share                                                    |
+| Keyboard map                                                | church   | **church**                              | Volunteers move between rooms; the same key must do the same thing   |
+| Phones used in services                                     | church   | **church**                              |                                                                      |
+| Generated backgrounds: offered / moving                     | church   | **church** / **room**                   | "Moving" is the emergency brake for one slow computer                |
+| Screens: name, look, on or off, which one plays sound, link | church   | **room**                                | Chapel's Launch must not open Sanctuary's screens                    |
+| Volume and mute                                             | church   | **room**                                | The worst collision there is                                         |
+| Main speakers, channels of each stereo pair                 | church   | **room**                                | Different mixers. The _names_ of pairs stay shared (below)           |
+| Lighting presets: the MIDI they send                        | church   | **room**                                | Different desks. The _names_ stay shared (below)                     |
+| Monitor each screen opens on                                | church   | **computer**                            | Launch rewrites it by itself; two computers undo each other for ever |
+| MIDI on or off, default MIDI port, pedal and controller map | church   | **computer**                            | Hardware                                                             |
+| Preview speakers                                            | church   | **computer**                            | Its own hint says "on this computer"                                 |
+| Stream Deck pages                                           | church   | **church**, a computer may have its own | Decks have 6 to 32 keys                                              |
+| Making videos smaller before upload                         | church   | **church**                              | Later per computer, if one is too slow                               |
+| Name, PIN on or off, lock after a time (booth computer)     | computer | **computer**                            | Right already                                                        |
+| Chosen plan, thumbnail size, click to go, panes, spelling   | browser  | **browser**                             | Right already (`localStorage`)                                       |
 
 What concerns style and the library is right already, and so is what the browser keeps. What is wrong is **screens, sound and hardware**.
 
@@ -290,12 +290,12 @@ or clips have versions (step 3).
 | Thing                                   | Now                                     | Can it be?              | Should it be?                                                                                           |
 | --------------------------------------- | --------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------- |
 | Decks and songs                         | **Yes.** Newest 50 and the last 30 days | –                       | Yes. Versions that were run in a service should be kept longer                                          |
-| Plans                               | **Yes.** The same, at most 200          | –                       | Yes                                                                                                     |
+| Plans                                   | **Yes.** The same, at most 200          | –                       | Yes                                                                                                     |
 | Themes                                  | **Yes.** Newest 50 and the last 30 days | –                       | Yes                                                                                                     |
 | **Looks, screens, sound, lights, keys** | **Yes, since step 0.** Newest 100       | –                       | Yes. Without screen links in it, as those are keys                                                      |
 | **A service that was run**              | No. Its copy is thrown away later       | Yes, by naming versions | **Yes** (below)                                                                                         |
-| **Media: name, loop, volume, trim**     | No                                      | Yes                     | **Yes.** A trim changes every deck and plan that uses the clip, old versions too                    |
-| **Deleted plans, media and themes** | Gone at once                            | A trash, as decks have  | **Yes**, for plans and media.                                                                       |
+| **Media: name, loop, volume, trim**     | No                                      | Yes                     | **Yes.** A trim changes every deck and plan that uses the clip, old versions too                        |
+| **Deleted plans, media and themes**     | Gone at once                            | A trash, as decks have  | **Yes**, for plans and media.                                                                           |
 | Decks deleted without accounts          | Gone at once, versions too **[ran]**    | Yes                     | Yes: the same trash                                                                                     |
 | Files (pictures, video, fonts)          | Never change: named by content          | No need                 | No. What matters is **keeping** them while a kept version names them                                    |
 | Font matches                            | No                                      | Yes                     | No. Rare, and easy to set again                                                                         |

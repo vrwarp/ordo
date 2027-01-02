@@ -229,14 +229,14 @@ reducer events. Keyboard, Stream Deck and MIDI dispatch the same actions.
 
 ## Operator view components
 
-| Component      | Notes                                                                                                                                                                                                                                          |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TopBar`       | Warnings on the left, the clock with ON AIR / Not live, End service (off with no service), Launch; the Audience and Stage lamps are the nav's (`OutputLamps`), on every page                                                                   |
-| `PlanPane` | Virtualized list; drag to reorder when not live                                                                                                                                                                                                |
-| `SlideGrid`    | Sections as headed groups following the arrangement; thumbnails from the thumbnail worker; live and armed markers; click to select, double-click to GO; hidden PowerPoint slides dimmed with a `hidden` tag and still clickable (design/27 §9) |
-| `ProgramView`  | One `<video>` per output fed by WebRTC, one large and the others small; without a picture from a connected window, the slide it should show, drawn here with the clock, timers, message and logo on air                                        |
-| `StageTools`   | Tabs: message with recent and saved ones, timers (the stage timer first; its time is on the tab), banner and logo, notes of the live and the next slide                                                                                        |
-| `LayerBar`     | Clear layer menu with the number of layers on, media transport and Stop audio, lighting presets, volume, Blank slide, Clear all. No button moves when the state changes: words that change keep the width of the longest (`.steady-label`)     |
+| Component     | Notes                                                                                                                                                                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TopBar`      | Warnings on the left, the clock with ON AIR / Not live, End service (off with no service), Launch; the Audience and Stage lamps are the nav's (`OutputLamps`), on every page                                                                   |
+| `PlanPane`    | Virtualized list; drag to reorder when not live                                                                                                                                                                                                |
+| `SlideGrid`   | Sections as headed groups following the arrangement; thumbnails from the thumbnail worker; live and armed markers; click to select, double-click to GO; hidden PowerPoint slides dimmed with a `hidden` tag and still clickable (design/27 §9) |
+| `ProgramView` | One `<video>` per output fed by WebRTC, one large and the others small; without a picture from a connected window, the slide it should show, drawn here with the clock, timers, message and logo on air                                        |
+| `StageTools`  | Tabs: message with recent and saved ones, timers (the stage timer first; its time is on the tab), banner and logo, notes of the live and the next slide                                                                                        |
+| `LayerBar`    | Clear layer menu with the number of layers on, media transport and Stop audio, lighting presets, volume, Blank slide, Clear all. No button moves when the state changes: words that change keep the width of the longest (`.steady-label`)     |
 
 Thumbnails: a supervised worker runs the shared text rasterizer and a 2D compositor at 320x180,
 cached by (slide rev, look). The main thread never rasterizes; a restarted thumbnail worker gets the

@@ -116,7 +116,7 @@ Nothing changes hands without somebody doing it, except what has no owner.
 | A person's, in their own or no folder | Unchanged                                                         |
 | A person's, in a folder nobody owns   | Unchanged owner, taken to their My decks; whoever had it keeps it |
 | A person's folder shared with a team  | Unchanged. Its owner is offered "Move it to Youth" once           |
-| Songs, plans, shared media        | Booth's, by the rules they have now                               |
+| Songs, plans, shared media            | Booth's, by the rules they have now                               |
 | Archived                              | Archived, in the place it lives in                                |
 
 What people lose by this: with the PIN, or with Booth access and no admin right, a church deck can be deleted for good today.

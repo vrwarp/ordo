@@ -589,7 +589,7 @@ picture does not freeze, because a stopped clock would be state.
 | Idea        | What it needs beyond §8                                                    | Cost   | Recommendation                        |
 | ----------- | -------------------------------------------------------------------------- | ------ | ------------------------------------- |
 | Swell       | The link worker sends a level with each flip; a label-to-level table       | Small  | First: it is the reason to build this |
-| One sun     | The plan position, sent the same way                                   | Small  | With Swell                            |
+| One sun     | The plan position, sent the same way                                       | Small  | With Swell                            |
 | Panorama    | An offset and gap per output; the prd/04 change                            | Small  | Next, where a venue has two screens   |
 | Making room | The slide sprite's box passed to pass G; shader work in Flow and Particles | Medium | Try in the prototype first            |
 | Selah       | A new action, a live-state field, a reducer event, key and Stream Deck     | Medium | Last; ask the worship team            |

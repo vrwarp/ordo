@@ -20,13 +20,13 @@ same day and left: nothing that went wrong on a Sunday asks for them yet.
    pages load again.
 4. **What is stored is carried over**, everywhere it is kept (`packages/domain/src/storedPlans.ts`):
 
-   | Where                                          | How                                                                                         |
-   | ---------------------------------------------- | ------------------------------------------------------------------------------------------- |
-   | `ordo.db`                                      | Migration 35 (`plansmove.ts`), after a copy of the library beside it: `ordo.db.before-plans` |
-   | `live.db`, with a service that is running      | Once, as it is opened                                                                       |
-   | Copies of past services, weekend files         | As they are read; the files stay as they are                                                |
-   | A browser's stores: unsaved work, what waits for the hub, the library | Version 2 of the store                                               |
-   | Bookmarks (`#/playlists/…`)                    | They open the plan                                                                          |
+   | Where                                                                 | How                                                                                          |
+   | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+   | `ordo.db`                                                             | Migration 35 (`plansmove.ts`), after a copy of the library beside it: `ordo.db.before-plans` |
+   | `live.db`, with a service that is running                             | Once, as it is opened                                                                        |
+   | Copies of past services, weekend files                                | As they are read; the files stay as they are                                                 |
+   | A browser's stores: unsaved work, what waits for the hub, the library | Version 2 of the store                                                                       |
+   | Bookmarks (`#/playlists/…`)                                           | They open the plan                                                                           |
 
 5. **No version from before opens the library any more** (`PLANS_FORMAT`). It would find no playlists and make an empty list.
 

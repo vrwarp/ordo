@@ -17,9 +17,9 @@ it ("Whose deck it is" below). Both names are working names.
 
 |                          | A service (today, [prd/02](02-operator.md))       | A deck (this PRD)                                 |
 | ------------------------ | ------------------------------------------------- | ------------------------------------------------- |
-| Unit                     | A plan of songs, media and decks              | One deck                                          |
+| Unit                     | A plan of songs, media and decks                  | One deck                                          |
 | Who drives               | A booth volunteer, for other people               | The person who wrote it                           |
-| Start                    | Build the plan, Go live, Launch outputs       | Present                                           |
+| Start                    | Build the plan, Go live, Launch outputs           | Present                                           |
 | What the driver looks at | The operator console: rundown, slide grid, layers | This slide, the next slide, my notes, the time    |
 | Control                  | Space and arrows, Stream Deck, MIDI               | A clicker, the arrows, a click                    |
 | Change                   | Locked while live                                 | Fix it and carry on                               |

@@ -12,13 +12,13 @@ can open what.
 
 ## The people in these journeys
 
-| Who                   | Who they are                                                       |
-| --------------------- | ------------------------------------------------------------------ |
-| **Maria**, speaker    | Has Decks. Starts something new now and then                       |
-| **Ben**, team manager | Has Decks, prepares plans in Booth, looks after the team Youth |
-| **Omar**, helper      | Has Decks. Helps for a season                                      |
-| **Cleo**, new         | Not in Ordo yet                                                    |
-| **Ruth**, admin       | Invites people and decides what they may open. Not in most teams   |
+| Who                   | Who they are                                                     |
+| --------------------- | ---------------------------------------------------------------- |
+| **Maria**, speaker    | Has Decks. Starts something new now and then                     |
+| **Ben**, team manager | Has Decks, prepares plans in Booth, looks after the team Youth   |
+| **Omar**, helper      | Has Decks. Helps for a season                                    |
+| **Cleo**, new         | Not in Ordo yet                                                  |
+| **Ruth**, admin       | Invites people and decides what they may open. Not in most teams |
 
 ## The journeys
 

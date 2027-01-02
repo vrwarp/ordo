@@ -8,7 +8,7 @@ operator's monitor; the outputs are separate windows on the other displays.
 | Region       | Content                                                                                                                                               |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Top bar      | Warnings, clock with ON AIR / Not live, End service, Launch, the Audience and Stage lamps (each lists its screens)                                    |
-| Left column  | The live plan: presentations and media in order, the live item highlighted                                                                        |
+| Left column  | The live plan: presentations and media in order, the live item highlighted                                                                            |
 | Center       | Slides of the selected presentation, grouped by section, following the active arrangement; the live slide outlined, the armed slide with a NEXT badge |
 | Right column | Program view: a live picture of each screen; below it stage tools: message, timers, banner and notes                                                  |
 | Bottom bar   | Clear layer menu, play, restart, time and Stop audio, lighting presets, volume and Mute, Bible, Blank slide, Clear all                                |
@@ -43,7 +43,7 @@ data at small sizes. Program thumbnails are video streamed from the outputs
 
 | Action                | Default keys                                              | Behavior                                                                                                                                                                      |
 | --------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Next slide            | Space, Right, Down                                        | Arms and goes to the next slide in arrangement order; at the end of a presentation, moves to the next plan item                                                           |
+| Next slide            | Space, Right, Down                                        | Arms and goes to the next slide in arrangement order; at the end of a presentation, moves to the next plan item                                                               |
 | Previous slide        | Left, Up                                                  | Previous slide in arrangement order                                                                                                                                           |
 | Go to slide           | Click, or 1 to 9 for the Nth slide of the current section | Jumps anywhere; if the target is not armed, holds the current slide until armed                                                                                               |
 | Next presentation     | Page Down                                                 | First slide of the next item                                                                                                                                                  |

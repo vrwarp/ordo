@@ -7,11 +7,11 @@ booth computer if the WAN drops and if the hub becomes unreachable.
 
 Filled on `goLive` from the manifest ([design/12](12-hub.md)).
 
-| Window   | Store                                                                           | Contents                                                                    |
-| -------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Outputs  | OPFS, keyed by hash                                                             | Every file in the manifest; fonts loaded into `FontFaceSet`                 |
+| Window   | Store                                                                       | Contents                                                                    |
+| -------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Outputs  | OPFS, keyed by hash                                                         | Every file in the manifest; fonts loaded into `FontFaceSet`                 |
 | Operator | IndexedDB (library snapshot, resolved plan, manifest) and Cache API (files) | Everything needed to re-render thumbnails and to serve the outputs if asked |
-| Stage    | Cache API                                                                       | Fonts and look                                                              |
+| Stage    | Cache API                                                                   | Fonts and look                                                              |
 
 Each window reports `cache.progress`. The page's foot shows the minimum across windows ("Media ready N%"). An output's
 fill never loops: files that fail back off between fills, a full disk is given up on after a few fills

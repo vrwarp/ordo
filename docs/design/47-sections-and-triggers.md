@@ -25,12 +25,12 @@ re-flow, a phone may not touch them, and a guest's deck comes without them. With
 
 The line is this:
 
-| In the deck: what the slide looks like, and how it moves             | In the plan: what happens in the room |
-| -------------------------------------------------------------------- | ----------------------------------------- |
-| Objects, backgrounds, "no background here" (`Slide.clearBackground`) | Lights                                    |
-| Transitions, builds, how long a slide stays                          | Music started or faded                    |
-| A sound or video that is part of the slide                           | Stage layout, stage timer, countdown      |
-| Notes, labels, hot keys                                              | Clearing what others left on the screens  |
+| In the deck: what the slide looks like, and how it moves             | In the plan: what happens in the room    |
+| -------------------------------------------------------------------- | ---------------------------------------- |
+| Objects, backgrounds, "no background here" (`Slide.clearBackground`) | Lights                                   |
+| Transitions, builds, how long a slide stays                          | Music started or faded                   |
+| A sound or video that is part of the slide                           | Stage layout, stage timer, countdown     |
+| Notes, labels, hot keys                                              | Clearing what others left on the screens |
 
 `clearBackground` stays, as it says what is behind the words of this slide. A plan reads a deck. A deck never knows a plan.
 
@@ -199,7 +199,7 @@ trigger?: { title: string; actions: TriggerAction[] };
 | `Slide.midi`, `Slide.midiCues`, `Slide.onShow`                  | Nothing on the slide; the section's or item's trigger |
 | `Section.midi` (a verse or chorus of a song)                    | Nothing                                               |
 | `Media.midi` (lights that come with a background)               | Nothing                                               |
-| `midi` and `onShow` on plan items, `midi` on loops          | `trigger` on the item                                 |
+| `midi` and `onShow` on plan items, `midi` on loops              | `trigger` on the item                                 |
 | The `action` item                                               | The `trigger` item                                    |
 | `StageTimerSpec.startSlideId` (a timer that waits for a slide)  | The timer starts with its item or section             |
 | Cue fields `midiCues`, `sectionMidi`, `backgroundMidi`, `music` | The trigger, run by the reducer                       |

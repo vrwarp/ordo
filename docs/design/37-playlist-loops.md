@@ -26,10 +26,10 @@ exists only in a plan, that the announcement loops in the library become ordinar
 
 ### Plan only
 
-|         | Because                                                                                                                                                                    |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|         | Because                                                                                                                                                                |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | For     | The library gets no new kind of thing: no page, sharing, history or trash for it. A change for Sunday cannot alter Wednesday. Duplicating a plan brings the loop along |
-| Against | Three prepared services have three loops to change. A finished announcement can live on in one of them. A loop cannot be found in the library                              |
+| Against | Three prepared services have three loops to change. A finished announcement can live on in one of them. A loop cannot be found in the library                          |
 
 A change inside a deck still reaches every loop that holds it. "Copy a loop from another plan" (§5) softens the rest.
 Saved loops can be added later on top of this; taking them away again would be hard.
@@ -211,12 +211,12 @@ Until it has run, everything plays as before, because the old form is still unde
 
 **The old form can come back later**, so reading it stays:
 
-| From where                                                                  | What happens                                                                                                                                                                                                                                                                                                           |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A running service, its snapshot, or the booth computer's offline copy       | Played as it is. `expandCues` keeps the rule for `kind: 'loop'`, and the drawers go by the cue                                                                                                                                                                                                                         |
-| An older tab, a draft on the hub, an older version of a deck being restored | The hub turns `loop` into `slides` when it saves                                                                                                                                                                                                                                                                       |
-| Plan changes made offline before the upgrade                            | Merged with the new plan (`planMerge.ts`): a change to an item that is a loop now goes to the loop or its deck. An item **added** offline that shows a former loop stays a deck played by hand; the menu makes a loop of it. A table of former loops was planned for this case and left out as too much for it |
-| A backup from before                                                        | The step runs again, as its note in `meta` is not in the backup                                                                                                                                                                                                                                                        |
+| From where                                                                  | What happens                                                                                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A running service, its snapshot, or the booth computer's offline copy       | Played as it is. `expandCues` keeps the rule for `kind: 'loop'`, and the drawers go by the cue                                                                                                                                                                                                                 |
+| An older tab, a draft on the hub, an older version of a deck being restored | The hub turns `loop` into `slides` when it saves                                                                                                                                                                                                                                                               |
+| Plan changes made offline before the upgrade                                | Merged with the new plan (`planMerge.ts`): a change to an item that is a loop now goes to the loop or its deck. An item **added** offline that shows a former loop stays a deck played by hand; the menu makes a loop of it. A table of former loops was planned for this case and left out as too much for it |
+| A backup from before                                                        | The step runs again, as its note in `meta` is not in the backup                                                                                                                                                                                                                                                |
 
 **Going back to an older version.** A version that does not know the item leaves it out of the service with one line, and
 refuses to save that plan. No deck is lost, but the loop would be missing on Sunday. Two releases were planned, the first of
@@ -232,11 +232,11 @@ would silently pass over a loop. The compiler does not notice. For example:
 | Where                                                         | If forgotten                                               |
 | ------------------------------------------------------------- | ---------------------------------------------------------- |
 | `withoutDecks` (`hub/src/liveview.ts`), `enforce.ts`          | A deck not shared with Booth is shown                      |
-| `planPresentationIds`, `libproc.ts`, `resolve.ts`         | Going live without the deck                                |
+| `planPresentationIds`, `libproc.ts`, `resolve.ts`             | Going live without the deck                                |
 | `keepOffline.ts`, `bakePlan.ts`                               | It is missing when the network is gone, or has no pictures |
 | `hooks.ts`                                                    | A deck on the screens can be edited as if it were not      |
 | `waitingDrafts.ts`, `planReadiness`                           | No warning before the service                              |
-| `boothDeck.ts`, the question before deleting                  | "Not in any plan"                                      |
+| `boothDeck.ts`, the question before deleting                  | "Not in any plan"                                          |
 | Demo's `hub.ts`, `sectionSplits` in `routes.ts`, `imports.ts` | Dangling ids                                               |
 
 Media are found more safely: the hub collects every `mediaId` in a plan, whatever it is in (`mediaIdsIn`). But `planReadiness` and

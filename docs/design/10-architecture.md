@@ -106,13 +106,13 @@ directly.
 
 ## State ownership
 
-| State                                                                                            | Owner                      | Persisted                     |
-| ------------------------------------------------------------------------------------------------ | -------------------------- | ----------------------------- |
-| Library                                                                                          | Hub (SQLite)               | Yes, with revisions           |
+| State                                                                                        | Owner                      | Persisted                     |
+| -------------------------------------------------------------------------------------------- | -------------------------- | ----------------------------- |
+| Library                                                                                      | Hub (SQLite)               | Yes, with revisions           |
 | Live state (live plan, live and armed cues, layer states, timers, messages, output registry) | Hub, by the shared reducer | Journal in SQLite; replayable |
-| Operator UI state (selection, panels)                                                            | Operator                   | IndexedDB                     |
-| Output local state (cached assets, device)                                                       | Output                     | OPFS                          |
-| Settings (looks, outputs, audio, key maps, PINs)                                                 | Hub                        | Yes                           |
+| Operator UI state (selection, panels)                                                        | Operator                   | IndexedDB                     |
+| Output local state (cached assets, device)                                                   | Output                     | OPFS                          |
+| Settings (looks, outputs, audio, key maps, PINs)                                             | Hub                        | Yes                           |
 
 ## What the founding document said, and what changed
 

@@ -21,9 +21,9 @@ runnable in Node (hub jobs) and in the browser (for previews and tests).
 | `Slide.elements` of type image or video                     | `ImageObject` or slide background; path masks, crop insets, custom bounds, shadows, soft edges; media located relative to import root and uploaded         |
 | `Presentation.background`                                   | a backdrop shape on each slide without its own color (`role: 'bg'`, below); media → `backgroundMediaId`                                                    |
 | `arrangements`                                              | `Arrangement[]`                                                                                                                                            |
-| Plans referencing `.pro` by UUID                        | `Plan` items referencing imported presentations                                                                                                        |
+| Plans referencing `.pro` by UUID                            | `Plan` items referencing imported presentations                                                                                                            |
 | Builds, transitions per slide, timers, looks, audio routing | Skipped, logged                                                                                                                                            |
-| Macros a slide fires, MIDI commands on a slide              | Sections or triggers of the plan, `clearBackground`, the item's `countdownTimer` and `stageTimer` ("Configuration" below); the rest logged             |
+| Macros a slide fires, MIDI commands on a slide              | Sections or triggers of the plan, `clearBackground`, the item's `countdownTimer` and `stageTimer` ("Configuration" below); the rest logged                 |
 
 - **Music** (`pro7-music.ts`, hub `pro7Music.ts`): the audio playlists, and the loops before and after a service, are in
   [design/41](41-music-playlists.md) §6.
