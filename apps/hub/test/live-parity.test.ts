@@ -166,7 +166,7 @@ function booth(): Runner {
   });
   return {
     send({ by, event, id }) {
-      if (by !== 'operate') core.externalEvent(event as LiveEvent, by);
+      if (by !== 'operate') core.externalEvent(event as LiveEvent, by, id);
       else core.submit(event, id, { local: event.k === 'goLive' });
     },
     state: () => core.view,
@@ -319,6 +319,30 @@ describe('a service run by the hub and by Booth', () => {
       ended('sound', film, 10),
       { after: 0, by: 'sound', id: 'x', event: { k: 'next', at: at() } },
     ]);
+  });
+
+  it('takes the end of a song that is told twice once, though the next one plays from the same cue', () => {
+    const now = at();
+    const ended: Step = {
+      after: 0,
+      by: 'sound',
+      id: `e${++n}`,
+      event: { k: 'audio.ended', cueIndex: 3, at: now },
+    };
+    const steps = [
+      op(0, GO_LIVE),
+      op(0, { k: 'go', cueIndex: 6, at: now }),
+      // Back from the film into the loop, whose music begins.
+      op(0, { k: 'prev', at: now }),
+      ended,
+      ended,
+    ];
+    play(steps);
+    // The song after the first, and not the one after that.
+    const b = booth();
+    for (const s of steps) b.send(s);
+    expect(b.state().audio.content).toMatchObject({ mediaId: 'hymn', song: 1 });
+    b.stop();
   });
 
   it('is the same for any commands, at any time', () => {

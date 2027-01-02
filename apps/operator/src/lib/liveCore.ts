@@ -339,11 +339,15 @@ export class LiveCore {
     this.deps.onChange();
   }
 
-  /** An event reported by an output over the fallback bus (media.ended / audio.ended). */
-  externalEvent(event: LiveEvent, outputId?: string): void {
+  /**
+   * An event reported by an output over the fallback bus (media.ended / audio.ended). `id`: the output's own, by which
+   * one that comes again is known, as a command is.
+   */
+  externalEvent(event: LiveEvent, outputId?: string, id: string = this.deps.newId()): void {
     if (this.authority !== 'fallback') return;
     if (refuseReport(this.local, event, { outputId, master: this.deps.audioMaster?.() })) return;
-    this.applyLocal(event, this.deps.newId());
+    if (!this.takenIds.take(id)) return;
+    this.applyLocal(event, id);
   }
 
   onStatus(connected: boolean): void {
