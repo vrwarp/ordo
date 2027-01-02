@@ -448,12 +448,10 @@ describe('writes: lock at call time, preview, context menu', () => {
     expect(labels(false)).not.toContain('Flip');
     expect(labels(false)).not.toContain('Change shape');
     expect(labels(true)).toContain('Flip');
-    const change = menu(true).find((e) => 'label' in e && e.label === 'Change shape') as {
-      items: { label: string; onSelect(): void }[];
-    };
-    change.items.find((i) => i.label === 'Oval')!.onSelect();
-    expect(obj('star')).toMatchObject({ shape: 'ellipse' });
-    expect((obj('star') as ShapeObject).geom).toBeUndefined();
+    // The gallery itself, beside the menu: its picks write through `withPreset` (e2e/decks-editing.spec.ts).
+    expect(menu(true).find((e) => 'label' in e && e.label === 'Change shape')).toMatchObject({
+      kind: 'flyout',
+    });
     const flip = menu(true).find((e) => 'label' in e && e.label === 'Flip') as {
       items: { label: string; onSelect(): void }[];
     };

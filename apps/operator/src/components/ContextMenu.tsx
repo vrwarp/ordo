@@ -1,6 +1,7 @@
 import {
   type KeyboardEvent as KeyEvent,
   type MouseEvent as ReactMouseEvent,
+  type ReactElement,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -12,10 +13,13 @@ import { createPortal } from 'react-dom';
 import { covered } from './dialogEscape.ts';
 import { Icon, type IconName } from './Icons.tsx';
 
+/** A line's picture: one of the app's icons, or one drawn for it. */
+export type MenuIcon = IconName | ReactElement;
+
 export type ContextMenuAction = {
   kind?: 'item';
   label: string;
-  icon?: IconName;
+  icon?: MenuIcon;
   shortcut?: string;
   checked?: boolean;
   disabled?: boolean;
@@ -35,7 +39,7 @@ export type ContextMenuLabel = {
 export type ContextMenuSubmenu = {
   kind: 'submenu';
   label: string;
-  icon?: IconName;
+  icon?: MenuIcon;
   disabled?: boolean;
   items: ContextMenuEntry[];
 };
@@ -44,7 +48,7 @@ export type ContextMenuSubmenu = {
 export type ContextMenuFlyout = {
   kind: 'flyout';
   label: string;
-  icon?: IconName;
+  icon?: MenuIcon;
   disabled?: boolean;
   /** Its width, CSS px. */
   width: number;
@@ -414,10 +418,16 @@ function ContextMenuPanel({
   );
   // With pictures, a checked line has its check where its picture would be.
   const hasIcons = entries.some((e) => 'icon' in e && !!e.icon);
-  const lead = (icon: IconName | undefined, checked?: boolean) =>
+  const lead = (icon: MenuIcon | undefined, checked?: boolean) =>
     hasIcons ? (
       <span className={checked ? 'ctx-check ctx-icon' : 'ctx-icon'} aria-hidden="true">
-        {checked ? <Icon name="check" size={16} /> : icon && <Icon name={icon} size={16} />}
+        {checked ? (
+          <Icon name="check" size={16} />
+        ) : typeof icon === 'string' ? (
+          <Icon name={icon} size={16} />
+        ) : (
+          icon
+        )}
       </span>
     ) : (
       hasChecks && (
