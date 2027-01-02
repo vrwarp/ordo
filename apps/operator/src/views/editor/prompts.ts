@@ -9,7 +9,7 @@ export type Prompt = { text: string; size: number; color: Rgba };
 
 /** The smallest that can be read, px. */
 const LEAST = 11;
-const WORDS = ['Double-click to add words', 'Words'];
+const WORDS = ['Click to add words', 'Words'];
 const area = (b: Box) => b.w * b.h;
 
 /** The words for box `o`, those of its layout or the longest first. A page of many small titles or subtitles has one title and no subtitle. */
@@ -19,14 +19,14 @@ function wordsOf(o: TextObject, s: Pick<Slide, 'objects'>): readonly string[] {
 
 function usual(o: TextObject, s: Pick<Slide, 'objects'>): readonly string[] {
   const ph = o.origin?.ph ?? '';
-  if (ph === 'title:number') return ['Double-click to add a number', 'Number'];
+  if (ph === 'title:number') return ['Click to add a number', 'Number'];
   if (/^body:when\d$/.test(ph)) return ['Date'];
   if (/^body:what\d$/.test(ph)) return ['What happens', 'Words'];
   const step = /^body:step(\d)$/.exec(ph)?.[1];
   if (step) return [['First', 'Second', 'Third'][Number(step) - 1] ?? 'Next'].map((n) => `${n} step`);
   if (isTitleBox(o)) {
     const larger = s.objects.some((x) => isTitleBox(x) && area(x.box) > area(o.box));
-    return larger ? WORDS : ['Double-click to add a title', 'Title'];
+    return larger ? WORDS : ['Click to add a title', 'Title'];
   }
   if (/^subTitle(:|$)/.test(ph)) {
     const n = s.objects.filter((x) => /^subTitle(:|$)/.test(x.origin?.ph ?? '')).length;
@@ -65,11 +65,14 @@ export function promptFor(
   shown: Slide,
   backgroundMediaId: string | undefined,
   scale: number,
+  /** Under a finger one tap selects: it takes two. */
+  touch = false,
 ): Prompt {
   const full = Math.max(LEAST, o.style.fontSizePx * 0.55 * scale);
   const [w, h] = [(o.box.w - 16) * scale - 2, o.box.h * scale - 2];
   // Smaller words before shorter ones.
   const [text, size] = wordsOf(o, s)
+    .map((t) => (touch && t !== o.prompt ? t.replace(/^Click to/, 'Double-tap to') : t))
     .flatMap((t) => [1, 0.75, 0.5, 0].map((k) => [t, Math.max(LEAST, full * k)] as const))
     .find(([t, px]) => fits(t, w, h, px)) ?? ['', full];
   return {

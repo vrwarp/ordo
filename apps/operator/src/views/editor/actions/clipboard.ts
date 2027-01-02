@@ -31,6 +31,7 @@ import {
   withObject,
   withSlide,
 } from '../ops/index.ts';
+import { emptyPlaceholder } from '../ops/clipboard.ts';
 import { tools018Of } from '../editorTools018.ts';
 import { deletableIds } from '../ops/userLock.ts';
 import { useToasts } from '../../../state/toasts.ts';
@@ -205,6 +206,12 @@ export function pasteRichSelection(
   const slideId = openSlide();
   if (!slideId) return caret;
   const { objectId, cell } = targetOf(to);
+  // A layout's empty box takes the words in its own look, without the line's end that a copied line brings.
+  const box = cell === undefined ? currentObjects().find((o) => o.id === objectId) : undefined;
+  if (box && slice.text && emptyPlaceholder(box)) {
+    slice = { text: slice.text.replace(/\r\n?/g, '\n').replace(/^\n+|\s+$/g, '') };
+    caret = Math.min(start, end) + slice.text.length;
+  }
   if (cell !== undefined) {
     change((p) =>
       withObject(p, slideId, objectId, (o) =>

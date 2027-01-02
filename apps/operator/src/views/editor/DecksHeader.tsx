@@ -937,6 +937,7 @@ export function DecksHeader(h: DecksHeaderProps) {
             className={`small ghost gs-format${h.drawer === options ? ' on' : ''}`}
             aria-expanded={h.drawer === options}
             disabled={!slide}
+            aria-label="Format options"
             title={
               obj
                 ? 'Every setting of what is selected, in the panel'
@@ -945,7 +946,8 @@ export function DecksHeader(h: DecksHeaderProps) {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => h.onDrawer(options)}
           >
-            Format options
+            <Icon name="sliders" size={18} />
+            <span>Format options</span>
           </button>
         </div>
       )}

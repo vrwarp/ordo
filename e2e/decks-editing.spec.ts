@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { closeContextsAfterEach } from './contexts.ts';
-import { canvasPoint, placeDrawn } from './editorhelpers.ts';
+import { canvasPoint, frames as settle, placeDrawn } from './editorhelpers.ts';
 import { HubProcess } from './hubproc.ts';
 import { hubApi } from './linkhelpers.ts';
 import { decodePng } from './png.ts';
@@ -436,7 +436,8 @@ test('the title lets go of the keys, and words pasted on a placeholder chosen wi
     await paste('Pasted title\n');
     await expect.poll(texts).toContainEqual(['title', 'Pasted title']);
     expect(await texts()).toHaveLength(boxes);
-    // It has words now: what is pasted is a box of its own, as before.
+    // It has words now and is not typed in: what is pasted is a box of its own, as before.
+    await page.keyboard.press('Escape');
     await paste('Another');
     await expect.poll(texts).toContainEqual([undefined, 'Another']);
 
@@ -912,6 +913,8 @@ test('a layout applied to a slide passes over a locked box and leaves it where a
     const was = await openSlide(page);
     const title = was.objects.find((o) => o.origin?.ph === 'title')!;
     await press(page, title.box.x + 60, title.box.y + title.box.h / 2);
+    // (The click types in it: Escape leaves the words, and the box chosen.)
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Alt+Shift+L');
     await expect
       .poll(
@@ -2149,6 +2152,56 @@ test('zoom: in past Fit, the pane scrolls, what is under the pointer stays, and 
     await expect.poll(width).toBeCloseTo(fit, 0);
     await page.keyboard.press('Control+Alt+Equal');
     await expect.poll(width).toBeCloseTo(fit * 1.25, -1);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('one click types in an empty box; the toolbar keeps to one row on a laptop, its line tool with it', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Lesson/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Title and points', exact: true }).click();
+    const title = async () => (await openSlide(page)).objects.find((o) => o.origin?.ph === 'title')!;
+    const b = (await title()).box;
+    // A drag moves it, as before.
+    const p = await canvasPoint(page, b.x + b.w / 2, b.y + b.h / 2);
+    await page.mouse.move(p.x, p.y);
+    await page.mouse.down();
+    await page.mouse.move(p.x + 30, p.y + 20, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => (await title()).box.x).toBeGreaterThan(b.x);
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => (await title()).box.x).toBe(b.x);
+    await page.keyboard.press('Escape');
+    await page.mouse.click(p.x, p.y);
+    await page.keyboard.type('One click');
+    await expect.poll(async () => (await title()).text).toBe('One click');
+    // With words in it a click chooses the whole box, as it did.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.mouse.click(p.x, p.y);
+    await page.keyboard.press('Control+b');
+    expect((await title()).text).toBe('One click');
+
+    for (const width of [1440, 1280, 1180]) {
+      await page.setViewportSize({ width, height: 760 });
+      await settle(page);
+      const bar = (await page.locator('.gs-tools').boundingBox())!;
+      const end = (await page.getByRole('button', { name: 'Format options', exact: true }).boundingBox())!;
+      expect(bar.height, `${width}`).toBeLessThan(50);
+      expect(end.y).toBeLessThan(bar.y + bar.height);
+      await page.screenshot({ path: `test-results/decks-bar-${width}.png` });
+      await expect(
+        page
+          .getByRole('group', { name: 'Insert onto slide' })
+          .getByRole('button', { name: 'Line', exact: true }),
+      ).toBeVisible();
+    }
   } finally {
     hub.kill();
   }

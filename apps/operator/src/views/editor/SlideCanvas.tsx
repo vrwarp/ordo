@@ -23,6 +23,7 @@ import type { SlideRect } from './deckArea.ts';
 import { canvasContent } from './canvasContent.ts';
 import { useEditorTools } from './editorTools.ts';
 import { useZoomPan, ZOOMED_AROUND } from './canvas/useZoomPan.ts';
+import { emptyPlaceholder } from './ops/clipboard.ts';
 import { DrawLayer } from './canvas/DrawLayer.tsx';
 import { AdjustHandles } from './AdjustHandles.tsx';
 import { hasOwnPoints } from './lineCurve.ts';
@@ -585,6 +586,19 @@ export function SlideCanvas(props: {
       const r = release.current;
       release.current = undefined;
       if (!r || e?.type === 'pointercancel') return;
+      // A click on a box that asks for words types in it, as in Google Slides. (A layout's own boxes are only placed.)
+      const asks = drawn.objects.find((x) => x.id === r.id);
+      if (
+        asks &&
+        (e?.evt as PointerEvent | undefined)?.pointerType === 'mouse' &&
+        !(r.moved || r.alt || r.shift || props.readOnly || props.frames) &&
+        emptyPlaceholder(asks) &&
+        !isLocked(asks) &&
+        !held.has(asks.id)
+      ) {
+        startInlineEditing(asks.id, { start: 0, end: 0 });
+        return;
+      }
       const sel = releaseInPair({ objects: drawn.objects }, { ids: r.before }, r.id, r);
       if (sel) selectObjects(sel.ids, sel.primary);
     },
@@ -1371,7 +1385,7 @@ export function SlideCanvas(props: {
             <EmptyBox
               key={o.id}
               o={o}
-              prompt={promptFor(o, slide, asShown, props.backgroundMediaId, scale)}
+              prompt={promptFor(o, slide, asShown, props.backgroundMediaId, scale, coarse)}
               scale={scale}
               readOnly={!!props.readOnly || !!o.text}
             />
