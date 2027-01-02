@@ -1,5 +1,3 @@
-import { useAppMode } from '../../components/appMode.ts';
-import { hasOwnPoints } from './lineCurve.ts';
 import type { ArrowEnd, Gradient, LineDash, Rgba, Shadow, ShapeObject, SlideObject } from '@ordo/domain';
 import { geomAdj } from '@ordo/renderer/geom/built.ts';
 import { geomPathOpen } from '@ordo/renderer/geom/draw.ts';
@@ -466,18 +464,20 @@ export function ShapeOutlineFields({
   set,
   tag = noTag,
   slider,
+  word = 'Outline',
 }: Props & {
+  /** What it is called: a line's own stroke is no outline (Decks). */
+  word?: string;
   /** ed1 EO-1: the width as a slider and a field, with the slide the shape is on; without it, a field alone. */
   slider?: { slideId: string };
 }) {
-  const { decks } = useAppMode();
   const width = o.stroke?.width ?? 0;
   const setWidth = (v: number, key = `shape:${o.id}:strokeWidth`) =>
     patch(set, (s) => (s.stroke ? { ...s, stroke: { ...s.stroke, width: v } } : s), key);
   return (
     <>
       <div className="prop-line" data-has-stroke={!!o.stroke} data-field={tag('stroke')}>
-        <span className="prop-line-label">{decks && hasOwnPoints(o) ? 'Line' : 'Outline'}</span>
+        <span className="prop-line-label">{word}</span>
         <div className="row" style={{ gap: 6, alignItems: 'center' }}>
           {/* Beside the slider the colour is its swatch alone (its hex is in the popover), so the width fits. */}
           <OutlinePill o={o} disabled={disabled} set={set} swatchOnly={!!slider} />

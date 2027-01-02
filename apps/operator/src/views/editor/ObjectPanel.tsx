@@ -1,4 +1,4 @@
-import { lineEnds } from './lineCurve.ts';
+import { hasOwnPoints, lineEnds } from './lineCurve.ts';
 import { LinePlace } from './LinePlace.tsx';
 import { slideNumberNote } from './numberNote.ts';
 import { useAppMode } from '../../components/appMode.ts';
@@ -802,6 +802,7 @@ function ShapeSection({
   // Track S: the geometry is editable (Change shape, Adjust) instead of read-only (§3.2).
   const shapes = useEditorTools().shapes;
   const sliders = useEditorOptions().sliders;
+  const { decks } = useAppMode();
   const tag = useFieldTag();
   return (
     <fieldset className="col ed-panel-fields" disabled={readOnly} style={{ gap: 10 }}>
@@ -815,6 +816,7 @@ function ShapeSection({
       {look && o.shape !== 'line' && <ShapeFillFields o={o} disabled={readOnly} set={set} tag={tag} />}
       {look && (
         <ShapeOutlineFields
+          word={decks && hasOwnPoints(o) ? 'Line' : undefined}
           o={o}
           disabled={readOnly}
           set={set}
