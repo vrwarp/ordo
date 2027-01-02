@@ -22,7 +22,9 @@ import { CanvasGuides } from './CanvasGuides.tsx';
 import type { SlideRect } from './deckArea.ts';
 import { canvasContent } from './canvasContent.ts';
 import { useEditorTools } from './editorTools.ts';
+import { DrawLayer } from './canvas/DrawLayer.tsx';
 import { AdjustHandles } from './AdjustHandles.tsx';
+import { hasOwnPoints } from './lineCurve.ts';
 import { VerseFrame, VerseOffer } from './Verses.tsx';
 import { CropHandles } from './CropControl.tsx';
 import {
@@ -173,6 +175,8 @@ export function SlideCanvas(props: {
   frames?: boolean;
   /** A press on nothing: what lies behind the objects may be meant (a countdown, design/38). */
   onEmpty?: () => void;
+  /** A shape or a line drawn with the draw tool (`DrawLayer`); `at`: a click, where it goes at its own size. */
+  onDraw?: (objects: SlideObject[], edit: boolean, at?: { x: number; y: number } | 'middle') => void;
   /** A click on something the slide's layout draws (`dressing`), which is not the slide's own. */
   onArt?: (id: string) => void;
   /** What lies behind the objects is chosen: the slide has a frame. */
@@ -302,6 +306,13 @@ export function SlideCanvas(props: {
     [drawn.objects, lockOn],
   );
   const lockedSel = selected.some(isLocked);
+  // A line, a connector or a curve is worked by its own points (`AdjustHandles`): no box, no rotation marker.
+  const only = selected.length === 1 && selected[0]!.type === 'shape' ? selected[0] : undefined;
+  const shapeTools = useEditorTools().shapes;
+  const ownPoints = useMemo(
+    () => !!only && shapeTools && !props.readOnly && !heldSel && !isLocked(only) && hasOwnPoints(only),
+    [only, shapeTools, props.readOnly, heldSel],
+  );
   const mistakes = useSpelling(drawn.objects, !!props.spelling);
   const { decks } = useAppMode();
   const painting = usePaint((s) => !!s.paint);
@@ -1119,9 +1130,10 @@ export function SlideCanvas(props: {
           tr.current = t;
           edgeFrame(t);
         }}
-        rotateEnabled={!lockedSel && !tableSel && !heldSel}
+        rotateEnabled={!lockedSel && !tableSel && !heldSel && !ownPoints}
         keepRatio={aspect}
-        enabledAnchors={heldSel ? [] : aspect ? CORNER_ANCHORS : ALL_ANCHORS}
+        borderEnabled={!ownPoints}
+        enabledAnchors={heldSel || ownPoints ? [] : aspect ? CORNER_ANCHORS : ALL_ANCHORS}
         onTransformStart={() => {
           const t = tr.current;
           transformFrom.current = t && t.nodes().length > 1 ? trBox(t) : undefined;
@@ -1303,6 +1315,9 @@ export function SlideCanvas(props: {
             </Layer>
           )}
         </Stage>
+        {props.onDraw && !props.readOnly && (
+          <DrawLayer size={size} around={around} scale={scale} onDraw={props.onDraw} />
+        )}
         <canvas
           ref={hold}
           data-picture-hold=""

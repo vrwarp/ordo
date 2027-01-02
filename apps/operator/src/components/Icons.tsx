@@ -18,6 +18,11 @@ export type IconName =
   | 'close'
   | 'plus'
   | 'minus'
+  | 'pointer'
+  | 'omega'
+  | 'hash'
+  | 'book'
+  | 'table'
   | 'textBox'
   | 'moreHorizontal'
   | 'grip'
@@ -121,6 +126,11 @@ const PATHS: Record<IconName, string> = {
   close: 'M5.5 5.5l9 9M14.5 5.5l-9 9',
   plus: 'M10 4.5v11M4.5 10h11',
   minus: 'M4.5 10h11',
+  omega: 'M4 15.5h4v-1.8a5 5 0 1 1 4 0v1.8h4',
+  hash: 'M4 7.5h12.5M3.5 12.5H16M8 3.5l-1.5 13M13.5 3.5 12 16.5',
+  book: 'M4.5 4.5A1.5 1.5 0 0 1 6 3h9.5v11H6a1.5 1.5 0 0 0-1.5 1.5zM4.5 15.5A1.5 1.5 0 0 0 6 17h9.5v-3M10 5.5v5M8.2 7.2h3.6',
+  table: 'M3.5 4h13v12h-13zM3.5 8h13M8 8v8M12.3 8v8',
+  pointer: 'M5.5 3.5l9.5 6-4.3 1-2.2 4zM10.7 10.5l3.3 5',
   textBox: 'M3.5 3.5h13v13h-13zM7 7.5h6M10 7.5V13',
   moreHorizontal: 'M5 10h.01M10 10h.01M15 10h.01',
   grip: 'M7.5 5.5h.01M7.5 10h.01M7.5 14.5h.01M12.5 5.5h.01M12.5 10h.01M12.5 14.5h.01',

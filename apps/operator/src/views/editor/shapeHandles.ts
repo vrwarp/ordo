@@ -301,10 +301,25 @@ export function dragHandle(
 /** Handles are hidden when the box on screen is smaller than this on its shorter side (§3.2). */
 export const MIN_HANDLE_BOX_PX = 120;
 
+/** A handle as the canvas shows it: at (x, y), which is (dx, dy) from where its adjust values put it. */
+export interface ShownHandle extends ShapeHandle {
+  readonly dx: number;
+  readonly dy: number;
+}
+
+/** A resize box's anchors: its corners and edge middles. */
+export function anchorPoints(w: number, h: number): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  for (const ax of [0, 0.5, 1])
+    for (const ay of [0, 0.5, 1]) if (ax !== 0.5 || ay !== 0.5) out.push({ x: ax * w, y: ay * h });
+  return out;
+}
+
 /**
  * The handles shown on screen at `scale` (screen px per logical px): none when the box's shorter side is
- * under 120 px on screen; else those whose hit area (`hitPx`) does not overlap a resize anchor's
- * (`anchorPx`, at the corners and edge middles).
+ * under 120 px on screen. One whose hit area (`hitPx`) would overlap a resize anchor's (`anchorPx`, at the
+ * corners and edge middles) is shown moved towards the box's middle until it is clear: hiding it, as 0.18 did,
+ * lost it in the middle of a drag, with no way to take it back.
  */
 export function shownHandles(
   handles: readonly ShapeHandle[],
@@ -313,18 +328,27 @@ export function shownHandles(
   scale: number,
   hitPx: number,
   anchorPx: number,
-): ShapeHandle[] {
+): ShownHandle[] {
   const s = fin(scale, 0);
   const bw = Math.abs(fin(w)) * s;
   const bh = Math.abs(fin(h)) * s;
   if (!(s > 0) || Math.min(bw, bh) < MIN_HANDLE_BOX_PX) return [];
-  const anchors: [number, number][] = [];
-  for (const ax of [0, 0.5, 1])
-    for (const ay of [0, 0.5, 1]) if (ax !== 0.5 || ay !== 0.5) anchors.push([ax * bw, ay * bh]);
+  const anchors = anchorPoints(bw, bh);
   const reach = (hitPx + anchorPx) / 2;
-  return handles.filter((hd) =>
-    anchors.every(([x, y]) => Math.max(Math.abs(hd.x * s - x), Math.abs(hd.y * s - y)) >= reach),
-  );
+  return handles.map((hd) => {
+    const x = hd.x * s;
+    const y = hd.y * s;
+    const far = Math.hypot(bw / 2 - x, bh / 2 - y);
+    for (let d = 0; d < far; d++) {
+      const px = x + ((bw / 2 - x) / far) * d;
+      const py = y + ((bh / 2 - y) / far) * d;
+      if (anchors.every((a) => Math.max(Math.abs(px - a.x), Math.abs(py - a.y)) >= reach))
+        return d === 0
+          ? { ...hd, dx: 0, dy: 0 }
+          : { ...hd, x: px / s, y: py / s, dx: (px - x) / s, dy: (py - y) / s };
+    }
+    return { ...hd, dx: 0, dy: 0 };
+  });
 }
 
 /** Handle sizes on screen (§3.2): drawn 14 px; hit 44 px under a finger, 20 px with a mouse. */
@@ -335,24 +359,35 @@ export const HANDLE_HIT_COARSE_PX = 44;
 export const ANCHOR_FINE_PX = 10;
 export const ANCHOR_COARSE_PX = 30;
 
+/** The hit areas on screen of a handle and of a resize anchor, for a finger or a mouse. */
+export interface HandleSizes {
+  readonly hit: number;
+  readonly anchor: number;
+}
+export const handleSizes = (coarse: boolean): HandleSizes =>
+  coarse
+    ? { hit: HANDLE_HIT_COARSE_PX, anchor: ANCHOR_COARSE_PX }
+    : { hit: HANDLE_HIT_FINE_PX, anchor: ANCHOR_FINE_PX };
+
 /**
  * The handles a preset shape shows on the canvas at `scale` (screen px per logical px): placed from the pairs
  * it is drawn with (`adjWide` winning), at the box the renderer draws (`clampBox`: a zero, negative or
- * non-finite side draws nothing, so it shows no handle), hidden as `shownHandles` says for the pointer.
+ * non-finite side draws nothing, so it shows no handle), kept clear of the anchors as `shownHandles` says for the pointer.
  */
-export function canvasHandles(o: ShapeObject, scale: number, coarse: boolean): ShapeHandle[] {
+export function canvasHandles(
+  o: ShapeObject,
+  scale: number,
+  coarse: boolean,
+  /** Whether it has a resize box round it; one without has its handles where they are, at any size. */
+  boxed = true,
+): ShownHandle[] {
   const preset = o.geom?.preset;
   const w = o.box?.w;
   const h = o.box?.h;
   if (typeof preset !== 'string' || !(Number.isFinite(w) && w > 0 && Number.isFinite(h) && h > 0)) return [];
-  return shownHandles(
-    shapeHandles(preset, w, h, effectiveAdj(o.geom)),
-    w,
-    h,
-    scale,
-    coarse ? HANDLE_HIT_COARSE_PX : HANDLE_HIT_FINE_PX,
-    coarse ? ANCHOR_COARSE_PX : ANCHOR_FINE_PX,
-  );
+  if (!boxed) return shapeHandles(preset, w, h, effectiveAdj(o.geom)).map((hd) => ({ ...hd, dx: 0, dy: 0 }));
+  const { hit, anchor } = handleSizes(coarse);
+  return shownHandles(shapeHandles(preset, w, h, effectiveAdj(o.geom)), w, h, scale, hit, anchor);
 }
 
 /**

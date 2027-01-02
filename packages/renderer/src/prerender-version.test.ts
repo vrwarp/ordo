@@ -144,6 +144,8 @@ const LIMITS = { LOGICAL_WIDTH, LOGICAL_HEIGHT, TABLE_LIMITS, DECOR_LIMITS };
  */
 const RECORDED = {
   version: 2,
+  // Line handles (same pixels, PRERENDER_VERSION unchanged): geom/ends.ts gains `openRun`, which measures an open
+  // path for the editor's handles; nothing that draws calls it.
   // shape-raster-2 (same pixels, PRERENDER_VERSION unchanged): clamp.ts `clampOrigin` copies the optional provenance field `raster` of
   // an object's origin; an origin is never drawn, so no pixel moves (the renderer, text and clamp tests pass unchanged). The
   // branch's own recorded value yielded to the integrator's at the merge; the integrator records the merged digest right after.
@@ -714,7 +716,7 @@ const RECORDED = {
   // `DEFAULT_NEW_ITEMS`, which no drawing reads.
   // Faces are read a few at a time (`FACES_AT_ONCE`), and families one by one (`add`, `missed`; same pixels, PRERENDER_VERSION
   // unchanged): when a face loads, not what is drawn.
-  digest: '8e641a2064431fc4d0edcc02015fc92673a28cbcecc5123a6bd95a4bf07d9bf7',
+  digest: '31dd738f653328e061aee400a04791a807a2463702f48ba64a82ad97c14319bf',
 };
 
 /** The source without comments and layout. */

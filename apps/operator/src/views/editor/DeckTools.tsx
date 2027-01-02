@@ -1,6 +1,7 @@
 import { dressedSlide, type Presentation, type Slide } from '@ordo/domain';
 import { shownBackground } from '@ordo/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { create } from 'zustand';
 import type { FileSlides } from '../../components/appMode.ts';
 import { DriveButton } from '../../components/DriveButton.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -196,6 +197,14 @@ export function LayoutTiles({ p, apply, onDone }: { p: Presentation; apply?: boo
   );
 }
 
+const useLayoutAsk = create<{ ask?: 'new' | 'apply' }>(() => ({}));
+/** Opens the toolbar's layouts from a menu: an imported deck's names ("Custom 1 1 2") say nothing without pictures. */
+export function pickLayout(ask: 'new' | 'apply'): void {
+  // The toolbar has the open slide's layouts while nothing on it is selected.
+  if (ask === 'apply') selectObject(undefined);
+  useLayoutAsk.setState({ ask });
+}
+
 /** The layouts, drawn in the deck's look (design/31 W3): "New slide", or "Layout" for the open slide. */
 export function LayoutMenu({
   p,
@@ -217,6 +226,14 @@ export function LayoutMenu({
 }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
+  const mine = useLayoutAsk(
+    (s) => s.ask !== undefined && s.ask === (apply ? 'apply' : icon ? 'new' : 'none'),
+  );
+  useEffect(() => {
+    if (!mine) return;
+    useLayoutAsk.setState({ ask: undefined });
+    if (!disabled) setOpen(true);
+  }, [mine, disabled]);
   const themes = useMemo(() => open && layoutGroups(p).length > 1, [open, p]);
   const name = apply ? 'Layout' : 'New slide';
   return (
