@@ -46,7 +46,18 @@ test('Add → Shape, Line and Progress are 44 px galleries; a star inserts; the 
       .evaluateAll((els) => els.map((e) => e.getAttribute('data-insert-tile')));
     // Chart comes last (registry order). No WordArt tile (ed1 EO-8 TEXT_EFFECTS_MENU_ON) and no Progress tile (0.18
     // ET7 PROGRESS_CHART_ONLY_ON: Progress is the Chart gallery's form); both owner-approved flips of this release.
-    expect(tiles).toEqual(['text', 'image', 'video', 'shape', 'line', 'table', 'chart', 'countdown', 'qr']);
+    expect(tiles).toEqual([
+      'text',
+      'image',
+      'video',
+      'shape',
+      'line',
+      'table',
+      'chart',
+      'countdown',
+      'qr',
+      'sound',
+    ]);
 
     // Line and Progress (Chart → Progress, its Goal / Raised form), audited open, then Back.
     await panel.locator('[data-insert-tile="line"]').tap();
