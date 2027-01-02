@@ -1,3 +1,4 @@
+import { type Zoom, ZOOMS, zoomOf, zoomValue } from '../zoom.ts';
 import type { Look, Presentation, Slide, Theme, SlideObject } from '@ordo/domain';
 import type { Dispatch, MouseEvent, ReactNode, SetStateAction } from 'react';
 import { fmtShortcut } from '../../../components/ContextMenu.tsx';
@@ -79,7 +80,7 @@ export function BoothBar({
   theme: Theme;
   toggleFullScreen: () => Promise<void>;
   tools: EditorTools;
-  zoom: 'fit' | 0.5 | 0.75 | 1;
+  zoom: Zoom;
 }) {
   return (
     <div className="toolbar ed-toolbar-calm">
@@ -256,18 +257,18 @@ export function BoothBar({
             <select
               aria-label="Canvas zoom"
               className="ed-zoom-select"
-              value={String(zoom)}
+              value={zoomValue(zoom)}
               disabled={!!activeLensLook}
               onChange={(e) => {
-                const v = e.target.value;
-                setZoom(v === 'fit' ? 'fit' : (Number(v) as 0.5 | 0.75 | 1));
+                setZoom(zoomOf(e.target.value));
               }}
               title={activeLensLook ? 'Go back to editing to zoom the canvas' : 'Canvas zoom'}
             >
-              <option value="fit">Fit</option>
-              <option value="0.5">50%</option>
-              <option value="0.75">75%</option>
-              <option value="1">100%</option>
+              {ZOOMS.map(([z, label]) => (
+                <option key={label} value={zoomValue(z)}>
+                  {label}
+                </option>
+              ))}
             </select>
             <div className="ed-drawer-triggers ed-panels-wide" role="group" aria-label="Panels">
               {panelTabs.map((t) => (

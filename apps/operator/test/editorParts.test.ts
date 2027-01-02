@@ -101,9 +101,11 @@ describe('preloadEditorParts', () => {
       { loaded(): boolean },
     ][];
     expect(all.map(([k]) => k).sort()).toEqual([
+      'ChangeShapePicker',
       'ChartDataGrid',
       'ChartGallery',
       'ChartSection',
+      'CropShapePicker',
       'CropToShapeButton',
       'EffectsSection',
       'FlipButtons',

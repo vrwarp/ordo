@@ -6,6 +6,7 @@ import { Icon } from '../../components/Icons.tsx';
 import { isCoarsePointer, useCoarsePointer } from '../../components/pointer.ts';
 import { selectObject, useEditor } from './editorStore.ts';
 import { useEditorTools } from './editorTools.ts';
+import { writeObject } from './objectWrite.ts';
 import { GRID_KEYS, InsertPopover, wrapMove } from './InsertPopover.tsx';
 import { createFrameWriter, setPreviewOverride } from './lockedWrite.ts';
 import type { ObjectBarContext } from './objectBars.ts';
@@ -603,6 +604,43 @@ export function ChangeShapeButton(props: {
         />
       )}
     </GalleryButton>
+  );
+}
+
+/** Change shape's gallery on its own, beside the right-click menu. */
+export function ChangeShapePicker(props: { o: ShapeObject; slideId: string; close: () => void }) {
+  const { o, slideId, close } = props;
+  const tools = useEditorTools();
+  const on = tools.insert;
+  const preview = (id: ShapeTileId | undefined) =>
+    setPreviewOverride(id ? { slideId, id: o.id, object: withPreset(o, id) } : undefined, on);
+  // The menu can close with a tile still shown on the canvas.
+  useEffect(() => () => setPreviewOverride(undefined, on), [on]);
+  return (
+    <ShapeGallery
+      mode="change"
+      current={currentTile(o)}
+      onPreview={preview}
+      onPick={(id) => {
+        if (!id) return;
+        close();
+        writeObject(slideId, o.id, (x) => (x.type === 'shape' ? withPreset(x, id) : x));
+      }}
+    />
+  );
+}
+
+/** Crop to shape's gallery on its own, beside the right-click menu. */
+export function CropShapePicker(props: { o: ImageObject; slideId: string; close: () => void }) {
+  return (
+    <ShapeGallery
+      mode="mask"
+      current={props.o.mask?.preset}
+      onPick={(id) => {
+        props.close();
+        writeObject(props.slideId, props.o.id, (x) => (x.type === 'image' ? withMask(x, id) : x));
+      }}
+    />
   );
 }
 

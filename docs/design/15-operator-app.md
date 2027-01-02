@@ -1130,7 +1130,9 @@ toolbar has Select, Text, Shape and Line in that order, the tool in hand pressed
 arrow opens the others. One drawing, and Select is back. At its
 right end Format options is always there: the panel of what is selected, or the slide's. Its Insert menu is grouped, with
 pictures, and has the shape, line, table and chart pickers beside it (a context menu `flyout`); New slide adds one at
-once, and a layout is picked from the toolbar's pictures, not from a list of names.
+once, and a layout is picked from the toolbar's pictures, not from a list of names. The right-click menu's Insert has the
+same lines (`insertMenu.ts`), and its Change shape and Crop to shape open the gallery. Arrange groups, rotates and flips. The canvas zooms past Fit (`zoom.ts`:
+50% to 200% of it; Ctrl/Cmd+wheel, a trackpad's pinch, Ctrl+Alt+plus and minus), its pane then scrolling (`useZoomPan.ts`).
 With the keyboard or under a finger it goes in at the visible center. It takes a deck
 color with 3:1 contrast (`pickDeckColour`; lines white or black, white over pictures): a preset stores its nearest
 legacy kind beside `geom.preset`; Rectangle, Oval, Line, Arrow and Double arrow store legacy objects. Callouts and

@@ -1,3 +1,7 @@
+import { createElement } from 'react';
+import { BoxAlignIcon } from '../../components/AlignIcons.tsx';
+import { ChangeShapePicker, CropShapePicker } from './editorParts.tsx';
+import { type InsertMenu, insertMenuLines } from './insertMenu.ts';
 import { canFillIn, isPlaceholder, openLayout, setPlaceholder } from './ops/layouts.ts';
 import { isBackdrop } from './ops/deckLook.ts';
 import {
@@ -78,8 +82,8 @@ import {
 } from './editorStore.ts';
 import { pickCountdown } from './countdownPick.ts';
 import { endChoices, loops, makePlaying, playInPlace, posterOnly, STARTS, setPlay } from './mediaOps.ts';
-import { ORDERS } from './ObjectActions.tsx';
-import { LOCKED_LABEL, shapeName } from './objectName.ts';
+import { ORDER_ICON, ORDERS } from './ObjectActions.tsx';
+import { LOCKED_LABEL } from './objectName.ts';
 import { applyToSimilarBoxes } from './ObjectSlideOps.tsx';
 import { markOverride, newShape, newText, resetSlideToTheme, updateObject, updateSlide } from './ops.ts';
 import {
@@ -98,7 +102,7 @@ import {
   type TableRange,
 } from './ops/index.ts';
 import { FITS } from './ops/pictures.ts';
-import { canChangeShape, canFlip, withFlip, withPreset } from './ops/shapes.ts';
+import { canChangeShape, canFlip, withFlip } from './ops/shapes.ts';
 import { coversSlide, similarObjects } from './ops/slides.ts';
 import { type UserLock, userLockOf } from './ops/userLock.ts';
 import { writeObject } from './objectWrite.ts';
@@ -167,7 +171,14 @@ export type CanvasContextMenuArgs = {
    * through the editor's shared insert (`act`: visible centre, the lyric and stage-text rules, the lock read when it
    * runs), as the island and the palette are (P1, P8, §2.5; review finding ux-2). Absent: 0.14.0's submenu.
    */
-  insert?: { entries: readonly InsertKind[]; act: (kind: InsertKindId) => void };
+  insert?: {
+    entries: readonly InsertKind[];
+    act: (kind: InsertKindId, draw?: boolean) => void;
+    /** With it, the galleries open beside the menu, as in Decks' Insert menu (insertMenu.ts). */
+    picker?: InsertMenu['picker'];
+  };
+  /** Decks: the panel is called what its toolbar calls it. */
+  decks?: boolean;
   /** The 0.18 switches (editorTools018.ts); absent: all off, 0.15.0's menus. */
   tools018?: Partial<EditorTools018>;
 };
@@ -179,6 +190,7 @@ function alignSubmenu(disabled: boolean): ContextMenuEntry {
     disabled,
     items: ALIGN_ENTRIES.map(([to, label]) => ({
       label,
+      icon: createElement(BoxAlignIcon, { to }),
       disabled,
       onSelect: () => alignSelection(to),
     })),
@@ -190,7 +202,12 @@ function arrangeSubmenu(disabled: boolean): ContextMenuEntry {
     kind: 'submenu',
     label: 'Arrange',
     disabled,
-    items: ORDERS.map(([to, label]) => ({ label, disabled, onSelect: () => reorderSelection(to) })),
+    items: ORDERS.map(([to, label]) => ({
+      label,
+      icon: ORDER_ICON[to],
+      disabled,
+      onSelect: () => reorderSelection(to),
+    })),
   };
 }
 
@@ -319,7 +336,6 @@ function buildTextObjectMenu(o: TextObject, args: CanvasContextMenuArgs): Contex
 
 function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): ContextMenuEntry[] {
   const { slide, readOnly } = args;
-  const isChoice = !o.geom && SHAPE_CHOICES.some(([shape]) => shape === o.shape);
   return normalizeContextMenuEntries([
     !!o.chart && { label: 'Edit data', disabled: readOnly, onSelect: () => openChartGrid(o.id) },
     !!o.chart && { kind: 'separator' },
@@ -358,25 +374,11 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
     args.shapes &&
       !o.locked &&
       canChangeShape(o) && {
-        kind: 'submenu',
+        kind: 'flyout',
         label: 'Change shape',
         disabled: readOnly,
-        items: [
-          ...SHAPE_CHOICES.map(([shape, label]) => ({
-            label,
-            checked: isChoice && o.shape === shape,
-            disabled: readOnly,
-            onSelect: () =>
-              writeObject(slide.id, o.id, (x) => (x.type === 'shape' ? withPreset(x, shape) : x)),
-          })),
-          {
-            // Every other shape is in the gallery behind the Object panel's own 'Change shape'.
-            label: isChoice ? 'More shapes…' : `More shapes… (${shapeName(o)})`,
-            checked: !isChoice,
-            disabled: readOnly,
-            onSelect: () => args.onOpenInspector('object'),
-          },
-        ],
+        width: 320,
+        render: (close) => createElement(ChangeShapePicker, { o, slideId: slide.id, close }),
       },
     args.shapes &&
       !o.locked &&
@@ -387,12 +389,14 @@ function buildShapeObjectMenu(o: ShapeObject, args: CanvasContextMenuArgs): Cont
         items: [
           {
             label: 'Flip horizontal',
+            icon: 'flipH',
             checked: !!o.flipH,
             disabled: readOnly,
             onSelect: () => writeObject(slide.id, o.id, (x) => withFlip(x, 'h')),
           },
           {
             label: 'Flip vertical',
+            icon: 'flipV',
             checked: !!o.flipV,
             disabled: readOnly,
             onSelect: () => writeObject(slide.id, o.id, (x) => withFlip(x, 'v')),
@@ -485,31 +489,40 @@ function buildImageOrVideoMenu(o: ImageObject, args: CanvasContextMenuArgs): Con
       disabled: readOnly,
       onSelect: () => (play ? args.onReplaceVideo(o.id) : args.onReplacePicture(o.id)),
     },
-    !play && {
-      kind: 'submenu',
-      label: 'Crop to shape',
-      disabled: readOnly,
-      items: [
-        {
-          label: 'None',
-          checked: !o.mask,
-          disabled: readOnly,
-          onSelect: () => maskPicture(o.id, undefined),
-        },
-        {
-          label: 'Rounded rectangle',
-          checked: o.mask?.preset === 'roundRect',
-          disabled: readOnly,
-          onSelect: () => maskPicture(o.id, { preset: 'roundRect' }),
-        },
-        {
-          label: 'Oval',
-          checked: o.mask?.preset === 'ellipse',
-          disabled: readOnly,
-          onSelect: () => maskPicture(o.id, { preset: 'ellipse' }),
-        },
-      ],
-    },
+    !play &&
+      !!args.shapes && {
+        kind: 'flyout',
+        label: 'Crop to shape',
+        disabled: readOnly,
+        width: 320,
+        render: (close) => createElement(CropShapePicker, { o, slideId: slide.id, close }),
+      },
+    !play &&
+      !args.shapes && {
+        kind: 'submenu',
+        label: 'Crop to shape',
+        disabled: readOnly,
+        items: [
+          {
+            label: 'None',
+            checked: !o.mask,
+            disabled: readOnly,
+            onSelect: () => maskPicture(o.id, undefined),
+          },
+          {
+            label: 'Rounded rectangle',
+            checked: o.mask?.preset === 'roundRect',
+            disabled: readOnly,
+            onSelect: () => maskPicture(o.id, { preset: 'roundRect' }),
+          },
+          {
+            label: 'Oval',
+            checked: o.mask?.preset === 'ellipse',
+            disabled: readOnly,
+            onSelect: () => maskPicture(o.id, { preset: 'ellipse' }),
+          },
+        ],
+      },
     {
       kind: 'submenu',
       label: 'Fit',
@@ -528,12 +541,14 @@ function buildImageOrVideoMenu(o: ImageObject, args: CanvasContextMenuArgs): Con
       items: [
         {
           label: 'Flip horizontal',
+          icon: 'flipH',
           checked: !!o.flipH,
           disabled: readOnly,
           onSelect: () => flipPicture(o.id, { flipH: !o.flipH }),
         },
         {
           label: 'Flip vertical',
+          icon: 'flipV',
           checked: !!o.flipV,
           disabled: readOnly,
           onSelect: () => flipPicture(o.id, { flipV: !o.flipV }),
@@ -908,7 +923,11 @@ function withLockEntries(
 export function buildCanvasContextMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
   const { slide, objectIds } = args;
   const selected = slide.objects.filter((o) => objectIds.includes(o.id));
-  return withLockEntries(buildSelectionMenu(args), selected, args);
+  const entries = withLockEntries(buildSelectionMenu(args), selected, args);
+  if (!args.decks) return entries;
+  return entries.map((e) =>
+    'label' in e && /^Open the (Object|Slide) panel$/.test(e.label) ? { ...e, label: 'Format options' } : e,
+  );
 }
 
 function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
@@ -933,27 +952,38 @@ function buildSelectionMenu(args: CanvasContextMenuArgs): ContextMenuEntry[] {
         kind: 'submenu',
         label: 'Insert',
         disabled: readOnly,
-        items: args.insert
-          ? args.insert.entries.map((k) => ({
-              label: k.paletteTitle.replace(/^Insert: /, ''),
+        items: args.insert?.picker
+          ? insertMenuLines({
+              entries: args.insert.entries,
               disabled: readOnly,
-              onSelect: () => args.insert!.act(k.id),
-            }))
-          : [
-              { label: 'Text box', disabled: readOnly, onSelect: () => args.onAddObject(newText(theme)) },
-              { label: 'Image…', disabled: readOnly, onSelect: () => args.onOpenImagePicker() },
-              { label: 'Video…', disabled: readOnly, onSelect: () => args.onOpenVideoPicker() },
-              { kind: 'separator' },
-              { label: 'Rectangle', disabled: readOnly, onSelect: () => args.onAddObject(newShape('rect')) },
-              { label: 'Oval', disabled: readOnly, onSelect: () => args.onAddObject(newShape('ellipse')) },
-              { label: 'Line', disabled: readOnly, onSelect: () => args.onAddObject(newShape('line')) },
-              { kind: 'separator' },
-              {
-                label: 'Table (3×3)',
+              act: (k) => args.insert!.act(k, k === 'text'),
+              picker: args.insert.picker,
+            })
+          : args.insert
+            ? args.insert.entries.map((k) => ({
+                label: k.paletteTitle.replace(/^Insert: /, ''),
                 disabled: readOnly,
-                onSelect: () => args.onAddObject(newTable(theme, { rows: 3, cols: 3 })),
-              },
-            ],
+                onSelect: () => args.insert!.act(k.id),
+              }))
+            : [
+                { label: 'Text box', disabled: readOnly, onSelect: () => args.onAddObject(newText(theme)) },
+                { label: 'Image…', disabled: readOnly, onSelect: () => args.onOpenImagePicker() },
+                { label: 'Video…', disabled: readOnly, onSelect: () => args.onOpenVideoPicker() },
+                { kind: 'separator' },
+                {
+                  label: 'Rectangle',
+                  disabled: readOnly,
+                  onSelect: () => args.onAddObject(newShape('rect')),
+                },
+                { label: 'Oval', disabled: readOnly, onSelect: () => args.onAddObject(newShape('ellipse')) },
+                { label: 'Line', disabled: readOnly, onSelect: () => args.onAddObject(newShape('line')) },
+                { kind: 'separator' },
+                {
+                  label: 'Table (3×3)',
+                  disabled: readOnly,
+                  onSelect: () => args.onAddObject(newTable(theme, { rows: 3, cols: 3 })),
+                },
+              ],
       },
       { kind: 'separator' },
       {

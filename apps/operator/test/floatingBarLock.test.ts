@@ -50,7 +50,7 @@ const bar = (objectLock: boolean) =>
     createElement(
       EditorToolsContext.Provider,
       { value: toolsOf({ insert: true, shapes: true, effects: true, objectLock }) },
-      createElement(FloatingContextBar, { readOnly: false, drawerOpen: false, onToggleDrawer: () => {} }),
+      createElement(FloatingContextBar, { readOnly: false, onToggleDrawer: () => {} }),
     ),
   );
 

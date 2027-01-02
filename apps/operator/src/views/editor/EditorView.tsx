@@ -1,5 +1,6 @@
 import { isLocalTransport } from '@ordo/client';
 import { goBackOr, previousAppHash } from '@ordo/client/historyLayers.ts';
+import { zoomBy } from './zoom.ts';
 import { startDraw, stopDraw } from './drawTool.ts';
 import {
   arrangedSections,
@@ -443,7 +444,8 @@ export function EditorView({
     return () => clearTimeout(t);
   }, [stageNote]);
   const insertRef = useRef<
-    { act(id: InsertKindId): void; why(): string | undefined; textEffects(): void } | undefined
+    | { act(id: InsertKindId, draw?: boolean): void; why(): string | undefined; textEffects(): void }
+    | undefined
   >(undefined);
   // The palette's Insert group (§2.4): registered while the editor is mounted; each entry reads the lock when run.
   useEffect(() => {
@@ -733,6 +735,21 @@ export function EditorView({
     } else if (last.type === 'text' && (placed.length === 1 || opts?.edit))
       startInlineEditing(last.id, { start: 0, end: last.text.length });
   };
+  /** A gallery's picker beside a menu; `close` closes the menu. */
+  const picker = (id: InsertKindId, close: () => void) => (
+    <InsertPanel
+      tools={tools}
+      theme={theme}
+      initial={id}
+      named
+      colours={slide ? insertColours(deckColorCounts(p), insertBackground(p, slide)) : undefined}
+      onAction={insertAction}
+      onInsert={(objs, _kind, opts) => {
+        close();
+        insertObjects(objs, opts);
+      }}
+    />
+  );
   const openCountdown = () => {
     if (!slide) return;
     selectObject(undefined);
@@ -1064,20 +1081,7 @@ export function EditorView({
           }
           insertBlocked={insertWhy}
           onInsert={(k) => insertAction(k, k === 'text')}
-          picker={(id, close) => (
-            <InsertPanel
-              tools={tools}
-              theme={theme}
-              initial={id}
-              named
-              colours={slide ? insertColours(deckColorCounts(p), insertBackground(p, slide)) : undefined}
-              onAction={insertAction}
-              onInsert={(objs, _kind, opts) => {
-                close();
-                insertObjects(objs, opts);
-              }}
-            />
-          )}
+          picker={picker}
           island={
             <InsertIsland
               tools={tools}
@@ -1258,6 +1262,7 @@ export function EditorView({
                     media={media}
                     readOnly={readOnly || !!draftSlide}
                     zoom={zoom}
+                    onZoomStep={(by) => setZoom(zoomBy(useEditor.getState().ui.zoom, by))}
                     avoidTopRight={finding ? { w: 344, h: 430 } : undefined}
                     onEditText={editText}
                     onTypeIn={typeIn}
@@ -1343,11 +1348,13 @@ export function EditorView({
                                   entries: insertEntries(tools).filter(
                                     (k) => !layout || !NOT_ON_LAYOUTS.includes(k.id),
                                   ),
-                                  act: (k) => insertRef.current?.act(k),
+                                  act: (k, draw) => insertRef.current?.act(k, draw),
+                                  picker,
                                 },
                               }
                             : {}),
                           layout: !!layout,
+                          decks: app.decks,
                         }),
                         { ariaLabel: 'Canvas actions' },
                       );

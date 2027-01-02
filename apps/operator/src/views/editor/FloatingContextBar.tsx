@@ -58,8 +58,6 @@ export interface FloatingContextBarProps {
   onToggleDrawer: () => void;
   /** In Decks' toolbar: arranging, duplicating and deleting are in its menus. */
   docked?: boolean;
-  /** The Object panel is open (the docked bar's button is pressed then). */
-  drawerOpen?: boolean;
 }
 
 /**
@@ -76,12 +74,7 @@ export interface FloatingContextBarProps {
  * below (`BUILTIN_BARS`), the M9 tracks' (`OBJECT_BARS`) and any registered one, first by order among those
  * that apply to the primary object; every bar ends with the same tail actions.
  */
-export function FloatingContextBar({
-  readOnly,
-  drawerOpen,
-  onToggleDrawer,
-  docked,
-}: FloatingContextBarProps) {
+export function FloatingContextBar({ readOnly, onToggleDrawer, docked }: FloatingContextBarProps) {
   const draft = useEditor((s) => s.draft);
   const slideId = useEditor((s) => s.slideId);
   const objectId = useEditor((s) => s.objectId);

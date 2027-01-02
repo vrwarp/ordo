@@ -22,6 +22,7 @@ import { CanvasGuides } from './CanvasGuides.tsx';
 import type { SlideRect } from './deckArea.ts';
 import { canvasContent } from './canvasContent.ts';
 import { useEditorTools } from './editorTools.ts';
+import { useZoomPan, ZOOMED_AROUND } from './canvas/useZoomPan.ts';
 import { DrawLayer } from './canvas/DrawLayer.tsx';
 import { AdjustHandles } from './AdjustHandles.tsx';
 import { hasOwnPoints } from './lineCurve.ts';
@@ -150,6 +151,8 @@ export function SlideCanvas(props: {
   floatingBar?: ReactNode;
   /** Optional stage zoom multiplier (`'fit'` or e.g. `0.5`, `0.75`, `1`). */
   zoom?: 'fit' | number;
+  /** The next size up or down was asked for (Ctrl or Cmd and the wheel, a trackpad's pinch). */
+  onZoomStep?: (by: 1 | -1) => void;
   /** Optional top-right pane region occupied by a non-modal floating tool (e.g. `Find and replace`). */
   avoidTopRight?: { w: number; h: number };
   /** True when an external inspector panel (`ObjectPanel`) is already mounting `#ordo-text-editor`. */
@@ -247,7 +250,9 @@ export function SlideCanvas(props: {
   const fit = canvasFit(pane, coarse, props.zoom, dpr)!;
   const size = { w: fit.w, h: fit.h };
   const scale = fit.scale;
-  const around = workArea(pane, size);
+  /** Larger than fitted: the pane scrolls. */
+  const zoomed = typeof props.zoom === 'number' && props.zoom > 1;
+  const around = workArea(pane, size, zoomed ? ZOOMED_AROUND : 0);
   const density = fit.density;
   const { slide } = props;
   // What the screens draw (design/27 §5): the slide's picture, then its objects (on a slide set to show its
@@ -866,6 +871,7 @@ export function SlideCanvas(props: {
     [drawn.objects],
   );
   const stageContainerRef = useRef<HTMLDivElement>(null);
+  useZoomPan(box, stageContainerRef, scale, props.onZoomStep);
   const slideAt = (e: { clientX: number; clientY: number }) => {
     const r = stageContainerRef.current?.getBoundingClientRect();
     return r ? { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale } : { x: 960, y: 540 };
@@ -1197,7 +1203,7 @@ export function SlideCanvas(props: {
   return (
     <div
       ref={box}
-      className={`canvasbox${painting ? ' painting' : ''}${dropping ? ' dropping' : ''}`}
+      className={`canvasbox${painting ? ' painting' : ''}${dropping ? ' dropping' : ''}${zoomed ? ' zoomed' : ''}`}
       data-editor-keys=""
       onDragOver={(e) => {
         if (!props.onDropFiles || props.readOnly || !e.dataTransfer.types.includes('Files')) return;
@@ -1235,6 +1241,7 @@ export function SlideCanvas(props: {
         style={{
           position: 'relative',
           flex: 'none',
+          ...(zoomed ? { margin: `${around.y}px ${around.x}px` } : {}),
           width: size.w,
           height: size.h,
           background: '#000',

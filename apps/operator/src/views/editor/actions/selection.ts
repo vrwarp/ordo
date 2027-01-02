@@ -74,6 +74,12 @@ export function setSelectionBox(to: Box, opts: { scaleContent?: boolean; content
   if (from) transformSelection(from, to, opts);
 }
 
+/** The selection turned by `deg` degrees about its middle (tables do not turn). */
+export function turnSelection(deg: number): void {
+  const from = groupBox(currentObjects());
+  if (from) transformSelection(from, { ...from, rotation: deg });
+}
+
 /** Delete the selection (follow-up 0.17.0 item 2: not its user-locked members, which stay selected). */
 export function deleteSelection(tools: LockTools = tools018Of()): void {
   sayLockedOf(deletableIds, 'delete', tools);
