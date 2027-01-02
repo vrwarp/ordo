@@ -701,7 +701,9 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
         }
         w.__shots = { ...w.__shots, [`${name}-whole`]: c.getImageData(0, 0, out.width, out.height).data };
         const split = layers.some((l) => l.attrs.editSplit === true);
-        return { layers: all.length, opacity: midOpacity(), cached: allCached(), split };
+        // Only the middle shape is drawn live: a font that loads just then has all three drawn so for a moment.
+        const alone = shapes().filter((n) => !n.isCached()).length === 1;
+        return { layers: all.length, opacity: midOpacity(), cached: allCached(), split, alone };
       },
       { name, want: 0.6, cached },
     );
@@ -723,11 +725,20 @@ test('the edit layer changes no pixel: a burst composited equals the settled sta
   expect(before.cached).toBe(true);
   // The burst: down and up again, each change within 250 ms of the last, ending where it began.
   await opacity.focus();
-  for (let i = 0; i < 4; i++) {
-    await page.keyboard.press('ArrowLeft');
-    await page.keyboard.press('ArrowRight');
+  const press = async () => {
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('ArrowRight');
+    }
+    return composite('burst', false);
+  };
+  let burst = await press();
+  // Not the moment to compare (see `alone`): once all rest, the burst again.
+  for (let i = 0; i < 5 && !(burst.alone && burst.split); i++) {
+    await expect.poll(async () => (await composite('before')).cached).toBe(true);
+    burst = await press();
   }
-  const burst = await composite('burst', false);
+  expect(burst.alone).toBe(true);
   // The read during the burst saw the objects layer drawn split around the middle shape (snapshots below and above
   // it, close-016 ed2-rebuild): not a settled read. The edit layer adds no layer canvas (no object changes layer).
   expect(burst.opacity).toBe(0.6);

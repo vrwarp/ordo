@@ -1,3 +1,4 @@
+import { followLinesIn } from '../lineSnap.ts';
 import { heldBy } from '../../../state/slideLocks.ts';
 import { same } from '../merge.ts';
 import { getSlide, updateSlide } from '../ops.ts';
@@ -17,7 +18,7 @@ import { type EditorState, useEditor } from './state.ts';
  */
 
 // The words of a shape go with it.
-setFollow((was, next) => followCharts(was, followShapes(was, next)));
+setFollow((was, next) => followLinesIn(was, followCharts(was, followShapes(was, next))));
 // A deck with a chart gets what its charts need when it is opened, before the first edit.
 chartsReady(useEditor.getState().draft);
 useEditor.subscribe((s, was) => {

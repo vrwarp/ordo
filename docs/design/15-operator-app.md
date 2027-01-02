@@ -1156,7 +1156,11 @@ A curved connector, or a stored path that is one open curve, is edited by its po
 points between, two controls a piece, a faint point in the middle of each piece that adds one when dragged, and a
 double click that removes one (12 pieces at most). The first edit stores the connector as `geom.paths`; the box is
 fitted to the curve. A straight line, an arrow or an elbow connector has its two ends. An end near the
-middle of a side or a corner of something takes hold there (`lineSnap.ts`; it is not tied to it), drawn or dragged. None of these has a resize box
+middle of a side or a corner of something takes hold there (`lineSnap.ts`), drawn or dragged, and while it is there it goes where that
+place goes: moved, resized or turned, by hand, key or panel, in the same undo step (`followLines`, run on every edit
+with the words of shapes; `useLineFollow.tsx` draws it during a drag). Nothing is stored for it, so the lines of an
+imported file follow as well. A line goes its own way once its end is moved off, and an end that is also on something
+that stays does too. None of these has a resize box
 or a rotation marker (Position and size has its two ends and, when straight, its length, in Decks: `LinePlace.tsx`); several selected objects do. Change shape to Line, Arrow or Double arrow gives
 the line that tile's heads, whatever it had. In Decks a drag let go with Alt (or Ctrl, but on a
 Mac) puts a copy there and leaves the thing where it was; Ctrl or Cmd with Up or Down is the order, all the way with

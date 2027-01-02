@@ -2397,3 +2397,193 @@ test('hands and keys: a copy is dragged out, Ctrl and the arrows are the order, 
     hub.kill();
   }
 });
+
+test('a line goes with the boxes it joins: while one is dragged, resized, moved by keys, and back with Undo', async ({
+  browser,
+}) => {
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Lesson/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    const objects = async () => (await openSlide(page)).objects;
+    const bar = page.getByRole('group', { name: 'Insert onto slide' });
+    const point = (x: number, y: number) => canvasPoint(page, x, y);
+    const go = async (a: [number, number], b: [number, number], hold?: () => Promise<void>) => {
+      const [p, q] = [await point(...a), await point(...b)];
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(q.x, q.y, { steps: 8 });
+      await hold?.();
+      await page.mouse.up();
+    };
+    const n = (await objects()).length;
+    for (const [i, x] of [200, 1100].entries()) {
+      await bar.getByRole('button', { name: 'Shape', exact: true }).click();
+      await page.getByRole('gridcell', { name: 'Rectangle', exact: true }).click();
+      await go([x, 300], [x + 300, 500]);
+      await expect.poll(async () => (await objects()).length).toBe(n + 1 + i);
+    }
+    const [a, b] = (await objects()).slice(n);
+    await bar.getByRole('button', { name: 'Line types' }).click();
+    await page.getByRole('gridcell', { name: 'Arrow', exact: true }).click();
+    await go([a!.box.x + a!.box.w, a!.box.y + a!.box.h / 2], [b!.box.x, b!.box.y + b!.box.h / 2]);
+    await expect.poll(async () => (await objects()).length).toBe(n + 3);
+    const line = (await objects()).at(-1)!;
+    const off = async () => {
+      const now = await objects();
+      const at = (id: string) => now.find((o) => o.id === id)!.box;
+      const [l, p, q] = [at(line.id), at(a!.id), at(b!.id)];
+      const r = ((l.rotation ?? 0) * Math.PI) / 180;
+      const [cx, cy, dx, dy] = [
+        l.x + l.w / 2,
+        l.y + l.h / 2,
+        (Math.cos(r) * l.w) / 2,
+        (Math.sin(r) * l.w) / 2,
+      ];
+      return Math.max(
+        Math.hypot(cx - dx - p.x - p.w, cy - dy - p.y - p.h / 2),
+        Math.hypot(cx + dx - q.x, cy + dy - q.y - q.h / 2),
+      );
+    };
+    await expect.poll(off).toBeLessThan(1);
+    const was = (await objects()).find((o) => o.id === b!.id)!.box;
+    const over = page.locator('[data-line-follow]');
+    await expect(over).toBeHidden();
+    await page.keyboard.press('Escape');
+    await go([1250, 400], [1350, 800], async () => {
+      // It goes along under the hand, before the release.
+      await expect(over).toBeVisible();
+      await page.screenshot({ path: 'test-results/decks-line-follows.png' });
+    });
+    await expect(over).toBeHidden();
+    await expect
+      .poll(async () => (await objects()).find((o) => o.id === b!.id)!.box.y)
+      .toBeGreaterThan(was.y + 300);
+    expect(await off()).toBeLessThan(1);
+    await page.screenshot({ path: 'test-results/decks-line-followed.png' });
+    for (let i = 0; i < 12; i++) await page.keyboard.press('Shift+ArrowLeft');
+    await expect
+      .poll(async () => (await objects()).find((o) => o.id === b!.id)!.box.x)
+      .toBeLessThan(was.x + 20);
+    expect(await off()).toBeLessThan(1);
+    // Resized by its lower corner.
+    const now = (await objects()).find((o) => o.id === b!.id)!.box;
+    await go([now.x + now.w, now.y + now.h], [now.x + now.w + 100, now.y + now.h + 90], async () => {
+      await expect(over).toBeVisible();
+    });
+    await expect
+      .poll(async () => (await objects()).find((o) => o.id === b!.id)!.box.h)
+      .toBeGreaterThan(now.h + 50);
+    expect(await off()).toBeLessThan(1);
+    // Each was one undo step, line and box together.
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z');
+    await expect.poll(async () => (await objects()).find((o) => o.id === b!.id)!.box).toEqual(was);
+    expect((await objects()).find((o) => o.id === line.id)!.box).toEqual(line.box);
+  } finally {
+    hub.kill();
+  }
+});
+
+test('the toolbar is one row whatever is selected and however narrow; what does not fit is behind a button', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const hub = HubProcess.fresh(PORT);
+  await hub.start();
+  try {
+    const page = await deck(browser, /^Lesson/);
+    await page.getByRole('button', { name: 'New slide', exact: true }).click();
+    await page.getByRole('button', { name: 'Blank', exact: true }).click();
+    const objects = async () => (await openSlide(page)).objects;
+    const insert = page.getByRole('group', { name: 'Insert onto slide' });
+    const go = async (a: [number, number], b: [number, number]) => {
+      const [p, q] = [await canvasPoint(page, ...a), await canvasPoint(page, ...b)];
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(q.x, q.y, { steps: 5 });
+      await page.mouse.up();
+    };
+    const click = async (x: number, y: number, shift = false) => {
+      const p = await canvasPoint(page, x, y);
+      if (shift) await page.keyboard.down('Shift');
+      await page.mouse.click(p.x, p.y);
+      if (shift) await page.keyboard.up('Shift');
+    };
+    const shape = async (name: string, a: [number, number], b: [number, number]) => {
+      await insert.getByRole('button', { name: 'Shape', exact: true }).click();
+      await page.getByRole('gridcell', { name, exact: true }).click();
+      await go(a, b);
+    };
+    const n = (await objects()).length;
+    await shape('Rectangle', [100, 100], [500, 300]);
+    await shape('Oval', [700, 100], [1000, 300]);
+    await page.keyboard.type('Words');
+    await expect.poll(async () => (await objects()).length).toBe(n + 3);
+    await page.keyboard.press('Escape');
+    await insert.getByRole('button', { name: '+ Text', exact: true }).click();
+    await go([1200, 100], [1700, 250]);
+    await page.keyboard.type('A box');
+    await page.keyboard.press('Escape');
+    await insert.getByRole('button', { name: 'Line', exact: true }).click();
+    await go([150, 420], [900, 420]);
+    await menu(page, 'Insert', 'Table');
+    await page.locator('[data-ctx-flyout]').getByRole('gridcell', { name: '3 by 2 table' }).click();
+    await expect.poll(async () => (await objects()).length).toBe(n + 6);
+    const t = (await objects()).at(-1)!.box;
+    const picks: [string, () => Promise<void>][] = [
+      ['nothing', async () => {}],
+      ['a shape', () => click(200, 150)],
+      ['words in a shape', () => click(740, 200)],
+      ['a text box', () => click(1230, 170)],
+      ['a line', () => click(300, 420)],
+      ['several', () => click(200, 150).then(() => click(1230, 170, true))],
+      ['a table', () => click(t.x + 40, t.y + 40)],
+      ['a cell', () => click(t.x + 40, t.y + 40).then(() => click(t.x + 40, t.y + 40))],
+    ];
+    const tools = page.locator('.gs-tools');
+    const more = tools.getByRole('button', { name: 'More tools' });
+    const all: string[] = [];
+    for (const width of [1440, 1280, 1100, 960]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await settle(page);
+      const rest = (await page.locator('[data-stage-box]').boundingBox())!;
+      for (const [name, pick] of picks) {
+        for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
+        await pick();
+        await page.waitForTimeout(80);
+        const why = `${name} at ${width}`;
+        // The slide is where it was: a press on it and the release are on the same thing.
+        expect(await page.locator('[data-stage-box]').boundingBox(), why).toEqual(rest);
+        const bar = (await tools.boundingBox())!;
+        expect(bar.height, why).toBeLessThan(50);
+        const end = (await tools.getByRole('button', { name: 'Format options' }).boundingBox())!;
+        expect(end.x + end.width, why).toBeLessThanOrEqual(bar.x + bar.width);
+        if (await more.isVisible()) all.push(why);
+        if (name === 'words in a shape')
+          await page.screenshot({ path: `test-results/decks-row-${width}.png` });
+      }
+    }
+    // What is behind the button opens over the slide, works there, and goes with a click elsewhere.
+    expect(all).toContain('words in a shape at 1100');
+    await page.setViewportSize({ width: 1100, height: 800 });
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
+    await click(740, 200);
+    const rest = await page.locator('[data-stage-box]').boundingBox();
+    await more.click();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    await page.screenshot({ path: 'test-results/decks-row-open.png' });
+    expect(await page.locator('[data-stage-box]').boundingBox()).toEqual(rest);
+    await tools.getByRole('button', { name: 'Underline' }).click();
+    await expect.poll(async () => JSON.stringify(await objects())).toContain('"underline":true');
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    await click(1230, 800);
+    await expect(more).toHaveCount(0);
+  } finally {
+    hub.kill();
+  }
+});

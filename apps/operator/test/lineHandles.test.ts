@@ -22,7 +22,7 @@ import {
 } from '../src/views/editor/lineCurve.ts';
 import { dragLineHandle, type LineHandle, lineHandles } from '../src/views/editor/lineHandles.ts';
 import { drawn } from '../src/views/editor/drawTool.ts';
-import { snapPoints, snapTo } from '../src/views/editor/lineSnap.ts';
+import { followLines, snapPoints, snapTo } from '../src/views/editor/lineSnap.ts';
 import { newArrow, newPresetShape, tileOf, withPreset } from '../src/views/editor/ops/shapes.ts';
 import { anchorPoints, canvasHandles, handleSizes } from '../src/views/editor/shapeHandles.ts';
 
@@ -413,5 +413,97 @@ describe('a line by numbers (LinePlace.tsx)', () => {
     expect(Math.hypot(a.x - 500, a.y - 300)).toBeLessThan(0.3);
     expect(Math.hypot(b.x - 650, b.y - 500)).toBeLessThan(0.3);
     for (const n of [0, -4, Number.NaN]) expect(withLength(o, n)).toBe(o);
+  });
+});
+
+describe('a line goes with what its end is on (lineSnap.ts followLines)', () => {
+  const box = (id: string, x: number, y: number, over = {}) =>
+    ({
+      ...newPresetShape('rect', AT, INK),
+      id,
+      box: { x, y, w: 200, h: 100, rotation: 0 },
+      ...over,
+    }) as ShapeObject;
+  const ends = (o: SlideObject) => {
+    const q = lineEnds(o as ShapeObject) ?? curvePoints(o as ShapeObject)!;
+    return [toSlide(o as ShapeObject, q[0]!), toSlide(o as ShapeObject, q.at(-1)!)] as const;
+  };
+  const put = (o: SlideObject, to: object): SlideObject =>
+    ({ ...o, box: { ...o.box, ...to } }) as SlideObject;
+  const gap = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
+  const a = box('a', 100, 100);
+  const b = box('b', 800, 500);
+  const KINDS = ['line', 'arrow', 'straightConnector1', 'bentConnector3', 'curvedConnector3'];
+  const join = (kind: string) =>
+    drawnLine({ ...newPresetShape(kind, AT, INK), id: 'l' }, { x: 300, y: 150 }, { x: 800, y: 550 })!;
+
+  it('every kind: one end goes with its box and the other stays, moved, resized or turned', () => {
+    for (const kind of KINDS) {
+      const l = join(kind);
+      for (const [to, want] of [
+        [
+          { x: 900, y: 130 },
+          { x: 900, y: 180 },
+        ],
+        [
+          { x: 700, w: 400, h: 300 },
+          { x: 700, y: 650 },
+        ],
+        [{ rotation: 90 }, { x: 900, y: 450 }],
+      ] as const) {
+        const [, , got] = followLines([a, b, l], [a, put(b, to), l]);
+        ShapeObject.parse(got);
+        expect(gap(ends(got!)[0], { x: 300, y: 150 }), kind).toBeLessThan(1);
+        expect(gap(ends(got!)[1], want), `${kind} ${JSON.stringify(to)}`).toBeLessThan(1);
+      }
+      // Both boxes the same way: the whole line, as it is.
+      const both = followLines(
+        [a, b, l],
+        [put(a, { x: 140, y: 90 }), put(b, { x: 840, y: 490 }), l],
+      )[2] as ShapeObject;
+      expect({ ...both, box: l.box }).toEqual(l);
+      expect([both.box.x - l.box.x, both.box.y - l.box.y].map(Math.round)).toEqual([40, -10]);
+    }
+  });
+  it('a curve of its own points keeps what lies between', () => {
+    const c = join('curvedConnector3');
+    const own = withCurve(c, moveCurvePoint(curvePoints(c)!, 3, { x: 200, y: 260 }));
+    const mid = toSlide(own, curvePoints(own)![3]!);
+    const got = followLines([a, b, own], [a, put(b, { x: 1000 }), own])[2] as ShapeObject;
+    expect(gap(ends(got)[1], { x: 1000, y: 550 })).toBeLessThan(1);
+    expect(gap(toSlide(got, curvePoints(got)![3]!), mid)).toBeLessThan(1);
+  });
+  it('many small moves do not wear the line off its box', () => {
+    for (const kind of KINDS) {
+      let all: readonly SlideObject[] = [a, b, join(kind)];
+      for (let i = 0; i < 200; i++) {
+        const next = put(all[1]!, {
+          x: all[1]!.box.x + (i % 3) - 0.3,
+          y: all[1]!.box.y - 1.7,
+          rotation: i % 7,
+        });
+        all = followLines(all, [all[0]!, next, all[2]!]);
+      }
+      const t = all[1]!;
+      expect(gap(ends(all[2]!)[1], toSlide({ box: t.box }, { x: 0, y: 50 })), kind).toBeLessThan(1);
+    }
+  });
+  it('stays: off the box, on one that stayed too, locked, deleted from, or moved by the same edit', () => {
+    const l = join('arrow');
+    const to = put(b, { x: 1000 });
+    const same = (before: SlideObject[], after: SlideObject[]) =>
+      expect(followLines(before, after)).toBe(after);
+    const off = { ...l, box: { ...l.box, x: l.box.x + 5 } };
+    same([b, off], [to, off]);
+    const twin = { ...b, id: 'twin' };
+    same([b, twin, l], [to, twin, l]);
+    for (const over of [{ locked: true }, { lock: 'all' }] as const) {
+      const held = { ...l, ...over } as SlideObject;
+      same([b, held], [to, held]);
+    }
+    same([a, b, l], [a, l]);
+    same([a, b, l], [a, to, put(l, { y: 9 })]);
+    // A flip turns the picture in the box over, not the box.
+    same([b, l], [{ ...b, flipH: true }, l]);
   });
 });

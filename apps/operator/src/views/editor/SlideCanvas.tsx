@@ -24,6 +24,7 @@ import { canvasContent } from './canvasContent.ts';
 import { useEditorTools } from './editorTools.ts';
 import { useZoomPan, ZOOMED_AROUND } from './canvas/useZoomPan.ts';
 import { emptyPlaceholder } from './ops/clipboard.ts';
+import { useLineFollow } from './canvas/useLineFollow.tsx';
 import { DrawLayer } from './canvas/DrawLayer.tsx';
 import { AdjustHandles } from './AdjustHandles.tsx';
 import { hasOwnPoints } from './lineCurve.ts';
@@ -475,6 +476,7 @@ export function SlideCanvas(props: {
     const m = e as MouseEvent;
     return decks && !props.readOnly && !props.frames && (!!m.altKey || (!!m.ctrlKey && !isMac));
   };
+  const settleLines = useRef<() => void>(undefined);
   const inGroup = (id: string) => {
     const st = useEditor.getState();
     return st.objectIds.length > 1 && st.objectIds.includes(id);
@@ -663,7 +665,7 @@ export function SlideCanvas(props: {
             m.position({ x: q.x + dx, y: q.y + dy });
         }
         useEditor.setState({ guides: snapped.guides });
-        overlayFollow();
+        overlayFollow(copies(e.evt));
         return;
       }
       const b = o.box;
@@ -675,9 +677,10 @@ export function SlideCanvas(props: {
       const { dx, dy } = alongOne(e.evt, snapped.x - b.x, snapped.y - b.y);
       n.position({ x: b.x + dx + b.w / 2, y: b.y + dy + b.h / 2 });
       useEditor.setState({ guides: snapped.guides });
-      overlayFollow();
+      overlayFollow(copies(e.evt));
     },
     dragEnd(o, e) {
+      settleLines.current?.();
       setLiveBox(null);
       const n = e.target;
       if (inGroup(o.id)) {
@@ -887,8 +890,20 @@ export function SlideCanvas(props: {
   // when one of them moves under it (a drag, a transform). Also keeps DOM overlays (table rails, floating
   // bar, touch tools) synced in real time with the Konva node's live transform.
   const overlay = useRef<Konva.Layer>(null);
-  const overlayFollow = () => {
+  const lines = useLineFollow(nodes, drawn.objects, size, around, scale);
+  settleLines.current = lines.settle;
+  const overlayFollow = (copying = false) => {
     overlay.current?.batchDraw();
+    const live = new Map<string, Box>();
+    // What is copied stays, and so do its lines.
+    for (const o of copying ? [] : selected) {
+      const n = nodes.current.get(o.id);
+      if (!n) continue;
+      const at = { x: n.x(), y: n.y(), scaleX: n.scaleX(), scaleY: n.scaleY(), rotation: n.rotation() };
+      const b = liveNodeBox(o, o.box.h, at);
+      live.set(o.id, b);
+    }
+    lines.follow(live);
     if (selected.length === 1 || pair) {
       const o = pair?.shape ?? selected[0]!;
       const n = nodes.current.get(o.id);
@@ -1210,7 +1225,7 @@ export function SlideCanvas(props: {
           t.nodes(t.nodes());
           transformSelection(from, to, { scaleContent: wholeGroup });
         }}
-        onTransform={overlayFollow}
+        onTransform={() => overlayFollow()}
         rotationSnaps={[0, 90, 180, 270]}
         boundBoxFunc={(oldB, newB) => (newB.width < 8 || newB.height < 8 ? oldB : newB)}
         anchorSize={coarse ? TOUCH_ANCHOR : 10}
@@ -1365,6 +1380,7 @@ export function SlideCanvas(props: {
             </Layer>
           )}
         </Stage>
+        {lines.layer}
         {props.onDraw && !props.readOnly && (
           <DrawLayer
             size={size}
