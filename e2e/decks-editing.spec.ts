@@ -2023,6 +2023,7 @@ test('the toolbar draws: select, text box, shape from its menu, line', async ({ 
       .toEqual([12, { type: 'oval' }, undefined]);
     await options.click();
     await expect(page.getByLabel('Outline width').first()).toBeVisible();
+    await expect(page.locator('.prop-line-label', { hasText: /^Line$/ })).toBeVisible();
     // Its place is its two ends and its length, not a box's width, height and turn.
     const place = page.locator('[data-line-place]');
     if (!(await place.isVisible())) await page.getByRole('button', { name: 'Position and size' }).click();
