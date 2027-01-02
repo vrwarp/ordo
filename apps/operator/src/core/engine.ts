@@ -302,7 +302,7 @@ export class CoreEngine {
       };
       this.scheduleVm();
     });
-    this.fallback.on('event', ({ outputId, event }) => this.core?.externalEvent(event, outputId));
+    this.fallback.on('event', ({ outputId, event, id }) => this.core?.externalEvent(event, outputId, id));
     this.fallback.on('ready', ({ outputId, appliedSeq }) => this.ports.onReady(outputId, appliedSeq));
   }
 
