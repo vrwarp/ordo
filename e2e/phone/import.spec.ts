@@ -9,6 +9,8 @@ import { pretendDrive, SLIDES } from '../pretenddrive.ts';
 import { EDIT_PIN, layoutChecks, phoneSlot, signInPhone } from './phonehelpers.ts';
 
 /** Import on a phone (design/28 §17.11): a file of the phone, or of a pretend Google Drive, becomes a new deck. */
+// WebKit sends what goes through the service worker past `page.route`: the pretend Google would be the real one.
+test.use({ serviceWorkers: 'block' });
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 const SHOTS = process.env.ORDO_SHOTS;
 const shot = async (page: Page, name: string) => {
