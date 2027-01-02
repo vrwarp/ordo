@@ -28,7 +28,10 @@ describe('migrations', () => {
     expect(migrate(db)).toBe(MIGRATIONS.at(-1)!.version);
     expect(migrate(db)).toBe(MIGRATIONS.at(-1)!.version);
     // Re-applying every migration's SQL on an up-to-date schema is a no-op.
-    for (const m of MIGRATIONS) db.exec(m.sql);
+    for (const m of MIGRATIONS) {
+      db.exec(m.sql);
+      m.after?.(db);
+    }
     const tables = (
       db.prepare(`SELECT name FROM sqlite_master WHERE type='table'`).all() as { name: string }[]
     ).map((r) => r.name);
@@ -112,7 +115,10 @@ describe('migration 14: the tables of the pre-render store (design/29 §1.3)', (
     // twice changes nothing; re-applying the SQL is a no-op
     const before = db.prepare(`SELECT name, sql FROM sqlite_master ORDER BY name`).all();
     expect(migrate(db)).toBe(MIGRATIONS.at(-1)!.version);
-    for (const m of MIGRATIONS) db.exec(m.sql);
+    for (const m of MIGRATIONS) {
+      db.exec(m.sql);
+      m.after?.(db);
+    }
     expect(db.prepare(`SELECT name, sql FROM sqlite_master ORDER BY name`).all()).toEqual(before);
     db.close();
   });

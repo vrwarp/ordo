@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { useLibrary } from './state/library.ts';
 import { thisIsPhone } from './lib/layout.ts';
 import { mediaUsedIn } from './lib/mediaUse.ts';
-import { isShowPlaylist } from './lib/show.ts';
+import { isShowPlan } from './lib/show.ts';
 import { useVenueLive } from './lib/venueLive.ts';
 import { useLive } from './state/live.ts';
 import { capOf, looksOnly, useSession } from './state/session.ts';
@@ -114,7 +114,7 @@ export function useLiveIds(): Set<string> {
   const venue = useVenueLive((s) => s.live);
   return useMemo(() => {
     const ids = new Set<string>(venue?.presentationIds);
-    if (!resolved || isShowPlaylist(resolved.plan.id)) return ids;
+    if (!resolved || isShowPlan(resolved.plan.id)) return ids;
     for (const id of deckIdsOf(resolved.plan)) ids.add(id);
     return ids;
   }, [resolved, venue]);
@@ -143,5 +143,5 @@ export function useLiveMediaIds(): Set<string> {
 export function useLivePlanId(): string | undefined {
   const own = useLive((s) => (s.state.mode === 'live' ? s.state.resolved?.plan.id : undefined));
   const venue = useVenueLive((s) => s.live?.planId);
-  return isShowPlaylist(own) ? venue : (own ?? venue);
+  return isShowPlan(own) ? venue : (own ?? venue);
 }

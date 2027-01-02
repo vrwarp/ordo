@@ -6,7 +6,7 @@ import { PRO7_MEDIA_PREFIX } from './pro7.ts';
  */
 export const PPTX_MEDIA_PREFIX = 'pptxmedia:';
 
-/** Fields that hold media ids anywhere in presentations, slides, objects and playlist items. */
+/** Fields that hold media ids anywhere in presentations, slides, objects and plan items. */
 const MEDIA_FIELDS = new Set([
   'mediaId',
   'backgroundMediaId',
@@ -23,7 +23,7 @@ function walk(value: unknown, map: Map<string, string>): unknown {
   if (Array.isArray(value)) {
     const out: unknown[] = [];
     for (const v of value) {
-      // An image object or media playlist item whose media was never uploaded cannot be shown: drop it.
+      // An image object or media plan item whose media was never uploaded cannot be shown: drop it.
       if (
         v &&
         typeof v === 'object' &&
@@ -59,7 +59,7 @@ function walk(value: unknown, map: Map<string, string>): unknown {
  * Deep-copy `obj`, replacing placeholder media ids (`pro7media:<path>`, `pptxmedia:<n>`) with real media ids
  * from `map`.
  * Placeholders missing from the map are removed: optional fields (`backgroundMediaId`) are dropped and
- * image objects or media playlist items that need them are removed from their arrays.
+ * image objects or media plan items that need them are removed from their arrays.
  */
 export function remapMediaIds<T>(obj: T, map: Map<string, string>): T {
   return walk(obj, map) as T;

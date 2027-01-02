@@ -450,9 +450,9 @@ export function ImportTab() {
                 <div className="prop-section">
                   <span className="prop-section-title">ProPresenter 7</span>
                   <span className="muted small">
-                    Drop individual .pro presentations, playlists, bundles or a .zip of the ProPresenter library
-                    here. Media found alongside is uploaded. Builds, timers and audience looks are skipped and
-                    listed in the log.
+                    Drop individual .pro presentations, playlists, bundles or a .zip of the ProPresenter
+                    library here. Media found alongside is uploaded. Builds, timers and audience looks are
+                    skipped and listed in the log.
                   </span>
                   <span className="muted small">
                     To bring in ProPresenter’s settings, first drop a .zip of its Configuration folder:

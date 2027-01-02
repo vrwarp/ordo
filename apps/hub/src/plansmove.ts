@@ -10,41 +10,66 @@ import type Database from 'better-sqlite3';
 
 type DB = Database.Database;
 
-/** The tables, columns and kinds. The triggers and the index are made again, as their own names said it too. */
-export const PLANS_SQL = `
-DROP TRIGGER IF EXISTS playlists_gone;
-DROP TRIGGER IF EXISTS playlist_places_gone;
-DROP INDEX IF EXISTS playlist_places_folder;
-ALTER TABLE playlists RENAME TO plans;
-ALTER TABLE playlist_revisions RENAME TO plan_revisions;
-ALTER TABLE playlist_times RENAME TO plan_times;
-ALTER TABLE playlist_folders RENAME TO plan_folders;
-ALTER TABLE playlist_places RENAME TO plan_places;
-ALTER TABLE plan_revisions RENAME COLUMN playlist_id TO plan_id;
-ALTER TABLE plan_times RENAME COLUMN playlist_id TO plan_id;
-ALTER TABLE plan_places RENAME COLUMN playlist_id TO plan_id;
-ALTER TABLE services RENAME COLUMN playlist_id TO plan_id;
-ALTER TABLE band_records RENAME COLUMN playlist_id TO plan_id;
-CREATE TRIGGER plans_gone AFTER DELETE ON plans BEGIN
-  DELETE FROM plan_revisions WHERE plan_id = OLD.id;
-  DELETE FROM plan_times WHERE plan_id = OLD.id;
-END;
-CREATE INDEX plan_places_folder ON plan_places(folder_id);
-CREATE TRIGGER plan_places_gone AFTER DELETE ON plans BEGIN
-  DELETE FROM plan_places WHERE plan_id = OLD.id;
-END;
-UPDATE library_changes SET kind = 'plan' WHERE kind = 'playlist';
-UPDATE library_changes SET kind = 'planFolder' WHERE kind = 'playlistFolder';
-UPDATE pinned_revisions SET kind = 'plan' WHERE kind = 'playlist';
-UPDATE pro7_imports SET kind = 'plan' WHERE kind = 'playlist';
-UPDATE taken_changes SET kind = 'plan' WHERE kind = 'playlist';
-UPDATE trash SET kind = 'plan' WHERE kind = 'playlist';
-UPDATE trash_items SET kind = 'plan' WHERE kind = 'playlist';
-UPDATE meta SET key = 'loops_in_plans' WHERE key = 'loops_in_playlists';
-`;
-
 const has = (db: DB, table: string): boolean =>
   !!db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table);
+
+const TABLES = [
+  ['playlists', 'plans'],
+  ['playlist_revisions', 'plan_revisions'],
+  ['playlist_times', 'plan_times'],
+  ['playlist_folders', 'plan_folders'],
+  ['playlist_places', 'plan_places'],
+] as const;
+const WITH_ID = ['plan_revisions', 'plan_times', 'plan_places', 'services', 'band_records'];
+const WITH_KIND = [
+  'library_changes',
+  'pinned_revisions',
+  'pro7_imports',
+  'taken_changes',
+  'trash',
+  'trash_items',
+];
+
+/**
+ * The tables, columns and kinds. Like every migration it may run again: the ones before it have then made the old tables
+ * once more, and these are empty. The triggers and the index are made again, as their own names said it too.
+ */
+function renameTables(db: DB): void {
+  db.exec(`
+DROP TRIGGER IF EXISTS playlists_gone;
+DROP TRIGGER IF EXISTS playlist_places_gone;
+DROP INDEX IF EXISTS playlist_places_folder;`);
+  for (const [was, now] of TABLES) {
+    if (!has(db, was)) continue;
+    if (!has(db, now)) db.exec(`ALTER TABLE ${was} RENAME TO ${now}`);
+    else if (db.prepare(`SELECT 1 FROM ${was} LIMIT 1`).get())
+      throw new Error(`The library has both ${was} and ${now}. Restore a backup.`);
+    else db.exec(`DROP TABLE ${was}`);
+  }
+  for (const table of WITH_ID)
+    if (db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = 'playlist_id'`).get(table))
+      db.exec(`ALTER TABLE ${table} RENAME COLUMN playlist_id TO plan_id`);
+  for (const table of WITH_KIND)
+    if (has(db, table)) {
+      const to = db.prepare(`UPDATE ${table} SET kind = ? WHERE kind = ?`);
+      to.run('plan', 'playlist');
+      to.run('planFolder', 'playlistFolder');
+    }
+  if (has(db, 'meta'))
+    db.exec(`UPDATE OR REPLACE meta SET key = 'loops_in_plans' WHERE key = 'loops_in_playlists'`);
+  if (has(db, 'plans') && has(db, 'plan_revisions') && has(db, 'plan_times'))
+    db.exec(`
+CREATE TRIGGER IF NOT EXISTS plans_gone AFTER DELETE ON plans BEGIN
+  DELETE FROM plan_revisions WHERE plan_id = OLD.id;
+  DELETE FROM plan_times WHERE plan_id = OLD.id;
+END;`);
+  if (has(db, 'plans') && has(db, 'plan_places'))
+    db.exec(`
+CREATE INDEX IF NOT EXISTS plan_places_folder ON plan_places(folder_id);
+CREATE TRIGGER IF NOT EXISTS plan_places_gone AFTER DELETE ON plans BEGIN
+  DELETE FROM plan_places WHERE plan_id = OLD.id;
+END;`);
+}
 
 /** Every row of `table` whose JSON in `column` has an old name. Rows are read one at a time: a copy may be 20 MB. */
 function rename(db: DB, table: string, column: string): void {
@@ -108,8 +133,9 @@ export function renameLive(db: DB): void {
   rename(db, 'live_aside', 'json');
 }
 
-/** After `PLANS_SQL`, in the same transaction. */
-export function renameStored(db: DB): void {
+/** The whole of it, in a transaction of the caller's. */
+export function playlistsToPlans(db: DB): void {
+  renameTables(db);
   rename(db, 'trash_items', 'row');
   rename(db, 'pro7_imports', 'json');
   rename(db, 'jobs', 'payload');

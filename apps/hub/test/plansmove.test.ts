@@ -142,6 +142,18 @@ describe('a library from when a plan was a playlist', () => {
     openDb(file).close();
   });
 
+  it('may be given its names twice', () => {
+    old().close();
+    openDb(file).close();
+    const db = new Database(file);
+    db.pragma('user_version = 0');
+    migrate(db);
+    expect(db.prepare(`SELECT id, name FROM plans`).all()).toEqual([{ id: 'pl', name: 'Sunday' }]);
+    expect(db.prepare(`SELECT rev FROM plan_revisions`).all()).toEqual([{ rev: 2 }]);
+    expect(db.prepare(`SELECT name FROM sqlite_master WHERE name LIKE '%playlist%'`).all()).toEqual([]);
+    db.close();
+  });
+
   it('a new library has nothing to keep', () => {
     openDb(file).close();
     expect(existsSync(`${file}.before-plans`)).toBe(false);

@@ -11,7 +11,7 @@ import { newId, type Presentation, type Room } from '@ordo/domain';
 import { HEADER_ROOM, type LibrarySnapshot, NO_ROOM, type Settings } from '@ordo/protocol';
 import pino from 'pino';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { NEEDS_FORMAT, openDb, ROOMS_FORMAT } from '../src/db.ts';
+import { NEEDS_FORMAT, openDb, PLANS_FORMAT, ROOMS_FORMAT } from '../src/db.ts';
 import { Library } from '../src/library.ts';
 import { Supervisor } from '../src/supervisor.ts';
 import {
@@ -131,10 +131,10 @@ describe('a second room (real processes)', () => {
     // Screens of its own: no link of one room opens a screen of the other.
     expect(new Set([...a, ...b].map((o) => o.id)).size).toBe(a.length * 2);
     expect(new Set([...a, ...b].map((o) => o.token)).size).toBe(a.length * 2);
-    // An older ordo would run both as one.
+    // An older ordo would run both as one. One from before plans is kept out of every library.
     const db = openDb(join(dir, 'ordo.db'));
     expect(db.prepare(`SELECT value FROM meta WHERE key = ?`).get(NEEDS_FORMAT)).toEqual({
-      value: String(ROOMS_FORMAT),
+      value: String(Math.max(ROOMS_FORMAT, PLANS_FORMAT)),
     });
     db.close();
   }, 60_000);
@@ -258,12 +258,14 @@ describe('a second room (real processes)', () => {
 });
 
 describe('one room', () => {
-  it('keeps no list and no mark', () => {
+  it('keeps no list, and no mark but that of every library', () => {
     const file = join(tempDir(), 'ordo.db');
     const db = openDb(file);
     const lib = new Library(db, { timeZone: 'UTC' });
     expect(lib.rooms()).toEqual([]);
-    expect(db.prepare(`SELECT value FROM meta WHERE key = ?`).get(NEEDS_FORMAT)).toBeUndefined();
+    expect(db.prepare(`SELECT value FROM meta WHERE key = ?`).get(NEEDS_FORMAT)).toEqual({
+      value: String(PLANS_FORMAT),
+    });
     db.close();
     expect(existsSync(file)).toBe(true);
   });

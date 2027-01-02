@@ -10,7 +10,7 @@ import {
 import { checkInvariants, isLiveStateShape, reduce } from '@ordo/live-state';
 import type { LibraryData } from '../lib/libraryData.ts';
 import type { LiveCore } from '../lib/liveCore.ts';
-import { SHOW_PLAYLIST_PREFIX } from '../lib/show.ts';
+import { SHOW_PLAN_PREFIX } from '../lib/show.ts';
 import { withTimeout } from '../lib/withTimeout.ts';
 import { fileNames, ownCacheFiles } from './localResolve.ts';
 import type { Post, Toast } from './parts.ts';
@@ -121,7 +121,7 @@ export class DeckShows {
 
   /** One deck as a service of one item: the deck, or with `repeat` a loop around it. */
   resolveShow(deck: Presentation, repeat: boolean): ResolvedPlan {
-    const id = `${SHOW_PLAYLIST_PREFIX}${deck.id}`;
+    const id = `${SHOW_PLAN_PREFIX}${deck.id}`;
     return this.d.resolveLocal(
       id,
       {

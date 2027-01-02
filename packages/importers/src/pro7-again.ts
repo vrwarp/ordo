@@ -17,7 +17,7 @@ import { sha256Hex } from './sha256.ts';
 
 /**
  * A ProPresenter import of what the library has already (design/40 §5). Pure: the hub and the browser demo save what it
- * says. The importer gives sections, slides and arrangements new ids each time, and playlists name them (the chosen
+ * says. The importer gives sections, slides and arrangements new ids each time, and plans name them (the chosen
  * arrangement, hidden slides), so what is there is matched by what it shows, never by id.
  */
 
@@ -54,10 +54,10 @@ export type Pro7Placed = {
   outcome: Pro7Outcome;
   /** To save: under the id it has, or for `new` and `copy` under one the caller gives it. Absent: nothing to save. */
   save?: Presentation;
-  /** The presentation that the import's playlists show; absent for `new` and `copy`. */
+  /** The presentation that the import's plans show; absent for `new` and `copy`. */
   into?: Presentation;
   brought: Pro7Brought;
-  /** Arrangements that a playlist uses and that lost a section (`overwritten`). */
+  /** Arrangements that a plan uses and that lost a section (`overwritten`). */
   shortened: Arrangement[];
 };
 
@@ -140,7 +140,7 @@ export function pro7Hash(imported: Presentation): string {
 
 /**
  * What becomes of an imported presentation. `ours`: what the library has of it from imports before, the first one made
- * first (a copy is one of them). `used`: whether a playlist names this arrangement of it.
+ * first (a copy is one of them). `used`: whether a plan names this arrangement of it.
  */
 export function placePro7Presentation(
   imported: Presentation,
@@ -318,7 +318,7 @@ function replaced(
     order,
   ]);
   const arrangements: Arrangement[] = arranged.map((a) => ({ ...a, id: wasArranged.get(a)?.id ?? a.id }));
-  // One made in ordo stays while a playlist uses it: without it the playlist would show the song without its repeats.
+  // One made in ordo stays while a plan uses it: without it the plan would show the song without its repeats.
   const now = new Set(sections.map((s) => s.id));
   const byLabel = new Map<string, string>();
   for (const s of sections) if (!byLabel.has(s.label)) byLabel.set(s.label, s.id);
@@ -407,7 +407,7 @@ function mergedItem(base: PlanItem, ordo: PlanItem, pro7: PlanItem): { it: PlanI
 }
 
 /**
- * An imported playlist over the copy an earlier import made (design/40 §5.6). `base`: what that import brought. What only
+ * An imported plan over the copy an earlier import made (design/40 §5.6). `base`: what that import brought. What only
  * one side changed is as that side has it; what both changed is as ordo has it, and `lost` says so. Without a base, what is
  * there stays and new items are added.
  */
@@ -441,7 +441,7 @@ export function updatedPro7Plan(
   return { plan, changed: !same(plan, stored), lost: lost || r.lost };
 }
 
-/** The arrangements that the decks of these playlists name, by presentation. */
+/** The arrangements that the decks of these plans name, by presentation. */
 export function arrangementsUsed(plans: readonly Plan[]): Map<string, Map<string, string[]>> {
   const out = new Map<string, Map<string, string[]>>();
   for (const p of plans)

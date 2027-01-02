@@ -103,7 +103,10 @@ describe('migration 15: revision summaries', () => {
     for (const t of TRIGGERS) expect(names(db, 'trigger'), t).toContain(t);
     const before = db.prepare(`SELECT name, sql FROM sqlite_master ORDER BY name`).all();
     expect(migrate(db)).toBe(MIGRATIONS.at(-1)!.version);
-    for (const x of MIGRATIONS) db.exec(x.sql);
+    for (const x of MIGRATIONS) {
+      db.exec(x.sql);
+      x.after?.(db);
+    }
     expect(db.prepare(`SELECT name, sql FROM sqlite_master ORDER BY name`).all()).toEqual(before);
     db.close();
   });

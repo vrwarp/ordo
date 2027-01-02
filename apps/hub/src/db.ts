@@ -1,4 +1,4 @@
-import { keepBefore, moveLiveDb, PLANS_SQL, renameStored } from './plansmove.ts';
+import { keepBefore, moveLiveDb, playlistsToPlans } from './plansmove.ts';
 import { SERVICES_SQL } from './servicessql.ts';
 import Database from 'better-sqlite3';
 
@@ -702,10 +702,11 @@ CREATE TABLE IF NOT EXISTS band_devices (
     version: 35,
     name: 'plans',
     // A playlist is called a plan (plansmove.ts). A build from before must not open this library (`PLANS_FORMAT`).
-    sql: PLANS_SQL,
+    sql: '',
     after: (db) => {
-      renameStored(db);
-      markFormat(db, PLANS_FORMAT);
+      playlistsToPlans(db);
+      if (db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).get())
+        markFormat(db, PLANS_FORMAT);
     },
   },
 ];
